@@ -19,6 +19,7 @@
 		"tauri": "cd ../desktop && tauri"
 	},
 	"dependencies": {
+		"@lichess-org/chessground": "10.1.1",
 		"@tauri-apps/api": "^2"
 	},
 	"devDependencies": {

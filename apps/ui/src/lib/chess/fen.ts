@@ -46,10 +46,19 @@ export function sideToMove(fen: string): Color {
 	return fen.trim().split(/\s+/)[1] === 'b' ? 'b' : 'w';
 }
 
+/** True for algebraic square names such as "e4". */
+export function isSquare(value: string): value is Square {
+	return /^[a-h][1-8]$/.test(value);
+}
+
+/** Spoken name of a piece, e.g. "white knight". */
+export function pieceName(piece: Piece): string {
+	return `${piece.color === 'w' ? 'white' : 'black'} ${ROLE_NAMES[piece.role]}`;
+}
+
 /** Spoken description of a square for screen readers, e.g. "e4, white knight". */
 export function describeSquare(square: Square, piece: Piece | undefined): string {
-	if (!piece) return `${square}, empty`;
-	return `${square}, ${piece.color === 'w' ? 'white' : 'black'} ${ROLE_NAMES[piece.role]}`;
+	return `${square}, ${piece ? pieceName(piece) : 'empty'}`;
 }
 
 /** Squares in display order for the given orientation. */
