@@ -1,42 +1,425 @@
+/*
+ * Chesson design tokens. This file is the single source of truth for spacing, type, colour,
+ * radius, elevation and motion; components use these tokens only (see docs/adr/0003-design-system.md).
+ * The Tailwind lint (`pnpm lint`) reads this file, so a class that is not generated from these
+ * tokens is reported as unknown.
+ */
 @import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn-svelte/tailwind.css';
+@import '@fontsource-variable/inter';
 
-/* Design tokens. Components use these, never raw colours. */
-@theme {
-	--color-surface: oklch(0.98 0.005 250);
-	--color-surface-raised: oklch(1 0 0);
-	--color-ink: oklch(0.22 0.02 250);
-	--color-ink-muted: oklch(0.48 0.02 250);
-	--color-accent: oklch(0.55 0.16 250);
-	--color-square-light: oklch(0.91 0.03 85);
-	--color-square-dark: oklch(0.62 0.07 60);
-	--color-square-highlight: oklch(0.85 0.14 105 / 0.65);
-	--color-square-check: oklch(0.62 0.22 27 / 0.75);
-	--color-move-dot: oklch(0.25 0.02 250 / 0.28);
+@custom-variant dark (&:is(.dark *));
+
+/* `static` emits every token as a CSS variable, so hand-written and third-party CSS can use them. */
+@theme static {
+	/*
+	 * Spacing: 4 px base, eight steps. Clearing the namespace removes Tailwind's `--spacing`
+	 * multiplier, so `p-5`, `gap-7` or `mt-13` are not generated at all.
+	 */
+	--spacing-*: initial;
+	--spacing-0: 0px;
+	--spacing-1: 0.25rem; /* 4 px */
+	--spacing-2: 0.5rem; /* 8 px */
+	--spacing-3: 0.75rem; /* 12 px */
+	--spacing-4: 1rem; /* 16 px */
+	--spacing-6: 1.5rem; /* 24 px */
+	--spacing-8: 2rem; /* 32 px */
+	--spacing-12: 3rem; /* 48 px */
+	--spacing-16: 4rem; /* 64 px */
+
+	/*
+	 * Component dimensions that are not spacing steps (control heights, icon and indicator sizes).
+	 * They only feed the width, height and size utilities, never padding, margin or gap.
+	 */
+	--height-0\.5: 0.125rem; /* 2 px indicator */
+	--height-5: 1.25rem; /* 20 px badge, kbd */
+	--height-7: 1.75rem; /* 28 px compact control */
+	--height-9: 2.25rem; /* 36 px default control */
+	--height-10: 2.5rem; /* 40 px large control */
+	--height-72: 18rem; /* 288 px command list */
+	--width-0\.5: 0.125rem;
+	--width-5: 1.25rem;
+	--min-width-5: 1.25rem;
+	--min-width-32: 8rem; /* 128 px menu */
+	--size-3\.5: 0.875rem; /* 14 px icon */
+	--size-5: 1.25rem; /* 20 px icon */
+	--size-7: 1.75rem;
+	--size-9: 2.25rem;
+	--size-10: 2.5rem;
+
+	/* Layout templates used by components (card header: content and an optional action). */
+	--grid-template-columns-content-action: minmax(0, 1fr) auto;
+	--grid-template-rows-title-description: auto auto;
+
+	/* Type: six sizes with line heights, three weights. */
+	--font-*: initial;
 	--font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+	--font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+	--text-*: initial;
+	--text-xs: 0.75rem; /* 12 px */
+	--text-xs--line-height: 1rem;
+	--text-sm: 0.875rem; /* 14 px */
+	--text-sm--line-height: 1.25rem;
+	--text-base: 1rem; /* 16 px */
+	--text-base--line-height: 1.5rem;
+	--text-xl: 1.25rem; /* 20 px */
+	--text-xl--line-height: 1.75rem;
+	--text-2xl: 1.5rem; /* 24 px */
+	--text-2xl--line-height: 2rem;
+	--text-3xl: 2rem; /* 32 px */
+	--text-3xl--line-height: 2.5rem;
+
+	--font-weight-*: initial;
+	--font-weight-normal: 400;
+	--font-weight-medium: 500;
+	--font-weight-semibold: 600;
+
+	/* Radii: 4, 8 and 12 px (plus the static rounded-none and rounded-full). */
+	--radius-*: initial;
+	--radius-sm: 0.25rem;
+	--radius-md: 0.5rem;
+	--radius-lg: 0.75rem;
+
+	/* Elevation: two shadows. sm for raised surfaces, lg for overlays (menus, dialogs, toasts). */
+	--shadow-*: initial;
+	--shadow-sm: 0 1px 2px 0 oklch(0 0 0 / 0.06), 0 1px 3px 0 oklch(0 0 0 / 0.1);
+	--shadow-lg: 0 4px 6px -2px oklch(0 0 0 / 0.08), 0 12px 24px -4px oklch(0 0 0 / 0.18);
+	--inset-shadow-*: initial;
+	--drop-shadow-*: initial;
+	--text-shadow-*: initial;
+
+	/* Motion: 120, 200 and 300 ms, ease-out. The lint restricts duration-* to these values. */
+	--ease-*: initial;
+	--ease-out: cubic-bezier(0, 0, 0.2, 1);
+	--default-transition-duration: 120ms;
+	--default-transition-timing-function: cubic-bezier(0, 0, 0.2, 1);
+	/* For hand-written CSS; utilities use duration-120, duration-200 and duration-300. */
+	--duration-fast: 120ms;
+	--duration-normal: 200ms;
+	--duration-slow: 300ms;
+
+	/* Colour: no default palette. Every colour is a semantic token defined per theme below. */
+	--color-*: initial;
 }
 
-@media (prefers-color-scheme: dark) {
-	:root {
-		--color-surface: oklch(0.19 0.01 250);
-		--color-surface-raised: oklch(0.24 0.012 250);
-		--color-ink: oklch(0.93 0.01 250);
-		--color-ink-muted: oklch(0.7 0.015 250);
+/*
+ * Semantic colours, mapped to shadcn-svelte's variable names plus Chesson's chess tokens.
+ * Values are OKLCH and stay inside the sRGB gamut; src/lib/design/contrast.test.ts checks the
+ * WCAG contrast of the main pairs in every theme.
+ */
+:root {
+	/* Base unit for third-party CSS that computes with var(--spacing) (tw-animate-css slide
+	   distances, shadcn-svelte scroll-fade). It is not a theme key, so it generates no utilities. */
+	--spacing: 0.25rem;
+
+	--background: oklch(0.985 0.002 250);
+	--foreground: oklch(0.2 0.015 250);
+	--card: oklch(1 0 0);
+	--card-foreground: oklch(0.2 0.015 250);
+	--popover: oklch(1 0 0);
+	--popover-foreground: oklch(0.2 0.015 250);
+	--primary: oklch(0.5 0.15 255);
+	--primary-foreground: oklch(0.985 0.002 250);
+	--secondary: oklch(0.945 0.006 250);
+	--secondary-foreground: oklch(0.25 0.015 250);
+	--muted: oklch(0.955 0.005 250);
+	--muted-foreground: oklch(0.47 0.015 250);
+	--accent: oklch(0.5 0.15 255);
+	--accent-foreground: oklch(0.985 0.002 250);
+	--destructive: oklch(0.48 0.18 27);
+	--border: oklch(0.9 0.006 250);
+	--input: oklch(0.6 0.012 250);
+	--ring: oklch(0.55 0.15 255);
+	--chart-1: oklch(0.55 0.15 255);
+	--chart-2: oklch(0.55 0.12 160);
+	--chart-3: oklch(0.58 0.12 75);
+	--chart-4: oklch(0.55 0.18 320);
+	--chart-5: oklch(0.55 0.18 27);
+	--sidebar: oklch(0.97 0.004 250);
+	--sidebar-foreground: oklch(0.2 0.015 250);
+	--sidebar-primary: oklch(0.5 0.15 255);
+	--sidebar-primary-foreground: oklch(0.985 0.002 250);
+	--sidebar-accent: oklch(0.925 0.01 250);
+	--sidebar-accent-foreground: oklch(0.2 0.015 250);
+	--sidebar-border: oklch(0.9 0.006 250);
+	--sidebar-ring: oklch(0.55 0.15 255);
+	/* Scrim behind modal dialogs and sheets. */
+	--overlay: oklch(0.2 0.015 250 / 0.3);
+
+	/* Move classification labels: text colours, always paired with the label text or symbol. */
+	--move-best: oklch(0.5 0.094 175);
+	--move-excellent: oklch(0.5 0.13 145);
+	--move-good: oklch(0.48 0.06 240);
+	--move-inaccuracy: oklch(0.52 0.106 85);
+	--move-mistake: oklch(0.52 0.128 55);
+	--move-blunder: oklch(0.5 0.19 27);
+
+	/* Evaluation bar: white's and black's share; each is the text colour on the other. */
+	--eval-white: oklch(0.97 0 0);
+	--eval-black: oklch(0.27 0 0);
+
+	/* Board squares and overlays. */
+	--board-light: oklch(0.92 0.03 85);
+	--board-dark: oklch(0.6 0.07 60);
+	--board-highlight: oklch(0.85 0.14 105 / 0.6);
+	--board-check: oklch(0.6 0.2 27 / 0.75);
+	--board-hint: oklch(0.25 0.02 250 / 0.28);
+}
+
+.dark {
+	--background: oklch(0.17 0.008 250);
+	--foreground: oklch(0.95 0.004 250);
+	--card: oklch(0.21 0.01 250);
+	--card-foreground: oklch(0.95 0.004 250);
+	--popover: oklch(0.23 0.011 250);
+	--popover-foreground: oklch(0.95 0.004 250);
+	--primary: oklch(0.72 0.12 250);
+	--primary-foreground: oklch(0.17 0.02 250);
+	--secondary: oklch(0.27 0.012 250);
+	--secondary-foreground: oklch(0.95 0.004 250);
+	--muted: oklch(0.26 0.01 250);
+	--muted-foreground: oklch(0.72 0.012 250);
+	--accent: oklch(0.72 0.12 250);
+	--accent-foreground: oklch(0.17 0.02 250);
+	--destructive: oklch(0.7 0.16 25);
+	--border: oklch(0.3 0.01 250);
+	--input: oklch(0.52 0.015 250);
+	--ring: oklch(0.68 0.13 250);
+	--chart-1: oklch(0.7 0.13 250);
+	--chart-2: oklch(0.72 0.12 160);
+	--chart-3: oklch(0.78 0.12 75);
+	--chart-4: oklch(0.7 0.16 320);
+	--chart-5: oklch(0.7 0.16 27);
+	--sidebar: oklch(0.2 0.009 250);
+	--sidebar-foreground: oklch(0.95 0.004 250);
+	--sidebar-primary: oklch(0.72 0.12 250);
+	--sidebar-primary-foreground: oklch(0.17 0.02 250);
+	--sidebar-accent: oklch(0.28 0.012 250);
+	--sidebar-accent-foreground: oklch(0.95 0.004 250);
+	--sidebar-border: oklch(0.3 0.01 250);
+	--sidebar-ring: oklch(0.68 0.13 250);
+	--overlay: oklch(0 0 0 / 0.5);
+
+	--move-best: oklch(0.76 0.11 175);
+	--move-excellent: oklch(0.76 0.14 145);
+	--move-good: oklch(0.75 0.06 240);
+	--move-inaccuracy: oklch(0.8 0.13 85);
+	--move-mistake: oklch(0.76 0.13 55);
+	--move-blunder: oklch(0.7 0.17 25);
+
+	--eval-white: oklch(0.95 0 0);
+	--eval-black: oklch(0.12 0 0);
+
+	--board-light: oklch(0.86 0.03 85);
+	--board-dark: oklch(0.55 0.065 60);
+	--board-highlight: oklch(0.85 0.14 105 / 0.5);
+	--board-check: oklch(0.6 0.2 27 / 0.75);
+	--board-hint: oklch(0.15 0.02 250 / 0.35);
+}
+
+/* High contrast, light. Set by the OS preference (prefers-contrast: more) or by the user. */
+[data-contrast='more'] {
+	--background: oklch(1 0 0);
+	--foreground: oklch(0.15 0 0);
+	--card: oklch(1 0 0);
+	--card-foreground: oklch(0.15 0 0);
+	--popover: oklch(1 0 0);
+	--popover-foreground: oklch(0.15 0 0);
+	--primary: oklch(0.38 0.15 260);
+	--primary-foreground: oklch(1 0 0);
+	--secondary: oklch(0.92 0 0);
+	--secondary-foreground: oklch(0.15 0 0);
+	--muted: oklch(0.94 0 0);
+	--muted-foreground: oklch(0.3 0 0);
+	--accent: oklch(0.38 0.15 260);
+	--accent-foreground: oklch(1 0 0);
+	--destructive: oklch(0.38 0.15 27);
+	--border: oklch(0.45 0 0);
+	--input: oklch(0.3 0 0);
+	--ring: oklch(0.38 0.15 260);
+	--chart-1: oklch(0.4 0.16 260);
+	--chart-2: oklch(0.42 0.09 160);
+	--chart-3: oklch(0.45 0.09 75);
+	--chart-4: oklch(0.42 0.16 320);
+	--chart-5: oklch(0.42 0.16 27);
+	--sidebar: oklch(1 0 0);
+	--sidebar-foreground: oklch(0.15 0 0);
+	--sidebar-primary: oklch(0.38 0.15 260);
+	--sidebar-primary-foreground: oklch(1 0 0);
+	--sidebar-accent: oklch(0.92 0 0);
+	--sidebar-accent-foreground: oklch(0.15 0 0);
+	--sidebar-border: oklch(0.45 0 0);
+	--sidebar-ring: oklch(0.38 0.15 260);
+	--overlay: oklch(0 0 0 / 0.6);
+
+	--move-best: oklch(0.4 0.075 175);
+	--move-excellent: oklch(0.4 0.11 145);
+	--move-good: oklch(0.38 0.06 240);
+	--move-inaccuracy: oklch(0.42 0.085 85);
+	--move-mistake: oklch(0.42 0.1 55);
+	--move-blunder: oklch(0.42 0.16 27);
+
+	--eval-white: oklch(1 0 0);
+	--eval-black: oklch(0.15 0 0);
+
+	--board-light: oklch(0.95 0.02 85);
+	--board-dark: oklch(0.5 0.06 60);
+	--board-highlight: oklch(0.85 0.17 105 / 0.75);
+	--board-check: oklch(0.55 0.22 27 / 0.85);
+	--board-hint: oklch(0.15 0 0 / 0.5);
+}
+
+/* High contrast, dark. */
+.dark[data-contrast='more'] {
+	--background: oklch(0.1 0 0);
+	--foreground: oklch(1 0 0);
+	--card: oklch(0.1 0 0);
+	--card-foreground: oklch(1 0 0);
+	--popover: oklch(0.14 0 0);
+	--popover-foreground: oklch(1 0 0);
+	--primary: oklch(0.85 0.075 250);
+	--primary-foreground: oklch(0.1 0 0);
+	--secondary: oklch(0.25 0 0);
+	--secondary-foreground: oklch(1 0 0);
+	--muted: oklch(0.2 0 0);
+	--muted-foreground: oklch(0.88 0 0);
+	--accent: oklch(0.85 0.075 250);
+	--accent-foreground: oklch(0.1 0 0);
+	--destructive: oklch(0.8 0.11 25);
+	--border: oklch(0.7 0 0);
+	--input: oklch(0.8 0 0);
+	--ring: oklch(0.85 0.075 250);
+	--chart-1: oklch(0.82 0.09 250);
+	--chart-2: oklch(0.84 0.12 160);
+	--chart-3: oklch(0.88 0.12 85);
+	--chart-4: oklch(0.82 0.12 320);
+	--chart-5: oklch(0.8 0.11 27);
+	--sidebar: oklch(0.1 0 0);
+	--sidebar-foreground: oklch(1 0 0);
+	--sidebar-primary: oklch(0.85 0.075 250);
+	--sidebar-primary-foreground: oklch(0.1 0 0);
+	--sidebar-accent: oklch(0.25 0 0);
+	--sidebar-accent-foreground: oklch(1 0 0);
+	--sidebar-border: oklch(0.7 0 0);
+	--sidebar-ring: oklch(0.85 0.075 250);
+	--overlay: oklch(0 0 0 / 0.7);
+
+	--move-best: oklch(0.85 0.1 175);
+	--move-excellent: oklch(0.85 0.13 145);
+	--move-good: oklch(0.85 0.05 240);
+	--move-inaccuracy: oklch(0.88 0.12 85);
+	--move-mistake: oklch(0.84 0.1 55);
+	--move-blunder: oklch(0.8 0.11 25);
+
+	--eval-white: oklch(1 0 0);
+	--eval-black: oklch(0.1 0 0);
+
+	--board-light: oklch(0.9 0.02 85);
+	--board-dark: oklch(0.45 0.05 60);
+	--board-highlight: oklch(0.85 0.17 105 / 0.7);
+	--board-check: oklch(0.6 0.22 27 / 0.85);
+	--board-hint: oklch(0.1 0 0 / 0.55);
+}
+
+@theme inline {
+	--color-background: var(--background);
+	--color-foreground: var(--foreground);
+	--color-card: var(--card);
+	--color-card-foreground: var(--card-foreground);
+	--color-popover: var(--popover);
+	--color-popover-foreground: var(--popover-foreground);
+	--color-primary: var(--primary);
+	--color-primary-foreground: var(--primary-foreground);
+	--color-secondary: var(--secondary);
+	--color-secondary-foreground: var(--secondary-foreground);
+	--color-muted: var(--muted);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-accent: var(--accent);
+	--color-accent-foreground: var(--accent-foreground);
+	--color-destructive: var(--destructive);
+	--color-border: var(--border);
+	--color-input: var(--input);
+	--color-ring: var(--ring);
+	--color-chart-1: var(--chart-1);
+	--color-chart-2: var(--chart-2);
+	--color-chart-3: var(--chart-3);
+	--color-chart-4: var(--chart-4);
+	--color-chart-5: var(--chart-5);
+	--color-sidebar: var(--sidebar);
+	--color-sidebar-foreground: var(--sidebar-foreground);
+	--color-sidebar-primary: var(--sidebar-primary);
+	--color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+	--color-sidebar-accent: var(--sidebar-accent);
+	--color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+	--color-sidebar-border: var(--sidebar-border);
+	--color-sidebar-ring: var(--sidebar-ring);
+	--color-overlay: var(--overlay);
+
+	--color-move-best: var(--move-best);
+	--color-move-excellent: var(--move-excellent);
+	--color-move-good: var(--move-good);
+	--color-move-inaccuracy: var(--move-inaccuracy);
+	--color-move-mistake: var(--move-mistake);
+	--color-move-blunder: var(--move-blunder);
+	--color-eval-white: var(--eval-white);
+	--color-eval-black: var(--eval-black);
+	--color-board-light: var(--board-light);
+	--color-board-dark: var(--board-dark);
+	--color-board-highlight: var(--board-highlight);
+	--color-board-check: var(--board-check);
+	--color-board-hint: var(--board-hint);
+
+	/*
+	 * Deprecated aliases for the pre-design-system board and analysis page
+	 * (src/lib/board/Board.svelte, src/routes/+page.svelte), which are being rewritten.
+	 * Remove them once those files use the tokens above; see the TODO in eslint.config.js.
+	 */
+	--color-surface: var(--background);
+	--color-surface-raised: var(--card);
+	--color-ink: var(--foreground);
+	--color-ink-muted: var(--muted-foreground);
+	--color-square-light: var(--board-light);
+	--color-square-dark: var(--board-dark);
+	--color-square-highlight: var(--board-highlight);
+	--color-square-check: var(--board-check);
+	--color-move-dot: var(--board-hint);
+}
+
+@layer base {
+	* {
+		@apply border-border outline-ring;
+	}
+
+	html,
+	body {
+		height: 100%;
+	}
+
+	body {
+		@apply bg-background font-sans text-foreground antialiased;
 	}
 }
 
+/* Inner padding of a card, read by its header, content and footer: `card-spacing-6`. */
+@utility card-spacing-* {
+	--card-spacing: --value(--spacing-*);
+}
+
+/* Lets a child (such as a scroll viewport) clip to its parent's radius. */
+@utility rounded-inherit {
+	border-radius: inherit;
+}
+
+/* Reduced motion: no transitions or animations; spinners stop instead of flickering. */
 @media (prefers-reduced-motion: reduce) {
 	*,
 	*::before,
 	*::after {
-		transition-duration: 0ms !important;
-		animation-duration: 0ms !important;
+		transition-duration: 0.01ms !important;
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		scroll-behavior: auto !important;
 	}
-}
-
-html,
-body {
-	background: var(--color-surface);
-	color: var(--color-ink);
-	font-family: var(--font-sans);
-	height: 100%;
 }

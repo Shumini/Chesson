@@ -5,7 +5,9 @@
 		SIDEBAR_COOKIE_MAX_AGE,
 		SIDEBAR_COOKIE_NAME,
 		SIDEBAR_WIDTH,
-		SIDEBAR_WIDTH_ICON
+		SIDEBAR_WIDTH_ICON,
+		SIDEBAR_WIDTH_ICON_PADDED,
+		SIDEBAR_WIDTH_ICON_PADDED_BORDERED
 	} from './constants.ts';
 	import { setSidebar } from './context.svelte.ts';
 	import type { HTMLAttributes } from 'svelte/elements';
@@ -40,7 +42,7 @@
 <Tooltip.Provider delayDuration={0}>
 	<div
 		data-slot="sidebar-wrapper"
-		style="--sidebar-width: {SIDEBAR_WIDTH}; --sidebar-width-icon: {SIDEBAR_WIDTH_ICON}; {style}"
+		style="--sidebar-width: {SIDEBAR_WIDTH}; --sidebar-width-icon: {SIDEBAR_WIDTH_ICON}; --sidebar-width-icon-padded: {SIDEBAR_WIDTH_ICON_PADDED}; --sidebar-width-icon-padded-bordered: {SIDEBAR_WIDTH_ICON_PADDED_BORDERED}; {style}"
 		class={cn('group/sidebar-wrapper flex min-h-svh w-full has-data-[variant=inset]:bg-sidebar', className)}
 		bind:this={ref}
 		{...restProps}
