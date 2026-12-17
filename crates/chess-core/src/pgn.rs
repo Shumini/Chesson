@@ -169,20 +169,56 @@ impl Visitor for GameBuilder {
 }
 
 /// Parse a `[%clk h:mm:ss(.f)]` annotation into milliseconds.
+///
+/// Comments are untrusted text, so anything that is not plain digits, has
+/// minutes or seconds of 60 or more, or does not fit in a `u64` of
+/// milliseconds yields `None` instead of a guessed or wrapped value.
 fn parse_clock(comment: &str) -> Option<u64> {
     let start = comment.find("[%clk")? + "[%clk".len();
     let rest = comment.get(start..)?.trim_start();
     let end = rest.find(']')?;
-    let mut parts = rest.get(..end)?.trim().split(':').rev();
-    let secs: f64 = parts.next()?.parse().ok()?;
-    let mins: u64 = parts.next().map_or(Some(0), |p| p.parse().ok())?;
-    let hours: u64 = parts.next().map_or(Some(0), |p| p.parse().ok())?;
-    if !(0.0..60.0).contains(&secs) {
+    let fields: Vec<&str> = rest.get(..end)?.trim().split(':').collect();
+    let (hours, mins, secs) = match fields.as_slice() {
+        [h, m, s] => (whole_number(h)?, whole_number(m)?, *s),
+        [m, s] => (0, whole_number(m)?, *s),
+        [s] => (0, 0, *s),
+        _ => return None,
+    };
+    if fields.len() == 3 && mins >= 60 {
         return None;
     }
+    hours
+        .checked_mul(3_600_000)?
+        .checked_add(mins.checked_mul(60_000)?)?
+        .checked_add(seconds_ms(secs)?)
+}
+
+fn is_digits(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// A non-negative integer written with ASCII digits only.
+fn whole_number(text: &str) -> Option<u64> {
+    if is_digits(text) {
+        text.parse().ok()
+    } else {
+        None
+    }
+}
+
+/// Seconds below 60 with an optional fraction, e.g. `07` or `58.5`, in milliseconds.
+fn seconds_ms(text: &str) -> Option<u64> {
+    let (whole, fraction) = text.split_once('.').unwrap_or((text, "0"));
+    if !is_digits(whole) || !is_digits(fraction) {
+        return None;
+    }
+    let secs: f64 = text.parse().ok()?;
+    if secs >= 60.0 {
+        return None;
+    }
+    // In range: 0 <= secs < 60, so the product is at most 60 000.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let secs_ms = (secs * 1000.0).round() as u64;
-    Some((hours * 3600 + mins * 60) * 1000 + secs_ms)
+    Some((secs * 1000.0).round() as u64)
 }
 
 /// Parse every game in a PGN text. Each game succeeds or fails on its own,
@@ -200,6 +236,7 @@ pub fn parse_pgn(text: &str) -> Vec<Result<ParsedGame, CoreError>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
 
     const SAMPLE: &str = r#"[Event "Casual"]
 [White "Alice"]
@@ -248,6 +285,26 @@ mod tests {
     }
 
     #[test]
+    fn clock_parser_rejects_out_of_range_values() {
+        assert_eq!(parse_clock("[%clk 18446744073709551615:00:00]"), None);
+        assert_eq!(parse_clock("[%clk 5124095576030431:00:00]"), None);
+        assert_eq!(parse_clock("[%clk 0:18446744073709551615:00]"), None);
+        assert_eq!(parse_clock("[%clk 0:99:00]"), None, "minutes past 59");
+        assert_eq!(parse_clock("[%clk 1:2:3:4]"), None, "too many fields");
+        for bad in ["inf", "NaN", "1e1", "-0", "+5", "", "1.2.3"] {
+            assert_eq!(parse_clock(&format!("[%clk 0:00:{bad}]")), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn huge_clock_in_a_game_is_ignored() {
+        let games = parse_pgn("1. e4 { [%clk 99999999999999:00:00] } e5 { [%clk 0:00:07] } *");
+        let g = games[0].as_ref().unwrap();
+        assert_eq!(g.moves[0].clock_ms, None);
+        assert_eq!(g.moves[1].clock_ms, Some(7_000));
+    }
+
+    #[test]
     fn garbage_never_panics() {
         for text in [
             "",
@@ -258,6 +315,58 @@ mod tests {
             "\u{0}\u{1}",
         ] {
             let _ = parse_pgn(text);
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn clock_parser_never_panics(text in "\\PC*") {
+            let _ = parse_clock(&text);
+            let _ = parse_clock(&format!("[%clk {text}]"));
+        }
+
+        #[test]
+        fn clock_fields_round_trip_or_are_rejected(
+            hours in prop_oneof![0u64..1000, any::<u64>()],
+            mins in 0u64..120,
+            secs in 0u64..120,
+            tenths in 0u64..10,
+        ) {
+            let parsed = parse_clock(&format!("[%clk {hours}:{mins:02}:{secs:02}.{tenths}]"));
+            let expected = if mins < 60 && secs < 60 {
+                hours
+                    .checked_mul(3_600_000)
+                    .and_then(|ms| ms.checked_add(mins * 60_000 + secs * 1000 + tenths * 100))
+            } else {
+                None
+            };
+            prop_assert_eq!(parsed, expected);
+        }
+
+        #[test]
+        fn pgn_parser_never_panics(text in "\\PC*") {
+            let _ = parse_pgn(&text);
+        }
+
+        #[test]
+        fn pgn_like_garbage_never_panics(
+            tokens in proptest::collection::vec(
+                prop_oneof![
+                    Just("[Event \"x\"]\n".to_owned()),
+                    Just("[FEN \"".to_owned()),
+                    Just("1. e4 ".to_owned()),
+                    Just("e5 ".to_owned()),
+                    Just("{ [%clk ".to_owned()),
+                    Just("} ".to_owned()),
+                    Just("( ".to_owned()),
+                    Just(") ".to_owned()),
+                    Just("1-0\n\n".to_owned()),
+                    "[0-9:.]{0,30}",
+                ],
+                0..40,
+            )
+        ) {
+            let _ = parse_pgn(&tokens.concat());
         }
     }
 }
