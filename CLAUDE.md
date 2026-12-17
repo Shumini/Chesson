@@ -32,6 +32,9 @@ The master plan is the "Chesson: local-first Rust chess app plan" doc; ADRs in `
 | Everything CI checks | `just check` |
 | Rust only | `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` |
 | UI only | `pnpm format:check && pnpm check && pnpm lint && pnpm test` |
+| Storybook (components, tokens) | `just storybook` (<http://localhost:6006>) |
+| Storybook tests (every story in all four themes, with axe) | `pnpm --filter @chesson/ui test:storybook`; set `CHROME_PATH` to use an installed Chrome |
+| Build Storybook | `pnpm --filter @chesson/ui build-storybook` |
 | Regenerate TS bindings | `just bindings` |
 | Format all | `just fmt` |
 | Build installers | `pnpm build` |
