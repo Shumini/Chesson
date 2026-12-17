@@ -1,2 +1,2 @@
-export { default as Board } from './board/Board.svelte';
+export { default as Chessboard } from './board/Chessboard.svelte';
 export * from './chess/fen.ts';

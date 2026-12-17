@@ -1,0 +1,365 @@
+<!--
+  Chessboard. Chessground (the Lichess board) draws the position and handles mouse, touch and drag.
+  A transparent ARIA grid on top keeps the board playable by keyboard and screen reader.
+  The board never decides legality: `dests` are the legal moves from Rust's `legalMoves`.
+-->
+<script lang="ts">
+	import '@lichess-org/chessground/assets/chessground.base.css';
+	import '#lib/board/chessboard.css';
+	import '#lib/board/pieces-cburnett.css';
+	import { Chessground } from '@lichess-org/chessground';
+	import type { Api } from '@lichess-org/chessground/api';
+	import type { Config } from '@lichess-org/chessground/config';
+	import type { DrawShape } from '@lichess-org/chessground/draw';
+	import type { Key } from '@lichess-org/chessground/types';
+	import { tick, untrack } from 'svelte';
+	import type { Attachment } from 'svelte/attachments';
+	import { prefersReducedMotion } from 'svelte/motion';
+	import { navigateSquare, toRows } from '#lib/board/keyboard.ts';
+	import {
+		promotionChoices,
+		targetsFrom,
+		toCgColor,
+		toDests,
+		toLastMove,
+		type LegalMove,
+		type PromotionRole
+	} from '#lib/board/moves.ts';
+	import {
+		describeSquare,
+		isSquare,
+		orderedSquares,
+		pieceName,
+		piecesFromFen,
+		sideToMove,
+		type Color,
+		type Square
+	} from '#lib/chess/fen.ts';
+
+	interface Props {
+		/** Position to show, as FEN. */
+		fen: string;
+		/** Side shown at the bottom. */
+		orientation?: Color;
+		/** Legal moves Rust's `legalMoves` returned for this `fen`; empty while unknown. */
+		dests?: readonly LegalMove[];
+		/** Squares of the move that led to this position, highlighted on the board. */
+		lastMove?: { from: string; to: string } | null;
+		/** Whether the side to move is in check. */
+		check?: boolean;
+		/** Side to move; read from the FEN when not given. */
+		turnColor?: Color;
+		/** Allow no moves, by pointer or keyboard. The board can still be explored and arrows drawn. */
+		viewOnly?: boolean;
+		/** Arrows and circles drawn by the app, such as engine lines. Users can draw their own with right-click. */
+		shapes?: DrawShape[];
+		/**
+		 * Called for each move the user makes, after any promotion choice. The piece stays where it was
+		 * dropped until the returned value (or promise) settles; then the board shows `fen` again, so a
+		 * move the app rejects snaps back.
+		 */
+		onmove?: (orig: Square, dest: Square, promotion?: PromotionRole) => unknown;
+	}
+
+	let {
+		fen,
+		orientation = 'w',
+		dests = [],
+		lastMove = null,
+		check = false,
+		turnColor,
+		viewOnly = false,
+		shapes = [],
+		onmove
+	}: Props = $props();
+
+	const uid = $props.id();
+	const ROLE_LABELS: Record<PromotionRole, string> = {
+		q: 'Queen',
+		r: 'Rook',
+		b: 'Bishop',
+		n: 'Knight'
+	};
+
+	let gridEl = $state<HTMLDivElement>();
+	let api: Api | undefined;
+
+	let cursor = $state<Square>('e2');
+	let feedback = $state('');
+
+	// Half-made moves belong to the position they started in; a new `fen` drops them.
+	let picked = $state<{ fen: string; square: Square } | null>(null);
+	let pendingPromotion = $state<{
+		fen: string;
+		orig: Square;
+		dest: Square;
+		choices: PromotionRole[];
+		color: Color;
+	} | null>(null);
+	const selected = $derived(picked?.fen === fen ? picked.square : null);
+	const promotion = $derived(pendingPromotion?.fen === fen ? pendingPromotion : null);
+
+	const turn = $derived(turnColor ?? sideToMove(fen));
+	const pieces = $derived(piecesFromFen(fen));
+	const rows = $derived(toRows(orderedSquares(orientation)));
+	const targets = $derived(new Set(selected ? targetsFrom(dests, selected) : []));
+
+	function positionConfig(): Config {
+		return { fen, turnColor: toCgColor(turn), check, lastMove: toLastMove(lastMove) };
+	}
+
+	function movableConfig(): Config {
+		return { movable: { color: viewOnly ? undefined : toCgColor(turn), dests: toDests(dests) } };
+	}
+
+	// Chessground is created once on its element and only reconfigured afterwards.
+	const chessground: Attachment<HTMLElement> = (element) => {
+		const ground = untrack(() =>
+			Chessground(element, {
+				...positionConfig(),
+				orientation: toCgColor(orientation),
+				coordinates: true,
+				disableContextMenu: true,
+				blockTouchScroll: true,
+				animation: { enabled: !prefersReducedMotion.current, duration: 200 },
+				highlight: { lastMove: true, check: true },
+				movable: {
+					free: false,
+					color: viewOnly ? undefined : toCgColor(turn),
+					dests: toDests(dests),
+					showDests: true,
+					events: { after: onBoardMove }
+				},
+				premovable: { enabled: false },
+				drawable: { enabled: true, visible: true, autoShapes: $state.snapshot(shapes) as DrawShape[] },
+				events: { select: syncSelection }
+			})
+		);
+		api = ground;
+		return () => {
+			ground.destroy();
+			api = undefined;
+		};
+	};
+
+	// A new position also drops chessground's own selection.
+	let shownFen: string | undefined;
+	$effect(() => {
+		const config = positionConfig();
+		if (config.fen !== shownFen) api?.selectSquare(null);
+		shownFen = config.fen;
+		api?.set(config);
+	});
+
+	$effect(() => {
+		const config = movableConfig();
+		api?.set(config);
+	});
+
+	$effect(() => {
+		const color = toCgColor(orientation);
+		untrack(() => {
+			if (!api || api.state.orientation === color) return;
+			api.set({ orientation: color });
+			// Flipping drops chessground's selection and moves squares under the grid cells:
+			// keep the picked-up piece and the keyboard focus on the same squares.
+			if (selected) api.selectSquare(selected);
+			if (gridEl?.contains(document.activeElement)) focusCell(cursor);
+		});
+	});
+
+	$effect(() => {
+		api?.set({ animation: { enabled: !prefersReducedMotion.current } });
+	});
+
+	$effect(() => {
+		api?.setAutoShapes($state.snapshot(shapes) as DrawShape[]);
+	});
+
+	function modalWhile(open: boolean): Attachment<HTMLDialogElement> {
+		return (dialog) => {
+			if (open && !dialog.open) dialog.showModal();
+			else if (!open && dialog.open) dialog.close();
+		};
+	}
+
+	/** Show `fen` and Rust's legal moves again, undoing anything chessground did on its own. */
+	function resync() {
+		api?.set({ ...positionConfig(), ...movableConfig() });
+	}
+
+	function syncSelection() {
+		const key = api?.state.selected;
+		picked = key && isSquare(key) ? { fen, square: key } : null;
+	}
+
+	function announce(message: string) {
+		feedback = '';
+		void tick().then(() => (feedback = message));
+	}
+
+	// True while the app checks a move; the board waits for its answer before taking another.
+	let checking = false;
+
+	function commit(orig: Square, dest: Square, role?: PromotionRole) {
+		checking = true;
+		void Promise.resolve(onmove?.(orig, dest, role)).finally(() => {
+			checking = false;
+			resync();
+		});
+	}
+
+	// Chessground has moved the piece on its own board; ask for a promotion piece if Rust needs one.
+	function onBoardMove(orig: Key, dest: Key) {
+		picked = null;
+		if (!isSquare(orig) || !isSquare(dest)) return;
+		const choices = promotionChoices(dests, orig, dest);
+		if (choices.length > 0) pendingPromotion = { fen, orig, dest, choices, color: turn };
+		else commit(orig, dest);
+	}
+
+	function choosePromotion(role: PromotionRole) {
+		if (!promotion) return;
+		const { orig, dest } = promotion;
+		pendingPromotion = null;
+		commit(orig, dest, role);
+	}
+
+	// Escape, or the dialog closing any other way, puts the pawn back.
+	function cancelPromotion() {
+		if (!promotion) return;
+		pendingPromotion = null;
+		resync();
+		announce('Promotion cancelled.');
+	}
+
+	function focusCell(square: Square) {
+		gridEl?.querySelector<HTMLElement>(`[data-square="${square}"]`)?.focus();
+	}
+
+	function clearSelection() {
+		api?.selectSquare(null);
+		syncSelection();
+		announce('Selection cleared.');
+	}
+
+	function capitalized(text: string): string {
+		return text.charAt(0).toUpperCase() + text.slice(1);
+	}
+
+	/** Enter or Space on a square: pick up a piece, or move the picked-up piece there. */
+	function activate(square: Square) {
+		if (!api || checking || promotion) return;
+		if (viewOnly) return announce('Moves are disabled on this board.');
+		const current = api.state.selected && isSquare(api.state.selected) ? api.state.selected : null;
+		if (current === square) return clearSelection();
+		if (current && targetsFrom(dests, current).includes(square)) {
+			// Chessground plays the move and reports it through onBoardMove, exactly like a click.
+			api.selectSquare(square);
+			syncSelection();
+			return;
+		}
+		const piece = pieces.get(square);
+		const moves = targetsFrom(dests, square);
+		if (piece && moves.length > 0) {
+			api.selectSquare(square);
+			syncSelection();
+			return announce(
+				`${capitalized(pieceName(piece))} on ${square} selected. Moves to ${moves.join(', ')}.`
+			);
+		}
+		if (current) return announce(`${square} is not a legal move.`);
+		if (dests.length === 0) return announce('No legal moves are available.');
+		if (piece?.color === turn) return announce(`${capitalized(pieceName(piece))} on ${square} cannot move.`);
+		announce(`No ${turn === 'w' ? 'white' : 'black'} piece to move on ${square}.`);
+	}
+
+	function onCellKeydown(event: KeyboardEvent, square: Square) {
+		if (event.altKey) return;
+		const next = navigateSquare(square, event, orientation);
+		if (next) {
+			event.preventDefault();
+			cursor = next;
+			focusCell(next);
+		} else if (event.key === 'Enter' || event.key === ' ') {
+			event.preventDefault();
+			activate(square);
+		} else if (event.key === 'Escape' && selected) {
+			event.preventDefault();
+			clearSelection();
+		}
+	}
+
+	function cellLabel(square: Square): string {
+		const marks = [
+			describeSquare(square, pieces.get(square)),
+			selected === square ? 'selected' : '',
+			targets.has(square) ? 'legal move' : ''
+		];
+		return marks.filter(Boolean).join(', ');
+	}
+</script>
+
+<div
+	class="chessboard pieces-cburnett relative isolate aspect-square w-full select-none"
+	data-view-only={viewOnly || undefined}
+>
+	<!-- Chessground's own DOM is visual only; the grid below is what assistive technology reads. -->
+	<div class="cg-wrap" aria-hidden="true" {@attach chessground}></div>
+
+	<div
+		bind:this={gridEl}
+		role="grid"
+		aria-label="Chessboard, {turn === 'w' ? 'white' : 'black'} to move"
+		aria-describedby="{uid}-help"
+		class="pointer-events-none absolute inset-0 z-10 flex flex-col"
+	>
+		<!-- Cells are positional: flipping the board moves squares through them, so they are keyed by index. -->
+		{#each rows as row, r (r)}
+			<div role="row" class="flex flex-1">
+				{#each row as square, c (c)}
+					<div
+						role="gridcell"
+						tabindex={square === cursor ? 0 : -1}
+						data-square={square}
+						class="board-cell flex-1"
+						onfocus={() => (cursor = square)}
+						onkeydown={(event) => onCellKeydown(event, square)}
+						onclick={() => activate(square)}
+					>
+						<span class="sr-only">{cellLabel(square)}</span>
+					</div>
+				{/each}
+			</div>
+		{/each}
+	</div>
+
+	<p id="{uid}-help" class="sr-only">
+		Use the arrow keys to move between squares. Press Enter or Space on a piece to pick it up, then on a
+		square to move it there. Escape puts it back.
+	</p>
+	<p class="sr-only" role="status" aria-live="polite">{feedback}</p>
+
+	<dialog
+		{@attach modalWhile(promotion !== null)}
+		aria-labelledby="{uid}-promotion"
+		class="m-auto rounded-lg bg-surface-raised p-4 text-ink shadow-lg backdrop:bg-black/40"
+		onclose={cancelPromotion}
+	>
+		{#if promotion}
+			<h2 id="{uid}-promotion" class="mb-3 text-sm font-semibold">Promote pawn to</h2>
+			<div class="flex gap-2">
+				{#each promotion.choices as role (role)}
+					<button
+						type="button"
+						class="size-16 rounded-md ring-1 ring-ink/15 hover:bg-square-highlight focus-visible:ring-4 focus-visible:ring-accent focus-visible:outline-none"
+						aria-label={ROLE_LABELS[role]}
+						onclick={() => choosePromotion(role)}
+					>
+						<img src="/pieces/cburnett/{promotion.color}{role.toUpperCase()}.svg" alt="" class="size-full" />
+					</button>
+				{/each}
+			</div>
+		{/if}
+	</dialog>
+</div>
