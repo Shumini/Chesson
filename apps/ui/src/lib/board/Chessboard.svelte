@@ -88,17 +88,22 @@
 	let cursor = $state<Square>('e2');
 	let feedback = $state('');
 
-	// Half-made moves belong to the position they started in; a new `fen` drops them.
-	let picked = $state<{ fen: string; square: Square } | null>(null);
-	let pendingPromotion = $state<{
-		fen: string;
+	interface PendingPromotion {
 		orig: Square;
 		dest: Square;
 		choices: PromotionRole[];
 		color: Color;
-	} | null>(null);
-	const selected = $derived(picked?.fen === fen ? picked.square : null);
-	const promotion = $derived(pendingPromotion?.fen === fen ? pendingPromotion : null);
+	}
+
+	/** Always null. As the value of a writable `$derived`, it resets that state whenever `position` changes. */
+	function noneFor(_position: string): null {
+		return null;
+	}
+
+	// Half-made moves belong to the position they started in. These are writable deriveds: every new
+	// `fen` resets them, also when the game later comes back to the position they were made in.
+	let selected = $derived<Square | null>(noneFor(fen));
+	let promotion = $derived<PendingPromotion | null>(noneFor(fen));
 
 	const turn = $derived(turnColor ?? sideToMove(fen));
 	const pieces = $derived(piecesFromFen(fen));
@@ -191,7 +196,7 @@
 
 	function syncSelection() {
 		const key = api?.state.selected;
-		picked = key && isSquare(key) ? { fen, square: key } : null;
+		selected = key && isSquare(key) ? key : null;
 	}
 
 	function announce(message: string) {
@@ -212,24 +217,24 @@
 
 	// Chessground has moved the piece on its own board; ask for a promotion piece if Rust needs one.
 	function onBoardMove(orig: Key, dest: Key) {
-		picked = null;
+		selected = null;
 		if (!isSquare(orig) || !isSquare(dest)) return;
 		const choices = promotionChoices(dests, orig, dest);
-		if (choices.length > 0) pendingPromotion = { fen, orig, dest, choices, color: turn };
+		if (choices.length > 0) promotion = { orig, dest, choices, color: turn };
 		else commit(orig, dest);
 	}
 
 	function choosePromotion(role: PromotionRole) {
 		if (!promotion) return;
 		const { orig, dest } = promotion;
-		pendingPromotion = null;
+		promotion = null;
 		commit(orig, dest, role);
 	}
 
 	// Escape, or the dialog closing any other way, puts the pawn back.
 	function cancelPromotion() {
 		if (!promotion) return;
-		pendingPromotion = null;
+		promotion = null;
 		resync();
 		announce('Promotion cancelled.');
 	}

@@ -4,6 +4,7 @@
 	import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 	import Chessboard from '#lib/board/Chessboard.svelte';
 	import { CHECK, OPEN_GAME, PROMOTION, START } from './chessboard-positions.ts';
+	import ChessboardPositions from './ChessboardPositions.svelte';
 
 	const { Story } = defineMeta({
 		title: 'Board/Chessboard',
@@ -95,6 +96,28 @@
 		await expect(args.onmove).not.toHaveBeenCalled();
 	}}
 />
+
+<!-- A new position cancels the promotion, and coming back to the old one does not reopen it. -->
+<Story
+	name="Promotion dropped by a new position"
+	play={async ({ args, canvasElement }) => {
+		const canvas = within(canvasElement);
+		canvas.getByRole('gridcell', { name: /^e7\b/ }).focus();
+		await userEvent.keyboard('{Enter}{ArrowUp}{Enter}');
+		await canvas.findByRole('dialog', { name: 'Promote pawn to' });
+		await userEvent.keyboard('n');
+		await waitFor(() => expect(canvas.queryByRole('dialog')).not.toBeInTheDocument());
+		await expect(canvas.getByRole('grid')).toHaveAccessibleName('Chessboard, white to move');
+		await userEvent.click(canvas.getByRole('button', { name: 'Next position' }));
+		await expect(canvas.getByRole('gridcell', { name: 'e7, white pawn' })).toBeInTheDocument();
+		await expect(canvas.queryByRole('dialog')).not.toBeInTheDocument();
+		await expect(args.onmove).not.toHaveBeenCalled();
+	}}
+>
+	{#snippet template(args)}
+		<ChessboardPositions {...args} positions={[PROMOTION, START]} />
+	{/snippet}
+</Story>
 
 <Story
 	name="View only"
