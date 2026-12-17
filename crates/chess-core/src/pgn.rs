@@ -27,6 +27,8 @@ pub struct ParsedGame {
     /// Tag pairs in file order, e.g. `("White", "Carlsen")`.
     pub headers: Vec<(String, String)>,
     pub start_fen: String,
+    /// Zobrist key of the start position, comparable with [`Ply::key_after`].
+    pub start_key: u64,
     pub moves: Vec<Ply>,
     /// `1-0`, `0-1`, `1/2-1/2` or `*`.
     pub result: String,
@@ -51,6 +53,7 @@ struct Tags {
 struct Movetext {
     headers: Vec<(String, String)>,
     start_fen: String,
+    start_key: u64,
     pos: Chess,
     moves: Vec<Ply>,
     result: String,
@@ -89,6 +92,7 @@ impl Visitor for GameBuilder {
             Ok(pos) => ControlFlow::Continue(Movetext {
                 headers: tags.headers,
                 start_fen,
+                start_key: key_of(&pos),
                 pos,
                 moves: Vec::new(),
                 result: "*".to_owned(),
@@ -162,6 +166,7 @@ impl Visitor for GameBuilder {
         Ok(ParsedGame {
             headers: mt.headers,
             start_fen: mt.start_fen,
+            start_key: mt.start_key,
             moves: mt.moves,
             result,
         })
@@ -293,6 +298,7 @@ mod tests {
 
         let g = games[2].as_ref().unwrap();
         assert_eq!(g.moves[0].uci, "e1g1");
+        assert_eq!(g.start_key, crate::position_key(&g.start_fen).unwrap());
     }
 
     #[test]

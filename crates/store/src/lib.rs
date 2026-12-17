@@ -144,12 +144,14 @@ impl Store {
             let mut stmt = tx.prepare_cached(
                 "INSERT INTO game_positions (game_id, ply, key) VALUES (?1, ?2, ?3)",
             )?;
-            for (ply, mv) in p.moves.iter().enumerate() {
+            // Ply 0 is the start position, so games can be found from it too.
+            let keys = std::iter::once(p.start_key).chain(p.moves.iter().map(|m| m.key_after));
+            for (ply, key) in keys.enumerate() {
                 // SQLite integers are signed; store the key's bits unchanged.
                 stmt.execute(params![
                     id,
-                    i64::try_from(ply + 1).unwrap_or(i64::MAX),
-                    i64::from_ne_bytes(mv.key_after.to_ne_bytes())
+                    i64::try_from(ply).unwrap_or(i64::MAX),
+                    i64::from_ne_bytes(key.to_ne_bytes())
                 ])?;
             }
         }
@@ -233,6 +235,39 @@ mod tests {
 
         let key = position_key(&parsed.moves[3].fen_after).unwrap();
         assert_eq!(store.games_reaching(key).unwrap(), vec![id]);
+    }
+
+    #[test]
+    fn start_positions_are_indexed() {
+        let mut store = Store::open_in_memory().unwrap();
+        let standard = parse_pgn(PGN).remove(0).unwrap();
+        let from_fen_pgn = "[FEN \"4k3/8/8/8/8/8/8/4K2R w K - 0 1\"]\n[SetUp \"1\"]\n\n1. O-O *\n";
+        let from_fen = parse_pgn(from_fen_pgn).remove(0).unwrap();
+        let empty_pgn = "[Event \"No moves\"]\n\n*\n";
+        let empty = parse_pgn(empty_pgn).remove(0).unwrap();
+        let mut insert = |source_id, pgn, parsed| {
+            let g = NewGame {
+                source: "pgn",
+                source_id,
+                pgn,
+                parsed,
+            };
+            let Inserted::New(id) = store.insert_game(&g).unwrap() else {
+                panic!("expected new")
+            };
+            id
+        };
+        let standard_id = insert("standard", PGN, &standard);
+        let fen_id = insert("fen", from_fen_pgn, &from_fen);
+        let empty_id = insert("empty", empty_pgn, &empty);
+
+        let start = position_key(chesson_core::STARTING_FEN).unwrap();
+        assert_eq!(
+            store.games_reaching(start).unwrap(),
+            vec![standard_id, empty_id]
+        );
+        let custom = position_key(&from_fen.start_fen).unwrap();
+        assert_eq!(store.games_reaching(custom).unwrap(), vec![fen_id]);
     }
 
     #[test]
