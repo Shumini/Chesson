@@ -14,6 +14,10 @@
 	theme={mode.current}
 	class="toaster group"
 	style="--normal-bg: var(--popover); --normal-text: var(--popover-foreground); --normal-border: var(--border); --border-radius: var(--radius-md);"
+	toastOptions={{
+		// svelte-sonner hard-codes the description colour per theme; `!` lets the token win.
+		classes: { description: 'text-muted-foreground!' }
+	}}
 	{...restProps}
 >
 	{#snippet loadingIcon()}

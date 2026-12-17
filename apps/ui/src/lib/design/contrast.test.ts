@@ -22,10 +22,10 @@ const dark = block('.dark');
 const hc = block("[data-contrast='more']");
 const hcDark = block(".dark[data-contrast='more']");
 const themes = {
-	light: { vars: root, text: 4.5, ui: 3 },
-	dark: { vars: { ...root, ...dark }, text: 4.5, ui: 3 },
-	'high contrast': { vars: { ...root, ...hc }, text: 7, ui: 4.5 },
-	'high contrast dark': { vars: { ...root, ...dark, ...hc, ...hcDark }, text: 7, ui: 4.5 }
+	light: { vars: root, dark: false, text: 4.5, ui: 3 },
+	dark: { vars: { ...root, ...dark }, dark: true, text: 4.5, ui: 3 },
+	'high contrast': { vars: { ...root, ...hc }, dark: false, text: 7, ui: 4.5 },
+	'high contrast dark': { vars: { ...root, ...dark, ...hc, ...hcDark }, dark: true, text: 7, ui: 4.5 }
 };
 
 const toRgb = converter('rgb');
@@ -46,43 +46,58 @@ function resolve(vars: Record<string, string>, spec: string, under?: Rgb): Rgb {
 const surfaces = ['background', 'card', 'popover'];
 const moveLabels = ['best', 'excellent', 'good', 'inaccuracy', 'mistake', 'blunder'];
 
-/** [foreground, background] pairs that carry text. A translucent background sits on `background`. */
-const textPairs: [string, string][] = [
-	...surfaces.map((s): [string, string] => [`${s === 'background' ? '' : `${s}-`}foreground`, s]),
-	['primary-foreground', 'primary'],
-	['primary-foreground', 'primary/90'],
-	['primary', 'background'],
-	['secondary-foreground', 'secondary'],
-	['secondary-foreground', 'secondary/80'],
-	['muted-foreground', 'muted'],
-	...surfaces.map((s): [string, string] => ['muted-foreground', s]),
-	['accent-foreground', 'accent'],
-	['destructive', 'background'],
-	['destructive', 'card'],
-	['destructive', 'destructive/10'],
-	['destructive', 'destructive/20'],
-	['background', 'foreground'],
-	['sidebar-foreground', 'sidebar'],
-	['muted-foreground', 'sidebar'],
-	['sidebar-accent-foreground', 'sidebar-accent'],
-	['sidebar-primary-foreground', 'sidebar-primary'],
-	...moveLabels.flatMap((label) => surfaces.map((s): [string, string] => [`move-${label}`, s])),
-	['eval-black', 'eval-white']
+/** [foreground, background, surface under a translucent background]. */
+type Pair = [string, string, string];
+const on = (fg: string, bg: string): Pair => [fg, bg, 'background'];
+/** A translucent background (`token/opacity`) is checked over every surface it can sit on. */
+const overSurfaces = (fg: string, bg: string): Pair[] => surfaces.map((s): Pair => [fg, bg, s]);
+
+/** Pairs that carry text, including the translucent hover and dark-mode fills the components use. */
+const textPairs: Pair[] = [
+	...surfaces.map((s) => on(`${s === 'background' ? '' : `${s}-`}foreground`, s)),
+	on('primary-foreground', 'primary'),
+	...overSurfaces('primary-foreground', 'primary/90'),
+	...surfaces.map((s) => on('primary', s)),
+	on('secondary-foreground', 'secondary'),
+	...overSurfaces('secondary-foreground', 'secondary/80'),
+	on('muted-foreground', 'muted'),
+	...surfaces.map((s) => on('muted-foreground', s)),
+	on('accent-foreground', 'accent'),
+	...surfaces.map((s) => on('destructive', s)),
+	...overSurfaces('destructive', 'destructive/10'),
+	...overSurfaces('destructive', 'destructive/20'),
+	on('background', 'foreground'),
+	on('sidebar-foreground', 'sidebar'),
+	on('muted-foreground', 'sidebar'),
+	on('sidebar-accent-foreground', 'sidebar-accent'),
+	on('sidebar-primary-foreground', 'sidebar-primary'),
+	...moveLabels.flatMap((label) => surfaces.map((s) => on(`move-${label}`, s))),
+	on('eval-black', 'eval-white')
 ];
 
-/** [mark, surface] pairs for UI boundaries and graphics (WCAG 1.4.11). */
-const uiPairs: [string, string][] = [
-	...surfaces.map((s): [string, string] => ['input', s]),
-	...surfaces.map((s): [string, string] => ['ring', s]),
-	['sidebar-ring', 'sidebar'],
-	['board-dark', 'board-light'],
-	...[1, 2, 3, 4, 5].map((n): [string, string] => [`chart-${n}`, 'background'])
+/** Fills that only light themes use (keyboard hints in tooltips). */
+const lightTextPairs: Pair[] = [['background', 'background/20', 'foreground']];
+
+/** Fills that only dark themes use (`dark:` variants in the components). */
+const darkTextPairs: Pair[] = [
+	...overSurfaces('foreground', 'muted/50'),
+	...overSurfaces('foreground', 'input/30'),
+	...overSurfaces('foreground', 'input/50'),
+	['background', 'background/10', 'foreground']
+];
+
+/** Pairs for UI boundaries and graphics (WCAG 1.4.11). */
+const uiPairs: Pair[] = [
+	...surfaces.map((s) => on('input', s)),
+	...surfaces.map((s) => on('ring', s)),
+	on('sidebar-ring', 'sidebar'),
+	on('board-dark', 'board-light'),
+	...[1, 2, 3, 4, 5].map((n) => on(`chart-${n}`, 'background'))
 ];
 
 describe.each(Object.entries(themes))('%s theme', (_name, theme) => {
-	const page = resolve(theme.vars, 'background');
-	const ratio = (fg: string, bg: string) => {
-		const back = resolve(theme.vars, bg, page);
+	const ratio = (fg: string, bg: string, under: string) => {
+		const back = resolve(theme.vars, bg, resolve(theme.vars, under));
 		return wcagContrast(resolve(theme.vars, fg, back), back);
 	};
 
@@ -93,11 +108,14 @@ describe.each(Object.entries(themes))('%s theme', (_name, theme) => {
 		expect(outside).toEqual([]);
 	});
 
-	it.each(textPairs)(`text --%s on --%s reaches ${theme.text}:1`, (fg, bg) => {
-		expect(ratio(fg, bg)).toBeGreaterThanOrEqual(theme.text);
-	});
+	it.each([...textPairs, ...(theme.dark ? darkTextPairs : lightTextPairs)])(
+		`text --%s on --%s (over --%s) reaches ${theme.text}:1`,
+		(fg, bg, under) => {
+			expect(ratio(fg, bg, under)).toBeGreaterThanOrEqual(theme.text);
+		}
+	);
 
-	it.each(uiPairs)(`--%s against --%s reaches ${theme.ui}:1`, (fg, bg) => {
-		expect(ratio(fg, bg)).toBeGreaterThanOrEqual(theme.ui);
+	it.each(uiPairs)(`--%s against --%s (over --%s) reaches ${theme.ui}:1`, (fg, bg, under) => {
+		expect(ratio(fg, bg, under)).toBeGreaterThanOrEqual(theme.ui);
 	});
 });
