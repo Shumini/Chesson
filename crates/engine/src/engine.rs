@@ -132,10 +132,19 @@ impl Engine {
     }
 
     async fn send(&mut self, command: &str) -> Result<(), EngineError> {
-        debug!(target: "engine", ">> {command}");
-        self.stdin.write_all(command.as_bytes()).await?;
-        self.stdin.write_all(b"\n").await?;
+        self.write_line(command).await?;
         self.stdin.flush().await?;
+        Ok(())
+    }
+
+    /// Write one command line in a single write, so a cancelled call leaves
+    /// the whole line or nothing: a short pipe write is atomic on Unix, and on
+    /// Windows the bytes are queued at once and written in the background.
+    async fn write_line(&mut self, command: &str) -> Result<(), EngineError> {
+        debug!(target: "engine", ">> {command}");
+        self.stdin
+            .write_all(format!("{command}\n").as_bytes())
+            .await?;
         Ok(())
     }
 
@@ -260,8 +269,11 @@ impl Engine {
         }
         self.finish_pending_search().await?;
         self.send(&format!("position fen {fen}")).await?;
+        self.write_line(&limit.go_command()).await?;
+        // `go` is written or queued, so a search is running from here on, even
+        // if this future is dropped before the flush below completes.
         self.search_pending = true;
-        self.send(&limit.go_command()).await?;
+        self.stdin.flush().await?;
         let mut best: BTreeMap<u32, Info> = BTreeMap::new();
         let deadline = limit.deadline(self.grace);
         let result = timeout(deadline, async {
