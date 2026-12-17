@@ -42,9 +42,8 @@ and announces moves to screen readers.
 
 ## Consequences
 
-- Chessground is pinned to 10.1.1. Versions 10.2.0 and later declare `engines` of Node 24 and pnpm 12,
-  which the `engine-strict` setting in `apps/ui/.npmrc` rejects on our Node 22 and pnpm 10 toolchain.
-  Upgrading is tracked in its own issue.
+- Chessground 10.2.0 and later declare `engines` of Node 24 and pnpm 12. The toolchain moved to both
+  (ADR 0007), so chessground follows its releases again, subject to the 3-day `minimumReleaseAge`.
 - Chessground's own `viewOnly` option cannot change after creation, so the `viewOnly` prop disables
   moves through `movable.color` instead; arrows can still be drawn.
 - Chessground's CSS is not in a cascade layer, so Tailwind utilities cannot override it. Board styles
