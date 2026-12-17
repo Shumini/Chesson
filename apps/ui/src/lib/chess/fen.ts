@@ -70,12 +70,6 @@ export function orderedSquares(orientation: Color): Square[] {
 	return squares;
 }
 
-export function isLightSquare(square: Square): boolean {
-	const file = FILES.indexOf(square[0] as (typeof FILES)[number]);
-	const rank = Number(square[1]);
-	return (file + rank) % 2 === 0;
-}
-
 /** Move the keyboard cursor one step in screen space. */
 export function stepSquare(square: Square, dx: number, dy: number, orientation: Color): Square {
 	const sign = orientation === 'w' ? 1 : -1;

@@ -1,0 +1,126 @@
+/*
+ * Board theme for chessground, layered on top of chessground.base.css.
+ * Every colour is a CSS variable so design tokens can theme the board; the fallbacks are the
+ * classic Lichess brown board. Map these in app.css:
+ *   --board-light, --board-dark        square colours
+ *   --board-highlight                   last move and selected square
+ *   --board-move-dest                   legal-move dots and capture rings
+ *   --board-check                       glow behind a king in check
+ *   --board-focus, --board-focus-ring   keyboard focus ring (outer colour, inner contrast band)
+ * Selectors start with `.chessboard .cg-wrap` so they outrank chessground's own unlayered rules.
+ */
+
+.chessboard {
+	--cb-light: var(--board-light, #f0d9b5);
+	--cb-dark: var(--board-dark, #b58863);
+	--cb-highlight: var(--board-highlight, rgb(155 199 0 / 0.41));
+	--cb-move-dest: var(--board-move-dest, rgb(20 85 30 / 0.5));
+	--cb-check: var(--board-check, rgb(231 0 0));
+	--cb-focus: var(--board-focus, #1d4ed8);
+	--cb-focus-ring: var(--board-focus-ring, #ffffff);
+
+	container-type: inline-size;
+}
+
+.chessboard .cg-wrap {
+	width: 100%;
+	height: 100%;
+}
+
+/* Checkerboard drawn with a gradient so both square colours can come from variables. */
+.chessboard .cg-wrap cg-board {
+	background-color: var(--cb-light);
+	background-image: conic-gradient(
+		var(--cb-dark) 0 25%,
+		var(--cb-light) 0 50%,
+		var(--cb-dark) 0 75%,
+		var(--cb-light) 0
+	);
+	background-size: 25% 25%;
+}
+
+.chessboard[data-view-only] .cg-wrap cg-board {
+	cursor: default;
+}
+
+.chessboard .cg-wrap cg-board square.last-move,
+.chessboard .cg-wrap cg-board square.selected {
+	background-color: var(--cb-highlight);
+}
+
+.chessboard .cg-wrap cg-board square.move-dest {
+	background: radial-gradient(var(--cb-move-dest) 19%, transparent 20%);
+}
+
+.chessboard .cg-wrap cg-board square.move-dest.oc {
+	background: radial-gradient(transparent 79%, var(--cb-move-dest) 80%);
+}
+
+.chessboard .cg-wrap cg-board square.move-dest:hover {
+	background: var(--cb-move-dest);
+}
+
+.chessboard .cg-wrap cg-board square.check {
+	background: radial-gradient(ellipse at center, var(--cb-check) 0%, var(--cb-check) 25%, transparent 89%);
+}
+
+/* Coordinates inside the board: ranks along the right edge, files along the bottom edge. */
+.chessboard .cg-wrap coords {
+	font-family: inherit;
+	font-size: clamp(0.625rem, 2.4cqi, 0.875rem);
+	font-weight: 600;
+	line-height: 1;
+	opacity: 1;
+	user-select: none;
+}
+
+.chessboard .cg-wrap coords.ranks {
+	top: 0;
+	right: 0;
+	left: auto;
+	width: 12.5%;
+	height: 100%;
+}
+
+.chessboard .cg-wrap coords.ranks coord {
+	flex: 1 1 0;
+	padding: 0.3em 0.35em;
+	text-align: right;
+	transform: none;
+}
+
+.chessboard .cg-wrap coords.files {
+	bottom: 0;
+	left: 0;
+	width: 100%;
+	height: 12.5%;
+	text-transform: none;
+}
+
+.chessboard .cg-wrap coords.files coord {
+	display: flex;
+	flex: 1 1 0;
+	align-items: flex-end;
+	justify-content: flex-start;
+	padding: 0.3em 0.35em;
+}
+
+/* Chessground marks each label with the colour of the square under it. */
+.chessboard .cg-wrap coord.coord-light {
+	color: var(--cb-dark);
+}
+
+.chessboard .cg-wrap coord.coord-dark {
+	color: var(--cb-light);
+}
+
+/* Keyboard layer: transparent cells over the squares, visible only when focused from the keyboard. */
+.chessboard .board-cell {
+	outline: none;
+}
+
+.chessboard .board-cell:focus-visible {
+	outline: 3px solid var(--cb-focus);
+	outline-offset: -3px;
+	box-shadow: inset 0 0 0 5px var(--cb-focus-ring);
+}

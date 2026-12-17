@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
 	describeSquare,
-	isLightSquare,
 	isSquare,
 	orderedSquares,
 	pieceName,
@@ -30,11 +29,6 @@ describe('fen helpers', () => {
 		expect(orderedSquares('w')[0]).toBe('a8');
 		expect(orderedSquares('b')[0]).toBe('h1');
 		expect(orderedSquares('w')).toHaveLength(64);
-	});
-
-	it('knows square colours', () => {
-		expect(isLightSquare('h1')).toBe(true);
-		expect(isLightSquare('a1')).toBe(false);
 	});
 
 	it('describes squares and pieces', () => {
