@@ -1,5 +1,10 @@
 <script lang="ts">
+	import CopyIcon from '@lucide/svelte/icons/copy';
+	import FlipVerticalIcon from '@lucide/svelte/icons/flip-vertical-2';
+	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
+	import Undo2Icon from '@lucide/svelte/icons/undo-2';
 	import { tick } from 'svelte';
+	import { toast } from 'svelte-sonner';
 	import Chessboard from '#lib/board/Chessboard.svelte';
 	import MoveInput from '#lib/board/MoveInput.svelte';
 	import { toUci, type PromotionRole } from '#lib/board/moves.ts';
@@ -11,11 +16,16 @@
 	} from '#lib/bindings.ts';
 	import { sideToMove, type Color, type Square } from '#lib/chess/fen.ts';
 	import { sanToSpeech } from '#lib/chess/speech.ts';
-
-	const btn =
-		'rounded-md bg-surface px-3 py-1.5 text-sm font-medium ring-1 ring-ink/15 hover:bg-square-light focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none disabled:opacity-40';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Card from '#lib/components/ui/card/index.ts';
+	import { Kbd, KbdGroup } from '#lib/components/ui/kbd/index.ts';
+	import { ScrollArea } from '#lib/components/ui/scroll-area/index.ts';
+	import { Separator } from '#lib/components/ui/separator/index.ts';
 
 	const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+	// Undo is Cmd+Z on Apple keyboards and Ctrl+Z elsewhere; the handler accepts both.
+	const undoModifier = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘' : 'Ctrl';
 
 	interface HistoryEntry {
 		fen: string;
@@ -26,8 +36,12 @@
 	// Legal moves are kept with the position they belong to, so a stale answer is never shown.
 	let legal = $state.raw<{ fen: string; moves: MoveDto[] } | null>(null);
 	let orientation = $state<Color>('w');
+	// A move made on the board, or the legal moves, could not be loaded.
 	let error = $state<string | null>(null);
+	// The last typed move was not played; shown on the move field.
+	let typedError = $state<string | null>(null);
 	let announcement = $state('');
+	let moveListViewport = $state<HTMLElement | null>(null);
 
 	const current = $derived(history.at(-1)!);
 	const lastPlayed = $derived(current.played);
@@ -36,7 +50,7 @@
 		lastPlayed ? { from: lastPlayed.uci.slice(0, 2), to: lastPlayed.uci.slice(2, 4) } : null
 	);
 	const gameOver = $derived(lastPlayed?.status === 'checkmate' || lastPlayed?.status === 'stalemate');
-	const status = $derived(statusText(lastPlayed));
+	const status = $derived(positionStatus(current));
 	const movePairs = $derived.by(() => {
 		const sans = history.slice(1).map((h) => h.played!.san);
 		const pairs: { n: number; white: string; black?: string }[] = [];
@@ -63,6 +77,20 @@
 		}
 	}
 
+	/** The line shown above the moves: the result, or whose turn it is. */
+	function positionStatus({ fen, played }: HistoryEntry): string {
+		const toMove = sideToMove(fen) === 'w' ? 'White' : 'Black';
+		switch (played?.status) {
+			case 'checkmate':
+				return `Checkmate. ${toMove === 'White' ? 'Black' : 'White'} wins.`;
+			case 'stalemate':
+			case 'insufficientMaterial':
+				return statusText(played);
+			default:
+				return `${played?.isCheck ? 'Check. ' : ''}${toMove} to move.`;
+		}
+	}
+
 	/** Speak through the status region; clearing first makes a repeated message heard again. */
 	function say(text: string) {
 		announcement = '';
@@ -80,8 +108,16 @@
 			.catch((e: unknown) => (error = messageOf(e)));
 	});
 
-	/** Play a move given in UCI or SAN; Rust checks it. Resolves to whether it was played. */
-	async function play(move: string): Promise<boolean> {
+	// Keep the newest move in view as the list grows.
+	$effect(() => {
+		if (movePairs.length > 0 && moveListViewport) moveListViewport.scrollTop = moveListViewport.scrollHeight;
+	});
+
+	/**
+	 * Play a move given in UCI or SAN; Rust checks it. Resolves to whether it was played; when Rust
+	 * rejects it, `onError` gets the reason.
+	 */
+	async function play(move: string, onError: (message: string) => void): Promise<boolean> {
 		const before = current.fen;
 		try {
 			const played = await commands.playMove(before, move);
@@ -89,28 +125,36 @@
 			if (current.fen !== before) return false;
 			history.push({ fen: played.fenAfter, played });
 			error = null;
+			typedError = null;
 			// Check and checkmate are already in the SAN ("+", "#"); draws are added in words.
 			const draw = played.status === 'stalemate' || played.status === 'insufficientMaterial';
 			const side = sideToMove(before) === 'w' ? 'White' : 'Black';
 			say(`${side}: ${sanToSpeech(played.san)}.${draw ? ` ${statusText(played)}` : ''}`);
 			return true;
 		} catch (e) {
-			error = messageOf(e);
+			onError(messageOf(e));
 			return false;
 		}
 	}
 
 	function onBoardMove(orig: Square, dest: Square, promotion?: PromotionRole) {
-		return play(toUci(orig, dest, promotion));
+		return play(toUci(orig, dest, promotion), (message) => (error = message));
+	}
+
+	function onTypedMove(move: string): Promise<boolean> {
+		typedError = null;
+		return play(move, (message) => (typedError = message));
 	}
 
 	function undo() {
 		const undone = history.length > 1 ? history.pop() : undefined;
+		typedError = null;
 		if (undone?.played) say(`Took back ${sanToSpeech(undone.played.san)}.`);
 	}
 
 	function reset() {
 		history = [{ fen: START, played: null }];
+		typedError = null;
 		say('Board reset to the starting position.');
 	}
 
@@ -120,7 +164,12 @@
 	}
 
 	async function copyFen() {
-		await navigator.clipboard.writeText(current.fen);
+		try {
+			await navigator.clipboard.writeText(current.fen);
+			toast.success('Position copied as FEN.');
+		} catch {
+			toast.error('Could not copy the position. Allow clipboard access and try again.');
+		}
 	}
 
 	function isTextField(target: EventTarget | null): boolean {
@@ -141,54 +190,93 @@
 
 <svelte:window onkeydown={onKeydown} />
 
-<main class="mx-auto grid h-full max-w-6xl grid-cols-1 gap-6 p-6 md:grid-cols-[minmax(0,1fr)_20rem]">
-	<section aria-label="Board" class="mx-auto w-full max-w-[min(80vh,100%)]">
-		<Chessboard
-			fen={current.fen}
-			{orientation}
-			{dests}
-			{lastMove}
-			check={lastPlayed?.isCheck ?? false}
-			viewOnly={gameOver}
-			onmove={onBoardMove}
-		/>
+<!--
+	The board is the hero: on wide windows it takes 3/5 of the width (as large as the height allows),
+	the panel the rest. On narrow screens the panel follows the board.
+-->
+<main
+	class="grid min-h-full grid-cols-1 gap-4 p-4 md:h-full md:grid-cols-board-panel md:grid-rows-1 md:gap-6 md:p-6"
+>
+	<section aria-label="Board" class="aspect-square @container-size md:aspect-auto">
+		<div class="mx-auto size-board">
+			<Chessboard
+				fen={current.fen}
+				{orientation}
+				{dests}
+				{lastMove}
+				check={lastPlayed?.isCheck ?? false}
+				viewOnly={gameOver}
+				onmove={onBoardMove}
+			/>
+		</div>
 	</section>
 
-	<aside class="flex flex-col gap-4 rounded-lg bg-surface-raised p-4 shadow-sm">
-		<header>
-			<h1 class="text-lg font-semibold">Analysis board</h1>
-			<p class="text-sm text-ink-muted">Moves are checked by the Rust core.</p>
-		</header>
+	<aside aria-label="Game" class="min-h-0">
+		<Card.Root size="sm" class="h-full">
+			<Card.Header>
+				<h1 class="text-xl font-semibold">Analysis board</h1>
+				<Card.Description>
+					Drag, click or type moves. Press <Kbd>F</Kbd> to flip the board,
+					<KbdGroup><Kbd>{undoModifier}</Kbd><Kbd>Z</Kbd></KbdGroup> to take a move back.
+				</Card.Description>
+			</Card.Header>
 
-		<MoveInput onsubmit={play} disabled={gameOver} />
+			<Card.Content class="min-h-0 flex-1">
+				<!-- One live region: the spoken move (screen readers only) and the visible game status. -->
+				<p class="font-medium" role="status" aria-live="polite">
+					<span class="sr-only">{announcement}</span>
+					<span aria-hidden="true">{status}</span>
+				</p>
+				{#if error}
+					<p class="text-sm text-destructive" role="alert">{error}</p>
+				{/if}
 
-		<!-- One live region: the spoken move (screen readers only) and the visible game status. -->
-		<p class="min-h-6 font-medium" role="status" aria-live="polite">
-			<span class="sr-only">{announcement}</span>
-			<span aria-hidden="true">{status}</span>
-		</p>
-		{#if error}
-			<p class="text-sm text-red-600" role="alert">{error}</p>
-		{/if}
+				<h2 class="text-sm font-medium">Moves</h2>
+				<ScrollArea class="min-h-0 flex-1" viewportLabel="Moves" bind:viewportRef={moveListViewport}>
+					{#if movePairs.length === 0}
+						<p class="text-sm text-muted-foreground">No moves yet.</p>
+					{:else}
+						<ol class="grid max-w-xs grid-cols-move-pairs gap-x-4 gap-y-1 pr-3 font-mono text-sm">
+							{#each movePairs as pair (pair.n)}
+								<li class="contents">
+									<span class="text-muted-foreground tabular-nums">{pair.n}.</span>
+									<span>{pair.white}</span>
+									<span>{pair.black ?? ''}</span>
+								</li>
+							{/each}
+						</ol>
+					{/if}
+				</ScrollArea>
+			</Card.Content>
 
-		<ol
-			class="grid max-h-80 grid-cols-[2.5rem_1fr_1fr] gap-x-2 gap-y-1 overflow-y-auto font-mono text-sm"
-			aria-label="Moves"
-		>
-			{#each movePairs as pair (pair.n)}
-				<li class="contents">
-					<span class="text-ink-muted">{pair.n}.</span>
-					<span>{pair.white}</span>
-					<span>{pair.black ?? ''}</span>
-				</li>
-			{/each}
-		</ol>
+			<Separator />
 
-		<div class="mt-auto flex flex-wrap gap-2">
-			<button type="button" class={btn} onclick={undo} disabled={history.length < 2}>Undo</button>
-			<button type="button" class={btn} onclick={flip}>Flip</button>
-			<button type="button" class={btn} onclick={reset}>Reset</button>
-			<button type="button" class={btn} onclick={copyFen}>Copy FEN</button>
-		</div>
+			<Card.Content>
+				<MoveInput onsubmit={onTypedMove} error={typedError} disabled={gameOver} />
+			</Card.Content>
+
+			<Separator />
+
+			<Card.Footer class="flex-wrap gap-2">
+				<Button
+					variant="outline"
+					size="sm"
+					onclick={undo}
+					disabled={history.length < 2}
+					aria-keyshortcuts="Control+Z Meta+Z"
+				>
+					<Undo2Icon data-icon="inline-start" />Undo
+				</Button>
+				<Button variant="outline" size="sm" onclick={flip} aria-keyshortcuts="F">
+					<FlipVerticalIcon data-icon="inline-start" />Flip
+				</Button>
+				<Button variant="outline" size="sm" onclick={reset}>
+					<RotateCcwIcon data-icon="inline-start" />Reset
+				</Button>
+				<Button variant="outline" size="sm" onclick={copyFen}>
+					<CopyIcon data-icon="inline-start" />Copy FEN
+				</Button>
+			</Card.Footer>
+		</Card.Root>
 	</aside>
 </main>

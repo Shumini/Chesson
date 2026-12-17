@@ -3,13 +3,18 @@
   It only collects text; Rust's `playMove` parses it, in SAN ("Nf3") or UCI ("g1f3").
 -->
 <script lang="ts">
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+
 	interface Props {
 		/** Play the typed move; resolve to true when it was played so the field clears. */
 		onsubmit: (move: string) => boolean | Promise<boolean>;
+		/** Why the last typed move was not played, shown under the field; null when there is nothing to report. */
+		error?: string | null;
 		disabled?: boolean;
 	}
 
-	let { onsubmit, disabled = false }: Props = $props();
+	let { onsubmit, error = null, disabled = false }: Props = $props();
 
 	const uid = $props.id();
 	let value = $state('');
@@ -28,28 +33,26 @@
 	}
 </script>
 
-<form class="flex flex-wrap items-end gap-2" onsubmit={submit}>
-	<div class="flex min-w-0 flex-1 flex-col gap-1">
-		<label for="{uid}-move" class="text-sm font-medium">Type a move</label>
-		<input
+<form class="flex flex-col gap-2" onsubmit={submit}>
+	<label for="{uid}-move" class="text-sm font-medium">Type a move</label>
+	<div class="flex gap-2">
+		<Input
 			id="{uid}-move"
 			bind:value
 			{disabled}
 			type="text"
-			maxlength="16"
+			maxlength={16}
 			autocomplete="off"
 			autocapitalize="off"
-			spellcheck="false"
-			aria-describedby="{uid}-hint"
-			class="rounded-md bg-surface px-3 py-1.5 font-mono text-sm ring-1 ring-ink/15 focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none disabled:opacity-40"
+			spellcheck={false}
+			aria-invalid={error ? true : undefined}
+			aria-describedby={error ? `${uid}-hint ${uid}-error` : `${uid}-hint`}
+			class="font-mono"
 		/>
+		<Button type="submit" {disabled} loading={busy}>Play</Button>
 	</div>
-	<button
-		type="submit"
-		disabled={disabled || busy}
-		class="rounded-md bg-surface px-3 py-1.5 text-sm font-medium ring-1 ring-ink/15 hover:bg-square-light focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none disabled:opacity-40"
-	>
-		Play
-	</button>
-	<p id="{uid}-hint" class="w-full text-sm text-ink-muted">For example Nf3, exd5, O-O or g1f3.</p>
+	<p id="{uid}-hint" class="text-sm text-muted-foreground">For example Nf3, exd5, O-O or g1f3.</p>
+	{#if error}
+		<p id="{uid}-error" class="text-sm text-destructive" role="alert">{error}</p>
+	{/if}
 </form>

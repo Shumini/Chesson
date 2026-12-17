@@ -10,6 +10,7 @@
 		orientation = 'vertical',
 		scrollbarXClasses = '',
 		scrollbarYClasses = '',
+		viewportLabel,
 		children,
 		...restProps
 	}: WithoutChild<ScrollAreaPrimitive.RootProps> & {
@@ -17,6 +18,11 @@
 		scrollbarXClasses?: string | undefined;
 		scrollbarYClasses?: string | undefined;
 		viewportRef?: HTMLElement | null;
+		/**
+		 * Names the scrolling viewport and makes it a focusable region, so keyboard users can scroll
+		 * it with the arrow keys. Set it when the content has nothing focusable of its own.
+		 */
+		viewportLabel?: string | undefined;
 	} = $props();
 </script>
 
@@ -24,6 +30,9 @@
 	<ScrollAreaPrimitive.Viewport
 		bind:ref={viewportRef}
 		data-slot="scroll-area-viewport"
+		role={viewportLabel ? 'region' : undefined}
+		aria-label={viewportLabel}
+		tabindex={viewportLabel ? 0 : undefined}
 		class="size-full rounded-inherit transition outline-none focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-1"
 	>
 		{@render children?.()}

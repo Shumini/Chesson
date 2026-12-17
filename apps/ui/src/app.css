@@ -51,6 +51,15 @@
 	/* Layout templates used by components (card header: content and an optional action). */
 	--grid-template-columns-content-action: minmax(0, 1fr) auto;
 	--grid-template-rows-title-description: auto auto;
+	/* Board screens: the board column takes 3/5 of the width, the side panel 2/5. */
+	--grid-template-columns-board-panel: minmax(0, 3fr) minmax(0, 2fr);
+	/* Move list: move number, then white's and black's move. */
+	--grid-template-columns-move-pairs: auto minmax(0, 1fr) minmax(0, 1fr);
+	/*
+	 * The chessboard: the largest square that fits its size container (`@container-size`),
+	 * so the board fills its column without overflowing the window's height.
+	 */
+	--size-board: 100cqmin;
 
 	/* Type: six sizes with line heights, three weights. */
 	--font-*: initial;
@@ -382,21 +391,6 @@
 	--color-board-hint: var(--board-hint);
 	--color-board-focus: var(--board-focus);
 	--color-board-focus-ring: var(--board-focus-ring);
-
-	/*
-	 * Deprecated aliases for the pre-design-system board and analysis page
-	 * (src/lib/board/Board.svelte, src/routes/+page.svelte), which are being rewritten.
-	 * Remove them once those files use the tokens above; see the TODO in eslint.config.js.
-	 */
-	--color-surface: var(--background);
-	--color-surface-raised: var(--card);
-	--color-ink: var(--foreground);
-	--color-ink-muted: var(--muted-foreground);
-	--color-square-light: var(--board-light);
-	--color-square-dark: var(--board-dark);
-	--color-square-highlight: var(--board-highlight);
-	--color-square-check: var(--board-check);
-	--color-move-dot: var(--board-hint);
 }
 
 @layer base {

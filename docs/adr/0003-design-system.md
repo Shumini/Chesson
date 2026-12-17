@@ -45,8 +45,9 @@ it. The UI runs offline in Tauri's webview under a strict content security polic
 - Component updates come through the shadcn-svelte CLI (`apps/ui/components.json`) and need
   re-adapting to the tokens; the class lint shows what to change.
 - A design that needs a new size or colour changes `app.css` in review, never a one-off class.
-- The board and the analysis page predate the tokens and are excluded from the class lint until
-  they are rewritten.
+- Every file under `apps/ui/src` is under the class lint, the board and the analysis page included.
+  Board CSS that chessground's unlayered styles force out of Tailwind (`src/lib/board/*.css`) reads
+  the `board-*` colour tokens and the type tokens as CSS variables.
 - Storybook tests need Chromium: CI installs Playwright's, locally `CHROME_PATH` can point at an
   installed Chrome.
 - New runtime libraries are MIT, ISC or Apache-2.0 and Inter is OFL-1.1, all in `THIRD_PARTY.md`.
