@@ -53,10 +53,10 @@ impl Limit {
     }
 
     /// Generous upper bound on how long the search may take before we give up.
-    fn deadline(self) -> Duration {
+    fn deadline(self, grace: Duration) -> Duration {
         match self {
-            Self::MoveTimeMs(ms) => Duration::from_millis(ms) + Duration::from_secs(10),
-            Self::Depth(_) | Self::Nodes(_) => Duration::from_secs(600),
+            Self::MoveTimeMs(ms) => Duration::from_millis(ms).saturating_add(grace),
+            Self::Depth(_) | Self::Nodes(_) => UNBOUNDED_SEARCH_DEADLINE,
         }
     }
 }
@@ -71,6 +71,8 @@ pub struct SearchResult {
 }
 
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+const DEFAULT_GRACE: Duration = Duration::from_secs(10);
+const UNBOUNDED_SEARCH_DEADLINE: Duration = Duration::from_secs(600);
 
 /// One running UCI engine process. Killed when dropped.
 #[derive(Debug)]
@@ -79,6 +81,10 @@ pub struct Engine {
     stdin: ChildStdin,
     lines: Lines<BufReader<ChildStdout>>,
     info: EngineInfo,
+    grace: Duration,
+    /// `go` was sent and its `bestmove` has not been read: the search timed
+    /// out, its future was dropped, or the engine has not answered `stop` yet.
+    search_pending: bool,
 }
 
 impl Engine {
@@ -106,9 +112,18 @@ impl Engine {
             stdin,
             lines: BufReader::new(stdout).lines(),
             info: EngineInfo::default(),
+            grace: DEFAULT_GRACE,
+            search_pending: false,
         };
         engine.handshake().await?;
         Ok(engine)
+    }
+
+    /// How long the engine may overrun a movetime limit before the search is
+    /// stopped, and how long it then has to answer `stop` before it counts as
+    /// stuck. Defaults to 10 seconds.
+    pub fn set_search_grace(&mut self, grace: Duration) {
+        self.grace = grace;
     }
 
     /// Identity and option names the engine reported.
@@ -128,6 +143,35 @@ impl Engine {
         let line = self.lines.next_line().await?.ok_or(EngineError::Closed)?;
         debug!(target: "engine", "<< {line}");
         Ok(parse_line(&line))
+    }
+
+    /// End a search whose `bestmove` was never read, so its output cannot be
+    /// mistaken for the answer to the next command.
+    ///
+    /// UCI requires a `bestmove` after `stop`, and that line is the only
+    /// reliable end-of-search marker: Stockfish answers `isready` at once even
+    /// mid-search, so `readyok` can arrive before the stale `bestmove`. We wait
+    /// for the `bestmove` (bounded by the grace period) and discard everything
+    /// up to it. If the engine stays silent the search remains pending, so every
+    /// later command retries and fails with [`EngineError::Timeout`] instead of
+    /// reading stale lines.
+    async fn finish_pending_search(&mut self) -> Result<(), EngineError> {
+        if !self.search_pending {
+            return Ok(());
+        }
+        self.send("stop").await?;
+        let grace = self.grace;
+        timeout(grace, async {
+            loop {
+                if let EngineLine::BestMove { .. } = self.next_line().await? {
+                    return Ok::<_, EngineError>(());
+                }
+            }
+        })
+        .await
+        .map_err(|_| EngineError::Timeout("stop"))??;
+        self.search_pending = false;
+        Ok(())
     }
 
     async fn handshake(&mut self) -> Result<(), EngineError> {
@@ -153,8 +197,10 @@ impl Engine {
     /// Send `isready` and wait for `readyok`.
     ///
     /// # Errors
-    /// Fails on I/O errors or if the engine does not answer within 10 seconds.
+    /// Fails on I/O errors, if an unfinished search does not stop within the
+    /// grace period, or if the engine does not answer within 10 seconds.
     pub async fn wait_ready(&mut self) -> Result<(), EngineError> {
+        self.finish_pending_search().await?;
         self.send("isready").await?;
         timeout(HANDSHAKE_TIMEOUT, async {
             loop {
@@ -170,13 +216,15 @@ impl Engine {
     /// Set a UCI option, e.g. `Threads`, `Hash` or `MultiPV`.
     ///
     /// # Errors
-    /// Rejects names or values containing line breaks, and fails on I/O errors.
+    /// Rejects names or values containing line breaks, and fails on I/O errors
+    /// or if an unfinished search does not stop within the grace period.
     pub async fn set_option(&mut self, name: &str, value: &str) -> Result<(), EngineError> {
         for part in [name, value] {
             if part.contains(['\n', '\r']) {
                 return Err(EngineError::InvalidInput(part.to_owned()));
             }
         }
+        self.finish_pending_search().await?;
         self.send(&format!("setoption name {name} value {value}"))
             .await
     }
@@ -186,12 +234,18 @@ impl Engine {
     /// # Errors
     /// Fails on I/O errors or if the engine does not become ready.
     pub async fn new_game(&mut self) -> Result<(), EngineError> {
+        self.finish_pending_search().await?;
         self.send("ucinewgame").await?;
         self.wait_ready().await
     }
 
     /// Search the position given as FEN until `limit`, calling `on_info` for
     /// every progress line, and return the final lines.
+    ///
+    /// If the search outlives its deadline it is stopped and its late
+    /// `bestmove` is discarded before this returns [`EngineError::Timeout`].
+    /// If this future is dropped mid-search, the next command stops the search
+    /// first.
     ///
     /// # Errors
     /// Rejects FENs with line breaks, fails on I/O errors or a stuck engine.
@@ -204,10 +258,13 @@ impl Engine {
         if fen.contains(['\n', '\r']) {
             return Err(EngineError::InvalidInput(fen.to_owned()));
         }
+        self.finish_pending_search().await?;
         self.send(&format!("position fen {fen}")).await?;
+        self.search_pending = true;
         self.send(&limit.go_command()).await?;
         let mut best: BTreeMap<u32, Info> = BTreeMap::new();
-        let result = timeout(limit.deadline(), async {
+        let deadline = limit.deadline(self.grace);
+        let result = timeout(deadline, async {
             loop {
                 match self.next_line().await? {
                     EngineLine::Info(info) if info.score.is_some() && !info.pv.is_empty() => {
@@ -226,13 +283,17 @@ impl Engine {
         })
         .await;
         if let Ok(best_move) = result {
+            let best_move = best_move?;
+            self.search_pending = false;
             Ok(SearchResult {
-                best_move: best_move?,
+                best_move,
                 lines: best.into_values().collect(),
             })
         } else {
             warn!(target: "engine", "search timed out, stopping engine search");
-            let _ = self.send("stop").await;
+            if let Err(e) = self.finish_pending_search().await {
+                warn!(target: "engine", "engine did not stop after a timeout: {e}");
+            }
             Err(EngineError::Timeout("go"))
         }
     }
