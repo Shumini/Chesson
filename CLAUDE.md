@@ -20,7 +20,8 @@ The master plan is the "Chesson: local-first Rust chess app plan" doc; ADRs in `
   the board stays playable by keyboard and announces moves to screen readers.
 - **Third-party assets** (pieces, sounds, fonts, icons) must be CC0, OFL, MIT/ISC or GPL-compatible and be
   listed in `THIRD_PARTY.md`.
-- **Supply chain:** new npm packages respect pnpm's 3-day `minimumReleaseAge`; new crates must pass `cargo deny check`.
+- **Supply chain:** new npm packages respect pnpm's 3-day `minimumReleaseAge` and `engineStrict`, and a package with
+  an install script needs an `allowBuilds` entry in `pnpm-workspace.yaml`; new crates must pass `cargo deny check`.
 
 ## Commands
 

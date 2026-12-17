@@ -2,3 +2,9 @@ packages:
   - apps/ui
 # Supply-chain cooldown: do not install versions published in the last 3 days.
 minimumReleaseAge: 4320
+# Fail the install when a package's `engines` does not match the running Node.js or pnpm.
+engineStrict: true
+# Dependencies may not run install scripts unless listed here. esbuild's postinstall only
+# re-checks the platform binary that pnpm already installs as an optional dependency.
+allowBuilds:
+  esbuild: false

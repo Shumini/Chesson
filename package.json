@@ -2,7 +2,10 @@
 	"name": "chesson",
 	"private": true,
 	"type": "module",
-	"packageManager": "pnpm@10.33.0",
+	"packageManager": "pnpm@12.29.0",
+	"engines": {
+		"node": ">=24"
+	},
 	"scripts": {
 		"dev": "pnpm --filter @chesson/ui tauri dev",
 		"dev:inspect": "pnpm --filter @chesson/ui tauri dev --features devtools",

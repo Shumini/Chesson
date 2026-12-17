@@ -1,5 +1,6 @@
 # Contributing
 
+- You need Node 24 or newer and pnpm 12 (pinned in `package.json`); see the requirements in `README.md`.
 - Open small pull requests; one feature slice each.
 - Run `just check` before pushing. CI runs the same steps on Windows, macOS and Linux.
   The Storybook tests need Chromium: run `pnpm --filter @chesson/ui exec playwright install chromium`
