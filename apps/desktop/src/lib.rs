@@ -5,6 +5,8 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod commands;
+#[cfg(all(feature = "devtools", debug_assertions))]
+mod devtools;
 
 use tauri_specta::{Builder, collect_commands};
 
@@ -25,11 +27,16 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = specta_builder();
+    let tauri_builder = tauri::Builder::default();
+    #[cfg(all(feature = "devtools", debug_assertions))]
+    let tauri_builder = tauri_builder.plugin(devtools::plugin());
     #[allow(clippy::expect_used)]
-    tauri::Builder::default()
+    tauri_builder
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
             builder.mount_events(app)?;
+            #[cfg(all(feature = "devtools", debug_assertions))]
+            devtools::grant_permissions(app)?;
             Ok(())
         })
         .run(tauri::generate_context!())

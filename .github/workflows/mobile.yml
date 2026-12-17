@@ -1,0 +1,101 @@
+# Proves the app compiles for Android and iOS. Nothing here is signed or released.
+# The native projects in apps/desktop/gen are generated on every run; see docs/adr/0005-mobile-builds.md.
+name: Mobile
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  android:
+    name: Android (debug APK)
+    runs-on: ubuntu-24.04
+    env:
+      # NDK r27d. Tauri 2 accepts r19 or newer; this is the runner image's default NDK.
+      NDK_VERSION: 27.3.13750724
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools ndk;${{ env.NDK_VERSION }}
+      - name: Point NDK_HOME at the NDK
+        run: echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.100.0'
+          components: clippy
+          targets: aarch64-linux-android, armv7-linux-androideabi, i686-linux-android, x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Build UI (Tauri embeds it at compile time)
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @chesson/ui build
+      # The app does not depend on every crate yet, so lint the whole workspace for the device target.
+      # chesson-store compiles the bundled SQLite with the NDK's clang (API 24, Tauri's default minSdk).
+      - name: Clippy for Android
+        env:
+          CC_aarch64_linux_android: ${{ env.NDK_HOME }}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang
+          AR_aarch64_linux_android: ${{ env.NDK_HOME }}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar
+        run: cargo clippy --workspace --all-targets --locked --target aarch64-linux-android
+      - name: Generate the Android project
+        run: pnpm tauri android init --ci --skip-targets-install
+      # Tauri passes its Android link flags in CARGO_TARGET_<triple>_RUSTFLAGS, which Cargo ignores
+      # whenever RUSTFLAGS is set, so RUSTFLAGS is unset here. The Clippy step above denies warnings.
+      - name: Build a debug APK for aarch64
+        run: env -u RUSTFLAGS pnpm tauri android build --ci --debug --apk --target aarch64
+      - uses: actions/upload-artifact@v5
+        with:
+          name: chesson-android-debug
+          path: apps/desktop/gen/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  ios:
+    name: iOS (simulator, unsigned)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.100.0'
+          components: clippy
+          targets: aarch64-apple-ios, aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Build UI (Tauri embeds it at compile time)
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @chesson/ui build
+      # The app does not depend on every crate yet, so lint the whole workspace for the device target.
+      - name: Clippy for iOS
+        run: cargo clippy --workspace --all-targets --locked --target aarch64-apple-ios
+      - name: Generate the Xcode project
+        run: pnpm tauri ios init --ci --skip-targets-install
+      # --no-sign makes the CLI pass CODE_SIGNING_ALLOWED=NO to xcodebuild, so no team or certificate is needed.
+      - name: Build for the Apple silicon simulator without code signing
+        run: pnpm tauri ios build --ci --debug --no-sign --target aarch64-sim
