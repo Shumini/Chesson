@@ -20,6 +20,11 @@ check:
     pnpm check
     pnpm lint
     pnpm test
+    pnpm --filter @chesson/ui test:storybook
+
+# Browse the UI components and design tokens at http://localhost:6006
+storybook:
+    pnpm --filter @chesson/ui storybook
 
 # Format Rust and UI code
 fmt:
