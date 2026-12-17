@@ -1,6 +1,7 @@
 // Checks the WCAG 2.2 contrast of the main colour token pairs in every theme defined in app.css.
 // Text needs 4.5:1 (7:1 in the high-contrast themes); UI boundaries such as input borders and the
-// focus ring, chart marks and board squares need 3:1 (4.5:1 in the high-contrast themes).
+// focus ring, chart marks, board squares and the board's focus ring need 3:1 (4.5:1 in the
+// high-contrast themes).
 import { converter, displayable, parse, wcagContrast, type Color, type Rgb } from 'culori';
 import { describe, expect, it } from 'vitest';
 import appCss from '../../app.css?raw';
@@ -95,6 +96,17 @@ const uiPairs: Pair[] = [
 	...[1, 2, 3, 4, 5].map((n) => on(`chart-${n}`, 'background'))
 ];
 
+/**
+ * Squares the board's keyboard focus ring can sit on: both colours, plain or under the last-move
+ * and selection highlight. [square, surface under a translucent square].
+ */
+const focusSquares: [string, string][] = [
+	['board-light', 'background'],
+	['board-dark', 'background'],
+	['board-highlight', 'board-light'],
+	['board-highlight', 'board-dark']
+];
+
 describe.each(Object.entries(themes))('%s theme', (_name, theme) => {
 	const ratio = (fg: string, bg: string, under: string) => {
 		const back = resolve(theme.vars, bg, resolve(theme.vars, under));
@@ -118,4 +130,19 @@ describe.each(Object.entries(themes))('%s theme', (_name, theme) => {
 	it.each(uiPairs)(`--%s against --%s (over --%s) reaches ${theme.ui}:1`, (fg, bg, under) => {
 		expect(ratio(fg, bg, under)).toBeGreaterThanOrEqual(theme.ui);
 	});
+
+	// The focus ring is two-tone (WCAG technique C40): its outer ring and inner band are at least
+	// 9:1 apart, so at least one of them contrasts with whatever square or piece is next to it.
+	it('board focus ring and band are at least 9:1 apart', () => {
+		expect(ratio('board-focus', 'board-focus-ring', 'background')).toBeGreaterThanOrEqual(9);
+	});
+
+	it.each(focusSquares)(
+		`board focus ring stands out on --%s (over --%s) at ${theme.ui}:1`,
+		(square, under) => {
+			const ring = ratio('board-focus', square, under);
+			const band = ratio('board-focus-ring', square, under);
+			expect(Math.max(ring, band)).toBeGreaterThanOrEqual(theme.ui);
+		}
+	);
 });

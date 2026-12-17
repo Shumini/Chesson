@@ -15,6 +15,7 @@
 	import { tick, untrack } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
 	import { prefersReducedMotion } from 'svelte/motion';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import { navigateSquare, toRows } from '#lib/board/keyboard.ts';
 	import {
 		promotionChoices,
@@ -300,12 +301,18 @@
 	}
 </script>
 
+<!-- data-slot and data-pieces are the hooks for chessboard.css and pieces-cburnett.css. -->
 <div
-	class="chessboard pieces-cburnett relative isolate aspect-square w-full select-none"
+	data-slot="chessboard"
+	data-pieces="cburnett"
 	data-view-only={viewOnly || undefined}
+	class="relative isolate aspect-square w-full select-none"
 >
-	<!-- Chessground's own DOM is visual only; the grid below is what assistive technology reads. -->
-	<div class="cg-wrap" aria-hidden="true" {@attach chessground}></div>
+	<!--
+		Chessground's own DOM is visual only; the grid below is what assistive technology reads.
+		Chessground adds the `cg-wrap` class to this element itself.
+	-->
+	<div aria-hidden="true" {@attach chessground}></div>
 
 	<div
 		bind:this={gridEl}
@@ -322,7 +329,7 @@
 						role="gridcell"
 						tabindex={square === cursor ? 0 : -1}
 						data-square={square}
-						class="board-cell flex-1"
+						class="flex-1"
 						onfocus={() => (cursor = square)}
 						onkeydown={(event) => onCellKeydown(event, square)}
 						onclick={() => activate(square)}
@@ -343,21 +350,22 @@
 	<dialog
 		{@attach modalWhile(promotion !== null)}
 		aria-labelledby="{uid}-promotion"
-		class="m-auto rounded-lg bg-surface-raised p-4 text-ink shadow-lg backdrop:bg-black/40"
+		class="m-auto rounded-lg bg-popover p-4 text-popover-foreground shadow-lg ring-1 ring-foreground/10 backdrop:bg-overlay"
 		onclose={cancelPromotion}
 	>
 		{#if promotion}
 			<h2 id="{uid}-promotion" class="mb-3 text-sm font-semibold">Promote pawn to</h2>
 			<div class="flex gap-2">
 				{#each promotion.choices as role (role)}
-					<button
-						type="button"
-						class="size-16 rounded-md ring-1 ring-ink/15 hover:bg-square-highlight focus-visible:ring-4 focus-visible:ring-accent focus-visible:outline-none"
+					<Button
+						variant="outline"
+						size="icon-lg"
+						class="size-16 p-1"
 						aria-label={ROLE_LABELS[role]}
 						onclick={() => choosePromotion(role)}
 					>
 						<img src="/pieces/cburnett/{promotion.color}{role.toUpperCase()}.svg" alt="" class="size-full" />
-					</button>
+					</Button>
 				{/each}
 			</div>
 		{/if}

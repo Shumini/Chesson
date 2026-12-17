@@ -166,6 +166,10 @@
 	--board-highlight: oklch(0.85 0.14 105 / 0.6);
 	--board-check: oklch(0.6 0.2 27 / 0.75);
 	--board-hint: oklch(0.25 0.02 250 / 0.28);
+	/* Keyboard focus on a square: an outer ring and an inner band, at least 9:1 apart, so one
+	   of them stands out on any square (WCAG technique C40). */
+	--board-focus: oklch(0.3 0.12 260);
+	--board-focus-ring: oklch(1 0 0);
 }
 
 .dark {
@@ -217,6 +221,8 @@
 	--board-highlight: oklch(0.85 0.14 105 / 0.5);
 	--board-check: oklch(0.6 0.2 27 / 0.75);
 	--board-hint: oklch(0.15 0.02 250 / 0.35);
+	--board-focus: oklch(0.25 0.1 260);
+	--board-focus-ring: oklch(1 0 0);
 }
 
 /* High contrast, light. Set by the OS preference (prefers-contrast: more) or by the user. */
@@ -269,6 +275,8 @@
 	--board-highlight: oklch(0.85 0.17 105 / 0.75);
 	--board-check: oklch(0.55 0.22 27 / 0.85);
 	--board-hint: oklch(0.15 0 0 / 0.5);
+	--board-focus: oklch(0.2 0.08 260);
+	--board-focus-ring: oklch(1 0 0);
 }
 
 /* High contrast, dark. */
@@ -321,6 +329,8 @@
 	--board-highlight: oklch(0.85 0.17 105 / 0.7);
 	--board-check: oklch(0.6 0.22 27 / 0.85);
 	--board-hint: oklch(0.1 0 0 / 0.55);
+	--board-focus: oklch(0.15 0.05 260);
+	--board-focus-ring: oklch(1 0 0);
 }
 
 @theme inline {
@@ -370,6 +380,8 @@
 	--color-board-highlight: var(--board-highlight);
 	--color-board-check: var(--board-check);
 	--color-board-hint: var(--board-hint);
+	--color-board-focus: var(--board-focus);
+	--color-board-focus-ring: var(--board-focus-ring);
 
 	/*
 	 * Deprecated aliases for the pre-design-system board and analysis page

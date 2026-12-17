@@ -92,6 +92,8 @@
 				{ token: 'board-highlight', classes: 'bg-board-highlight' },
 				{ token: 'board-check', classes: 'bg-board-check' },
 				{ token: 'board-hint', classes: 'bg-board-hint' },
+				{ token: 'board-focus', classes: 'bg-board-focus' },
+				{ token: 'board-focus-ring', classes: 'bg-board-focus-ring' },
 				{ token: 'eval-white', classes: 'bg-eval-white' },
 				{ token: 'eval-black', classes: 'bg-eval-black' }
 			]

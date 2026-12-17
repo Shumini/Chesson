@@ -26,11 +26,13 @@ and announces moves to screen readers.
   - cells read as "e4, white knight, legal move"; a live region reports selections, and the page announces
     each move from Rust's SAN in words ("knight takes e5, check");
   - the keyboard-focused square gets a two-tone focus ring on its grid cell, drawn above the pieces;
+    the contrast test checks it against both square colours in every theme;
   - promotion uses a native modal `<dialog>`: focus is trapped and Escape cancels;
   - a labelled text field takes moves in SAN or UCI.
-- Theme through CSS variables (`--board-light`, `--board-dark`, `--board-highlight`, `--board-move-dest`,
-  `--board-check`, `--board-focus`, `--board-focus-ring`) with the Lichess brown board as fallback.
-  Pieces are our cburnett SVGs. Animation is off under `prefers-reduced-motion`.
+- Theme through the board tokens of the design system (ADR 0003): `--board-light`, `--board-dark`,
+  `--board-highlight`, `--board-hint`, `--board-check`, `--board-focus` and `--board-focus-ring`,
+  defined in all four themes in `apps/ui/src/app.css`. The promotion dialog's scrim is the `overlay`
+  token. Pieces are our cburnett SVGs. Animation is off under `prefers-reduced-motion`.
 
 ## Alternatives considered
 
@@ -47,6 +49,7 @@ and announces moves to screen readers.
 - Chessground's own `viewOnly` option cannot change after creation, so the `viewOnly` prop disables
   moves through `movable.color` instead; arrows can still be drawn.
 - Chessground's CSS is not in a cascade layer, so Tailwind utilities cannot override it. Board styles
-  live in `apps/ui/src/lib/board/*.css`, with selectors that outrank chessground's.
+  live in `apps/ui/src/lib/board/*.css`, with selectors that start at the wrapper's `data-slot="chessboard"`
+  and outrank chessground's.
 - Chessground has no accessibility support of its own, so the grid, labels and announcements are ours to
   keep correct whenever the board gains features.
