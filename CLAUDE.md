@@ -67,4 +67,6 @@ While fixing failures, re-run only the failing crate or test file; run the full 
 
 - `.mcp.json` registers the official Svelte MCP server (docs and `svelte-autofixer`; run the autofixer on every
   component you write until it is clean) and the Tauri MCP server (screenshots, DOM and IPC of the running app).
+- The Tauri MCP server needs the app started with `just dev-inspect` (`pnpm dev:inspect`): a debug build with the
+  opt-in `devtools` feature, whose unauthenticated bridge listens on 127.0.0.1 only and never ships in releases.
 - Project skills live in `.claude/skills/`.

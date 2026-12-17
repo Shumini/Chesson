@@ -21,6 +21,14 @@ specta = { version = "=2.0.0-rc.29", features = ["derive"] }
 specta-typescript = "0.0.16"
 tauri = { version = "2.13.1", features = [] }
 tauri-specta = { version = "=2.0.0-rc.30", features = ["derive", "typescript"] }
+# Dev-only inspection bridge for the Tauri MCP server. See `devtools` below.
+tauri-plugin-mcp-bridge = { version = "=0.13.3", optional = true }
+
+[features]
+# Opt-in app inspection bridge (screenshots, DOM, IPC) for the Tauri MCP server
+# in `.mcp.json`. Only registered in debug builds and only on 127.0.0.1.
+# Run with `just dev-inspect` or `pnpm dev:inspect`. Never enable for releases.
+devtools = ["dep:tauri-plugin-mcp-bridge"]
 
 [lints]
 workspace = true
