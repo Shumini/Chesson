@@ -1,0 +1,19 @@
+{
+	"name": "chesson",
+	"private": true,
+	"type": "module",
+	"packageManager": "pnpm@10.33.0",
+	"scripts": {
+		"dev": "pnpm --filter @chesson/ui tauri dev",
+		"build": "pnpm --filter @chesson/ui tauri build",
+		"check": "pnpm --filter @chesson/ui check",
+		"lint": "pnpm --filter @chesson/ui lint",
+		"test": "pnpm --filter @chesson/ui test",
+		"format": "prettier --write .",
+		"format:check": "prettier --check ."
+	},
+	"devDependencies": {
+		"prettier": "^3",
+		"prettier-plugin-svelte": "^4"
+	}
+}

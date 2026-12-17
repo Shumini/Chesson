@@ -1,0 +1,18 @@
+[package]
+name = "chesson-store"
+description = "Local SQLite storage for Chesson: schema, migrations and repositories."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+chesson-core.workspace = true
+rusqlite.workspace = true
+rusqlite_migration.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,9 @@
+target
+node_modules
+apps/ui/build
+apps/ui/.svelte-kit
+apps/ui/src/lib/bindings.ts
+apps/desktop/gen
+apps/desktop/icons
+pnpm-lock.yaml
+*.md
