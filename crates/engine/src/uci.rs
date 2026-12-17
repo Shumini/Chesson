@@ -7,19 +7,25 @@ use serde::Serialize;
 #[serde(tag = "kind", content = "value", rename_all = "camelCase")]
 pub enum Score {
     Cp(i32),
+    /// Mate in N moves; negative when the side to move gets mated.
+    /// `Mate(0)` means the side to move is already checkmated.
     Mate(i32),
 }
 
 impl Score {
     /// The same score from White's point of view.
+    ///
+    /// Values come from the engine, so the flip saturates instead of
+    /// overflowing on `i32::MIN`. `Mate(0)` has no sign to flip: keep the side
+    /// to move alongside it to know who is mated.
     #[must_use]
     pub fn for_white(self, white_to_move: bool) -> Self {
         if white_to_move {
             return self;
         }
         match self {
-            Self::Cp(cp) => Self::Cp(-cp),
-            Self::Mate(n) => Self::Mate(-n),
+            Self::Cp(cp) => Self::Cp(cp.saturating_neg()),
+            Self::Mate(n) => Self::Mate(n.saturating_neg()),
         }
     }
 }
@@ -186,6 +192,20 @@ mod tests {
     fn score_flips_for_black() {
         assert_eq!(Score::Cp(50).for_white(false), Score::Cp(-50));
         assert_eq!(Score::Mate(2).for_white(true), Score::Mate(2));
+    }
+
+    #[test]
+    fn extreme_scores_flip_without_overflow() {
+        let EngineLine::Info(i) = parse_line("info depth 1 score cp -2147483648 pv a2a3") else {
+            panic!("not info")
+        };
+        assert_eq!(i.score, Some(Score::Cp(i32::MIN)));
+        assert_eq!(Score::Cp(i32::MIN).for_white(false), Score::Cp(i32::MAX));
+        assert_eq!(
+            Score::Mate(i32::MIN).for_white(false),
+            Score::Mate(i32::MAX)
+        );
+        assert_eq!(Score::Mate(0).for_white(false), Score::Mate(0));
     }
 
     #[test]

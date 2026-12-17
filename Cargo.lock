@@ -400,6 +400,7 @@ name = "chesson-core"
 version = "0.1.0"
 dependencies = [
  "pgn-reader",
+ "proptest",
  "serde",
  "shakmaty",
  "thiserror 2.0.21",

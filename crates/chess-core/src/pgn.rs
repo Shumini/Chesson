@@ -27,6 +27,8 @@ pub struct ParsedGame {
     /// Tag pairs in file order, e.g. `("White", "Carlsen")`.
     pub headers: Vec<(String, String)>,
     pub start_fen: String,
+    /// Zobrist key of the start position, comparable with [`Ply::key_after`].
+    pub start_key: u64,
     pub moves: Vec<Ply>,
     /// `1-0`, `0-1`, `1/2-1/2` or `*`.
     pub result: String,
@@ -51,6 +53,7 @@ struct Tags {
 struct Movetext {
     headers: Vec<(String, String)>,
     start_fen: String,
+    start_key: u64,
     pos: Chess,
     moves: Vec<Ply>,
     result: String,
@@ -89,6 +92,7 @@ impl Visitor for GameBuilder {
             Ok(pos) => ControlFlow::Continue(Movetext {
                 headers: tags.headers,
                 start_fen,
+                start_key: key_of(&pos),
                 pos,
                 moves: Vec::new(),
                 result: "*".to_owned(),
@@ -162,6 +166,7 @@ impl Visitor for GameBuilder {
         Ok(ParsedGame {
             headers: mt.headers,
             start_fen: mt.start_fen,
+            start_key: mt.start_key,
             moves: mt.moves,
             result,
         })
@@ -169,20 +174,56 @@ impl Visitor for GameBuilder {
 }
 
 /// Parse a `[%clk h:mm:ss(.f)]` annotation into milliseconds.
+///
+/// Comments are untrusted text, so anything that is not plain digits, has
+/// minutes or seconds of 60 or more, or does not fit in a `u64` of
+/// milliseconds yields `None` instead of a guessed or wrapped value.
 fn parse_clock(comment: &str) -> Option<u64> {
     let start = comment.find("[%clk")? + "[%clk".len();
     let rest = comment.get(start..)?.trim_start();
     let end = rest.find(']')?;
-    let mut parts = rest.get(..end)?.trim().split(':').rev();
-    let secs: f64 = parts.next()?.parse().ok()?;
-    let mins: u64 = parts.next().map_or(Some(0), |p| p.parse().ok())?;
-    let hours: u64 = parts.next().map_or(Some(0), |p| p.parse().ok())?;
-    if !(0.0..60.0).contains(&secs) {
+    let fields: Vec<&str> = rest.get(..end)?.trim().split(':').collect();
+    let (hours, mins, secs) = match fields.as_slice() {
+        [h, m, s] => (whole_number(h)?, whole_number(m)?, *s),
+        [m, s] => (0, whole_number(m)?, *s),
+        [s] => (0, 0, *s),
+        _ => return None,
+    };
+    if fields.len() == 3 && mins >= 60 {
         return None;
     }
+    hours
+        .checked_mul(3_600_000)?
+        .checked_add(mins.checked_mul(60_000)?)?
+        .checked_add(seconds_ms(secs)?)
+}
+
+fn is_digits(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// A non-negative integer written with ASCII digits only.
+fn whole_number(text: &str) -> Option<u64> {
+    if is_digits(text) {
+        text.parse().ok()
+    } else {
+        None
+    }
+}
+
+/// Seconds below 60 with an optional fraction, e.g. `07` or `58.5`, in milliseconds.
+fn seconds_ms(text: &str) -> Option<u64> {
+    let (whole, fraction) = text.split_once('.').unwrap_or((text, "0"));
+    if !is_digits(whole) || !is_digits(fraction) {
+        return None;
+    }
+    let secs: f64 = text.parse().ok()?;
+    if secs >= 60.0 {
+        return None;
+    }
+    // In range: 0 <= secs < 60, so the product is at most 60 000.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let secs_ms = (secs * 1000.0).round() as u64;
-    Some((hours * 3600 + mins * 60) * 1000 + secs_ms)
+    Some((secs * 1000.0).round() as u64)
 }
 
 /// Parse every game in a PGN text. Each game succeeds or fails on its own,
@@ -191,8 +232,31 @@ pub fn parse_pgn(text: &str) -> Vec<Result<ParsedGame, CoreError>> {
     let mut reader = Reader::new(Cursor::new(text.as_bytes()));
     let mut builder = GameBuilder;
     let mut games = Vec::new();
-    while let Ok(Some(game)) = reader.read_game(&mut builder) {
+    // Every reader error consumes input, so there are at most `text.len()` of
+    // them; the bound only guards against a reader that stops doing so.
+    let mut errors_left = text.len() + 1;
+    loop {
+        let game = match reader.read_game(&mut builder) {
+            Ok(Some(game)) => game,
+            Ok(None) => break,
+            Err(e) => {
+                errors_left -= 1;
+                // Skip what is left of the broken game, so its remaining tags
+                // and moves do not turn into a phantom game. As in the reader's
+                // grammar, a tag section runs across blank lines until the
+                // movetext, so the tags of a following game belong to a broken
+                // game that has no movetext, just as a well-formed tags-only
+                // game merges with them.
+                while errors_left > 0 && reader.skip_game().is_err() {
+                    errors_left -= 1;
+                }
+                Err(CoreError::InvalidPgn(e.to_string()))
+            }
+        };
         games.push(game);
+        if errors_left == 0 {
+            break;
+        }
     }
     games
 }
@@ -200,6 +264,7 @@ pub fn parse_pgn(text: &str) -> Vec<Result<ParsedGame, CoreError>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
 
     const SAMPLE: &str = r#"[Event "Casual"]
 [White "Alice"]
@@ -237,6 +302,7 @@ mod tests {
 
         let g = games[2].as_ref().unwrap();
         assert_eq!(g.moves[0].uci, "e1g1");
+        assert_eq!(g.start_key, crate::position_key(&g.start_fen).unwrap());
     }
 
     #[test]
@@ -245,6 +311,61 @@ mod tests {
         assert_eq!(parse_clock("text [%clk 0:00:09.9] more"), Some(9_900));
         assert_eq!(parse_clock("[%clk 0:00:99]"), None);
         assert_eq!(parse_clock("no clock"), None);
+    }
+
+    #[test]
+    fn clock_parser_rejects_out_of_range_values() {
+        assert_eq!(parse_clock("[%clk 18446744073709551615:00:00]"), None);
+        assert_eq!(parse_clock("[%clk 5124095576030431:00:00]"), None);
+        assert_eq!(parse_clock("[%clk 0:18446744073709551615:00]"), None);
+        assert_eq!(parse_clock("[%clk 0:99:00]"), None, "minutes past 59");
+        assert_eq!(parse_clock("[%clk 1:2:3:4]"), None, "too many fields");
+        for bad in ["inf", "NaN", "1e1", "-0", "+5", "", "1.2.3"] {
+            assert_eq!(parse_clock(&format!("[%clk 0:00:{bad}]")), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn huge_clock_in_a_game_is_ignored() {
+        let games = parse_pgn("1. e4 { [%clk 99999999999999:00:00] } e5 { [%clk 0:00:07] } *");
+        let g = games[0].as_ref().unwrap();
+        assert_eq!(g.moves[0].clock_ms, None);
+        assert_eq!(g.moves[1].clock_ms, Some(7_000));
+    }
+
+    #[test]
+    fn syntax_error_is_reported_and_later_games_still_parse() {
+        // A tag value longer than the reader's buffer cannot be parsed.
+        let long = "x".repeat(40_000);
+        let text = format!(
+            "[Event \"A\"]\n\n1. e4 *\n\n[Event \"{long}\"]\n[White \"B\"]\n\n1. d4 *\n\n[Event \"C\"]\n\n1. c4 *\n"
+        );
+        let games = parse_pgn(&text);
+        assert_eq!(games.len(), 3, "{games:?}");
+        assert_eq!(games[0].as_ref().unwrap().header("Event"), Some("A"));
+        assert!(matches!(games[1], Err(CoreError::InvalidPgn(_))));
+        assert_eq!(games[2].as_ref().unwrap().header("Event"), Some("C"));
+        assert_eq!(games[2].as_ref().unwrap().moves[0].san, "c4");
+    }
+
+    #[test]
+    fn broken_tags_only_game_skips_like_a_well_formed_one_merges() {
+        let well_formed = parse_pgn("[Event \"A\"]\n\n[Event \"C\"]\n\n1. c4 *\n");
+        assert_eq!(well_formed.len(), 1, "the reader joins both tag sections");
+        let long = "x".repeat(40_000);
+        let broken = parse_pgn(&format!(
+            "[Event \"{long}\"]\n\n[Event \"C\"]\n\n1. c4 *\n\n[Event \"D\"]\n\n1. d4 *\n"
+        ));
+        assert_eq!(broken.len(), 2, "{broken:?}");
+        assert!(matches!(broken[0], Err(CoreError::InvalidPgn(_))));
+        assert_eq!(broken[1].as_ref().unwrap().header("Event"), Some("D"));
+    }
+
+    #[test]
+    fn unterminated_comment_is_reported() {
+        let games = parse_pgn("1. e4 { never closed");
+        assert_eq!(games.len(), 1);
+        assert!(matches!(games[0], Err(CoreError::InvalidPgn(_))));
     }
 
     #[test]
@@ -258,6 +379,58 @@ mod tests {
             "\u{0}\u{1}",
         ] {
             let _ = parse_pgn(text);
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn clock_parser_never_panics(text in "\\PC*") {
+            let _ = parse_clock(&text);
+            let _ = parse_clock(&format!("[%clk {text}]"));
+        }
+
+        #[test]
+        fn clock_fields_round_trip_or_are_rejected(
+            hours in prop_oneof![0u64..1000, any::<u64>()],
+            mins in 0u64..120,
+            secs in 0u64..120,
+            tenths in 0u64..10,
+        ) {
+            let parsed = parse_clock(&format!("[%clk {hours}:{mins:02}:{secs:02}.{tenths}]"));
+            let expected = if mins < 60 && secs < 60 {
+                hours
+                    .checked_mul(3_600_000)
+                    .and_then(|ms| ms.checked_add(mins * 60_000 + secs * 1000 + tenths * 100))
+            } else {
+                None
+            };
+            prop_assert_eq!(parsed, expected);
+        }
+
+        #[test]
+        fn pgn_parser_never_panics(text in "\\PC*") {
+            let _ = parse_pgn(&text);
+        }
+
+        #[test]
+        fn pgn_like_garbage_never_panics(
+            tokens in proptest::collection::vec(
+                prop_oneof![
+                    Just("[Event \"x\"]\n".to_owned()),
+                    Just("[FEN \"".to_owned()),
+                    Just("1. e4 ".to_owned()),
+                    Just("e5 ".to_owned()),
+                    Just("{ [%clk ".to_owned()),
+                    Just("} ".to_owned()),
+                    Just("( ".to_owned()),
+                    Just(") ".to_owned()),
+                    Just("1-0\n\n".to_owned()),
+                    "[0-9:.]{0,30}",
+                ],
+                0..40,
+            )
+        ) {
+            let _ = parse_pgn(&tokens.concat());
         }
     }
 }

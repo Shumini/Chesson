@@ -11,4 +11,6 @@ pub enum CoreError {
     InvalidMove(String),
     #[error("illegal move {mv} in position {fen}")]
     IllegalMove { mv: String, fen: String },
+    #[error("unreadable PGN: {0}")]
+    InvalidPgn(String),
 }
