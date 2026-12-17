@@ -1,4 +1,4 @@
-# Scoring model, version 1
+# Scoring model, version 2
 
 Implemented in `crates/analysis`. Any change bumps `SCORING_VERSION`.
 
@@ -10,6 +10,11 @@ Engine scores are converted to White's win probability (0 to 100):
 
 `cp` is clamped to ±1000. Mate in N becomes `(21 - min(N, 10)) * 100` centipawns
 with the mating side's sign, so shorter mates rank higher.
+
+Mate in 0 means the side to move is checkmated, as UCI engines report it. It becomes
+2100 centipawns for the side that delivered mate, so the position after a mating move
+is a win for the player who made it, never a draw. Reading it needs the side to move,
+which `judge_move` and `game_accuracy` know from who moved.
 
 ## Move accuracy
 
@@ -38,3 +43,10 @@ Each move's accuracy is weighted by the standard deviation of win probability in
 sliding window (size `plies / 10`, clamped to 2..8; weights clamped to 0.5..12).
 Game accuracy per side is the average of that weighted mean and the harmonic mean
 of move accuracies.
+
+## Changes
+
+| Version | Change |
+| --- | --- |
+| 2 | Mate in 0 (side to move is checkmated) scores as a win for the side that delivered mate. Version 1 scored it as 0 centipawns, so a mating move could be labelled a blunder. |
+| 1 | Initial model. |

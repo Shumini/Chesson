@@ -12,7 +12,7 @@
 use serde::Serialize;
 
 /// Bumped whenever any formula or threshold changes, and stored with every review.
-pub const SCORING_VERSION: u32 = 1;
+pub const SCORING_VERSION: u32 = 2;
 
 /// An engine score from White's point of view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -21,26 +21,34 @@ pub enum Eval {
     /// Centipawns, positive is good for White.
     Cp(i32),
     /// Mate in N moves; positive means White mates, negative means Black mates.
-    /// `Mate(0)` is a finished checkmate and is avoided: use `Cp` extremes instead.
+    /// `Mate(0)` means the side to move is checkmated, as UCI engines report
+    /// it, so reading it needs the side to move.
     Mate(i32),
 }
 
 impl Eval {
-    /// Convert to centipawns, mapping mates to large but finite values so
-    /// shorter mates rank above longer ones.
-    pub fn to_cp(self) -> f64 {
+    /// Convert to centipawns for White, mapping mates to large but finite
+    /// values so shorter mates rank above longer ones and a delivered mate
+    /// ranks above all of them. `white_to_move` only matters for `Mate(0)`.
+    pub fn to_cp(self, white_to_move: bool) -> f64 {
         match self {
             Self::Cp(cp) => f64::from(cp),
             Self::Mate(n) => {
                 let distance = f64::from(n.unsigned_abs().min(10));
-                (21.0 - distance) * 100.0 * f64::from(n.signum())
+                let white_wins = match n.signum() {
+                    0 => !white_to_move,
+                    sign => sign > 0,
+                };
+                let sign = if white_wins { 1.0 } else { -1.0 };
+                (21.0 - distance) * 100.0 * sign
             }
         }
     }
 
-    /// Win probability for White, 0 to 100.
-    pub fn white_win_percent(self) -> f64 {
-        win_percent_from_cp(self.to_cp())
+    /// Win probability for White, 0 to 100. `white_to_move` only matters for
+    /// `Mate(0)`.
+    pub fn white_win_percent(self, white_to_move: bool) -> f64 {
+        win_percent_from_cp(self.to_cp(white_to_move))
     }
 }
 
@@ -128,6 +136,7 @@ pub struct MoveVerdict {
 
 /// Judge one move. `before` and `after` are White-POV evaluations of the
 /// positions before and after the move; `white_moved` says who played it.
+/// An `after` of `Mate(0)` means the move delivered mate.
 pub fn judge_move(
     before: Eval,
     after: Eval,
@@ -136,8 +145,8 @@ pub fn judge_move(
     t: Thresholds,
 ) -> MoveVerdict {
     let flip = |w: f64| if white_moved { w } else { 100.0 - w };
-    let win_before = flip(before.white_win_percent());
-    let win_after = flip(after.white_win_percent());
+    let win_before = flip(before.white_win_percent(white_moved));
+    let win_after = flip(after.white_win_percent(!white_moved));
     let loss = (win_before - win_after).max(0.0);
     MoveVerdict {
         win_before,
@@ -156,7 +165,9 @@ pub struct GameAccuracy {
 }
 
 /// Game accuracy from the White-POV evaluation of every position, starting
-/// with the initial position (so `evals.len()` is plies + 1). White moves first.
+/// with the initial position (so `evals.len()` is plies + 1). `white_first`
+/// says who moves in the initial position; a final `Mate(0)` means the last
+/// move delivered mate.
 ///
 /// Each move's accuracy is weighted by how volatile the game was around it,
 /// so a slip in a sharp phase counts more than in a dead-drawn one; the
@@ -169,7 +180,12 @@ pub fn game_accuracy(evals: &[Eval], white_first: bool) -> GameAccuracy {
             black: None,
         };
     }
-    let wins: Vec<f64> = evals.iter().map(|e| e.white_win_percent()).collect();
+    let white_to_move = |ply: usize| ply.is_multiple_of(2) == white_first;
+    let wins: Vec<f64> = evals
+        .iter()
+        .enumerate()
+        .map(|(ply, e)| e.white_win_percent(white_to_move(ply)))
+        .collect();
     let plies = wins.len() - 1;
     let window = (plies / 10).clamp(2, 8);
     let weights: Vec<f64> = (0..plies)
@@ -184,7 +200,7 @@ pub fn game_accuracy(evals: &[Eval], white_first: bool) -> GameAccuracy {
 
     let mut sides: [Vec<(f64, f64)>; 2] = [Vec::new(), Vec::new()];
     for i in 0..plies {
-        let white_moved = (i % 2 == 0) == white_first;
+        let white_moved = white_to_move(i);
         let (before, after) = if white_moved {
             (wins[i], wins[i + 1])
         } else {
@@ -226,14 +242,27 @@ mod tests {
 
     #[test]
     fn even_position_is_fifty_percent() {
-        assert!((Eval::Cp(0).white_win_percent() - 50.0).abs() < 1e-9);
+        assert!((Eval::Cp(0).white_win_percent(true) - 50.0).abs() < 1e-9);
     }
 
     #[test]
     fn mates_rank_by_distance() {
-        assert!(Eval::Mate(1).to_cp() > Eval::Mate(5).to_cp());
-        assert!(Eval::Mate(-1).to_cp() < Eval::Mate(-5).to_cp());
-        assert!(Eval::Mate(3).white_win_percent() > 97.0);
+        assert!(Eval::Mate(1).to_cp(true) > Eval::Mate(5).to_cp(true));
+        assert!(Eval::Mate(-1).to_cp(true) < Eval::Mate(-5).to_cp(true));
+        assert!(Eval::Mate(3).white_win_percent(true) > 97.0);
+    }
+
+    #[test]
+    fn mate_in_zero_means_the_side_to_move_is_mated() {
+        // Black to move and mated: White has won.
+        assert!(Eval::Mate(0).to_cp(false) > Eval::Mate(1).to_cp(true));
+        assert!(
+            (Eval::Mate(0).white_win_percent(false) - Eval::Mate(1).white_win_percent(true)).abs()
+                < 1e-9
+        );
+        // White to move and mated: Black has won.
+        assert!(Eval::Mate(0).to_cp(true) < Eval::Mate(-1).to_cp(false));
+        assert!(Eval::Mate(0).white_win_percent(true) < 3.0);
     }
 
     #[test]
@@ -266,6 +295,31 @@ mod tests {
     }
 
     #[test]
+    fn delivering_mate_is_the_best_move() {
+        // White mates in one and does it: Black is to move and mated.
+        let v = judge_move(Eval::Mate(1), Eval::Mate(0), true, false, Thresholds::V1);
+        assert_eq!(v.label, Label::Best, "{v:?}");
+        // Black mates in one and does it: White is to move and mated.
+        let v = judge_move(Eval::Mate(-1), Eval::Mate(0), false, false, Thresholds::V1);
+        assert_eq!(v.label, Label::Best, "{v:?}");
+    }
+
+    #[test]
+    fn mating_move_ends_a_game_without_penalty() {
+        // Fool's mate: 1. f3 e5 2. g4 Qh4#, with White to move and mated at the end.
+        let evals = [
+            Eval::Cp(20),
+            Eval::Cp(-60),
+            Eval::Cp(-60),
+            Eval::Mate(-1),
+            Eval::Mate(0),
+        ];
+        let acc = game_accuracy(&evals, true);
+        assert!(acc.black.unwrap() > 99.0, "{acc:?}");
+        assert!(acc.white.unwrap() < 50.0, "{acc:?}");
+    }
+
+    #[test]
     fn flawless_game_is_near_hundred() {
         let evals = vec![Eval::Cp(20); 41];
         let acc = game_accuracy(&evals, true);
@@ -275,9 +329,35 @@ mod tests {
     proptest! {
         #[test]
         fn win_percent_is_monotonic_and_bounded(a in -5000i32..5000, b in -5000i32..5000) {
-            let (wa, wb) = (Eval::Cp(a).white_win_percent(), Eval::Cp(b).white_win_percent());
+            let (wa, wb) = (Eval::Cp(a).white_win_percent(true), Eval::Cp(b).white_win_percent(true));
             prop_assert!((0.0..=100.0).contains(&wa));
             if a < b { prop_assert!(wa <= wb); }
+        }
+
+        #[test]
+        fn delivered_mate_outranks_every_other_eval(n in any::<i32>(), cp in any::<i32>()) {
+            // A mate on the board ranks with or above any mate in N...
+            prop_assert!(Eval::Mate(0).to_cp(false) >= Eval::Mate(n).to_cp(true));
+            prop_assert!(Eval::Mate(0).to_cp(true) <= Eval::Mate(n).to_cp(false));
+            // ...and no score gives a higher win probability.
+            let (won, lost) = (Eval::Mate(0).white_win_percent(false), Eval::Mate(0).white_win_percent(true));
+            for white_to_move in [true, false] {
+                for other in [Eval::Mate(n), Eval::Cp(cp)] {
+                    let w = other.white_win_percent(white_to_move);
+                    prop_assert!((0.0..=100.0).contains(&w));
+                    prop_assert!(lost <= w && w <= won);
+                }
+            }
+        }
+
+        #[test]
+        fn delivering_mate_is_never_penalised(
+            before in prop_oneof![any::<i32>().prop_map(Eval::Cp), any::<i32>().prop_map(Eval::Mate)],
+            white_moved in any::<bool>(),
+        ) {
+            let v = judge_move(before, Eval::Mate(0), white_moved, false, Thresholds::V1);
+            prop_assert_eq!(v.label, Label::Best);
+            prop_assert!(v.accuracy > 99.9);
         }
 
         #[test]
