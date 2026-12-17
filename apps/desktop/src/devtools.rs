@@ -24,10 +24,15 @@ pub(crate) fn plugin<R: Runtime>() -> TauriPlugin<R> {
 /// The grant is added at runtime rather than in `capabilities/`, because those
 /// files are always loaded and would fail to resolve `mcp-bridge:*` permissions
 /// in builds without the `devtools` feature.
+///
+/// The main window's own capability grants no core permissions, but the bridge's
+/// injected script reports picked elements with `plugin:event|emit`, so this
+/// dev-only capability adds `core:event:allow-emit` and nothing else from core.
 pub(crate) fn grant_permissions<R: Runtime>(app: &App<R>) -> tauri::Result<()> {
     app.add_capability(
         CapabilityBuilder::new("devtools-mcp-bridge")
             .window(MAIN_WINDOW)
-            .permission("mcp-bridge:default"),
+            .permission("mcp-bridge:default")
+            .permission("core:event:allow-emit"),
     )
 }
