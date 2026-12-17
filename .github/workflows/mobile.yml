@@ -59,6 +59,7 @@ jobs:
           AR_aarch64_linux_android: ${{ env.NDK_HOME }}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar
         run: cargo clippy --workspace --all-targets --locked --target aarch64-linux-android
       - name: Generate the Android project
+        # Generated per run until the projects are committed: https://github.com/Shumini/Chesson/issues/7
         run: pnpm tauri android init --ci --skip-targets-install
       # Tauri passes its Android link flags in CARGO_TARGET_<triple>_RUSTFLAGS, which Cargo ignores
       # whenever RUSTFLAGS is set, so RUSTFLAGS is unset here. The Clippy step above denies warnings.

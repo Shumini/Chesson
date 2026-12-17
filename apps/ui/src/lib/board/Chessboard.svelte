@@ -148,6 +148,8 @@
 		};
 	};
 
+	// The effects below push props into chessground's imperative API; moving them to one attachment
+	// is tracked in https://github.com/Shumini/Chesson/issues/12.
 	// A new position also drops chessground's own selection.
 	let shownFen: string | undefined;
 	$effect(() => {

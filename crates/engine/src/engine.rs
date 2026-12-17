@@ -258,6 +258,7 @@ impl Engine {
     ///
     /// # Errors
     /// Rejects FENs with line breaks, fails on I/O errors or a stuck engine.
+    /// Legality is not checked yet: <https://github.com/Shumini/Chesson/issues/13>.
     pub async fn search(
         &mut self,
         fen: &str,

@@ -49,6 +49,8 @@ export default [
 	},
 	{
 		files: ['src/**/*.{svelte,ts}', '.storybook/**/*.{svelte,ts}'],
+		// Class strings in plain variables are checked only under the plugin's default variable names:
+		// https://github.com/Shumini/Chesson/issues/9
 		plugins: { 'better-tailwindcss': betterTailwindcss },
 		settings: {
 			'better-tailwindcss': { entryPoint: 'src/app.css' }

@@ -192,7 +192,8 @@
 
 <!--
 	The board is the hero: on wide windows it takes 3/5 of the width (as large as the height allows),
-	the panel the rest. On narrow screens the panel follows the board.
+	the panel the rest. On narrow screens the panel follows the board. Phone landscape and tablet
+	layouts come with the mobile apps: https://github.com/Shumini/Chesson/issues/16
 -->
 <main
 	class="grid min-h-full grid-cols-1 gap-4 p-4 md:h-full md:grid-cols-board-panel md:grid-rows-1 md:gap-6 md:p-6"

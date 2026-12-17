@@ -37,6 +37,6 @@ and generated files are never written by hand.
 - The generated projects change only when `@tauri-apps/cli` changes, because `pnpm-lock.yaml` pins it.
 - Native customisation (signing, permissions, store metadata) needs the projects committed first. Before the first
   store build, generate them on a machine with the SDKs, commit them and narrow `.gitignore` to
-  `apps/desktop/gen/schemas`.
+  `apps/desktop/gen/schemas`. Tracked in [#7](https://github.com/Shumini/Chesson/issues/7).
 - `crates/engine` compiles for iOS but spawns engines as child processes, which iOS forbids. Phase 3 links Stockfish
   as a library on mobile.

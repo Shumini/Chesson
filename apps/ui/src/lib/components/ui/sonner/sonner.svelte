@@ -1,4 +1,5 @@
 <script lang="ts">
+	// svelte-sonner animates at 400 ms, off the motion scale: https://github.com/Shumini/Chesson/issues/8
 	import { mode } from 'mode-watcher';
 	import { Toaster as Sonner, type ToasterProps as SonnerProps } from 'svelte-sonner';
 	import Loader2Icon from '@lucide/svelte/icons/loader-2';
