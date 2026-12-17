@@ -227,8 +227,27 @@ pub fn parse_pgn(text: &str) -> Vec<Result<ParsedGame, CoreError>> {
     let mut reader = Reader::new(Cursor::new(text.as_bytes()));
     let mut builder = GameBuilder;
     let mut games = Vec::new();
-    while let Ok(Some(game)) = reader.read_game(&mut builder) {
+    // Every reader error consumes input, so there are at most `text.len()` of
+    // them; the bound only guards against a reader that stops doing so.
+    let mut errors_left = text.len() + 1;
+    loop {
+        let game = match reader.read_game(&mut builder) {
+            Ok(Some(game)) => game,
+            Ok(None) => break,
+            Err(e) => {
+                errors_left -= 1;
+                // Skip what is left of the broken game, so its remaining tags
+                // and moves do not turn into a phantom game.
+                while errors_left > 0 && reader.skip_game().is_err() {
+                    errors_left -= 1;
+                }
+                Err(CoreError::InvalidPgn(e.to_string()))
+            }
+        };
         games.push(game);
+        if errors_left == 0 {
+            break;
+        }
     }
     games
 }
@@ -302,6 +321,28 @@ mod tests {
         let g = games[0].as_ref().unwrap();
         assert_eq!(g.moves[0].clock_ms, None);
         assert_eq!(g.moves[1].clock_ms, Some(7_000));
+    }
+
+    #[test]
+    fn syntax_error_is_reported_and_later_games_still_parse() {
+        // A tag value longer than the reader's buffer cannot be parsed.
+        let long = "x".repeat(40_000);
+        let text = format!(
+            "[Event \"A\"]\n\n1. e4 *\n\n[Event \"{long}\"]\n[White \"B\"]\n\n1. d4 *\n\n[Event \"C\"]\n\n1. c4 *\n"
+        );
+        let games = parse_pgn(&text);
+        assert_eq!(games.len(), 3, "{games:?}");
+        assert_eq!(games[0].as_ref().unwrap().header("Event"), Some("A"));
+        assert!(matches!(games[1], Err(CoreError::InvalidPgn(_))));
+        assert_eq!(games[2].as_ref().unwrap().header("Event"), Some("C"));
+        assert_eq!(games[2].as_ref().unwrap().moves[0].san, "c4");
+    }
+
+    #[test]
+    fn unterminated_comment_is_reported() {
+        let games = parse_pgn("1. e4 { never closed");
+        assert_eq!(games.len(), 1);
+        assert!(matches!(games[0], Err(CoreError::InvalidPgn(_))));
     }
 
     #[test]
