@@ -242,7 +242,11 @@ pub fn parse_pgn(text: &str) -> Vec<Result<ParsedGame, CoreError>> {
             Err(e) => {
                 errors_left -= 1;
                 // Skip what is left of the broken game, so its remaining tags
-                // and moves do not turn into a phantom game.
+                // and moves do not turn into a phantom game. As in the reader's
+                // grammar, a tag section runs across blank lines until the
+                // movetext, so the tags of a following game belong to a broken
+                // game that has no movetext, just as a well-formed tags-only
+                // game merges with them.
                 while errors_left > 0 && reader.skip_game().is_err() {
                     errors_left -= 1;
                 }
@@ -342,6 +346,19 @@ mod tests {
         assert!(matches!(games[1], Err(CoreError::InvalidPgn(_))));
         assert_eq!(games[2].as_ref().unwrap().header("Event"), Some("C"));
         assert_eq!(games[2].as_ref().unwrap().moves[0].san, "c4");
+    }
+
+    #[test]
+    fn broken_tags_only_game_skips_like_a_well_formed_one_merges() {
+        let well_formed = parse_pgn("[Event \"A\"]\n\n[Event \"C\"]\n\n1. c4 *\n");
+        assert_eq!(well_formed.len(), 1, "the reader joins both tag sections");
+        let long = "x".repeat(40_000);
+        let broken = parse_pgn(&format!(
+            "[Event \"{long}\"]\n\n[Event \"C\"]\n\n1. c4 *\n\n[Event \"D\"]\n\n1. d4 *\n"
+        ));
+        assert_eq!(broken.len(), 2, "{broken:?}");
+        assert!(matches!(broken[0], Err(CoreError::InvalidPgn(_))));
+        assert_eq!(broken[1].as_ref().unwrap().header("Event"), Some("D"));
     }
 
     #[test]
