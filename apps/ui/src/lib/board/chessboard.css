@@ -6,6 +6,7 @@
  *   --board-hint                          legal-move dots and capture rings
  *   --board-check                         glow behind a king in check
  *   --board-focus, --board-focus-ring     keyboard focus: outer ring and inner band
+ *   --board-coord-*                       coordinate ink on each square colour, its halo and size
  * chessground.base.css is not in a cascade layer, so Tailwind utilities (which are) cannot override
  * it. These rules are unlayered too, and their selectors start with `[data-slot='chessboard'] .cg-wrap`
  * to outrank chessground's own.
@@ -65,7 +66,7 @@
 /* Coordinates inside the board: ranks along the right edge, files along the bottom edge. */
 [data-slot='chessboard'] .cg-wrap coords {
 	font-family: inherit;
-	font-size: clamp(var(--text-xs), 2.4cqi, var(--text-sm));
+	font-size: var(--board-coord-size);
 	font-weight: var(--font-weight-semibold);
 	line-height: 1;
 	opacity: 1;
@@ -103,13 +104,17 @@
 	padding: 0.3em 0.35em;
 }
 
-/* Chessground marks each label with the colour of the square under it. */
+/* Chessground marks each label with the colour of the square under it. The halo is transparent
+   except in the high-contrast themes, where it keeps the label readable on a highlighted dark
+   square; the stroke is painted under the glyph, so only its outer half shows. */
 [data-slot='chessboard'] .cg-wrap coord.coord-light {
-	color: var(--board-dark);
+	color: var(--board-coord-on-light);
 }
 
 [data-slot='chessboard'] .cg-wrap coord.coord-dark {
-	color: var(--board-light);
+	color: var(--board-coord-on-dark);
+	-webkit-text-stroke: 0.25em var(--board-coord-on-dark-halo);
+	paint-order: stroke fill;
 }
 
 /* Keyboard layer: transparent cells over the squares, visible only when focused from the keyboard. */

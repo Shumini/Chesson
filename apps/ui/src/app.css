@@ -179,6 +179,13 @@
 	   of them stands out on any square (WCAG technique C40). */
 	--board-focus: oklch(0.3 0.12 260);
 	--board-focus-ring: oklch(1 0 0);
+	/* Coordinates are board graphics (art direction): a darker board tone on each square colour,
+	   at least 3:1 on the square plain or highlighted (4.5:1 in the high-contrast themes, where a
+	   halo carries the contrast on highlighted dark squares). 22% of a square, never below text-xs. */
+	--board-coord-size: max(var(--text-xs), 2.75cqi);
+	--board-coord-on-light: oklch(0.48 0.06 60);
+	--board-coord-on-dark: oklch(0.3 0.05 60);
+	--board-coord-on-dark-halo: transparent;
 }
 
 .dark {
@@ -232,6 +239,8 @@
 	--board-hint: oklch(0.15 0.02 250 / 0.35);
 	--board-focus: oklch(0.25 0.1 260);
 	--board-focus-ring: oklch(1 0 0);
+	--board-coord-on-light: oklch(0.45 0.06 60);
+	--board-coord-on-dark: oklch(0.25 0.045 60);
 }
 
 /* High contrast, light. Set by the OS preference (prefers-contrast: more) or by the user. */
@@ -286,6 +295,9 @@
 	--board-hint: oklch(0.15 0 0 / 0.5);
 	--board-focus: oklch(0.2 0.08 260);
 	--board-focus-ring: oklch(1 0 0);
+	--board-coord-on-light: oklch(0.32 0.05 60);
+	--board-coord-on-dark: oklch(0.99 0.01 85);
+	--board-coord-on-dark-halo: oklch(0.2 0.03 60);
 }
 
 /* High contrast, dark. */
@@ -340,6 +352,9 @@
 	--board-hint: oklch(0.1 0 0 / 0.55);
 	--board-focus: oklch(0.15 0.05 260);
 	--board-focus-ring: oklch(1 0 0);
+	--board-coord-on-light: oklch(0.3 0.05 60);
+	--board-coord-on-dark: oklch(0.99 0.01 85);
+	--board-coord-on-dark-halo: oklch(0.18 0.03 60);
 }
 
 @theme inline {
@@ -391,6 +406,9 @@
 	--color-board-hint: var(--board-hint);
 	--color-board-focus: var(--board-focus);
 	--color-board-focus-ring: var(--board-focus-ring);
+	--color-board-coord-on-light: var(--board-coord-on-light);
+	--color-board-coord-on-dark: var(--board-coord-on-dark);
+	--color-board-coord-on-dark-halo: var(--board-coord-on-dark-halo);
 }
 
 @layer base {

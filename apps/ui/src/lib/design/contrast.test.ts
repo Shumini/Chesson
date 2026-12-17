@@ -107,6 +107,17 @@ const focusSquares: [string, string][] = [
 	['board-highlight', 'board-dark']
 ];
 
+/**
+ * Squares a coordinate label can sit on, for each square colour: plain, or under the last-move
+ * highlight. [ink, square, surface under a translucent square, halo].
+ */
+const coordSquares: [string, string, string, string | undefined][] = [
+	['board-coord-on-light', 'board-light', 'background', undefined],
+	['board-coord-on-light', 'board-highlight', 'board-light', undefined],
+	['board-coord-on-dark', 'board-dark', 'background', 'board-coord-on-dark-halo'],
+	['board-coord-on-dark', 'board-highlight', 'board-dark', 'board-coord-on-dark-halo']
+];
+
 describe.each(Object.entries(themes))('%s theme', (_name, theme) => {
 	const ratio = (fg: string, bg: string, under: string) => {
 		const back = resolve(theme.vars, bg, resolve(theme.vars, under));
@@ -143,6 +154,19 @@ describe.each(Object.entries(themes))('%s theme', (_name, theme) => {
 			const ring = ratio('board-focus', square, under);
 			const band = ratio('board-focus-ring', square, under);
 			expect(Math.max(ring, band)).toBeGreaterThanOrEqual(theme.ui);
+		}
+	);
+
+	// Coordinates are board graphics (art direction), so they need the UI ratio. Where a theme gives
+	// the label an opaque halo, the halo is what the label is read against (WCAG 1.4.3 understanding:
+	// outlined text is measured against its outline).
+	it.each(coordSquares)(
+		`coordinate --%s on --%s (over --%s) reaches ${theme.ui}:1`,
+		(ink, square, under, halo) => {
+			const haloColour = halo ? toRgb(parse(theme.vars[halo] ?? 'transparent') as Color) : undefined;
+			const backing = haloColour && (haloColour.alpha ?? 1) >= 1 ? halo! : square;
+			const surface = backing === square ? under : 'background';
+			expect(ratio(ink, backing, surface)).toBeGreaterThanOrEqual(theme.ui);
 		}
 	);
 });
