@@ -1,3 +1,9 @@
+//! Commands the UI calls.
+//!
+//! Tauri runs a non-async command inline on the main thread, which also
+//! drives the window, so only trivial commands (one position at most) stay
+//! sync. Anything that scales with input size is an `async fn` that moves its
+//! work to the blocking pool with [`run_blocking`].
 #![allow(
     clippy::needless_pass_by_value,
     reason = "Tauri commands receive owned arguments"
@@ -11,6 +17,8 @@ use specta::Type;
 #[serde(tag = "kind", content = "message", rename_all = "camelCase")]
 pub(crate) enum AppError {
     InvalidInput(String),
+    /// A bug on our side, such as a panic in a background task.
+    Internal(String),
 }
 
 impl From<chesson_core::CoreError> for AppError {
@@ -74,6 +82,16 @@ pub(crate) struct PgnPreviewDto {
 /// Limits untrusted text coming from the UI (pasted PGN can be huge).
 const MAX_PGN_BYTES: usize = 20 * 1024 * 1024;
 
+/// Run CPU-bound work on the blocking thread pool, so neither the main
+/// thread nor the async runtime's workers stall while it runs.
+async fn run_blocking<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, AppError> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|e| AppError::Internal(format!("Internal error, please report it: {e}")))
+}
+
 #[tauri::command]
 pub(crate) fn app_info() -> AppInfo {
     AppInfo {
@@ -116,17 +134,21 @@ pub(crate) fn play_move(fen: String, mv: String) -> Result<PlayedDto, AppError> 
 }
 
 #[tauri::command]
-pub(crate) fn preview_pgn(text: String) -> Result<PgnPreviewDto, AppError> {
+pub(crate) async fn preview_pgn(text: String) -> Result<PgnPreviewDto, AppError> {
     if text.len() > MAX_PGN_BYTES {
         return Err(AppError::InvalidInput(
             "PGN is larger than 20 MB; import it as a file instead.".into(),
         ));
     }
+    run_blocking(move || pgn_preview(&text)).await
+}
+
+fn pgn_preview(text: &str) -> PgnPreviewDto {
     let mut preview = PgnPreviewDto {
         games: Vec::new(),
         errors: Vec::new(),
     };
-    for (i, game) in chesson_core::parse_pgn(&text).into_iter().enumerate() {
+    for (i, game) in chesson_core::parse_pgn(text).into_iter().enumerate() {
         match game {
             Ok(g) => preview.games.push(PgnGameDto {
                 white: g.header("White").unwrap_or("?").to_owned(),
@@ -137,5 +159,43 @@ pub(crate) fn preview_pgn(text: String) -> Result<PgnPreviewDto, AppError> {
             Err(e) => preview.errors.push(format!("Game {}: {e}", i + 1)),
         }
     }
-    Ok(preview)
+    preview
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tauri::async_runtime::block_on;
+
+    #[test]
+    fn blocking_work_runs_off_the_calling_thread() {
+        let caller = std::thread::current().id();
+        let worker = block_on(run_blocking(|| std::thread::current().id())).unwrap();
+        assert_ne!(caller, worker);
+    }
+
+    #[test]
+    fn preview_pgn_lists_games_and_errors() {
+        let text =
+            "[White \"Alice\"]\n[Black \"Bob\"]\n\n1. e4 e5 1-0\n\n[White \"Carol\"]\n\n1. e5 *\n";
+        let preview = block_on(preview_pgn(text.to_owned())).unwrap();
+        assert_eq!(preview.games.len(), 1);
+        assert_eq!(preview.games[0].white, "Alice");
+        assert_eq!(preview.games[0].plies, 2);
+        assert_eq!(preview.errors.len(), 1);
+        assert!(
+            preview.errors[0].starts_with("Game 2: "),
+            "{:?}",
+            preview.errors
+        );
+    }
+
+    #[test]
+    fn preview_pgn_rejects_oversized_text() {
+        let text = " ".repeat(MAX_PGN_BYTES + 1);
+        assert!(matches!(
+            block_on(preview_pgn(text)),
+            Err(AppError::InvalidInput(_))
+        ));
+    }
 }
