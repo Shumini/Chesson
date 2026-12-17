@@ -5,6 +5,19 @@
 | cburnett piece set (`apps/ui/static/pieces/cburnett`) | Colin M.L. Burnett, via the Lichess repository | GPL-2.0-or-later | Default pieces |
 | shakmaty, pgn-reader | Niklas Fiekas | GPL-3.0-or-later | Chess rules and PGN parsing |
 | Stockfish (bundled in a later phase) | The Stockfish developers | GPL-3.0 | Analysis engine |
+| Inter typeface (`@fontsource-variable/inter`, bundled with the UI) | The Inter Project Authors; packaged by Fontsource | OFL-1.1 | UI typeface |
+| Lucide icons (`@lucide/svelte`) | Lucide Icons and contributors | ISC | UI icons |
+| shadcn-svelte components (copied into `apps/ui/src/lib/components/ui`) and `shadcn-svelte/tailwind.css` | Hunter Johnston and contributors | MIT | UI components, adapted to Chesson's tokens |
+| Bits UI | Hunter Johnston | MIT | Accessible component primitives |
+| Paneforge | Hunter Johnston; Brian Vaughn (react-resizable-panels) | MIT | Resizable panes |
+| svelte-sonner | Robert Soriano | MIT | Toasts |
+| mode-watcher | Hunter Johnston, Svecosystem | MIT | Light and dark mode |
+| tailwind-variants | Tailwind Variants contributors | MIT | Component variant classes |
+| cn | shadcn | MIT | Class name merging |
+| tw-animate-css | Luca Bosin | MIT | Enter and exit animations |
+| `@internationalized/date` | Adobe | Apache-2.0 | Dates in Bits UI components |
 
-Rust and JavaScript dependency licences are checked in CI with `cargo-deny`.
+Rust dependency licences are checked in CI with `cargo-deny`. JavaScript runtime dependencies,
+including transitive ones (runed, svelte-toolbelt, Floating UI, tabbable, style-to-object: all MIT),
+can be listed with `pnpm --filter @chesson/ui licenses list --prod`.
 A generated notices screen will ship inside the app before the first release.

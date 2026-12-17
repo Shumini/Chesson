@@ -70,6 +70,11 @@ jobs:
       - run: pnpm check
       - run: pnpm lint
       - run: pnpm test
+      - name: Install Playwright Chromium for the Storybook tests
+        run: pnpm --filter @chesson/ui exec playwright install --with-deps chromium
+      - name: Storybook tests (interactions and axe, every story in every theme)
+        run: pnpm --filter @chesson/ui test:storybook
+      - run: pnpm --filter @chesson/ui build-storybook
 
   supply-chain:
     name: Licences and advisories

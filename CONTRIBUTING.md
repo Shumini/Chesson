@@ -2,6 +2,10 @@
 
 - Open small pull requests; one feature slice each.
 - Run `just check` before pushing. CI runs the same steps on Windows, macOS and Linux.
+  The Storybook tests need Chromium: run `pnpm --filter @chesson/ui exec playwright install chromium`
+  once, or set `CHROME_PATH` to an installed Chrome or Chromium.
+- UI work uses the design tokens and components described in `docs/adr/0003-design-system.md`;
+  `just storybook` shows them. New UI gets a story for every state.
 - Commit messages follow Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`).
 - Business logic belongs in a crate under `crates/`, never in Tauri commands or Svelte components.
 - Any change to a scoring formula or threshold bumps `SCORING_VERSION` and updates `docs/spec/scoring.md`.
