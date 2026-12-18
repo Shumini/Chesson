@@ -2,10 +2,18 @@
 
 Chesson (working name) is a local-first chess improvement app for players rated 800+.
 Rust owns all logic; a Tauri 2 shell hosts a Svelte 5 UI. GPL-3.0-or-later.
-The master plan is the "Chesson: local-first Rust chess app plan" doc; ADRs in `docs/adr` record decisions.
+What to build is fixed by the approved requirements in `docs/requirements/requirements.md` (IDs such as `FR-IMP-07`,
+`NFR-A11Y-02`, `UF-03`). The master plan is the "Chesson: local-first Rust chess app plan" doc; ADRs in `docs/adr`
+record decisions.
 
 ## Hard rules
 
+- **The requirements are the source of truth.** Read the requirements a change touches, including their acceptance
+  criteria, before writing code. Cite their IDs in the slice spec (`docs/specs`), in a `Verifies:` comment above
+  each test that checks an acceptance criterion, and in the pull request's Requirements section. Build what the
+  requirements ask, not more. If a requirement is missing or wrong, change `requirements.md` and its `CHANGELOG.md`
+  first, under section 3.6: a Must change, a new feature or a cut needs the project owner's approval. How:
+  `docs/requirements/README.md` and the `implement-requirement` skill.
 - **No co-author or AI attribution lines in commit messages.** No `Co-Authored-By`, no session links.
 - **No silent workarounds or temporary hacks.** If something must be deferred, pinned or worked around,
   open a GitHub issue that says why and when it is done, and link it from the code comment. Prefer the proper fix.
@@ -32,6 +40,9 @@ The master plan is the "Chesson: local-first Rust chess app plan" doc; ADRs in `
 | Install JS deps | `pnpm install` |
 | Run the app | `pnpm dev` |
 | Everything CI checks | `just check` |
+| Cited requirement IDs exist | `pnpm req:check` |
+| Traceability report (IDs to tests) | `pnpm req:report --phase 1` |
+| Check a pull request description | `pnpm req:check-pr --body-file <file>` |
 | Rust only | `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` |
 | UI only | `pnpm format:check && pnpm check && pnpm lint && pnpm test` |
 | Storybook (components, tokens) | `just storybook` (<http://localhost:6006>) |
@@ -51,6 +62,8 @@ While fixing failures, re-run only the failing crate or test file; run the full 
 - `crates/store` SQLite storage and migrations
 - `apps/desktop` Tauri shell, commands, capabilities, bindings exporter
 - `apps/ui` SvelteKit SPA; `src/lib` components, `src/routes` screens
+- `docs/requirements` the requirements baseline and its change log; `docs/specs` one spec per slice
+- `tools/requirements` the requirement ID checker and traceability report (`pnpm req:*`)
 
 ## Conventions
 
@@ -64,6 +77,9 @@ While fixing failures, re-run only the failing crate or test file; run the full 
 ## Definition of done for a pull request
 
 - `just check` passes locally and CI is green on Windows, macOS and Linux.
+- The description follows `.github/pull_request_template.md`: the requirement IDs it implements or affects (or
+  `None:` and why) and the acceptance criteria it covers. A feature slice has its spec in `docs/specs`.
+- Acceptance criteria marked **T** pass as automated tests, tagged `Verifies: <ID>`.
 - New logic has tests (property tests for maths and parsers).
 - New UI has Storybook stories for every state, screenshots in the PR, and a clean accessibility check.
 - Anything deferred has a GitHub issue.

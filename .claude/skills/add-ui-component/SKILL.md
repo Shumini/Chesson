@@ -12,5 +12,6 @@ description: Create or change a Svelte UI component in apps/ui. Use for any new 
 4. States: default, hover, focus-visible, active, disabled, loading, empty, error, as applicable.
 5. Keyboard and screen reader: real buttons and links, labels on icon buttons, focus ring, `aria-live` for async results.
 6. Run the Svelte MCP `svelte-autofixer` on the file until it reports nothing.
-7. Write a `*.stories.svelte` file with one story per state, in light and dark.
-8. Run `pnpm check && pnpm lint && pnpm test` and the Storybook tests; then the `ui-review` skill.
+7. Write a `*.stories.svelte` file with one story per state, in light and dark. Tag the stories and tests that check
+   a requirement's acceptance criteria with `<!-- Verifies: <ID> -->` or `// Verifies: <ID>`.
+8. Run `pnpm check && pnpm lint && pnpm test`, `pnpm req:check` and the Storybook tests; then the `ui-review` skill.
