@@ -8,6 +8,7 @@
 	import Chessboard from '#lib/board/Chessboard.svelte';
 	import MoveInput from '#lib/board/MoveInput.svelte';
 	import { toUci, type PromotionRole } from '#lib/board/moves.ts';
+	import { pageShortcut } from '#lib/board/keyboard.ts';
 	import {
 		commands,
 		type AppError,
@@ -177,12 +178,15 @@
 	}
 
 	function onKeydown(event: KeyboardEvent) {
-		const mod = event.ctrlKey || event.metaKey;
-		if (isTextField(event.target)) return;
-		if (mod && event.key === 'z') {
+		const action = pageShortcut(event, {
+			inTextField: isTextField(event.target),
+			// The board's root carries data-slot="chessboard"; its square grid takes the focus.
+			onBoard: event.target instanceof Element && event.target.closest('[data-slot="chessboard"]') !== null
+		});
+		if (action === 'undo') {
 			event.preventDefault();
 			undo();
-		} else if (event.key === 'f' && !mod) {
+		} else if (action === 'flip') {
 			flip();
 		}
 	}
@@ -217,7 +221,7 @@
 			<Card.Header>
 				<h1 class="text-xl font-semibold">Analysis board</h1>
 				<Card.Description>
-					Drag, click or type moves. Press <Kbd>F</Kbd> to flip the board,
+					Drag, click or type moves. On the board, press <Kbd>F</Kbd> to flip it. Press
 					<KbdGroup><Kbd>{undoModifier}</Kbd><Kbd>Z</Kbd></KbdGroup> to take a move back.
 				</Card.Description>
 			</Card.Header>
@@ -268,7 +272,7 @@
 				>
 					<Undo2Icon data-icon="inline-start" />Undo
 				</Button>
-				<Button variant="outline" size="sm" onclick={flip} aria-keyshortcuts="F">
+				<Button variant="outline" size="sm" onclick={flip}>
 					<FlipVerticalIcon data-icon="inline-start" />Flip
 				</Button>
 				<Button variant="outline" size="sm" onclick={reset}>
