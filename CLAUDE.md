@@ -22,6 +22,8 @@ The master plan is the "Chesson: local-first Rust chess app plan" doc; ADRs in `
   listed in `THIRD_PARTY.md`.
 - **Supply chain:** new npm packages respect pnpm's 3-day `minimumReleaseAge` and `engineStrict`, and a package with
   an install script needs an `allowBuilds` entry in `pnpm-workspace.yaml`; new crates must pass `cargo deny check`.
+  GitHub Actions are pinned to a commit SHA with the version in a trailing comment (`@<sha> # v5.1.0`);
+  Dependabot (`.github/dependabot.yml`) bumps both.
 
 ## Commands
 
