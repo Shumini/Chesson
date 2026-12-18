@@ -66,6 +66,7 @@ impl Store {
     ///
     /// # Errors
     /// Fails if the file cannot be opened or a migration fails.
+    // No busy timeout is set yet; needed before a second connection: https://github.com/Shumini/Chesson/issues/37
     pub fn open(path: impl AsRef<Path>) -> Result<Self, StoreError> {
         Self::init(Connection::open(path)?)
     }
@@ -98,6 +99,8 @@ impl Store {
 
     /// Insert a game and its position index in one transaction. Inserting the
     /// same `(source, source_id)` twice is a no-op that returns the existing id.
+    /// The same game from two different sources is not detected yet:
+    /// <https://github.com/Shumini/Chesson/issues/29>.
     ///
     /// # Errors
     /// Fails on database errors.

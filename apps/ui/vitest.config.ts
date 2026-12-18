@@ -21,6 +21,7 @@ const storybookProject = (theme: string): TestProjectInlineConfiguration => ({
 			enabled: true,
 			headless: true,
 			provider: playwright({ launchOptions: chromePath ? { executablePath: chromePath } : {} }),
+			// WebKit as well (macOS, iOS and Linux render with it): https://github.com/Shumini/Chesson/issues/31
 			instances: [{ browser: 'chromium' }]
 		}
 	}

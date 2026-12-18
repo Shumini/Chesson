@@ -1,3 +1,4 @@
+// Spoken text is English only until Paraglide is set up: https://github.com/Shumini/Chesson/issues/26
 /**
  * Spoken forms of chess notation for screen readers. Presentation only: the SAN itself comes from Rust.
  * Screen readers read raw SAN letter by letter ("N x e 5 plus"), so moves are announced as words.

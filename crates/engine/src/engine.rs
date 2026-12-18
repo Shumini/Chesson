@@ -101,6 +101,8 @@ impl Engine {
             .args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
+            // Engine stderr is dropped and a force-killed app can leave the engine
+            // running: https://github.com/Shumini/Chesson/issues/33
             .stderr(Stdio::null())
             .kill_on_drop(true)
             .spawn()

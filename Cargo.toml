@@ -1,3 +1,4 @@
+# Which crate may depend on which (NFR-MNT-01) is not enforced in CI yet: https://github.com/Shumini/Chesson/issues/19
 [workspace]
 resolver = "3"
 members = ["crates/*", "apps/desktop"]
@@ -22,6 +23,7 @@ thiserror = "2.0.21"
 tokio = { version = "1.54.2", features = ["process", "io-util", "rt", "macros", "sync", "time"] }
 tracing = "0.1.45"
 
+# missing_docs is not on yet: https://github.com/Shumini/Chesson/issues/20
 [workspace.lints.rust]
 unsafe_code = "forbid"
 missing_debug_implementations = "warn"

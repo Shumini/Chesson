@@ -26,6 +26,9 @@ clamped to 0..100. This follows the formula Lichess publishes.
 
 ## Labels (our own thresholds, in win-probability points lost)
 
+How these thresholds and the accuracy formula differ from Lichess, and the benchmark on test data
+set TD-6, are tracked in [#36](https://github.com/Shumini/Chesson/issues/36).
+
 | Loss | Label |
 | --- | --- |
 | engine's best move, or < 0.5 | Best |

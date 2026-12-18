@@ -17,6 +17,7 @@ env:
   RUSTFLAGS: -D warnings
 
 jobs:
+  # Coverage and mutation testing for chess-core and analysis: https://github.com/Shumini/Chesson/issues/24
   rust:
     name: Rust (${{ matrix.os }})
     strategy:
@@ -82,6 +83,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+  # Runs on every pull request for now; moving it to main and a label: https://github.com/Shumini/Chesson/issues/32
   bundle:
     name: Bundle (${{ matrix.os }})
     needs: [rust, ui]

@@ -23,7 +23,9 @@ pub struct LegalMove {
     pub promotion: Option<char>,
 }
 
-/// State of the game after a move.
+/// State of the game after a move. Repetition and the fifty- and
+/// seventy-five-move rules are not detected yet:
+/// <https://github.com/Shumini/Chesson/issues/35>.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum GameStatus {

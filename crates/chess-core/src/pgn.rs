@@ -228,6 +228,10 @@ fn seconds_ms(text: &str) -> Option<u64> {
 
 /// Parse every game in a PGN text. Each game succeeds or fails on its own,
 /// so one broken game never hides the others.
+///
+/// Holds the whole text and every game in memory; a streaming parser is
+/// tracked in <https://github.com/Shumini/Chesson/issues/30>. The `Variant` header is not read yet, so variant
+/// games parse as standard chess: <https://github.com/Shumini/Chesson/issues/34>.
 pub fn parse_pgn(text: &str) -> Vec<Result<ParsedGame, CoreError>> {
     let mut reader = Reader::new(Cursor::new(text.as_bytes()));
     let mut builder = GameBuilder;

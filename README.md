@@ -5,6 +5,8 @@ macOS, Linux, iOS and Android. Your games, analysis and training stay on your
 devices. Open source under the GPL-3.0.
 
 > Status: Phase 0 (foundations). Not ready for users yet.
+> "Chesson" and the bundle identifier `app.chesson.desktop` are placeholders until the final name is chosen
+> ([#28](https://github.com/Shumini/Chesson/issues/28)).
 
 ## What is here
 

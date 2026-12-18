@@ -21,4 +21,6 @@
 Rust dependency licences are checked in CI with `cargo-deny`. JavaScript runtime dependencies,
 including transitive ones (runed, svelte-toolbelt, Floating UI, tabbable, style-to-object: all MIT),
 can be listed with `pnpm --filter @chesson/ui licenses list --prod`.
-A generated notices screen will ship inside the app before the first release.
+This file is maintained by hand until CI checks it against everything the app ships ([#22](https://github.com/Shumini/Chesson/issues/22)).
+A generated notices screen will ship inside the app before the first release ([#27](https://github.com/Shumini/Chesson/issues/27)).
+Sounds are not chosen yet ([#38](https://github.com/Shumini/Chesson/issues/38)).

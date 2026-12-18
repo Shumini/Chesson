@@ -3,6 +3,8 @@
  * radius, elevation and motion; components use these tokens only (see docs/adr/0003-design-system.md).
  * The Tailwind lint (`pnpm lint`) reads this file, so a class that is not generated from these
  * tokens is reported as unknown.
+ * Colours, squares and motion are Phase 0 placeholders until the art direction is applied:
+ * https://github.com/Shumini/Chesson/issues/25
  */
 @import 'tailwindcss';
 @import 'tw-animate-css';
