@@ -123,7 +123,7 @@ function checkPr(bodyFile: string | undefined) {
 		fail('The pull request description does not pass the requirement check:', problems);
 	console.log(
 		result.ids.length > 0
-			? `Pull request cites ${result.ids.length} requirements: ${result.ids.join(', ')}.`
+			? `Pull request cites ${result.ids.length === 1 ? '1 requirement' : `${result.ids.length} requirements`}: ${result.ids.join(', ')}.`
 			: 'Pull request implements no requirement and says why.'
 	);
 }
