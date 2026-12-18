@@ -1,5 +1,6 @@
 packages:
   - apps/ui
+  - tools/*
 # Supply-chain cooldown: do not install versions published in the last 3 days.
 minimumReleaseAge: 4320
 # Fail the install when a package's `engines` does not match the running Node.js or pnpm.

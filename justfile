@@ -26,6 +26,11 @@ check:
     pnpm lint
     pnpm test
     pnpm --filter @chesson/ui test:storybook
+    pnpm req:check
+
+# Traceability report: which tests verify each requirement, and the Must requirements up to a phase without one
+req-report phase="1":
+    pnpm req:report --phase {{phase}}
 
 # Browse the UI components and design tokens at http://localhost:6006
 storybook:
