@@ -27,4 +27,10 @@ WebSocket that can run JavaScript and any command in the app. By default it list
 - `pnpm dev` and every installer stay free of the bridge.
 - While `just dev-inspect` runs, any local process can drive the app through the bridge. Use it only on a trusted
   machine.
+- Web pages cannot reach it. The plugin refuses any WebSocket handshake that carries an `Origin` (or the legacy
+  `Sec-WebSocket-Origin`) header (`validate_origin` in its `websocket.rs`, with tests), and browsers always send
+  one. Only non-browser clients on the same machine, such as the MCP server, can connect. Re-check this when the
+  plugin is upgraded.
+- The runtime grant also includes `core:event:allow-emit`, because the bridge's injected script reports picked
+  elements through `plugin:event|emit` and the main window's own capability grants no core permissions.
 - `.mcp.json` and `apps/desktop/Cargo.toml` pin the same version, 0.13.3, and are upgraded together.
