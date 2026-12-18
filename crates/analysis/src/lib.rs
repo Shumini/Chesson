@@ -274,6 +274,7 @@ mod tests {
         );
     }
 
+    // Verifies: FR-REV-03
     #[test]
     fn labels_follow_thresholds() {
         let t = Thresholds::V1;

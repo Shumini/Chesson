@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { sanToSpeech } from '#lib/chess/speech.ts';
 
+// Verifies: NFR-A11Y-03
 describe('sanToSpeech', () => {
 	it.each([
 		['e4', 'e4'],
