@@ -15,8 +15,8 @@
 				"title": "Chesson",
 				"width": 1280,
 				"height": 820,
-				"minWidth": 900,
-				"minHeight": 600
+				"minWidth": 960,
+				"minHeight": 640
 			}
 		],
 		"security": {
