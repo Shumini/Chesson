@@ -22,8 +22,10 @@ context, so a rule that lives only in prose is a rule that drifts.
 - **A small checker in `tools/requirements`** reads the baseline tables and scans tracked files. It is TypeScript
   run by Node 24's type stripping and uses only Node built-ins, so CI runs it without an install. Its own tests run
   with the UI's vitest, typescript and oxlint versions.
-- **The `Requirements` workflow** runs `req:check` on every push and pull request, `req:check-pr` whenever a
-  pull request opens or its description changes, and writes the traceability report to the job summary.
+- **Two workflows.** `Requirements` runs `req:check` on every push and pull request and writes the traceability
+  report to the job summary. `Pull request description` runs `req:check-pr` when a pull request opens, gets new
+  commits or has its description edited. They are separate so that a description edit cannot replace a failed
+  `req:check` result with a skipped one.
 - **Tags claim part of a requirement, not all of it.** The phase gate decides completeness, with
   `pnpm req:report --phase <n> --fail-on-gaps` as its automated part.
 
@@ -36,4 +38,4 @@ context, so a rule that lives only in prose is a rule that drifts.
 - The report shows from the first commit which Must requirements have no test. At this ADR, phase 0 has two:
   NFR-FUNC-01 (perft, issue #18) and NFR-LEG-02 (the `THIRD_PARTY.md` check, issue #22).
 - Bot pull requests, such as Dependabot's, skip the description check.
-- The description check blocks a merge only once the repository's branch rules list it as a required check.
+- Either check blocks a merge only once the repository's branch rules list it as a required check.

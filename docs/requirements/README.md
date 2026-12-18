@@ -77,6 +77,8 @@ area. The checker compares them with the rows, so update the count when adding a
 
 - **Every push and pull request.** The `Requirements` workflow runs `req:check` and writes the traceability report
   for phase 1, the next gate, to the job summary.
-- **Every pull request description.** The same workflow runs `req:check-pr` when a pull request opens or its
-  description changes. Pull requests opened by bots, such as Dependabot, are skipped.
+- **Every pull request description.** The `Pull request description` workflow runs `req:check-pr` when a pull
+  request opens, gets new commits or has its description edited. Pull requests opened by bots, such as
+  Dependabot, are skipped. It is a separate workflow so that a description edit never re-runs or skips the
+  `Requirements` check.
 - **Phase gates.** Before a gate passes, `pnpm req:report --phase <n> --fail-on-gaps` must pass for that phase.

@@ -1,15 +1,15 @@
 # Requirement traceability (docs/requirements/README.md). The checker uses only Node built-ins, so no install.
+# The pull request description check is a separate workflow (pull-request-description.yml): a description edit
+# must not re-run, or skip, this one.
 name: Requirements
 
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened]
   push:
     branches: [main]
 
-# A description edit and a push to the same pull request run different jobs, so they must not cancel each other.
 concurrency:
-  group: requirements-${{ github.ref }}-${{ github.event.action == 'edited' && 'description' || 'code' }}
+  group: requirements-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -18,7 +18,6 @@ permissions:
 jobs:
   references:
     name: Cited requirement IDs exist
-    if: github.event.action != 'edited'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -30,15 +29,3 @@ jobs:
       # Phase 1 (desktop MVP and public beta) is the next gate; move this on when a gate passes.
       - name: Traceability report in the job summary
         run: node tools/requirements/src/cli.ts report --phase 1 --out "$GITHUB_STEP_SUMMARY"
-
-  description:
-    name: Pull request cites its requirements
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
-        with:
-          node-version: 24
-      - name: The description lists real requirement IDs and the acceptance criteria covered
-        run: node tools/requirements/src/cli.ts check-pr
