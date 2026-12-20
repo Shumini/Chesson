@@ -36,6 +36,13 @@ must_use_candidate = "allow"
 unwrap_used = "warn"
 expect_used = "warn"
 
+# Crate versions let in before the 3-day release age in .cargo/config.toml (NFR-SEC-05), as "name@version", each with
+# a comment that says why, such as the advisory it fixes. `pnpm deps:age` reads this list in CI; to resolve such a
+# version locally, run `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow cargo update -p <name> --precise <version>`.
+# Remove an entry once the version is 3 days old.
+[workspace.metadata.release-age]
+exclude = []
+
 [profile.release]
 lto = "thin"
 codegen-units = 1

@@ -7,3 +7,7 @@ apps/desktop/gen
 *.sqlite-*
 .DS_Store
 .env*
+
+# CycloneDX SBOMs (CI builds them: docs/specs/supply-chain.md)
+*.cdx.json
+/sbom/
