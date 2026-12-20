@@ -52,7 +52,9 @@ export const tauriEvents = {
 
 /* Types */
 /**  Error sent to the UI. Messages are already user-readable. */
-export type AppError = { kind: "invalidInput"; message: string };
+export type AppError = { kind: "invalidInput"; message: string } | 
+/**  A bug on our side, such as a panic in a background task. */
+{ kind: "internal"; message: string };
 
 export type AppInfo = {
 	version: string,

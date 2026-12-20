@@ -1,0 +1,52 @@
+/*
+ * cburnett pieces (GPL-2.0-or-later, see THIRD_PARTY.md) for chessground's piece elements.
+ * Chessground renders `<piece class="{color} {role}">`; the images are served from static/pieces/cburnett.
+ */
+
+[data-slot='chessboard'][data-pieces='cburnett'] .cg-wrap piece.pawn.white {
+	background-image: url('/pieces/cburnett/wP.svg');
+}
+
+[data-slot='chessboard'][data-pieces='cburnett'] .cg-wrap piece.knight.white {
+	background-image: url('/pieces/cburnett/wN.svg');
+}
+
+[data-slot='chessboard'][data-pieces='cburnett'] .cg-wrap piece.bishop.white {
+	background-image: url('/pieces/cburnett/wB.svg');
+}
+
+[data-slot='chessboard'][data-pieces='cburnett'] .cg-wrap piece.rook.white {
+	background-image: url('/pieces/cburnett/wR.svg');
+}
+
+[data-slot='chessboard'][data-pieces='cburnett'] .cg-wrap piece.queen.white {
+	background-image: url('/pieces/cburnett/wQ.svg');
+}
+
+[data-slot='chessboard'][data-pieces='cburnett'] .cg-wrap piece.king.white {
+	background-image: url('/pieces/cburnett/wK.svg');
+}
+
+[data-slot='chessboard'][data-pieces='cburnett'] .cg-wrap piece.pawn.black {
+	background-image: url('/pieces/cburnett/bP.svg');
+}
+
+[data-slot='chessboard'][data-pieces='cburnett'] .cg-wrap piece.knight.black {
+	background-image: url('/pieces/cburnett/bN.svg');
+}
+
+[data-slot='chessboard'][data-pieces='cburnett'] .cg-wrap piece.bishop.black {
+	background-image: url('/pieces/cburnett/bB.svg');
+}
+
+[data-slot='chessboard'][data-pieces='cburnett'] .cg-wrap piece.rook.black {
+	background-image: url('/pieces/cburnett/bR.svg');
+}
+
+[data-slot='chessboard'][data-pieces='cburnett'] .cg-wrap piece.queen.black {
+	background-image: url('/pieces/cburnett/bQ.svg');
+}
+
+[data-slot='chessboard'][data-pieces='cburnett'] .cg-wrap piece.king.black {
+	background-image: url('/pieces/cburnett/bK.svg');
+}

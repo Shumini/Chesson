@@ -11,15 +11,25 @@ setup:
 dev:
     pnpm dev
 
+# Run the app with the dev-only inspection bridge for the Tauri MCP server (127.0.0.1 only)
+dev-inspect:
+    pnpm dev:inspect
+
 # Everything CI checks, in the same order
 check:
     cargo fmt --all -- --check
     cargo clippy --workspace --all-targets -- -D warnings
+    cargo clippy -p chesson-desktop --features devtools --all-targets -- -D warnings
     cargo test --workspace
     pnpm format:check
     pnpm check
     pnpm lint
     pnpm test
+    pnpm --filter @chesson/ui test:storybook
+
+# Browse the UI components and design tokens at http://localhost:6006
+storybook:
+    pnpm --filter @chesson/ui storybook
 
 # Format Rust and UI code
 fmt:

@@ -1,5 +1,6 @@
 # cargo-deny: licence and advisory policy. Chesson is GPL-3.0-or-later, so
 # every dependency licence must be compatible with it.
+# npm audits, SBOMs and a Cargo release cooldown: https://github.com/Shumini/Chesson/issues/21
 [graph]
 all-features = true
 

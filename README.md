@@ -5,6 +5,8 @@ macOS, Linux, iOS and Android. Your games, analysis and training stay on your
 devices. Open source under the GPL-3.0.
 
 > Status: Phase 0 (foundations). Not ready for users yet.
+> "Chesson" and the bundle identifier `app.chesson.desktop` are placeholders until the final name is chosen
+> ([#28](https://github.com/Shumini/Chesson/issues/28)).
 
 ## What is here
 
@@ -22,7 +24,9 @@ devices. Open source under the GPL-3.0.
 ## Requirements
 
 - Rust 1.100 (pinned in `rust-toolchain.toml`; `rustup` installs it automatically)
-- Node 22+ and pnpm 10 (`corepack enable`)
+- Node 24 or newer and pnpm 12. The pnpm version is pinned in `package.json`: on Node 24,
+  `corepack enable` installs it; on newer Node, which no longer ships Corepack, see
+  <https://pnpm.io/installation>.
 - Platform prerequisites for Tauri 2: <https://v2.tauri.app/start/prerequisites/>
 - Optional: [`just`](https://just.systems) as a task runner
 

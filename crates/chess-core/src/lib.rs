@@ -4,6 +4,8 @@
 //! rest of the app knows about chess positions goes through here, so it is
 //! the one place to fuzz and property-test.
 
+// Perft check of move generation in CI: https://github.com/Shumini/Chesson/issues/18
+
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod error;

@@ -15,12 +15,12 @@
 				"title": "Chesson",
 				"width": 1280,
 				"height": 820,
-				"minWidth": 900,
-				"minHeight": 600
+				"minWidth": 960,
+				"minHeight": 640
 			}
 		],
 		"security": {
-			"csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost"
+			"csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost; base-uri 'none'; object-src 'none'"
 		}
 	},
 	"bundle": {

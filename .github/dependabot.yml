@@ -1,0 +1,16 @@
+# Keeps the GitHub Actions in .github/workflows current. Every action is pinned to a commit SHA with
+# its version in a trailing comment; Dependabot bumps both together. The 3-day cooldown matches the
+# release-age rule for npm packages (CLAUDE.md, supply chain).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    groups:
+      github-actions:
+        patterns: ['*']
+    commit-message:
+      prefix: ci

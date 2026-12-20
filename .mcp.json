@@ -1,0 +1,12 @@
+{
+	"mcpServers": {
+		"svelte": {
+			"command": "npx",
+			"args": ["-y", "@sveltejs/mcp@0.1.31"]
+		},
+		"tauri": {
+			"command": "npx",
+			"args": ["-y", "@hypothesi/tauri-mcp-server@0.13.3"]
+		}
+	}
+}

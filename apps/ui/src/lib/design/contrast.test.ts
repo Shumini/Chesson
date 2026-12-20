@@ -1,0 +1,172 @@
+// Checks the WCAG 2.2 contrast of the main colour token pairs in every theme defined in app.css.
+// Text needs 4.5:1 (7:1 in the high-contrast themes); UI boundaries such as input borders and the
+// focus ring, chart marks, board squares and the board's focus ring need 3:1 (4.5:1 in the
+// high-contrast themes).
+import { converter, displayable, parse, wcagContrast, type Color, type Rgb } from 'culori';
+import { describe, expect, it } from 'vitest';
+import appCss from '../../app.css?raw';
+
+const css = appCss.replace(/\/\*[\s\S]*?\*\//g, '');
+
+function block(selector: string): Record<string, string> {
+	const start = css.indexOf(`\n${selector} {`);
+	if (start === -1) throw new Error(`No "${selector}" block in app.css`);
+	const body = css.slice(css.indexOf('{', start) + 1, css.indexOf('}', start));
+	const vars: Record<string, string> = {};
+	for (const [, name, value] of body.matchAll(/--([\w-]+):\s*([^;]+);/g)) vars[name!] = value!.trim();
+	return vars;
+}
+
+// Later blocks win, as in the cascade (the selectors in app.css appear in this order).
+const root = block(':root');
+const dark = block('.dark');
+const hc = block("[data-contrast='more']");
+const hcDark = block(".dark[data-contrast='more']");
+const themes = {
+	light: { vars: root, dark: false, text: 4.5, ui: 3 },
+	dark: { vars: { ...root, ...dark }, dark: true, text: 4.5, ui: 3 },
+	'high contrast': { vars: { ...root, ...hc }, dark: false, text: 7, ui: 4.5 },
+	'high contrast dark': { vars: { ...root, ...dark, ...hc, ...hcDark }, dark: true, text: 7, ui: 4.5 }
+};
+
+const toRgb = converter('rgb');
+
+/** Resolves `token` or `token/opacity` (as in `bg-primary/80`), composited over `under`. */
+function resolve(vars: Record<string, string>, spec: string, under?: Rgb): Rgb {
+	const [name, opacity] = spec.split('/');
+	const raw = vars[name!];
+	if (!raw) throw new Error(`Unknown token --${name}`);
+	const color = toRgb(parse(raw) as Color);
+	const alpha = (color.alpha ?? 1) * (opacity ? Number(opacity) / 100 : 1);
+	if (alpha >= 1) return { ...color, alpha: 1 };
+	if (!under) throw new Error(`--${name} is translucent; give the surface it sits on`);
+	const mix = (a: number, b: number) => a * alpha + b * (1 - alpha);
+	return { mode: 'rgb', r: mix(color.r, under.r), g: mix(color.g, under.g), b: mix(color.b, under.b) };
+}
+
+const surfaces = ['background', 'card', 'popover'];
+const moveLabels = ['best', 'excellent', 'good', 'inaccuracy', 'mistake', 'blunder'];
+
+/** [foreground, background, surface under a translucent background]. */
+type Pair = [string, string, string];
+const on = (fg: string, bg: string): Pair => [fg, bg, 'background'];
+/** A translucent background (`token/opacity`) is checked over every surface it can sit on. */
+const overSurfaces = (fg: string, bg: string): Pair[] => surfaces.map((s): Pair => [fg, bg, s]);
+
+/** Pairs that carry text, including the translucent hover and dark-mode fills the components use. */
+const textPairs: Pair[] = [
+	...surfaces.map((s) => on(`${s === 'background' ? '' : `${s}-`}foreground`, s)),
+	on('primary-foreground', 'primary'),
+	...overSurfaces('primary-foreground', 'primary/90'),
+	...surfaces.map((s) => on('primary', s)),
+	on('secondary-foreground', 'secondary'),
+	...overSurfaces('secondary-foreground', 'secondary/80'),
+	on('muted-foreground', 'muted'),
+	...surfaces.map((s) => on('muted-foreground', s)),
+	on('accent-foreground', 'accent'),
+	...surfaces.map((s) => on('destructive', s)),
+	...overSurfaces('destructive', 'destructive/10'),
+	...overSurfaces('destructive', 'destructive/20'),
+	on('background', 'foreground'),
+	on('sidebar-foreground', 'sidebar'),
+	on('muted-foreground', 'sidebar'),
+	on('sidebar-accent-foreground', 'sidebar-accent'),
+	on('sidebar-primary-foreground', 'sidebar-primary'),
+	...moveLabels.flatMap((label) => surfaces.map((s) => on(`move-${label}`, s))),
+	on('eval-black', 'eval-white')
+];
+
+/** Fills that only light themes use (keyboard hints in tooltips). */
+const lightTextPairs: Pair[] = [['background', 'background/20', 'foreground']];
+
+/** Fills that only dark themes use (`dark:` variants in the components). */
+const darkTextPairs: Pair[] = [
+	...overSurfaces('foreground', 'muted/50'),
+	...overSurfaces('foreground', 'input/30'),
+	...overSurfaces('foreground', 'input/50'),
+	['background', 'background/10', 'foreground']
+];
+
+/** Pairs for UI boundaries and graphics (WCAG 1.4.11). */
+const uiPairs: Pair[] = [
+	...surfaces.map((s) => on('input', s)),
+	...surfaces.map((s) => on('ring', s)),
+	on('sidebar-ring', 'sidebar'),
+	on('board-dark', 'board-light'),
+	...[1, 2, 3, 4, 5].map((n) => on(`chart-${n}`, 'background'))
+];
+
+/**
+ * Squares the board's keyboard focus ring can sit on: both colours, plain or under the last-move
+ * and selection highlight. [square, surface under a translucent square].
+ */
+const focusSquares: [string, string][] = [
+	['board-light', 'background'],
+	['board-dark', 'background'],
+	['board-highlight', 'board-light'],
+	['board-highlight', 'board-dark']
+];
+
+/**
+ * Squares a coordinate label can sit on, for each square colour: plain, or under the last-move
+ * highlight. [ink, square, surface under a translucent square, halo].
+ */
+const coordSquares: [string, string, string, string | undefined][] = [
+	['board-coord-on-light', 'board-light', 'background', undefined],
+	['board-coord-on-light', 'board-highlight', 'board-light', undefined],
+	['board-coord-on-dark', 'board-dark', 'background', 'board-coord-on-dark-halo'],
+	['board-coord-on-dark', 'board-highlight', 'board-dark', 'board-coord-on-dark-halo']
+];
+
+describe.each(Object.entries(themes))('%s theme', (_name, theme) => {
+	const ratio = (fg: string, bg: string, under: string) => {
+		const back = resolve(theme.vars, bg, resolve(theme.vars, under));
+		return wcagContrast(resolve(theme.vars, fg, back), back);
+	};
+
+	it('defines every colour inside the sRGB gamut', () => {
+		const colours = Object.entries(theme.vars).filter(([, value]) => value.startsWith('oklch('));
+		expect(colours.length).toBeGreaterThan(40);
+		const outside = colours.filter(([, value]) => !displayable(parse(value) as Color)).map(([n]) => n);
+		expect(outside).toEqual([]);
+	});
+
+	it.each([...textPairs, ...(theme.dark ? darkTextPairs : lightTextPairs)])(
+		`text --%s on --%s (over --%s) reaches ${theme.text}:1`,
+		(fg, bg, under) => {
+			expect(ratio(fg, bg, under)).toBeGreaterThanOrEqual(theme.text);
+		}
+	);
+
+	it.each(uiPairs)(`--%s against --%s (over --%s) reaches ${theme.ui}:1`, (fg, bg, under) => {
+		expect(ratio(fg, bg, under)).toBeGreaterThanOrEqual(theme.ui);
+	});
+
+	// The focus ring is two-tone (WCAG technique C40): its outer ring and inner band are at least
+	// 9:1 apart, so at least one of them contrasts with whatever square or piece is next to it.
+	it('board focus ring and band are at least 9:1 apart', () => {
+		expect(ratio('board-focus', 'board-focus-ring', 'background')).toBeGreaterThanOrEqual(9);
+	});
+
+	it.each(focusSquares)(
+		`board focus ring stands out on --%s (over --%s) at ${theme.ui}:1`,
+		(square, under) => {
+			const ring = ratio('board-focus', square, under);
+			const band = ratio('board-focus-ring', square, under);
+			expect(Math.max(ring, band)).toBeGreaterThanOrEqual(theme.ui);
+		}
+	);
+
+	// Coordinates are board graphics (art direction), so they need the UI ratio. Where a theme gives
+	// the label an opaque halo, the halo is what the label is read against (WCAG 1.4.3 understanding:
+	// outlined text is measured against its outline).
+	it.each(coordSquares)(
+		`coordinate --%s on --%s (over --%s) reaches ${theme.ui}:1`,
+		(ink, square, under, halo) => {
+			const haloColour = halo ? toRgb(parse(theme.vars[halo] ?? 'transparent') as Color) : undefined;
+			const backing = haloColour && (haloColour.alpha ?? 1) >= 1 ? halo! : square;
+			const surface = backing === square ? under : 'background';
+			expect(ratio(ink, backing, surface)).toBeGreaterThanOrEqual(theme.ui);
+		}
+	);
+});

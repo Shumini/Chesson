@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
 	describeSquare,
-	isLightSquare,
+	isSquare,
 	orderedSquares,
+	pieceName,
 	piecesFromFen,
 	sideToMove,
 	stepSquare
@@ -30,11 +31,18 @@ describe('fen helpers', () => {
 		expect(orderedSquares('w')).toHaveLength(64);
 	});
 
-	it('knows square colours and descriptions', () => {
-		expect(isLightSquare('h1')).toBe(true);
-		expect(isLightSquare('a1')).toBe(false);
+	it('describes squares and pieces', () => {
 		expect(describeSquare('g1', { color: 'w', role: 'N' })).toBe('g1, white knight');
 		expect(describeSquare('e4', undefined)).toBe('e4, empty');
+		expect(pieceName({ color: 'b', role: 'Q' })).toBe('black queen');
+	});
+
+	it('recognises square names', () => {
+		expect(isSquare('e4')).toBe(true);
+		expect(isSquare('h8')).toBe(true);
+		expect(isSquare('a0')).toBe(false);
+		expect(isSquare('i1')).toBe(false);
+		expect(isSquare('e44')).toBe(false);
 	});
 
 	it('steps the keyboard cursor in screen space and clamps at edges', () => {
