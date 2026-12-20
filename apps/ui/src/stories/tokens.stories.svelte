@@ -32,6 +32,16 @@
 					sample: true
 				},
 				{
+					token: 'primary-hover / primary-foreground',
+					classes: 'bg-primary-hover text-primary-foreground',
+					sample: true
+				},
+				{
+					token: 'primary-ink (green text) on card',
+					classes: 'bg-card text-primary-ink',
+					sample: true
+				},
+				{
 					token: 'accent / accent-foreground',
 					classes: 'bg-accent text-accent-foreground',
 					sample: true
@@ -49,6 +59,7 @@
 				{ token: 'border', classes: 'bg-border' },
 				{ token: 'input', classes: 'bg-input' },
 				{ token: 'ring', classes: 'bg-ring' },
+				{ token: 'primary-lip', classes: 'bg-primary-lip' },
 				{ token: 'overlay', classes: 'bg-overlay' }
 			]
 		},
@@ -87,9 +98,11 @@
 		{
 			title: 'Board',
 			swatches: [
-				{ token: 'board-light', classes: 'bg-board-light' },
-				{ token: 'board-dark', classes: 'bg-board-dark' },
+				{ token: 'board-light (Tournament)', classes: 'bg-board-light' },
+				{ token: 'board-dark (Tournament)', classes: 'bg-board-dark' },
+				{ token: 'board-edge (Tournament)', classes: 'bg-board-edge' },
 				{ token: 'board-highlight', classes: 'bg-board-highlight' },
+				{ token: 'board-selected', classes: 'bg-board-selected' },
 				{ token: 'board-check', classes: 'bg-board-check' },
 				{ token: 'board-hint', classes: 'bg-board-hint' },
 				{ token: 'board-focus', classes: 'bg-board-focus' },
@@ -121,7 +134,8 @@
 	const weights = [
 		{ name: 'font-normal', value: '400', classes: 'font-normal' },
 		{ name: 'font-medium', value: '500', classes: 'font-medium' },
-		{ name: 'font-semibold', value: '600', classes: 'font-semibold' }
+		{ name: 'font-semibold', value: '600', classes: 'font-semibold' },
+		{ name: 'font-bold', value: '700, buttons and large numbers only', classes: 'font-bold' }
 	];
 
 	const spacing = [
@@ -136,19 +150,23 @@
 	];
 
 	const radii = [
-		{ name: 'rounded-sm', px: '4 px', classes: 'rounded-sm' },
-		{ name: 'rounded-md', px: '8 px', classes: 'rounded-md' },
-		{ name: 'rounded-lg', px: '12 px', classes: 'rounded-lg' },
-		{ name: 'rounded-full', px: 'pill', classes: 'rounded-full' }
+		{ name: 'rounded-sm', px: '6 px: chips, inputs', classes: 'rounded-sm' },
+		{ name: 'rounded-md', px: '10 px: buttons, tabs, menus, the board', classes: 'rounded-md' },
+		{ name: 'rounded-lg', px: '16 px: cards, dialogs', classes: 'rounded-lg' },
+		{ name: 'rounded-full', px: 'pill: badges, toggles', classes: 'rounded-full' }
 	];
 
 	const shadows = [
-		{ name: 'shadow-sm', use: 'Raised surfaces: cards, inputs', classes: 'shadow-sm' },
-		{ name: 'shadow-lg', use: 'Overlays: menus, dialogs, toasts', classes: 'shadow-lg' }
+		{ name: 'shadow-1', use: 'Chips, inputs, small tiles', classes: 'shadow-1' },
+		{ name: 'shadow-2', use: 'Cards and panels', classes: 'shadow-2' },
+		{ name: 'shadow-3', use: 'The board, popovers, menus', classes: 'shadow-3' },
+		{ name: 'shadow-4', use: 'Dialogs', classes: 'shadow-4' }
 	];
 
 	const durations = [
+		{ name: 'duration-80', use: 'Button press', classes: 'duration-80' },
 		{ name: 'duration-120', use: 'Hover, focus, small state changes', classes: 'duration-120' },
+		{ name: 'duration-150', use: 'Piece moves', classes: 'duration-150' },
 		{ name: 'duration-200', use: 'Menus, tooltips, dialogs', classes: 'duration-200' },
 		{ name: 'duration-300', use: 'Sheets and large surfaces', classes: 'duration-300' }
 	];

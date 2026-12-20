@@ -3,6 +3,7 @@
 	import type { ComponentProps } from 'svelte';
 	import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 	import Chessboard from '#lib/board/Chessboard.svelte';
+	import { BOARD_THEMES, PIECE_PALETTES, PIECE_SETS } from '#lib/board/theme.ts';
 	import { CHECK, OPEN_GAME, PROMOTION, START } from './chessboard-positions.ts';
 	import ChessboardPositions from './ChessboardPositions.svelte';
 
@@ -12,7 +13,10 @@
 		argTypes: {
 			orientation: { control: 'inline-radio', options: ['w', 'b'] },
 			check: { control: 'boolean' },
-			viewOnly: { control: 'boolean' }
+			viewOnly: { control: 'boolean' },
+			board: { control: 'select', options: BOARD_THEMES },
+			pieceSet: { control: 'inline-radio', options: PIECE_SETS },
+			palette: { control: 'inline-radio', options: PIECE_PALETTES }
 		},
 		args: {
 			fen: START.fen,

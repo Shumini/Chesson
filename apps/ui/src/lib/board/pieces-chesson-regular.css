@@ -1,0 +1,318 @@
+/*
+ * Chesson Regular, Chesson's own piece set (FR-UI-05; licence in design/LICENSE.md), for chessground's
+ * `<piece class="{color} {role}">` elements. The files in static/pieces/chesson-regular are exported from
+ * design/pieces/chesson-regular by its `source/export.py`; do not edit them by hand.
+ *
+ * - The piece itself is a background image, one per palette (`data-palette`).
+ * - Its cast shadow is drawn by the piece's ::before (at rest) and ::after (lifted, while dragged) as a
+ *   mask of the shadow's shape, filled with the board's shadow tint for the square the piece stands on.
+ *   Chessboard.svelte marks each piece with `data-tone` for that square. The shadow never overlaps the
+ *   piece, so it can be painted above the background.
+ * - No filter or box-shadow touches a piece (pieces.test.ts checks this), so moving pieces cost nothing
+ *   extra to draw.
+ */
+
+[data-slot='chessboard'][data-pieces='chesson-regular'] .cg-wrap piece::before,
+[data-slot='chessboard'][data-pieces='chesson-regular'] .cg-wrap piece::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	background-color: var(--board-cast-light);
+	mask-repeat: no-repeat;
+	mask-size: 100% 100%;
+	transition: opacity var(--duration-lift) var(--ease-out);
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'] .cg-wrap piece[data-tone='dark']::before,
+[data-slot='chessboard'][data-pieces='chesson-regular'] .cg-wrap piece[data-tone='dark']::after {
+	background-color: var(--board-cast-dark);
+}
+
+/* Lifted: while dragged, the piece's shadow moves further off, so it reads as raised off the board. */
+[data-slot='chessboard'][data-pieces='chesson-regular'] .cg-wrap piece::after,
+[data-slot='chessboard'][data-pieces='chesson-regular'] .cg-wrap piece.dragging::before {
+	opacity: 0;
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'] .cg-wrap piece.dragging::after {
+	opacity: 1;
+}
+
+/* The ghost left on the origin square while dragging, and pieces outside the board, cast no shadow. */
+[data-slot='chessboard'][data-pieces='chesson-regular'] .cg-wrap piece.ghost::before,
+[data-slot='chessboard'][data-pieces='chesson-regular'] .cg-wrap piece.ghost::after,
+[data-slot='chessboard'][data-pieces='chesson-regular'] .cg-wrap piece:not([data-tone])::before,
+[data-slot='chessboard'][data-pieces='chesson-regular'] .cg-wrap piece:not([data-tone])::after {
+	display: none;
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'] .cg-wrap piece.pawn::before {
+	mask-image: url('/pieces/chesson-regular/cast/pawn.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'] .cg-wrap piece.pawn::after {
+	mask-image: url('/pieces/chesson-regular/cast/pawn-lifted.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'] .cg-wrap piece.knight::before {
+	mask-image: url('/pieces/chesson-regular/cast/knight.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'] .cg-wrap piece.knight::after {
+	mask-image: url('/pieces/chesson-regular/cast/knight-lifted.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'] .cg-wrap piece.bishop::before {
+	mask-image: url('/pieces/chesson-regular/cast/bishop.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'] .cg-wrap piece.bishop::after {
+	mask-image: url('/pieces/chesson-regular/cast/bishop-lifted.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'] .cg-wrap piece.rook::before {
+	mask-image: url('/pieces/chesson-regular/cast/rook.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'] .cg-wrap piece.rook::after {
+	mask-image: url('/pieces/chesson-regular/cast/rook-lifted.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'] .cg-wrap piece.queen::before {
+	mask-image: url('/pieces/chesson-regular/cast/queen.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'] .cg-wrap piece.queen::after {
+	mask-image: url('/pieces/chesson-regular/cast/queen-lifted.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'] .cg-wrap piece.king::before {
+	mask-image: url('/pieces/chesson-regular/cast/king.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'] .cg-wrap piece.king::after {
+	mask-image: url('/pieces/chesson-regular/cast/king-lifted.svg');
+}
+
+/* Ivory and walnut, the default. */
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='ivory-walnut']
+	.cg-wrap
+	piece.pawn.white {
+	background-image: url('/pieces/chesson-regular/ivory-walnut/white-pawn.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='ivory-walnut']
+	.cg-wrap
+	piece.knight.white {
+	background-image: url('/pieces/chesson-regular/ivory-walnut/white-knight.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='ivory-walnut']
+	.cg-wrap
+	piece.bishop.white {
+	background-image: url('/pieces/chesson-regular/ivory-walnut/white-bishop.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='ivory-walnut']
+	.cg-wrap
+	piece.rook.white {
+	background-image: url('/pieces/chesson-regular/ivory-walnut/white-rook.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='ivory-walnut']
+	.cg-wrap
+	piece.queen.white {
+	background-image: url('/pieces/chesson-regular/ivory-walnut/white-queen.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='ivory-walnut']
+	.cg-wrap
+	piece.king.white {
+	background-image: url('/pieces/chesson-regular/ivory-walnut/white-king.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='ivory-walnut']
+	.cg-wrap
+	piece.pawn.black {
+	background-image: url('/pieces/chesson-regular/ivory-walnut/black-pawn.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='ivory-walnut']
+	.cg-wrap
+	piece.knight.black {
+	background-image: url('/pieces/chesson-regular/ivory-walnut/black-knight.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='ivory-walnut']
+	.cg-wrap
+	piece.bishop.black {
+	background-image: url('/pieces/chesson-regular/ivory-walnut/black-bishop.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='ivory-walnut']
+	.cg-wrap
+	piece.rook.black {
+	background-image: url('/pieces/chesson-regular/ivory-walnut/black-rook.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='ivory-walnut']
+	.cg-wrap
+	piece.queen.black {
+	background-image: url('/pieces/chesson-regular/ivory-walnut/black-queen.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='ivory-walnut']
+	.cg-wrap
+	piece.king.black {
+	background-image: url('/pieces/chesson-regular/ivory-walnut/black-king.svg');
+}
+
+/* Pearl and graphite. */
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='pearl-graphite']
+	.cg-wrap
+	piece.pawn.white {
+	background-image: url('/pieces/chesson-regular/pearl-graphite/white-pawn.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='pearl-graphite']
+	.cg-wrap
+	piece.knight.white {
+	background-image: url('/pieces/chesson-regular/pearl-graphite/white-knight.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='pearl-graphite']
+	.cg-wrap
+	piece.bishop.white {
+	background-image: url('/pieces/chesson-regular/pearl-graphite/white-bishop.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='pearl-graphite']
+	.cg-wrap
+	piece.rook.white {
+	background-image: url('/pieces/chesson-regular/pearl-graphite/white-rook.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='pearl-graphite']
+	.cg-wrap
+	piece.queen.white {
+	background-image: url('/pieces/chesson-regular/pearl-graphite/white-queen.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='pearl-graphite']
+	.cg-wrap
+	piece.king.white {
+	background-image: url('/pieces/chesson-regular/pearl-graphite/white-king.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='pearl-graphite']
+	.cg-wrap
+	piece.pawn.black {
+	background-image: url('/pieces/chesson-regular/pearl-graphite/black-pawn.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='pearl-graphite']
+	.cg-wrap
+	piece.knight.black {
+	background-image: url('/pieces/chesson-regular/pearl-graphite/black-knight.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='pearl-graphite']
+	.cg-wrap
+	piece.bishop.black {
+	background-image: url('/pieces/chesson-regular/pearl-graphite/black-bishop.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='pearl-graphite']
+	.cg-wrap
+	piece.rook.black {
+	background-image: url('/pieces/chesson-regular/pearl-graphite/black-rook.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='pearl-graphite']
+	.cg-wrap
+	piece.queen.black {
+	background-image: url('/pieces/chesson-regular/pearl-graphite/black-queen.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='pearl-graphite']
+	.cg-wrap
+	piece.king.black {
+	background-image: url('/pieces/chesson-regular/pearl-graphite/black-king.svg');
+}
+
+/* Cream and burgundy. */
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='cream-burgundy']
+	.cg-wrap
+	piece.pawn.white {
+	background-image: url('/pieces/chesson-regular/cream-burgundy/white-pawn.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='cream-burgundy']
+	.cg-wrap
+	piece.knight.white {
+	background-image: url('/pieces/chesson-regular/cream-burgundy/white-knight.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='cream-burgundy']
+	.cg-wrap
+	piece.bishop.white {
+	background-image: url('/pieces/chesson-regular/cream-burgundy/white-bishop.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='cream-burgundy']
+	.cg-wrap
+	piece.rook.white {
+	background-image: url('/pieces/chesson-regular/cream-burgundy/white-rook.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='cream-burgundy']
+	.cg-wrap
+	piece.queen.white {
+	background-image: url('/pieces/chesson-regular/cream-burgundy/white-queen.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='cream-burgundy']
+	.cg-wrap
+	piece.king.white {
+	background-image: url('/pieces/chesson-regular/cream-burgundy/white-king.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='cream-burgundy']
+	.cg-wrap
+	piece.pawn.black {
+	background-image: url('/pieces/chesson-regular/cream-burgundy/black-pawn.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='cream-burgundy']
+	.cg-wrap
+	piece.knight.black {
+	background-image: url('/pieces/chesson-regular/cream-burgundy/black-knight.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='cream-burgundy']
+	.cg-wrap
+	piece.bishop.black {
+	background-image: url('/pieces/chesson-regular/cream-burgundy/black-bishop.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='cream-burgundy']
+	.cg-wrap
+	piece.rook.black {
+	background-image: url('/pieces/chesson-regular/cream-burgundy/black-rook.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='cream-burgundy']
+	.cg-wrap
+	piece.queen.black {
+	background-image: url('/pieces/chesson-regular/cream-burgundy/black-queen.svg');
+}
+
+[data-slot='chessboard'][data-pieces='chesson-regular'][data-palette='cream-burgundy']
+	.cg-wrap
+	piece.king.black {
+	background-image: url('/pieces/chesson-regular/cream-burgundy/black-king.svg');
+}

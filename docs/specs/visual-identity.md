@@ -47,7 +47,8 @@ squares, cburnett pieces) and closes [#25](https://github.com/Shumini/Chesson/is
 
 ## Edge cases
 
-- Small boards (under 240 px): coordinates keep the `text-xs` floor, so the board hides them below that size.
+- Small boards (under 480 px): coordinates keep the `text-xs` floor, which would push them into the pieces, so
+  smaller boards hide them.
 - A piece moving between squares takes its new square's shadow tint when the move starts.
 - cburnett has no cast shadow; it is shown as drawn.
 - Unsupported board or palette values fall back to the defaults at the type level (TypeScript unions).

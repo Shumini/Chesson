@@ -1,12 +1,14 @@
 /*
- * Board theme for chessground, layered on top of chessground.base.css.
- * Every colour is a board token from src/app.css, defined in each of the four themes:
- *   --board-light, --board-dark           square colours
- *   --board-highlight                     last move and selected square
- *   --board-hint                          legal-move dots and capture rings
- *   --board-check                         glow behind a king in check
- *   --board-focus, --board-focus-ring     keyboard focus: outer ring and inner band
- *   --board-coord-*                       coordinate ink on each square colour, its halo and size
+ * Board theme for chessground, layered on top of chessground.base.css (FR-UI-01).
+ * Every colour is a board token from src/app.css. The board theme (`data-board`) sets:
+ *   --board-light, --board-dark                       square colours
+ *   --board-coord-on-light, --board-coord-on-dark     coordinate ink on each square colour
+ *   --board-coord-halo                                halo behind the ink on dark squares
+ *   --board-cast-light, --board-cast-dark             cast-shadow tint of pieces on each square colour
+ *   --board-edge                                      the 4 px frame
+ *   --board-highlight-ring                            ink ring on highlighted squares (High contrast only)
+ * and every board shares --board-highlight, --board-selected, --board-hint, --board-capture,
+ * --board-check, and the keyboard focus tokens --board-focus and --board-focus-ring.
  * chessground.base.css is not in a cascade layer, so Tailwind utilities (which are) cannot override
  * it. These rules are unlayered too, and their selectors start with `[data-slot='chessboard'] .cg-wrap`
  * to outrank chessground's own.
@@ -21,7 +23,7 @@
 	height: 100%;
 }
 
-/* Checkerboard drawn with a gradient so both square colours can come from tokens. */
+/* Checkerboard drawn with a gradient so both square colours can come from tokens. Squares are flat. */
 [data-slot='chessboard'] .cg-wrap cg-board {
 	background-color: var(--board-light);
 	background-image: conic-gradient(
@@ -37,46 +39,66 @@
 	cursor: default;
 }
 
+/* Last move: a warm yellow wash; the selected piece's square: the same yellow, stronger. In High
+   contrast both also get an ink ring inside the square, so they do not rely on hue alone (FR-ACC-05). */
 [data-slot='chessboard'] .cg-wrap cg-board square.last-move,
 [data-slot='chessboard'] .cg-wrap cg-board square.selected {
 	background-color: var(--board-highlight);
+	box-shadow: inset 0 0 0 3px var(--board-highlight-ring);
 }
 
+[data-slot='chessboard'] .cg-wrap cg-board square.selected {
+	background-color: var(--board-selected);
+}
+
+/* Legal moves: a soft dot on an empty square (radius 31% of the square's half), a ring around a piece that
+   can be taken, drawn as images so a highlighted square keeps its wash. Squares do not tint on hover. */
 [data-slot='chessboard'] .cg-wrap cg-board square.move-dest {
-	background: radial-gradient(var(--board-hint) 19%, transparent 20%);
+	background-image: radial-gradient(circle closest-side, var(--board-hint) 30%, transparent 32%);
 }
 
 [data-slot='chessboard'] .cg-wrap cg-board square.move-dest.oc {
-	background: radial-gradient(transparent 79%, var(--board-hint) 80%);
-}
-
-[data-slot='chessboard'] .cg-wrap cg-board square.move-dest:hover {
-	background: var(--board-hint);
-}
-
-[data-slot='chessboard'] .cg-wrap cg-board square.check {
-	background: radial-gradient(
-		ellipse at center,
-		var(--board-check) 0%,
-		var(--board-check) 25%,
-		transparent 89%
+	background-image: radial-gradient(
+		circle closest-side,
+		transparent 72%,
+		var(--board-capture) 74%,
+		var(--board-capture) 95%,
+		transparent 97%
 	);
 }
 
-/* Coordinates inside the board: ranks along the right edge, files along the bottom edge. */
+/* Check: a flat red tint on the king's square. */
+[data-slot='chessboard'] .cg-wrap cg-board square.check {
+	background-color: var(--board-check);
+}
+
+/*
+ * Coordinates sit in the left corners, clear of the pieces and their shadows: ranks at the top of the
+ * a-file squares, files at the bottom of the first rank. Each label takes the other square's tone. They
+ * are board graphics, sized with the board (19% of a square's height). They never go below text-xs, and
+ * below a 480 px board that floor would push them into the pieces, so smaller boards hide them.
+ */
 [data-slot='chessboard'] .cg-wrap coords {
 	font-family: inherit;
-	font-size: var(--board-coord-size);
-	font-weight: var(--font-weight-semibold);
+	font-size: max(var(--text-xs), 2.375cqi);
+	font-weight: var(--font-weight-bold);
+	font-variant-numeric: tabular-nums;
 	line-height: 1;
 	opacity: 1;
 	user-select: none;
 }
 
+@container (width < 480px) {
+	[data-slot='chessboard'] .cg-wrap coords {
+		display: none;
+	}
+}
+
 [data-slot='chessboard'] .cg-wrap coords.ranks {
 	top: 0;
-	right: 0;
-	left: auto;
+	left: 0;
+	right: auto;
+	align-items: stretch;
 	width: 12.5%;
 	height: 100%;
 }
@@ -84,7 +106,7 @@
 [data-slot='chessboard'] .cg-wrap coords.ranks coord {
 	flex: 1 1 0;
 	padding: 0.3em 0.35em;
-	text-align: right;
+	text-align: left;
 	transform: none;
 }
 
@@ -104,16 +126,16 @@
 	padding: 0.3em 0.35em;
 }
 
-/* Chessground marks each label with the colour of the square under it. The halo is transparent
-   except in the high-contrast themes, where it keeps the label readable on a highlighted dark
-   square; the stroke is painted under the glyph, so only its outer half shows. */
+/* Chessground marks each label with the colour of the square under it. On dark squares a halo in the
+   board's edge tone keeps the light ink readable when the square is highlighted; the stroke is painted
+   under the glyph, so only its outer half shows. */
 [data-slot='chessboard'] .cg-wrap coord.coord-light {
 	color: var(--board-coord-on-light);
 }
 
 [data-slot='chessboard'] .cg-wrap coord.coord-dark {
 	color: var(--board-coord-on-dark);
-	-webkit-text-stroke: 0.25em var(--board-coord-on-dark-halo);
+	-webkit-text-stroke: 0.2em var(--board-coord-halo);
 	paint-order: stroke fill;
 }
 
