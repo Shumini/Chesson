@@ -6,6 +6,7 @@ use serde::Serialize;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", content = "value", rename_all = "camelCase")]
 pub enum Score {
+    /// Centipawns; positive is good for the side to move.
     Cp(i32),
     /// Mate in N moves; negative when the side to move gets mated.
     /// `Mate(0)` means the side to move is already checkmated.
@@ -34,9 +35,12 @@ impl Score {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub enum Bound {
+    /// The score is exact.
     #[default]
     Exact,
+    /// The true score is at least this (`lowerbound`).
     Lower,
+    /// The true score is at most this (`upperbound`).
     Upper,
 }
 
@@ -44,15 +48,25 @@ pub enum Bound {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Info {
+    /// Search depth in plies.
     pub depth: Option<u32>,
+    /// Selective search depth in plies.
     pub seldepth: Option<u32>,
+    /// Rank of this line when the engine searches several, 1 for the best.
     pub multipv: Option<u32>,
+    /// The line's score, from the side to move's point of view.
     pub score: Option<Score>,
+    /// Whether [`Info::score`] is exact or a bound.
     pub bound: Bound,
+    /// Nodes searched so far.
     pub nodes: Option<u64>,
+    /// Nodes searched per second.
     pub nps: Option<u64>,
+    /// Time searched so far, in milliseconds.
     pub time_ms: Option<u64>,
+    /// How full the hash table is, in permille.
     pub hashfull: Option<u32>,
+    /// The principal variation, as UCI moves.
     pub pv: Vec<String>,
     /// Free text from `info string ...`.
     pub string: Option<String>,
@@ -61,12 +75,32 @@ pub struct Info {
 /// A parsed line from the engine. Unknown lines are ignored by callers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EngineLine {
-    Id { key: String, value: String },
-    Option { name: String },
+    /// `id name ...` or `id author ...`.
+    Id {
+        /// `name` or `author`.
+        key: String,
+        /// The rest of the line.
+        value: String,
+    },
+    /// `option name ...`: one setting the engine offers.
+    Option {
+        /// The option's name, e.g. `Hash`.
+        name: String,
+    },
+    /// `uciok`: the handshake is done.
     UciOk,
+    /// `readyok`: the answer to `isready`.
     ReadyOk,
+    /// `info ...`: search progress.
     Info(Info),
-    BestMove { mv: String, ponder: Option<String> },
+    /// `bestmove ...`: the search is over.
+    BestMove {
+        /// The best move in UCI notation, or `(none)` or `0000` when there is none.
+        mv: String,
+        /// The reply the engine expects, if it says.
+        ponder: Option<String>,
+    },
+    /// Any other line, kept as text.
     Other(String),
 }
 
