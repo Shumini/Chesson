@@ -4,15 +4,21 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+#[cfg(test)]
+mod command_grants;
 mod commands;
 #[cfg(all(feature = "devtools", debug_assertions))]
 mod devtools;
 
 use tauri_specta::{Builder, collect_commands};
 
-/// Command registry shared by the app and the bindings exporter.
-pub fn specta_builder() -> Builder<tauri::Wry> {
-    Builder::<tauri::Wry>::new().commands(collect_commands![
+/// Command registry shared by the app and the bindings exporter. Generic over the runtime so
+/// tests can use Tauri's mock runtime.
+///
+/// A command registered here must also be listed in `src/command_names.rs` and granted in
+/// `capabilities/default.json`, or Tauri refuses it.
+pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
+    Builder::<R>::new().commands(collect_commands![
         commands::app_info,
         commands::legal_moves,
         commands::play_move,
@@ -48,7 +54,7 @@ mod tests {
     /// Regenerates the TypeScript bindings. CI fails if the committed file is stale.
     #[test]
     fn export_typescript_bindings() {
-        super::specta_builder()
+        super::specta_builder::<tauri::Wry>()
             .export(
                 specta_typescript::Typescript::default()
                     .header("// @ts-nocheck\n/* eslint-disable */"),

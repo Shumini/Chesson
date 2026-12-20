@@ -10,7 +10,12 @@ description: Add or change a Tauri command that the UI calls. Use whenever the U
    calls the crate, and maps the result into a `pub(crate)` DTO deriving `serde::Serialize` and `specta::Type`.
    Errors map to `AppError`; never return a raw string error.
 3. Register it in `specta_builder()` in `apps/desktop/src/lib.rs`.
-4. Run `just bindings` and commit the regenerated `apps/ui/src/lib/bindings.ts`.
-5. If the command touches files, network or processes, add the narrowest capability in `apps/desktop/capabilities/`.
-6. Call it from the UI through `commands.*` from `#lib/bindings.ts`, handling the thrown error with a user-facing message.
-7. `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test -p chesson-desktop`, `pnpm check`, `pnpm req:check`.
+4. Grant it (NFR-SEC-01, ADR 0010). Add its IPC name to `COMMAND_NAMES` in `apps/desktop/src/command_names.rs`;
+   `build.rs` then generates `allow-<name>`, with underscores as hyphens. Add that permission to the capability of
+   each window that calls it, and to no other: `capabilities/default.json` for the main window. Without both,
+   Tauri refuses the command, and the tests in `apps/desktop/src/command_grants.rs` name what is missing.
+5. Run `just bindings` and commit the regenerated `apps/ui/src/lib/bindings.ts`.
+6. If the command touches files, network or processes, add the narrowest scope or core permission it needs to the
+   same capability, nothing broader.
+7. Call it from the UI through `commands.*` from `#lib/bindings.ts`, handling the thrown error with a user-facing message.
+8. `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test -p chesson-desktop`, `pnpm check`, `pnpm req:check`.

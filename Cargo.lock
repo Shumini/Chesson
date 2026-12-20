@@ -412,6 +412,7 @@ version = "0.1.0"
 dependencies = [
  "chesson-core",
  "serde",
+ "serde_json",
  "specta",
  "specta-typescript",
  "tauri",
