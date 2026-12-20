@@ -1,0 +1,9 @@
+/target
+node_modules
+apps/ui/build
+apps/ui/.svelte-kit
+apps/desktop/gen
+*.sqlite
+*.sqlite-*
+.DS_Store
+.env*

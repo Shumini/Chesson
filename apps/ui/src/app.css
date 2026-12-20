@@ -1,0 +1,42 @@
+@import 'tailwindcss';
+
+/* Design tokens. Components use these, never raw colours. */
+@theme {
+	--color-surface: oklch(0.98 0.005 250);
+	--color-surface-raised: oklch(1 0 0);
+	--color-ink: oklch(0.22 0.02 250);
+	--color-ink-muted: oklch(0.48 0.02 250);
+	--color-accent: oklch(0.55 0.16 250);
+	--color-square-light: oklch(0.91 0.03 85);
+	--color-square-dark: oklch(0.62 0.07 60);
+	--color-square-highlight: oklch(0.85 0.14 105 / 0.65);
+	--color-square-check: oklch(0.62 0.22 27 / 0.75);
+	--color-move-dot: oklch(0.25 0.02 250 / 0.28);
+	--font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		--color-surface: oklch(0.19 0.01 250);
+		--color-surface-raised: oklch(0.24 0.012 250);
+		--color-ink: oklch(0.93 0.01 250);
+		--color-ink-muted: oklch(0.7 0.015 250);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		transition-duration: 0ms !important;
+		animation-duration: 0ms !important;
+	}
+}
+
+html,
+body {
+	background: var(--color-surface);
+	color: var(--color-ink);
+	font-family: var(--font-sans);
+	height: 100%;
+}

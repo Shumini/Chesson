@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import {
+	describeSquare,
+	isLightSquare,
+	orderedSquares,
+	piecesFromFen,
+	sideToMove,
+	stepSquare
+} from './fen.ts';
+
+const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+describe('fen helpers', () => {
+	it('reads the starting position', () => {
+		const pieces = piecesFromFen(START);
+		expect(pieces.size).toBe(32);
+		expect(pieces.get('e1')).toEqual({ color: 'w', role: 'K' });
+		expect(pieces.get('d8')).toEqual({ color: 'b', role: 'Q' });
+		expect(sideToMove(START)).toBe('w');
+	});
+
+	it('returns an empty board for garbage', () => {
+		expect(piecesFromFen('nonsense').size).toBe(0);
+		expect(piecesFromFen('9/9/9/9/9/9/9/9 w - - 0 1').size).toBe(0);
+	});
+
+	it('orders squares by orientation', () => {
+		expect(orderedSquares('w')[0]).toBe('a8');
+		expect(orderedSquares('b')[0]).toBe('h1');
+		expect(orderedSquares('w')).toHaveLength(64);
+	});
+
+	it('knows square colours and descriptions', () => {
+		expect(isLightSquare('h1')).toBe(true);
+		expect(isLightSquare('a1')).toBe(false);
+		expect(describeSquare('g1', { color: 'w', role: 'N' })).toBe('g1, white knight');
+		expect(describeSquare('e4', undefined)).toBe('e4, empty');
+	});
+
+	it('steps the keyboard cursor in screen space and clamps at edges', () => {
+		expect(stepSquare('e4', 0, -1, 'w')).toBe('e5');
+		expect(stepSquare('e4', 0, -1, 'b')).toBe('e3');
+		expect(stepSquare('a1', -1, 1, 'w')).toBe('a1');
+	});
+});

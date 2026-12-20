@@ -1,0 +1,48 @@
+# Chesson (working name)
+
+A local-first chess improvement app for players rated 800 and up, for Windows,
+macOS, Linux, iOS and Android. Your games, analysis and training stay on your
+devices. Open source under the GPL-3.0.
+
+> Status: Phase 0 (foundations). Not ready for users yet.
+
+## What is here
+
+| Path | What it is |
+| --- | --- |
+| `crates/chess-core` | Rules, FEN, SAN/UCI, PGN parsing with clock times, position keys. Pure, no I/O. |
+| `crates/engine` | UCI protocol parser and async driver for engines such as Stockfish. |
+| `crates/analysis` | Scoring model: win probability, move accuracy, labels, game accuracy. |
+| `crates/store` | SQLite storage with forward-only migrations and a position index. |
+| `apps/desktop` | Tauri 2 shell. Thin commands that call the crates; exports typed TS bindings. |
+| `apps/ui` | Svelte 5 + SvelteKit 3 single-page UI with an accessible board. |
+| `docs/adr` | Architecture decision records. |
+| `docs/spec` | Specifications, starting with the scoring model. |
+
+## Requirements
+
+- Rust 1.100 (pinned in `rust-toolchain.toml`; `rustup` installs it automatically)
+- Node 22+ and pnpm 10 (`corepack enable`)
+- Platform prerequisites for Tauri 2: <https://v2.tauri.app/start/prerequisites/>
+- Optional: [`just`](https://just.systems) as a task runner
+
+## Common tasks
+
+```sh
+pnpm install          # once
+pnpm dev              # run the desktop app with hot reload
+just check            # everything CI checks
+just bindings         # regenerate TypeScript types after changing a command
+pnpm build            # build installers for this OS
+```
+
+## Principles
+
+- Rust owns all logic; the UI only renders and forwards intent.
+- Every Tauri command is typed end to end through generated bindings.
+- No telemetry. Network access only for imports, data packs and updates.
+- Lints are strict (`clippy::pedantic`, `unsafe_code = "forbid"`) and CI runs on all three desktop OSes.
+
+## Licence
+
+GPL-3.0-or-later. See [LICENSE](LICENSE) and [THIRD_PARTY.md](THIRD_PARTY.md).

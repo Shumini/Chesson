@@ -1,0 +1,17 @@
+[package]
+name = "chesson-core"
+description = "Chess rules, notation and PGN handling for Chesson. No I/O."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+shakmaty.workspace = true
+pgn-reader.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true
