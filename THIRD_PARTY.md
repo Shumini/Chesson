@@ -17,10 +17,22 @@
 | cn | shadcn | MIT | Class name merging |
 | tw-animate-css | Luca Bosin | MIT | Enter and exit animations |
 | `@internationalized/date` | Adobe | Apache-2.0 | Dates in Bits UI components |
+| Svelte (`svelte`) | Rich Harris and the Svelte contributors | MIT | UI framework; its runtime is in the UI bundle |
+| SvelteKit (`@sveltejs/kit`), with devalue | The Svelte contributors | MIT | App framework; its client router is in the UI bundle |
+| Tailwind CSS (`tailwindcss`) | Tailwind Labs | MIT | Its base styles and utilities are in the UI stylesheet |
+| Tauri (`tauri`, `@tauri-apps/api`), with wry and tao (tao: Apache-2.0) | The Tauri Programme within The Commons Conservancy | Apache-2.0 OR MIT | Desktop and mobile shell, web view and windows |
 
-Rust dependency licences are checked in CI with `cargo-deny`. JavaScript runtime dependencies,
-including transitive ones (runed, svelte-toolbelt, Floating UI, tabbable, style-to-object: all MIT),
-can be listed with `pnpm --filter @chesson/ui licenses list --prod`.
-This file is maintained by hand until CI checks it against everything the app ships ([#22](https://github.com/Shumini/Chesson/issues/22)).
+This file lists assets, and the components worth naming. Every crate and npm package that ships is in the list
+that `pnpm licences:check --out <file>` generates, with its version and licence; CI keeps that list as the
+`licences` artifact of each run. CI fails when:
+
+- a shipped crate's licence is outside the allow list in `deny.toml`, or a shipped npm package's licence is outside
+  that list and the asset licences (CC0-1.0, CC-BY-4.0, CC-BY-SA-4.0, OFL-1.1, GPL-2.0-or-later);
+- anything is under a NonCommercial or NoDerivatives licence;
+- a package declares no licence and has no row here;
+- a package in the UI bundle, or one that the UI's source or stylesheets import, is not a production dependency
+  of `apps/ui`;
+- a file under `apps/ui/static` has no row here that names it or its folder.
+
 A generated notices screen will ship inside the app before the first release ([#27](https://github.com/Shumini/Chesson/issues/27)).
 Sounds are not chosen yet ([#38](https://github.com/Shumini/Chesson/issues/38)).

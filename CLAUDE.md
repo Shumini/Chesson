@@ -26,8 +26,10 @@ record decisions.
   Spacing, type, colour, radius and motion come from `apps/ui/src/app.css` `@theme`.
 - **Accessibility is not optional.** Every interactive element is keyboard-reachable with a visible focus ring;
   the board stays playable by keyboard and announces moves to screen readers.
-- **Third-party assets** (pieces, sounds, fonts, icons) must be CC0, OFL, MIT/ISC or GPL-compatible and be
-  listed in `THIRD_PARTY.md`.
+- **Third-party assets** (pieces, sounds, fonts, icons) must be CC0, CC BY 4.0, CC BY-SA 4.0, OFL or
+  GPL-compatible, never NonCommercial or NoDerivatives, and be listed in `THIRD_PARTY.md`: every file under
+  `apps/ui/static` needs a row that names it or its folder. `pnpm licences:check` checks this and the licence of
+  every crate and npm package that ships.
 - **Supply chain:** a dependency version must be 3 days old before it enters a lockfile: pnpm's `minimumReleaseAge`
   and Cargo's `registry.global-min-publish-age` (`.cargo/config.toml`) enforce it when they resolve, and
   `pnpm deps:age` checks it in CI. New npm packages also respect `engineStrict`, and a package with an install
@@ -48,6 +50,7 @@ record decisions.
 | Check a pull request description | `pnpm req:check-pr --body-file <file>` |
 | npm advisories | `pnpm audit` |
 | Added dependency versions are 3 days old | `pnpm deps:age --base origin/main` |
+| Licences of everything that ships | `pnpm licences:check` |
 | Rust only | `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` |
 | UI only | `pnpm format:check && pnpm check && pnpm lint && pnpm test` |
 | Storybook (components, tokens) | `just storybook` (<http://localhost:6006>) |
@@ -69,7 +72,7 @@ While fixing failures, re-run only the failing crate or test file; run the full 
 - `apps/ui` SvelteKit SPA; `src/lib` components, `src/routes` screens
 - `docs/requirements` the requirements baseline and its change log; `docs/specs` one spec per slice
 - `tools/requirements` the requirement ID checker and traceability report (`pnpm req:*`)
-- `tools/supply-chain` the release-age check for new dependency versions (`pnpm deps:age`)
+- `tools/supply-chain` the release-age check (`pnpm deps:age`) and the licence check (`pnpm licences:check`)
 
 ## Conventions
 

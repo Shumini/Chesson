@@ -111,6 +111,31 @@ jobs:
           git fetch --no-tags --depth=1 origin "$BASE_SHA"
           pnpm deps:age --base "$BASE_SHA"
 
+  # Licence policy: docs/specs/licences.md
+  licences:
+    name: Licences of shipped code and assets
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: '1.100.0'
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Verifies: NFR-LEG-02
+      - name: Shipped crates, npm packages and static files have allowed, listed licences
+        run: pnpm licences:check --out shipped-licences.md
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: licences
+          path: shipped-licences.md
+          if-no-files-found: error
+          retention-days: 30
+
   # The release workflow attaches the same files to each release: https://github.com/Shumini/Chesson/issues/6
   sbom:
     name: SBOMs (CycloneDX)
