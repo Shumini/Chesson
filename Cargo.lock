@@ -419,6 +419,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-mcp-bridge",
  "tauri-specta",
+ "tempfile",
 ]
 
 [[package]]

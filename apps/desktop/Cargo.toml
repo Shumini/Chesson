@@ -26,6 +26,7 @@ tauri-plugin-mcp-bridge = { version = "=0.13.3", optional = true }
 
 [dev-dependencies]
 serde_json = "1.0.157"
+tempfile = "3.27.0"
 # The mock runtime, for tests of the IPC grants.
 tauri = { version = "2.13.1", features = ["test"] }
 

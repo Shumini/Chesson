@@ -1,7 +1,7 @@
 {
 	"$schema": "../gen/schemas/desktop-schema.json",
 	"identifier": "default",
-	"description": "Least privilege (NFR-SEC-01): the main window may call Chesson's own commands, which build.rs declares in the app manifest, and no core plugin permission. The UI calls no window, event, path, menu, tray, image or resource API. When it starts using one, grant only that command, e.g. core:event:allow-listen and core:event:allow-unlisten for tauriEvents. A new app command needs its allow- permission here, or Tauri refuses it.",
+	"description": "Least privilege (NFR-SEC-01): the main window may call only the Chesson commands the UI calls (build.rs declares them all in the app manifest) and no core plugin permission. The UI calls no window, event, path, menu, tray, image or resource API. When it starts using one, grant only that command, e.g. core:event:allow-listen and core:event:allow-unlisten for tauriEvents. A command the UI starts calling needs its allow- permission here, or Tauri refuses it; the tests in src/command_grants.rs check this list against apps/ui.",
 	"windows": ["main"],
-	"permissions": ["allow-app-info", "allow-legal-moves", "allow-play-move", "allow-preview-pgn"]
+	"permissions": ["allow-legal-moves", "allow-play-move"]
 }
