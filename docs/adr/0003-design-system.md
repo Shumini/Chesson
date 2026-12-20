@@ -70,7 +70,8 @@ tokens now follow it. The structure above is unchanged; the scales change as fol
   draw the button lips (`shadow-lip-primary`, `shadow-lip-secondary`) and their pressed states.
 - **Weight.** 700 joins 400/500/600, for buttons and large numbers only.
 - **Motion.** 80 ms for a button press and 150 ms for piece moves join 120/200/300 ms; the lint allows only these.
-  The drag lift (90 ms) is a board token used in `chessboard.css` only.
+  The drag lift (90 ms, `--duration-lift`) is a CSS variable for the board's piece shadows only; it has no
+  utility class.
 - **Board.** Six board themes (`[data-board]`), each a set of square, coordinate, edge and cast-shadow tokens, and the
   high-contrast appearance always uses the High contrast board. Piece palettes are baked into the piece SVGs, which
   are generated from `design/pieces/chesson-regular/`.

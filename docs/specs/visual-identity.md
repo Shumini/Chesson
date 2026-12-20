@@ -60,6 +60,7 @@ squares, cburnett pieces) and closes [#25](https://github.com/Shumini/Chesson/is
 - Figurines (FR-UI-04), move-quality badges (FR-UI-03), Source Serif 4 (FR-UI-06), tab colours, sounds (FR-UI-08):
   their own slices, and some wait on open art decisions.
 - Diagram export (FR-UI-10): Phase 2.
+- Arrow and circle brush colours: they keep chessground's defaults until the analysis slice styles them.
 
 ## Plan
 
