@@ -182,12 +182,17 @@ export function importedPackages(file: string, text: string): string[] {
 	return [...new Set(names)];
 }
 
-/** The rows of every table in THIRD_PARTY.md that has a Licence column. */
+/**
+ * The rows of every table in THIRD_PARTY.md that has a Licence column, leaving out the sections whose heading ends in
+ * "(not shipped)", such as test data.
+ */
 export function thirdPartyRows(markdown: string): Row[] {
 	const rows: Row[] = [];
 	let columns: string[] | undefined;
+	let shipped = true;
 	for (const line of markdown.split(/\r?\n/)) {
-		if (!line.trimStart().startsWith('|')) {
+		if (/^#{1,6}\s/.test(line)) shipped = !/\(not shipped\)\s*$/i.test(line);
+		if (!shipped || !line.trimStart().startsWith('|')) {
 			columns = undefined;
 			continue;
 		}

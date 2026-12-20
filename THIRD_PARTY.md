@@ -34,5 +34,8 @@ that `pnpm licences:check --out <file>` generates, with its version and licence;
   of `apps/ui`;
 - a file under `apps/ui/static` has no row here that names it or its folder.
 
+Tables under a heading that ends in "(not shipped)" list material used only in development, such as test data. The
+check does not read them.
+
 A generated notices screen will ship inside the app before the first release ([#27](https://github.com/Shumini/Chesson/issues/27)).
 Sounds are not chosen yet ([#38](https://github.com/Shumini/Chesson/issues/38)).

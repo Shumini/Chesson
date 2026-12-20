@@ -154,7 +154,7 @@ describe('reading the inputs', () => {
 		expect(shipsInUi('stories/chessboard-positions.ts')).toBe(false);
 	});
 
-	it('reads every table with a Licence column in THIRD_PARTY.md', () => {
+	it('reads every table with a Licence column in THIRD_PARTY.md, except under a "(not shipped)" heading', () => {
 		const md = `# Third-party material
 
 | Component | Author | Licence | Used for |
@@ -167,11 +167,24 @@ Some prose | with a pipe.
 | Name | Notes |
 | --- | --- |
 | no licence column | ignored |
+
+## Test data (not shipped)
+
+| Data | Source | Licence | Used for |
+| --- | --- | --- | --- |
+| Perft counts | A wiki | Facts, not copyrightable | Tests |
+
+## Later section
+
+| Component | Author | Licence | Used for |
+| --- | --- | --- | --- |
+| Lucide (\`@lucide/svelte\`) | Lucide | ISC | Icons |
 `;
 		const rows = thirdPartyRows(md);
 		expect(rows.map((r) => [r.names, rowLicence(r.licence)])).toEqual([
 			[['@fontsource-variable/inter'], 'OFL-1.1'],
-			[['apps/ui/static/pieces/chesson-regular'], 'CC-BY-SA-4.0']
+			[['apps/ui/static/pieces/chesson-regular'], 'CC-BY-SA-4.0'],
+			[['@lucide/svelte'], 'ISC']
 		]);
 	});
 });

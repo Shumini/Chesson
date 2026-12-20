@@ -41,7 +41,8 @@ that ships has an allowed licence and is listed. It closes [#22](https://github.
 - **The generated list.** `pnpm licences:check --out <file>` writes every shipped crate and npm package with its
   version, licence and targets. CI keeps it as the `licences` artifact.
 - **Rows.** Each `THIRD_PARTY.md` row's licence cell starts with an SPDX expression; a comment may follow after a
-  comma. Rows are checked like packages.
+  comma. Rows are checked like packages. Tables under a heading that ends in "(not shipped)", such as test data,
+  are not read: nothing in them ships.
 
 `apps/ui/static/robots.txt`, left over from the SvelteKit template, is removed: the desktop app is never served on
 the web. `shadcn-svelte` moves to `dependencies`, because `app.css` imports its stylesheet.
