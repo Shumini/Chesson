@@ -135,7 +135,7 @@
 
 [data-slot='chessboard'] .cg-wrap coord.coord-dark {
 	color: var(--board-coord-on-dark);
-	-webkit-text-stroke: 0.2em var(--board-coord-halo);
+	-webkit-text-stroke: 0.14em var(--board-coord-halo);
 	paint-order: stroke fill;
 }
 
