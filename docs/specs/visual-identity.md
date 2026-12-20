@@ -36,7 +36,7 @@ squares, cburnett pieces) and closes [#25](https://github.com/Shumini/Chesson/is
 - **Frame.** A 4 px edge in the board's deep tone, 10 px outer corners and elevation 3. The playing surface snaps to a
   multiple of 8 px so every square is a whole pixel.
 - **Squares.** Last move: yellow at 55%. Selected: yellow at 80%. In High contrast both also get a 3 px ink ring.
-  Legal moves are dots, captures are rings, check is a flat red tint, and squares do not tint on hover.
+  Legal moves are dots, captures are rings (solid ink at 3:1 or more in High contrast), check is a flat red tint, and squares do not tint on hover.
 - **Pieces.** Each piece is a baked SVG per palette. Its cast shadow is a mask of the piece's silhouette, filled with
   the board's light-square or dark-square shadow tint for the square the piece stands on. While dragged it crossfades
   in 90 ms to the lifted shadow, which sits further off. The ghost left on the origin square has no shadow.
