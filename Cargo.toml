@@ -5,7 +5,7 @@ members = ["crates/*", "apps/desktop"]
 # Which crate may depend on which (NFR-MNT-01, ADR 0001). `pnpm crates:check` reads this table through
 # `cargo metadata` and CI fails when a crate breaks it:
 # - each crate depends only on the Chesson crates in its `may-use` list (normal, build and dev dependencies);
-# - only the `shell` crate may have a `shell-only` crate anywhere in its dependency tree;
+# - only the `shell` crate may compile a `shell-only` crate, as a normal, build or dev dependency;
 # - a `pure` crate has no `io` crate in its dependency tree and no std::fs, net, process, thread or env in `src/`.
 # Every workspace crate needs an entry.
 [workspace.metadata.crate-rules]

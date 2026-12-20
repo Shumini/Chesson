@@ -77,6 +77,19 @@ describe('check', () => {
 		]);
 	});
 
+	it('fails a shell-only crate outside the shell even as a build or dev dependency', () => {
+		const rules = { ...RULES, 'shell-only': ['tauri', 'tauri-build'] };
+		const edges = {
+			...GOOD,
+			core: ['shakmaty', 'tauri-build:build'],
+			store: ['core', 'rusqlite', 'tauri:dev']
+		};
+		expect(check(workspace(MEMBERS, edges, rules))).toEqual([
+			'core -> tauri-build: only the shell may use it',
+			'store -> tauri: only the shell may use it'
+		]);
+	});
+
 	it('fails a crate without rules and rules for a crate that does not exist', () => {
 		const ws = workspace([...MEMBERS, 'sync'], GOOD, {
 			...RULES,
@@ -108,6 +121,31 @@ describe('readRules', () => {
 
 // Verifies: NFR-MNT-01
 describe('ioInSource', () => {
+	it('finds I/O modules inside use groups, nested or across lines', () => {
+		const text = [
+			'use std::{fmt, io::{self, Read}, fs};',
+			'use std::{',
+			'    env,',
+			'};',
+			'use std::{fmt, io};'
+		].join('\n');
+		expect(ioInSource('a.rs', text)).toEqual([
+			'a.rs:1: use std::{fmt, io::{self, Read}, fs};',
+			'a.rs:2: use std::{'
+		]);
+	});
+
+	it('does not let a string or comment hide code, nor count what they contain', () => {
+		const text = [
+			'let u = "http://x"; std::fs::read(p);',
+			'let s = "std::fs::read";',
+			"/* std::net::TcpStream /* nested */ */ let c = '\"';",
+			'let r = r#"std::process"#; let l: &\'static str = "";',
+			'let b = b"std::env"; // std::thread'
+		].join('\n');
+		expect(ioInSource('a.rs', text)).toEqual(['a.rs:1: let u = "http://x"; std::fs::read(p);']);
+	});
+
 	it('finds standard-library I/O and ignores comments', () => {
 		const text = [
 			'use std::fs::File;',

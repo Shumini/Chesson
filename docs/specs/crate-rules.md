@@ -27,10 +27,12 @@ The other half of NFR-MNT-01, "Tauri commands and UI hold no business logic", st
 | `chesson-desktop` (the shell) | all of the above | No |
 
 - **May use** covers normal, build and dev dependencies.
-- **Shell only.** Only the shell may have Tauri, wry, tao or specta anywhere in its dependency tree.
+- **Shell only.** No other crate may compile Tauri, wry, tao or specta: not as a normal, build or dev
+  dependency, and not through another crate's normal or build dependencies.
 - **Pure.** A pure crate has no I/O crate (tokio, rusqlite, an HTTP client and the like) anywhere in its normal
-  dependency tree, and no `std::fs`, `net`, `process`, `thread` or `env` in its `src/`. Tests that need files go in
-  the crate's `tests/` folder.
+  dependency tree, and no `std::fs`, `net`, `process`, `thread` or `env` in its `src/`, whether written out or in a
+  `use std::{...}` group. Comments and string literals do not count. Tests that need files go in the crate's
+  `tests/` folder.
 - **Complete.** Every workspace crate needs an entry, so a new crate cannot skip the rules.
 - **UI.** The UI calls Rust only through the generated `bindings.ts`. ESLint rejects an `invoke` import anywhere else.
 
