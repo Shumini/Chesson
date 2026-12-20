@@ -61,22 +61,23 @@ interface PieceElement extends HTMLElement {
 	cgKey?: string;
 }
 
-function markTones(board: Element) {
-	for (const piece of board.querySelectorAll<PieceElement>('piece')) {
+function markTones(root: Element) {
+	for (const piece of root.querySelectorAll<PieceElement>('cg-board piece')) {
 		const tone = piece.cgKey ? squareTone(piece.cgKey) : undefined;
 		if (tone && piece.dataset['tone'] !== tone) piece.dataset['tone'] = tone;
 	}
 }
 
 /**
- * Keeps `data-tone` on every piece in chessground's board element equal to the tone of the square the
+ * Keeps `data-tone` on every piece under chessground's root element equal to the tone of the square the
  * piece stands on, so its cast shadow takes that square's tint (FR-UI-05). Chessground adds, reuses and
- * moves piece elements itself, so this watches its board for new pieces and moves (each move rewrites the
+ * moves piece elements itself, and rebuilds its whole board when it is flipped, so this watches the root
+ * (the element chessground was created on) for new boards, new pieces and moves (each move rewrites the
  * piece's transform). Returns a function that stops watching.
  */
-export function trackSquareTones(board: Element): () => void {
-	markTones(board);
-	const observer = new MutationObserver(() => markTones(board));
-	observer.observe(board, { childList: true, subtree: true, attributeFilter: ['style', 'class'] });
+export function trackSquareTones(root: Element): () => void {
+	markTones(root);
+	const observer = new MutationObserver(() => markTones(root));
+	observer.observe(root, { childList: true, subtree: true, attributeFilter: ['style', 'class'] });
 	return () => observer.disconnect();
 }

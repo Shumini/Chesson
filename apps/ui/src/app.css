@@ -474,6 +474,11 @@
 	--board-cast-dark: oklch(0.265 0.088 255.5 / 0.6);
 	--board-edge: oklch(0.343 0.084 244);
 	--board-highlight-ring: oklch(0.241 0.016 62.6);
+	/* Legal-move dots and capture rings in solid ink, 3:1 or more on every square and highlight, and a
+	   stronger check tint. */
+	--board-hint: oklch(0.241 0.016 62.6);
+	--board-capture: oklch(0.241 0.016 62.6);
+	--board-check: oklch(0.579 0.2 26.9 / 0.75);
 }
 
 @theme inline {
@@ -564,9 +569,19 @@
 	--card-spacing: --value(--spacing-*);
 }
 
-/* Tactile buttons (art direction): a pressed button sinks onto its lip, like a key. */
+/* Tactile buttons (art direction): a pressed button sinks onto its lip, like a key. The ::before fills
+   the strip the button leaves above it, so a press that starts on its top edge still ends on the button
+   and clicks it. The element needs `relative`. */
 @utility press-sink {
 	translate: 0 var(--press-depth);
+
+	&::before {
+		content: '';
+		position: absolute;
+		inset-inline: -1px;
+		bottom: 100%;
+		height: calc(var(--press-depth) + 1px);
+	}
 }
 
 /* Lets a child (such as a scroll viewport) clip to its parent's radius. */

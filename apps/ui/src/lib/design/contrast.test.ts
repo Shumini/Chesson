@@ -245,4 +245,17 @@ describe.each(Object.entries(boards))('%s board', (name, vars) => {
 			expect(wcagContrast(rgb('board-highlight-ring'), back)).toBeGreaterThanOrEqual(3);
 		}
 	);
+
+	// Legal-move dots and capture rings are graphics a player needs (WCAG 2.2 SC 1.4.11).
+	// Verifies: NFR-A11Y-01
+	it
+		.runIf(name === 'contrast')
+		.each(
+			['board-hint', 'board-capture'].flatMap((mark) =>
+				[['board-light'], ['board-dark'], ...highlightedSquares].map((square) => [mark, ...square])
+			)
+		)('draws --%s at 3:1 or more on --%s (over --%s)', (mark, square, under) => {
+		const back = under ? resolve(vars, square!, resolve(vars, under)) : resolve(vars, square!);
+		expect(wcagContrast(resolve(vars, mark!, back), back)).toBeGreaterThanOrEqual(3);
+	});
 });

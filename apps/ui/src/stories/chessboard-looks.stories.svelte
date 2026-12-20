@@ -4,6 +4,7 @@
 	import { defineMeta } from '@storybook/sveltekit';
 	import { expect, userEvent, waitFor, within } from 'storybook/test';
 	import Chessboard from '#lib/board/Chessboard.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import {
 		BOARD_THEME_NAMES,
 		BOARD_THEMES,
@@ -25,6 +26,10 @@
 			expect(pieces).toHaveLength(count);
 		});
 	}
+</script>
+
+<script lang="ts">
+	let flipped = $state(false);
 </script>
 
 <!-- Verifies: FR-UI-01 -->
@@ -78,6 +83,29 @@
 	</div>
 </Story>
 
+<!-- Flipping rebuilds chessground's board; the new pieces still take their squares' tints. -->
+<!-- Verifies: FR-UI-05 -->
+<Story
+	name="Shadows after a flip"
+	play={async ({ canvasElement }) => {
+		await piecesReady(canvasElement, 32);
+		const board = canvasElement.querySelector('cg-board');
+		await userEvent.click(within(canvasElement).getByRole('button', { name: 'Flip board' }));
+		await waitFor(() => expect(canvasElement.querySelector('cg-board')).not.toBe(board));
+		await piecesReady(canvasElement, 32);
+		for (const piece of canvasElement.querySelectorAll<HTMLElement & { cgKey?: string }>('cg-board piece')) {
+			await expect(piece.dataset['tone']).toBe(squareTone(piece.cgKey!));
+		}
+	}}
+>
+	<div class="grid w-lg gap-3">
+		<Chessboard fen={START.fen} viewOnly orientation={flipped ? 'b' : 'w'} />
+		<Button variant="outline" class="justify-self-start" onclick={() => (flipped = !flipped)}>
+			Flip board
+		</Button>
+	</div>
+</Story>
+
 <!-- While dragged, the piece swaps to its lifted shadow. A real drag needs trusted pointer events, so the
      story marks the knight as chessground does when a drag starts. -->
 <Story
@@ -88,7 +116,8 @@
 			...canvasElement.querySelectorAll<HTMLElement & { cgKey?: string }>('cg-board piece')
 		].find((piece) => piece.cgKey === 'g1');
 		knight!.classList.add('dragging');
-		await expect(getComputedStyle(knight!, '::after').opacity).toBe('1');
+		// The lifted shadow fades in over --duration-lift.
+		await waitFor(() => expect(getComputedStyle(knight!, '::after').opacity).toBe('1'));
 	}}
 >
 	<div class="w-lg">

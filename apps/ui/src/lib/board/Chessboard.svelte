@@ -167,10 +167,9 @@
 			})
 		);
 		api = ground;
-		const board = element.querySelector('cg-board');
-		const stopTones = board ? trackSquareTones(board) : undefined;
+		const stopTones = trackSquareTones(element);
 		return () => {
-			stopTones?.();
+			stopTones();
 			ground.destroy();
 			api = undefined;
 		};
