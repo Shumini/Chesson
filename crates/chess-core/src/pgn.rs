@@ -309,6 +309,7 @@ mod tests {
         assert_eq!(g.start_key, crate::position_key(&g.start_fen).unwrap());
     }
 
+    // Verifies: FR-IMP-12
     #[test]
     fn clock_parser_handles_edge_cases() {
         assert_eq!(parse_clock("[%clk 1:00:00]"), Some(3_600_000));
@@ -317,6 +318,7 @@ mod tests {
         assert_eq!(parse_clock("no clock"), None);
     }
 
+    // Verifies: FR-IMP-12
     #[test]
     fn clock_parser_rejects_out_of_range_values() {
         assert_eq!(parse_clock("[%clk 18446744073709551615:00:00]"), None);
@@ -329,6 +331,7 @@ mod tests {
         }
     }
 
+    // Verifies: FR-IMP-12
     #[test]
     fn huge_clock_in_a_game_is_ignored() {
         let games = parse_pgn("1. e4 { [%clk 99999999999999:00:00] } e5 { [%clk 0:00:07] } *");
@@ -337,6 +340,7 @@ mod tests {
         assert_eq!(g.moves[1].clock_ms, Some(7_000));
     }
 
+    // Verifies: FR-IMP-07
     #[test]
     fn syntax_error_is_reported_and_later_games_still_parse() {
         // A tag value longer than the reader's buffer cannot be parsed.
@@ -352,6 +356,7 @@ mod tests {
         assert_eq!(games[2].as_ref().unwrap().moves[0].san, "c4");
     }
 
+    // Verifies: FR-IMP-07
     #[test]
     fn broken_tags_only_game_skips_like_a_well_formed_one_merges() {
         let well_formed = parse_pgn("[Event \"A\"]\n\n[Event \"C\"]\n\n1. c4 *\n");
@@ -365,6 +370,7 @@ mod tests {
         assert_eq!(broken[1].as_ref().unwrap().header("Event"), Some("D"));
     }
 
+    // Verifies: FR-IMP-07
     #[test]
     fn unterminated_comment_is_reported() {
         let games = parse_pgn("1. e4 { never closed");
@@ -372,6 +378,7 @@ mod tests {
         assert!(matches!(games[0], Err(CoreError::InvalidPgn(_))));
     }
 
+    // Verifies: NFR-REL-07
     #[test]
     fn garbage_never_panics() {
         for text in [
@@ -387,12 +394,14 @@ mod tests {
     }
 
     proptest! {
+        // Verifies: NFR-REL-07
         #[test]
         fn clock_parser_never_panics(text in "\\PC*") {
             let _ = parse_clock(&text);
             let _ = parse_clock(&format!("[%clk {text}]"));
         }
 
+        // Verifies: FR-IMP-12
         #[test]
         fn clock_fields_round_trip_or_are_rejected(
             hours in prop_oneof![0u64..1000, any::<u64>()],
@@ -411,11 +420,13 @@ mod tests {
             prop_assert_eq!(parsed, expected);
         }
 
+        // Verifies: NFR-REL-07
         #[test]
         fn pgn_parser_never_panics(text in "\\PC*") {
             let _ = parse_pgn(&text);
         }
 
+        // Verifies: NFR-REL-07
         #[test]
         fn pgn_like_garbage_never_panics(
             tokens in proptest::collection::vec(

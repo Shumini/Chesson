@@ -47,6 +47,7 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm --filter @chesson/ui build
       - run: cargo fmt --all -- --check
+      # Verifies: NFR-MNT-03
       - run: cargo clippy --workspace --all-targets --locked
       - name: Clippy with the dev-only inspection bridge (devtools feature)
         if: runner.os == 'Linux'
@@ -68,15 +69,19 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
+      # Verifies: NFR-MNT-03
       - run: pnpm check
+      # Verifies: NFR-MNT-03
       - run: pnpm lint
       - run: pnpm test
       - name: Install Playwright Chromium for the Storybook tests
         run: pnpm --filter @chesson/ui exec playwright install --with-deps chromium
+      # Verifies: NFR-A11Y-01
       - name: Storybook tests (interactions and axe, every story in every theme)
         run: pnpm --filter @chesson/ui test:storybook
       - run: pnpm --filter @chesson/ui build-storybook
 
+  # Verifies: NFR-SEC-05 (cargo-deny; the rest is https://github.com/Shumini/Chesson/issues/21)
   supply-chain:
     name: Licences and advisories
     runs-on: ubuntu-24.04

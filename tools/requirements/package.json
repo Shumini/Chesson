@@ -1,0 +1,20 @@
+{
+	"name": "@chesson/requirements",
+	"private": true,
+	"type": "module",
+	"description": "Checks that the code and pull requests cite real requirement IDs, and reports which tests verify each requirement.",
+	"engines": {
+		"node": ">=24"
+	},
+	"scripts": {
+		"check": "tsc --noEmit",
+		"lint": "oxlint --deny-warnings src test",
+		"test": "vitest run"
+	},
+	"devDependencies": {
+		"@types/node": "^24.19.5",
+		"oxlint": "^1",
+		"typescript": "^6",
+		"vitest": "^5"
+	}
+}

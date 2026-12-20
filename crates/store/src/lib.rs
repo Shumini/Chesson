@@ -216,6 +216,7 @@ mod tests {
         );
     }
 
+    // Verifies: FR-IMP-08
     #[test]
     fn insert_is_idempotent_and_indexed() {
         let mut store = Store::open_in_memory().unwrap();

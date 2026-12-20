@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { navigateSquare, pageShortcut, toRows } from '#lib/board/keyboard.ts';
 import { orderedSquares } from '#lib/chess/fen.ts';
 
+// Verifies: NFR-A11Y-02
 describe('navigateSquare', () => {
 	it('moves with the arrows in screen space for white', () => {
 		expect(navigateSquare('e4', { key: 'ArrowUp' }, 'w')).toBe('e5');
@@ -50,6 +51,7 @@ describe('toRows', () => {
 	});
 });
 
+// Verifies: NFR-A11Y-02
 describe('pageShortcut', () => {
 	const key = (k: string, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; altKey: boolean }> = {}) => ({
 		key: k,

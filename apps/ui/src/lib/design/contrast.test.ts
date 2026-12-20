@@ -118,6 +118,7 @@ const coordSquares: [string, string, string, string | undefined][] = [
 	['board-coord-on-dark', 'board-highlight', 'board-dark', 'board-coord-on-dark-halo']
 ];
 
+// Verifies: NFR-A11Y-01
 describe.each(Object.entries(themes))('%s theme', (_name, theme) => {
 	const ratio = (fg: string, bg: string, under: string) => {
 		const back = resolve(theme.vars, bg, resolve(theme.vars, under));
