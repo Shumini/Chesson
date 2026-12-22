@@ -1,11 +1,16 @@
 //! Splits PGN text into games, one at a time, so a file of any size needs memory for one game only.
 
 use std::{
+    collections::HashSet,
     io::{self, BufRead},
     iter::FusedIterator,
 };
 
-use crate::{CoreError, ParsedGame, pgn::parse_game};
+use crate::{
+    CoreError, ParsedGame,
+    pgn::parse_game,
+    pgn_lexer::{Lexer, Token, Word},
+};
 
 /// The longest game read, in bytes. A damaged file, such as one with a comment that never closes, must not
 /// fill the memory. The longest games with full annotations are a few hundred kilobytes.
@@ -21,7 +26,7 @@ pub struct RawGame {
     pub number: u64,
     /// The line the game starts on, counted from 1.
     pub line: u64,
-    /// The game's text exactly as in the file, without the blank lines around it. An error when the game is
+    /// The game's text as in the file, without byte order marks and the blank lines around it. An error when the game is
     /// too long to read.
     pub text: Result<String, CoreError>,
 }
@@ -42,8 +47,9 @@ impl RawGame {
 
 /// The games of a PGN file, in order. Holds one game in memory at a time.
 ///
-/// A game starts at a tag section, or, for games without tags, after a result and a blank line. Because the
-/// text is cut before it is checked, a broken game never hides the ones after it. Text that is not UTF-8 is
+/// A game starts at a tag section, or, for games without tags, after a result and a blank line. The text is cut
+/// before it is checked, so a broken game does not hide the ones after it. A comment that never closes ends at
+/// the next tag that follows a blank line. Text that is not UTF-8 is
 /// read as Windows-1252, which older chess programs write.
 ///
 /// The iterator yields an error, and then ends, only when the underlying reader fails.
@@ -105,7 +111,8 @@ impl<R: BufRead> PgnGames<R> {
             return Ok(None);
         }
         self.lines += 1;
-        if self.lines == 1 && line.starts_with(b"\xef\xbb\xbf") {
+        // Joined files have a byte order mark in the middle.
+        if line.starts_with(b"\xef\xbb\xbf") {
             line.drain(..3);
         }
         Ok(Some(line))
@@ -124,25 +131,29 @@ impl<R: BufRead> PgnGames<R> {
                 Some(line) => break line,
             }
         };
-        self.games += 1;
         let start_line = self.lines;
         let mut scan = Scan::default();
-        scan.line(&first);
+        let mut too_long = first.len() > self.max_game_bytes;
+        scan.line(&first, too_long);
         let mut bytes = first;
-        let mut too_long = bytes.len() > self.max_game_bytes;
         while let Some(line) = self.read_line()? {
             if scan.starts_new_game(&line) {
                 self.pending = Some(line);
                 break;
             }
-            scan.line(&line);
             too_long = too_long || bytes.len() + line.len() > self.max_game_bytes;
+            scan.line(&line, too_long);
             if too_long {
                 bytes = Vec::new();
             } else {
                 bytes.extend_from_slice(&line);
             }
         }
+        if scan.only_comments() {
+            // The file ends with comments after its last game.
+            return Ok(None);
+        }
+        self.games += 1;
         let text = if too_long {
             Err(CoreError::GameTooLong {
                 max_bytes: self.max_game_bytes,
@@ -174,117 +185,104 @@ impl<R: BufRead> Iterator for PgnGames<R> {
 
 impl<R: BufRead> FusedIterator for PgnGames<R> {}
 
-/// The part of a game that the next line continues.
+/// How far the current game has come.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-enum Section {
+enum Progress {
+    /// No moves yet.
     #[default]
     Tags,
-    Movetext,
-    /// A `{` comment in the movetext.
-    Comment,
+    Moves,
+    /// The movetext ends with a result.
+    Result,
 }
 
 /// What the lines of the current game so far say about where it ends.
 #[derive(Debug, Default)]
 struct Scan {
-    /// Names of the tags seen, in lower case.
-    tags: Vec<Vec<u8>>,
-    section: Section,
+    /// Names of the tags seen, in lower case, up to the size limit of a game.
+    tags: HashSet<Vec<u8>>,
+    progress: Progress,
+    in_comment: bool,
     /// The last line was blank.
     after_blank: bool,
-    /// The last thing in the movetext, comments aside, was a result.
-    ended: bool,
+    /// A blank line came after the last tag or movetext, with at most comments since.
+    gap: bool,
 }
 
 impl Scan {
     fn starts_new_game(&self, line: &[u8]) -> bool {
-        if self.section == Section::Comment {
+        let tag = match Lexer::new(line).next() {
+            Some(Token::Tag { name, .. }) => Some(name),
+            _ => None,
+        };
+        if self.in_comment {
             // A comment that never closes must not swallow the rest of the file.
-            return self.after_blank && line.starts_with(b"[Event \"");
+            return self.after_blank && tag.is_some();
         }
-        if let Some(name) = tag_name(line) {
+        match tag {
             // Blank lines inside one tag section are allowed, so a repeated tag is what shows that a game
             // without moves is over.
-            return self.section == Section::Movetext
-                || (self.after_blank && self.tags.contains(&name));
+            Some(name) => {
+                self.progress != Progress::Tags
+                    || (self.gap && self.tags.contains(&name.to_ascii_lowercase()))
+            }
+            None => {
+                self.gap
+                    && self.progress == Progress::Result
+                    && !is_blank(line)
+                    && !line.starts_with(b"%")
+            }
         }
-        // Without tags, a new game shows only as more moves after a finished game.
-        self.after_blank
-            && self.ended
-            && !is_blank(line)
-            && !matches!(line.first(), Some(b'%' | b';' | b'{'))
     }
 
-    fn line(&mut self, line: &[u8]) {
+    fn line(&mut self, line: &[u8], too_long: bool) {
         self.after_blank = is_blank(line);
-        if self.after_blank || (line.starts_with(b"%") && self.section != Section::Comment) {
+        if self.after_blank {
+            self.gap = true;
             return;
         }
-        if self.section == Section::Tags {
-            if let Some(name) = tag_name(line) {
-                self.tags.push(name);
+        let mut tokens = Lexer::new(line);
+        if self.in_comment {
+            let Some(close) = line.iter().position(|&b| b == b'}') else {
                 return;
-            }
-            self.section = Section::Movetext;
+            };
+            self.in_comment = false;
+            tokens = Lexer::mid_line(&line[close + 1..]);
         }
-        let mut rest = line;
-        loop {
-            if self.section == Section::Comment {
-                let Some(close) = rest.iter().position(|&b| b == b'}') else {
-                    return;
-                };
-                self.section = Section::Movetext;
-                rest = &rest[close + 1..];
-            }
-            let stop = rest.iter().position(|&b| matches!(b, b'{' | b';'));
-            for token in rest[..stop.unwrap_or(rest.len())].split(u8::is_ascii_whitespace) {
-                if !token.is_empty() {
-                    self.ended = is_result(token);
+        for token in tokens {
+            match token {
+                Token::Tag { name, .. } => {
+                    if !too_long || self.tags.is_empty() {
+                        self.tags.insert(name.to_ascii_lowercase());
+                    }
+                }
+                Token::Comment(_) => continue,
+                Token::OpenComment => {
+                    self.in_comment = true;
+                    continue;
+                }
+                Token::Word(word) => {
+                    self.progress = match Word::read(word) {
+                        Word::Result(_) => Progress::Result,
+                        _ => Progress::Moves,
+                    };
+                }
+                Token::StrayClose | Token::VariationStart | Token::VariationEnd => {
+                    self.progress = Progress::Moves;
                 }
             }
-            match stop {
-                Some(i) if rest[i] == b'{' => {
-                    self.section = Section::Comment;
-                    rest = &rest[i + 1..];
-                }
-                _ => return,
-            }
+            self.gap = false;
         }
+    }
+
+    /// No tag, no movetext, and nothing damaged.
+    fn only_comments(&self) -> bool {
+        self.tags.is_empty() && self.progress == Progress::Tags && !self.in_comment
     }
 }
 
 fn is_blank(line: &[u8]) -> bool {
     line.iter().all(u8::is_ascii_whitespace)
-}
-
-/// The name of the tag on this line, in lower case, or `None` if the line is not a tag.
-fn tag_name(line: &[u8]) -> Option<Vec<u8>> {
-    let name = line.strip_prefix(b"[")?;
-    let end = name
-        .iter()
-        .position(|b| !b.is_ascii_alphanumeric() && *b != b'_')
-        .unwrap_or(name.len());
-    (end > 0).then(|| name[..end].to_ascii_lowercase())
-}
-
-/// Whether a movetext token is a game result. Some programs write it with a long dash.
-pub(crate) fn is_result(token: &[u8]) -> bool {
-    const RESULTS: [&str; 13] = [
-        "*",
-        "1-0",
-        "0-1",
-        "1/2-1/2",
-        "½-½",
-        "1–0",
-        "0–1",
-        "1/2–1/2",
-        "½–½",
-        "1—0",
-        "0—1",
-        "1/2—1/2",
-        "½—½",
-    ];
-    RESULTS.iter().any(|r| r.as_bytes() == token)
 }
 
 /// UTF-8, or else Windows-1252.
@@ -346,11 +344,13 @@ mod tests {
     #[test]
     fn games_without_tags_end_at_a_result_and_a_blank_line() {
         assert_eq!(
-            texts("1. e4 e5 1-0 {resigned}\n\n1. d4\n\n d5 *\n\n; a note\n\n1. c4 1/2–1/2\n"),
+            texts(
+                "1. e4 e5 1-0 {resigned}\n\n1. d4\n\n d5 *\n\n; a note\n1. c4 1/2–1/2\n\n{the end}\n"
+            ),
             [
                 "1. e4 e5 1-0 {resigned}",
-                "1. d4\n\n d5 *\n\n; a note",
-                "1. c4 1/2–1/2"
+                "1. d4\n\n d5 *",
+                "; a note\n1. c4 1/2–1/2"
             ]
         );
     }
@@ -373,9 +373,57 @@ mod tests {
     #[test]
     fn an_open_comment_does_not_swallow_the_next_game() {
         assert_eq!(
-            texts("[Event \"A\"]\n\n1. e4 {open\n\n[Event \"B\"]\n\n1. d4 *\n").len(),
-            2
+            texts("[Site \"A\"]\n\n1. e4 {open\n\n[Site \"B\"]\n[Event \"B\"]\n\n1. d4 *\n"),
+            [
+                "[Site \"A\"]\n\n1. e4 {open",
+                "[Site \"B\"]\n[Event \"B\"]\n\n1. d4 *"
+            ]
         );
+        assert_eq!(texts("{never closed"), ["{never closed"]);
+    }
+
+    #[test]
+    fn untidy_files_are_cut_in_the_right_places() {
+        for (text, second) in [
+            // Moves on the same line as the tags.
+            (
+                "[A \"1\"] 1. e4 1-0\n[A \"2\"] 1. d4 *",
+                "[A \"2\"] 1. d4 *",
+            ),
+            // Indented tags, and a line of spaces between them.
+            (
+                " [A \"1\"]\n  \n\t[B \"1\"]\n\n 1. e4 *\n\n [A \"2\"]\n\n 1. d4 *",
+                "[A \"2\"]\n\n 1. d4 *",
+            ),
+            // Two files with byte order marks, joined.
+            (
+                "\u{feff}[A \"1\"]\n\n1. e4 *\n\u{feff}[A \"2\"]\n\n*",
+                "[A \"2\"]\n\n*",
+            ),
+            // The result right after a move number or a move.
+            ("1. e4 e5 2.1-0\n\n1. d4 *", "1. d4 *"),
+            ("1. e4 e5*\n\n1. d4 *", "1. d4 *"),
+            // A comment between two games, before tags.
+            (
+                "[A \"1\"]\n\n1. e4 *\n\n{two}\n[A \"2\"]\n\n*",
+                "{two}\n[A \"2\"]\n\n*",
+            ),
+        ] {
+            let games = texts(text);
+            assert_eq!(games.len(), 2, "{text:?} gave {games:?}");
+            assert_eq!(games[1].trim_start(), second);
+        }
+        assert_eq!(split(b"1. e4 e5 \xbd-\xbd\n\n1. d4 d5 1-0").len(), 2);
+    }
+
+    #[test]
+    fn many_tags_take_neither_much_time_nor_memory() {
+        use std::fmt::Write as _;
+        let mut text = String::new();
+        for i in 0..200_000 {
+            write!(text, "[a{i} \"\"]\n\n").unwrap();
+        }
+        assert_eq!(split(text.as_bytes()).len(), 1);
     }
 
     // Verifies: FR-IMP-07
@@ -438,7 +486,7 @@ mod tests {
 
         // Verifies: NFR-REL-07
         #[test]
-        fn pgn_like_text_is_split_without_losing_any(
+        fn pgn_like_text_is_split_without_losing_games(
             tokens in proptest::collection::vec(
                 prop_oneof![
                     Just("[Event \"x\"]\n"), Just("[FEN \""), Just("[Variant \"Atomic\"]\n"), Just("1. e4 "),
@@ -452,7 +500,10 @@ mod tests {
             let games = split(text.as_bytes());
             let without_space = |t: &str| t.split_whitespace().collect::<String>();
             let joined: String = games.iter().map(|g| without_space(g.text.as_ref().unwrap())).collect();
-            prop_assert_eq!(joined, without_space(&text));
+            // Only comments after the last game are left out.
+            let text = without_space(&text);
+            let left_out = text.strip_prefix(&joined);
+            prop_assert!(matches!(left_out.map(|t| t.chars().next()), Some(None | Some(';' | '{'))), "{joined}");
             for game in games {
                 let _ = game.parse();
             }

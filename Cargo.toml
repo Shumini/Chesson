@@ -45,7 +45,6 @@ publish = false
 chesson-core = { path = "crates/chess-core" }
 
 shakmaty = "0.30.3"
-pgn-reader = "0.29.2"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 rusqlite_migration = "2.9.0"
 serde = { version = "1.0.230", features = ["derive"] }

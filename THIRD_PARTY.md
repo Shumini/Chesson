@@ -4,7 +4,7 @@
 | --- | --- | --- | --- |
 | cburnett piece set (`apps/ui/static/pieces/cburnett`; its knight is also in the app icon, `apps/desktop/icons`) | Colin M.L. Burnett, via the Lichess repository | GPL-2.0-or-later | Default pieces, app icon |
 | chessground (`@lichess-org/chessground`), including its `chessground.base.css` | The Lichess team and contributors | GPL-3.0-or-later | Board rendering, drag and drop, arrows (see ADR 0004) |
-| shakmaty, pgn-reader | Niklas Fiekas | GPL-3.0-or-later | Chess rules and PGN parsing |
+| shakmaty | Niklas Fiekas | GPL-3.0-or-later | Chess rules and move notation |
 | Stockfish (bundled in a later phase) | The Stockfish developers | GPL-3.0 | Analysis engine |
 | Inter typeface (`@fontsource-variable/inter`, bundled with the UI) | The Inter Project Authors; packaged by Fontsource | OFL-1.1 | UI typeface |
 | Lucide icons (`@lucide/svelte`) | Lucide Icons and contributors | ISC | UI icons |

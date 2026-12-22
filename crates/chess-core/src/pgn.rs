@@ -1,12 +1,9 @@
-use std::{borrow::Cow, io::Cursor, ops::ControlFlow};
-
-use pgn_reader::{Outcome, RawComment, RawTag, Reader, SanPlus, Skip, Visitor};
 use serde::Serialize;
-use shakmaty::{CastlingMode, Chess, Position, san::SanPlus as ShakSanPlus, uci::UciMove};
+use shakmaty::{CastlingMode, Chess, Position, san::SanPlus, uci::UciMove};
 
 use crate::{
     CoreError,
-    pgn_stream::is_result,
+    pgn_lexer::{Lexer, Token, Word},
     position::{STARTING_FEN, key_of, outcome_text, parse_position, to_fen},
 };
 
@@ -41,10 +38,7 @@ pub struct ParsedGame {
 impl ParsedGame {
     /// Value of the first header with this name, compared case-insensitively.
     pub fn header(&self, name: &str) -> Option<&str> {
-        self.headers
-            .iter()
-            .find(|(k, _)| k.eq_ignore_ascii_case(name))
-            .map(|(_, v)| v.as_str())
+        find_header(&self.headers, name)
     }
 
     /// The position after `ply` half-moves, as FEN: 0 is the start position. Replays the game up to there.
@@ -59,137 +53,180 @@ impl ParsedGame {
     }
 }
 
-#[derive(Default)]
-struct Tags {
-    headers: Vec<(String, String)>,
-    fen: Option<String>,
-    variant: Option<String>,
+/// Reads one game, cut out of a file by [`PgnGames`](crate::PgnGames).
+///
+/// Anything in the main line that is not a move is an error, so a damaged game is never stored with moves
+/// missing.
+pub(crate) fn parse_game(text: &str) -> Result<ParsedGame, CoreError> {
+    let mut headers = Vec::new();
+    let mut main_line: Option<MainLine> = None;
+    // Variations are skipped. This is how deep inside them the text is.
+    let mut depth = 0_usize;
+    for token in Lexer::new(text.as_bytes()) {
+        if let Token::Tag { name, value } = token {
+            if main_line.is_some() {
+                return Err(damaged("another game follows"));
+            }
+            headers.push((text_of(name), unescape(&text_of(value))));
+            continue;
+        }
+        if let Token::Comment(comment) = token {
+            if let Some(line) = &mut main_line
+                && depth == 0
+            {
+                line.comment(&text_of(comment));
+            }
+            continue;
+        }
+        let line = match &mut main_line {
+            Some(line) => line,
+            None => main_line.insert(MainLine::start(&headers)?),
+        };
+        match token {
+            Token::OpenComment => return Err(damaged("a comment never closes")),
+            Token::StrayClose => return Err(damaged("a comment closes that never opened")),
+            Token::VariationStart => depth += 1,
+            Token::VariationEnd => depth = depth.saturating_sub(1),
+            Token::Word(word) if depth == 0 => line.word(word)?,
+            Token::Word(_) | Token::Tag { .. } | Token::Comment(_) => {}
+        }
+    }
+    if depth > 0 {
+        return Err(damaged("a variation never closes"));
+    }
+    let line = match main_line {
+        Some(line) => line,
+        None => MainLine::start(&headers)?,
+    };
+    if headers.is_empty() && line.moves.is_empty() {
+        return Err(damaged("it has no tags and no moves"));
+    }
+    Ok(line.finish(headers))
 }
 
-struct Movetext {
-    headers: Vec<(String, String)>,
+fn damaged(why: &str) -> CoreError {
+    CoreError::InvalidPgn(why.to_owned())
+}
+
+fn text_of(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+/// A tag value without the backslashes before quotes and backslashes.
+fn unescape(value: &str) -> String {
+    let mut chars = value.chars().peekable();
+    let mut plain = String::with_capacity(value.len());
+    while let Some(c) = chars.next() {
+        match (c, chars.peek()) {
+            ('\\', Some(&escaped @ ('"' | '\\'))) => {
+                plain.push(escaped);
+                chars.next();
+            }
+            _ => plain.push(c),
+        }
+    }
+    plain
+}
+
+fn find_header<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
+    headers
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case(name))
+        .map(|(_, v)| v.as_str())
+}
+
+/// Whether a `Variant` tag names standard chess. Lichess writes `From Position` for standard chess from a
+/// position other than the usual one.
+fn is_standard_chess(variant: &str) -> bool {
+    ["", "?", "standard", "chess", "normal", "from position"]
+        .contains(&variant.trim().to_ascii_lowercase().as_str())
+}
+
+/// The main line while it is read.
+struct MainLine {
     start_fen: String,
     start_key: u64,
     pos: Chess,
     moves: Vec<Ply>,
-    result: String,
-    error: Option<CoreError>,
+    result: Option<&'static str>,
 }
 
-struct GameBuilder;
-
-impl Visitor for GameBuilder {
-    type Tags = Tags;
-    type Movetext = Movetext;
-    type Output = Result<ParsedGame, CoreError>;
-
-    fn begin_tags(&mut self) -> ControlFlow<Self::Output, Self::Tags> {
-        ControlFlow::Continue(Tags::default())
+impl MainLine {
+    fn start(headers: &[(String, String)]) -> Result<Self, CoreError> {
+        if let Some(variant) = find_header(headers, "Variant")
+            && !is_standard_chess(variant)
+        {
+            return Err(CoreError::UnsupportedVariant(variant.to_owned()));
+        }
+        let start_fen = find_header(headers, "FEN").unwrap_or(STARTING_FEN);
+        let pos = parse_position(start_fen)?;
+        Ok(Self {
+            start_fen: start_fen.to_owned(),
+            start_key: key_of(&pos),
+            pos,
+            moves: Vec::new(),
+            result: None,
+        })
     }
 
-    fn tag(
-        &mut self,
-        tags: &mut Self::Tags,
-        name: &[u8],
-        value: RawTag<'_>,
-    ) -> ControlFlow<Self::Output> {
-        let name = String::from_utf8_lossy(name).into_owned();
-        let value = value.decode_utf8_lossy().into_owned();
-        if name.eq_ignore_ascii_case("FEN") {
-            tags.fen = Some(value.clone());
-        } else if name.eq_ignore_ascii_case("Variant") && !is_standard_chess(&value) {
-            tags.variant = Some(value.clone());
-        }
-        tags.headers.push((name, value));
-        ControlFlow::Continue(())
-    }
-
-    fn begin_movetext(&mut self, tags: Self::Tags) -> ControlFlow<Self::Output, Self::Movetext> {
-        if let Some(variant) = tags.variant {
-            return ControlFlow::Break(Err(CoreError::UnsupportedVariant(variant)));
-        }
-        let start_fen = tags.fen.unwrap_or_else(|| STARTING_FEN.to_owned());
-        match parse_position(&start_fen) {
-            Ok(pos) => ControlFlow::Continue(Movetext {
-                headers: tags.headers,
-                start_fen,
-                start_key: key_of(&pos),
-                pos,
-                moves: Vec::new(),
-                result: "*".to_owned(),
-                error: None,
-            }),
-            Err(e) => ControlFlow::Break(Err(e)),
-        }
-    }
-
-    fn san(&mut self, mt: &mut Self::Movetext, san_plus: SanPlus) -> ControlFlow<Self::Output> {
-        if mt.error.is_some() {
-            return ControlFlow::Continue(());
-        }
-        match san_plus.san.to_move(&mt.pos) {
-            Ok(m) => {
-                let san = ShakSanPlus::from_move_and_play_unchecked(&mut mt.pos, m).to_string();
-                mt.moves.push(Ply {
+    fn word(&mut self, word: &[u8]) -> Result<(), CoreError> {
+        match Word::read(word) {
+            Word::Move(_) if self.result.is_some() => {
+                return Err(damaged("moves follow the result"));
+            }
+            Word::Move(san_plus) => {
+                let m = san_plus
+                    .san
+                    .to_move(&self.pos)
+                    .map_err(|_| CoreError::IllegalMove {
+                        mv: san_plus.to_string(),
+                        fen: to_fen(&self.pos),
+                    })?;
+                let san = SanPlus::from_move_and_play_unchecked(&mut self.pos, m).to_string();
+                self.moves.push(Ply {
                     san,
                     uci: UciMove::from_move(m, CastlingMode::Standard).to_string(),
-                    key_after: key_of(&mt.pos),
+                    key_after: key_of(&self.pos),
                     clock_ms: None,
                 });
             }
-            Err(_) => {
-                mt.error = Some(CoreError::IllegalMove {
-                    mv: san_plus.to_string(),
-                    fen: to_fen(&mt.pos),
-                });
+            Word::Result(result) => self.result = Some(result),
+            Word::Nothing => {}
+            Word::Unreadable => {
+                return Err(CoreError::InvalidMove(
+                    text_of(word).chars().take(20).collect(),
+                ));
             }
         }
-        ControlFlow::Continue(())
+        Ok(())
     }
 
-    fn comment(
-        &mut self,
-        mt: &mut Self::Movetext,
-        comment: RawComment<'_>,
-    ) -> ControlFlow<Self::Output> {
-        if let Some(last) = mt.moves.last_mut()
-            && let Some(ms) = parse_clock(&String::from_utf8_lossy(comment.as_bytes()))
+    fn comment(&mut self, comment: &str) {
+        if let Some(last) = self.moves.last_mut()
+            && let Some(ms) = parse_clock(comment)
         {
             last.clock_ms = Some(ms);
         }
-        ControlFlow::Continue(())
     }
 
-    fn begin_variation(&mut self, _mt: &mut Self::Movetext) -> ControlFlow<Self::Output, Skip> {
-        ControlFlow::Continue(Skip(true))
-    }
-
-    fn outcome(&mut self, mt: &mut Self::Movetext, outcome: Outcome) -> ControlFlow<Self::Output> {
-        outcome_text(outcome).clone_into(&mut mt.result);
-        ControlFlow::Continue(())
-    }
-
-    fn end_game(&mut self, mt: Self::Movetext) -> Self::Output {
-        if let Some(e) = mt.error {
-            return Err(e);
-        }
-        let mut result = mt.result;
+    fn finish(self, headers: Vec<(String, String)>) -> ParsedGame {
+        let mut result = self.result.unwrap_or("*").to_owned();
         if result == "*" {
             // Fall back to the Result header, then to the final position.
-            if let Some((_, v)) = mt.headers.iter().find(|(k, _)| k == "Result") {
-                result.clone_from(v);
+            if let Some(header) = find_header(&headers, "Result") {
+                header.clone_into(&mut result);
             }
-            if result == "*" && mt.pos.is_game_over() {
-                outcome_text(mt.pos.outcome()).clone_into(&mut result);
+            if result == "*" && self.pos.is_game_over() {
+                outcome_text(self.pos.outcome()).clone_into(&mut result);
             }
         }
-        Ok(ParsedGame {
-            headers: mt.headers,
-            start_fen: mt.start_fen,
-            start_key: mt.start_key,
-            moves: mt.moves,
+        ParsedGame {
+            headers,
+            start_fen: self.start_fen,
+            start_key: self.start_key,
+            moves: self.moves,
             result,
-        })
+        }
     }
 }
 
@@ -244,144 +281,6 @@ fn seconds_ms(text: &str) -> Option<u64> {
     // In range: 0 <= secs < 60, so the product is at most 60 000.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     Some((secs * 1000.0).round() as u64)
-}
-
-/// Whether a `Variant` tag names standard chess. Lichess writes `From Position` for standard chess from a
-/// position other than the usual one.
-fn is_standard_chess(variant: &str) -> bool {
-    ["", "?", "standard", "chess", "normal", "from position"]
-        .contains(&variant.trim().to_ascii_lowercase().as_str())
-}
-
-/// Reads one game, cut out of a file by [`PgnGames`](crate::PgnGames).
-pub(crate) fn parse_game(text: &str) -> Result<ParsedGame, CoreError> {
-    let unreadable = |e: std::io::Error| CoreError::InvalidPgn(e.to_string());
-    let (text, problem) = check_movetext(text);
-    // The reader splits comments and refuses tags that are longer than its buffer.
-    let mut reader = Reader::build(Cursor::new(text.as_bytes()))
-        .set_supported_tag_line_length(text.len())
-        .set_supported_comment_length(text.len())
-        .finish();
-    let game = reader
-        .read_game(&mut GameBuilder)
-        .map_err(unreadable)
-        .and_then(|game| game.unwrap_or_else(|| Err(CoreError::InvalidPgn("no game".to_owned()))));
-    // A variant writes moves that are not readable as standard chess, so its name is the better reason.
-    if let Some(problem) = problem
-        && !matches!(game, Err(CoreError::UnsupportedVariant(_)))
-    {
-        return Err(problem);
-    }
-    let game = game?;
-    if reader.has_more().map_err(unreadable)? {
-        return Err(CoreError::InvalidPgn(
-            "more text follows the game".to_owned(),
-        ));
-    }
-    if game.headers.is_empty() && game.moves.is_empty() {
-        return Err(CoreError::InvalidPgn(
-            "it has no tags and no moves".to_owned(),
-        ));
-    }
-    Ok(game)
-}
-
-/// Finds what `pgn-reader` would pass over in silence, so a damaged game is reported instead of stored with
-/// moves missing: main-line text that is not a move, and a variation that never closes. Also takes out the
-/// blank lines in the movetext, where `pgn-reader` would end the game.
-fn check_movetext(text: &str) -> (Cow<'_, str>, Option<CoreError>) {
-    let bytes = text.as_bytes();
-    let line_end = |from: usize| {
-        bytes[from..]
-            .iter()
-            .position(|&b| b == b'\n')
-            .map_or(bytes.len(), |i| from + i)
-    };
-    let mut i = 0;
-    while i < bytes.len() && matches!(bytes[i], b'[' | b'%' | b'\r' | b'\n') {
-        i = line_end(i) + 1;
-    }
-    let mut blank_lines = Vec::new();
-    let mut depth = 0_usize;
-    let mut problem = None;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'{' => {
-                // pgn-reader reports a comment that never closes.
-                i += bytes[i..]
-                    .iter()
-                    .position(|&b| b == b'}')
-                    .unwrap_or(bytes.len() - i);
-            }
-            b';' => {
-                i = line_end(i);
-                continue;
-            }
-            b'\n' => match &bytes[i + 1..] {
-                [b'%', ..] => {
-                    i = line_end(i + 1);
-                    continue;
-                }
-                [b'\n', ..] | [b'\r', b'\n', ..] => blank_lines.push(i),
-                _ => {}
-            },
-            b'(' => depth += 1,
-            b')' => depth = depth.saturating_sub(1),
-            b if depth > 0 || ends_token(b) => {}
-            _ => {
-                let end = bytes[i..]
-                    .iter()
-                    .position(|&b| ends_token(b))
-                    .map_or(bytes.len(), |n| i + n);
-                if problem.is_none() && !is_movetext_token(&bytes[i..end]) {
-                    let token = String::from_utf8_lossy(&bytes[i..end]);
-                    problem = Some(CoreError::InvalidMove(token.chars().take(20).collect()));
-                }
-                i = end;
-                continue;
-            }
-        }
-        i += 1;
-    }
-    if depth > 0 && problem.is_none() {
-        problem = Some(CoreError::InvalidPgn("unterminated variation".to_owned()));
-    }
-    if blank_lines.is_empty() {
-        return (Cow::Borrowed(text), problem);
-    }
-    let mut joined = String::with_capacity(text.len());
-    let mut from = 0;
-    for at in blank_lines {
-        joined.push_str(&text[from..at]);
-        joined.push(' ');
-        from = at + 1;
-    }
-    joined.push_str(&text[from..]);
-    (Cow::Owned(joined), problem)
-}
-
-fn ends_token(b: u8) -> bool {
-    b.is_ascii_whitespace() || matches!(b, b'{' | b'}' | b'(' | b')' | b';' | b'!' | b'?')
-}
-
-/// Whether a main-line token is a move, a move number, a result, a `$` code or a sign without letters or
-/// digits, such as `+-`.
-fn is_movetext_token(token: &[u8]) -> bool {
-    let is_move = |t: &[u8]| {
-        // pgn-reader also reads castling written with zeros.
-        let castling = t.strip_suffix(b"+").or(t.strip_suffix(b"#")).unwrap_or(t);
-        SanPlus::from_ascii(t).is_ok() || matches!(castling, b"0-0" | b"0-0-0")
-    };
-    let digits = token.iter().take_while(|b| b.is_ascii_digit()).count();
-    let dots = token[digits..].iter().take_while(|&&b| b == b'.').count();
-    let after_number = &token[digits + dots..];
-    is_result(token)
-        || is_move(token)
-        || after_number.is_empty()
-        || is_move(after_number)
-        || matches!(token, [b'$', code @ ..] if code.iter().all(u8::is_ascii_digit))
-        || token == b"e.p."
-        || !token.iter().any(u8::is_ascii_alphanumeric)
 }
 
 #[cfg(test)]
@@ -522,7 +421,15 @@ mod tests {
             ("1. e4 garbage", CoreError::InvalidMove("garbage".into())),
             (
                 "1. e4 (1. d4 d5 e5 2. Nf3 1-0",
-                CoreError::InvalidPgn("unterminated variation".into()),
+                CoreError::InvalidPgn("a variation never closes".into()),
+            ),
+            (
+                "1. e4 {a {b}}e5 1-0",
+                CoreError::InvalidPgn("a comment closes that never opened".into()),
+            ),
+            (
+                "1. e4 1-0 e5",
+                CoreError::InvalidPgn("moves follow the result".into()),
             ),
         ] {
             let games = parse_pgn(&format!(
@@ -640,6 +547,18 @@ mod tests {
             )
         ) {
             let _ = parse_pgn(&tokens.concat());
+        }
+    }
+
+    // Verifies: NFR-PERF-07
+    #[test]
+    fn reading_time_grows_with_the_length_of_a_game() {
+        // Each of these took a time quadratic in the length with a reader that moves its buffer per token.
+        for filler in [" ", "1 ", "(e4) ", "{} ", "$1", "! "] {
+            let text = format!("1. e4 {} e5 *", filler.repeat(1_000_000 / filler.len()));
+            let started = std::time::Instant::now();
+            assert_eq!(parse_game(&text).unwrap().moves.len(), 2);
+            assert!(started.elapsed().as_secs() < 5, "{filler:?}");
         }
     }
 }

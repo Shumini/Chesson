@@ -12,6 +12,7 @@
 mod error;
 mod perft;
 mod pgn;
+mod pgn_lexer;
 mod pgn_stream;
 mod position;
 
