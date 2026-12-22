@@ -10,6 +10,16 @@ Section 3.6 of the requirements sets the rules:
 - **IDs.** An ID is never reused or renumbered. A dropped requirement keeps its row, its statement starts with
   "Withdrawn:" and says why, and the entry here names it.
 
+## 1.5 (2026-12-23)
+
+The project owner approved one "Your profile" section in Settings on 23 December 2026, after a tester took the "Your
+names" box for a Chess.com or Lichess name ([#96](https://github.com/Shumini/Chesson/issues/96)).
+
+- New Must requirement for phase 1, which now has 163 requirements: FR-APP-18, one section with the player's name,
+  their accounts and the names they play under at clubs and tournaments.
+- UF-02 and the glossary's "Profile" follow.
+- Unchanged: several profiles stay a decision for phase 3 (Q-13), and there is no online Chesson account.
+
 ## 1.4 (2026-12-22)
 
 The project owner decided two points that the review of the project had left open, on 22 December 2026 (decision cards
