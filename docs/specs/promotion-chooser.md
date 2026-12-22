@@ -43,7 +43,9 @@ the project owner decided on 22 December 2026 ("Small, on the pawn's column").
 - A new position while choosing, such as an undo: the chooser closes and nothing is played.
 - Undo, Reset or Flip while choosing: the first press only cancels. Their shortcuts wait until the choice is made.
 - After choosing or cancelling, the keyboard focus returns to the square it was on.
-- Small boards: the choices are as large as the squares.
+- Small boards: the choices are as large as the squares. On a phone 360 px wide that is 43 px, under the 48 px of
+  NFR-A11Y-06, because four choices of 48 px do not fit on four such squares (FR-UI-02). The squares themselves have
+  the same limit. `target-size.ts` asks for 48 px or a full square, whichever is smaller.
 
 ## Out of scope
 
