@@ -41,6 +41,26 @@ pub enum GameStatus {
     InsufficientMaterial,
 }
 
+/// The castling rules a FEN is read with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Variant {
+    /// Standard chess: castling rights are `KQkq`, rooks start on the a- and h-files.
+    #[default]
+    Standard,
+    /// Chess960 (Fischer random chess): castling rights may name the rook's file
+    /// (Shredder-FEN `HAha`, or X-FEN), and the king and rooks may start anywhere on the back rank.
+    Chess960,
+}
+
+impl Variant {
+    fn castling_mode(self) -> CastlingMode {
+        match self {
+            Variant::Standard => CastlingMode::Standard,
+            Variant::Chess960 => CastlingMode::Chess960,
+        }
+    }
+}
+
 /// Result of playing one move.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PlayedMove {
@@ -57,11 +77,15 @@ pub struct PlayedMove {
 }
 
 pub(crate) fn parse_position(fen: &str) -> Result<Chess, CoreError> {
+    parse_position_as(fen, Variant::Standard)
+}
+
+pub(crate) fn parse_position_as(fen: &str, variant: Variant) -> Result<Chess, CoreError> {
     let fen: Fen = fen
         .trim()
         .parse()
         .map_err(|e| CoreError::InvalidFen(format!("{e}")))?;
-    fen.into_position(CastlingMode::Standard)
+    fen.into_position(variant.castling_mode())
         .map_err(|e| CoreError::IllegalPosition(format!("{e}")))
 }
 

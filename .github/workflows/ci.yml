@@ -67,6 +67,23 @@ jobs:
         if: runner.os == 'Linux'
         run: git diff --exit-code -- apps/ui/src/lib/bindings.ts
 
+  # Verifies: NFR-FUNC-01
+  perft:
+    name: Perft (standard to depth 6, Chess960 to depth 5)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: '1.100.0'
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # Release mode: about 36 billion nodes, about a minute on four cores. crates/chess-core/tests/perft.rs.
+      - run: cargo test -p chesson-core --release --locked --test perft -- --nocapture
+        env:
+          CHESSON_PERFT: deep
+
   ui:
     name: UI
     runs-on: ubuntu-24.04
