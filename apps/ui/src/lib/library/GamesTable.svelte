@@ -34,7 +34,7 @@
 		{ name: m.games_black(), sort: 'black' },
 		{ name: m.games_result(), sort: 'result' },
 		{ name: m.games_time(), sort: 'speed', wide: true },
-		{ name: m.games_moves(), wide: true, class: 'text-right' },
+		{ name: m.games_moves(), wide: true, class: 'text-end' },
 		{ name: m.games_source(), wide: true },
 		{ name: m.games_actions(), class: 'sr-only' }
 	];
@@ -124,7 +124,8 @@
 	</span>
 	<span role="cell" class="hidden gap-2 truncate @3xl:flex">
 		{game.speed ? SPEEDS[game.speed] : ''}
-		<span class="text-muted-foreground tabular-nums">
+		<!-- `3+2` is not text from right to left, even where `1 day` is. -->
+		<span dir="auto" class="text-muted-foreground tabular-nums">
 			{game.timeControl ? formatTimeControl(game.timeControl) : ''}
 		</span>
 	</span>

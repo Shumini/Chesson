@@ -64,7 +64,7 @@ Every text that a player reads or hears is in `apps/ui/messages/en.json` ([ADR 0
   nothing is cut off.
 - The page's `dir` mirrors the layout, and the app sets it from its language. Class names therefore say start and end
   instead of left and right, which lint checks. After each story the tests turn it around and compare where every box
-  is. The direction in Storybook's toolbar shows the same by hand.
+  and its text are. The direction in Storybook's toolbar shows the same by hand.
 - The board, lists of moves, results, shortcuts and PGN have `dir="ltr"`: they read from left to right in every
   language.
 - Texts that Rust writes, such as errors, are still English: [#88](https://github.com/Shumini/Chesson/issues/88).

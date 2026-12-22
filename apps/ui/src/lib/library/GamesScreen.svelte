@@ -59,7 +59,8 @@
 			{#snippet child({ props })}
 				<Button size="lg" variant="outline" {...props}>
 					<span class="sr-only">{m.common_name_of_setting({ name })}</span>
-					{value === null ? all : options[value]}
+					<!-- Results such as `1–0` read from left to right in every language. -->
+					<span dir="auto">{value === null ? all : options[value]}</span>
 					<ChevronDownIcon data-icon="inline-end" />
 				</Button>
 			{/snippet}
@@ -70,7 +71,7 @@
 			>
 				<DropdownMenu.RadioItem value="">{all}</DropdownMenu.RadioItem>
 				{#each Object.entries(options) as [option, label] (option)}
-					<DropdownMenu.RadioItem value={option}>{label}</DropdownMenu.RadioItem>
+					<DropdownMenu.RadioItem value={option}><span dir="auto">{label}</span></DropdownMenu.RadioItem>
 				{/each}
 			</DropdownMenu.RadioGroup>
 		</DropdownMenu.Content>
