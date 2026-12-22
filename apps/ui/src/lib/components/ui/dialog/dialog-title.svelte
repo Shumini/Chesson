@@ -8,6 +8,10 @@
 <DialogPrimitive.Title
 	bind:ref
 	data-slot="dialog-title"
-	class={cn('leading-none font-medium', className)}
+	class={cn(
+		// Room for the button that closes the window.
+		'pr-8 leading-tight font-medium pointer-coarse:pr-12',
+		className
+	)}
 	{...restProps}
 />

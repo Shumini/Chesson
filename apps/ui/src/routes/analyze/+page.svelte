@@ -250,20 +250,19 @@
 			<Card.Footer class="flex-wrap gap-2">
 				<Button
 					variant="outline"
-					size="sm"
 					onclick={undo}
 					disabled={history.length < 2}
 					aria-keyshortcuts={ariaShortcut('Mod+Z')}
 				>
 					<Undo2Icon data-icon="inline-start" />Undo
 				</Button>
-				<Button variant="outline" size="sm" onclick={flip}>
+				<Button variant="outline" onclick={flip}>
 					<FlipVerticalIcon data-icon="inline-start" />Flip
 				</Button>
-				<Button variant="outline" size="sm" onclick={reset}>
+				<Button variant="outline" onclick={reset}>
 					<RotateCcwIcon data-icon="inline-start" />Reset
 				</Button>
-				<Button variant="outline" size="sm" onclick={copyFen}>
+				<Button variant="outline" onclick={copyFen}>
 					<CopyIcon data-icon="inline-start" />Copy FEN
 				</Button>
 			</Card.Footer>

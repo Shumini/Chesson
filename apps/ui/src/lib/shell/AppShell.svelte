@@ -2,7 +2,8 @@
 	@component
 	The frame of the app: the navigation and the screen beside or above it (FR-APP-01). The navigation is a bottom
 	bar, a rail or a labelled sidebar, by the window rules in `navigation.ts`, and is the same on every screen, so it
-	never jumps. The screen gets the rest of the window.
+	never jumps. The screen gets the rest of the window. The labels of the bar and the rail stop growing at 1.3 times
+	the normal text size, and show large while they are held down (NFR-A11Y-05).
 -->
 <script lang="ts">
 	import CalendarCheckIcon from '@lucide/svelte/icons/calendar-check';
@@ -13,6 +14,7 @@
 	import type { Component, Snippet } from 'svelte';
 	import { tv } from 'tailwind-variants';
 	import { ariaShortcut } from '#lib/actions/keys.ts';
+	import { remembered } from '#lib/layout/remembered.svelte.ts';
 	import { destinationOf, destinations, navigationForm, type Destination } from './navigation.ts';
 
 	interface Props {
@@ -36,7 +38,7 @@
 		slots: {
 			frame: 'flex size-full',
 			nav: 'flex shrink-0 bg-sidebar',
-			link: 'group flex items-center rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring',
+			link: 'group flex items-center rounded-md outline-none select-none focus-visible:ring-3 focus-visible:ring-ring',
 			pill: 'grid place-items-center',
 			icon: 'size-5'
 		},
@@ -54,8 +56,8 @@
 					pill: 'rounded-full'
 				},
 				sidebar: {
-					nav: 'w-sidebar flex-col gap-1 overflow-y-auto p-3 text-sm font-medium',
-					link: 'min-h-10 gap-3 px-3'
+					nav: 'w-sidebar flex-col gap-1 pointer-coarse:gap-2 overflow-y-auto p-3 text-sm font-medium',
+					link: 'min-h-10 gap-3 px-3 pointer-coarse:min-h-12'
 				}
 			},
 			current: {
@@ -80,9 +82,40 @@
 	let sidebar = $state(0);
 	let rail = $state(0);
 	let panelMin = $state(0);
+	let panelMax = $state(0);
 
-	const form = $derived(navigationForm(width, height, { rem, rail, sidebar, panelMin }));
+	const chosen = $derived(
+		remembered.panel === null ? null : Math.min(Math.max(remembered.panel, panelMin), panelMax)
+	);
+	const form = $derived(navigationForm(width, height, { rem, rail, sidebar, panelMin, chosen }));
 	const current = $derived(destinationOf(path));
+
+	/** How long a press lasts before the label shows large, in ms. */
+	const HOLD = 500;
+	/** The destination whose label shows large. */
+	let held = $state.raw<Destination | null>(null);
+	let timer: ReturnType<typeof setTimeout> | undefined;
+
+	function hold(event: PointerEvent, destination: Destination) {
+		release();
+		if (event.button !== 0) return;
+		// Up to 1.3 times the normal size the label itself is as large as the other text.
+		if (form !== 'sidebar' && rem > 16 * 1.3) timer = setTimeout(() => (held = destination), HOLD);
+	}
+
+	function release() {
+		clearTimeout(timer);
+		timer = undefined;
+		held = null;
+	}
+
+	function onContextMenu(event: MouseEvent) {
+		// A finger that holds the label opens the menu as well, on Android before the label shows. The right mouse button
+		// doesn't come here with a hold.
+		if (timer !== undefined) event.preventDefault();
+	}
+
+	$effect(() => release);
 	const look = $derived(styles({ form }));
 </script>
 
@@ -91,6 +124,7 @@
 	<div class="invisible absolute w-sidebar" bind:clientWidth={sidebar}></div>
 	<div class="invisible absolute w-nav" bind:clientWidth={rail}></div>
 	<div class="invisible absolute w-panel-min" bind:clientWidth={panelMin}></div>
+	<div class="invisible absolute w-panel-max" bind:clientWidth={panelMax}></div>
 
 	<nav aria-label="Main" data-form={form} class={look.nav()}>
 		{#if form === 'sidebar'}
@@ -108,6 +142,12 @@
 				class={look.link(state)}
 				aria-current={destination === current ? 'page' : undefined}
 				aria-keyshortcuts={ariaShortcut(destination.shortcut)}
+				draggable="false"
+				onpointerdown={(event) => hold(event, destination)}
+				onpointerup={release}
+				onpointerleave={release}
+				onpointercancel={release}
+				oncontextmenu={onContextMenu}
 			>
 				<span class={look.pill(state)}><Icon class={look.icon({ class: colour })} /></span>
 				{destination.label}
@@ -118,6 +158,23 @@
 	<div data-slot="app-shell-screen" class="min-h-0 min-w-0 flex-1">
 		{@render children()}
 	</div>
+
+	{#if held}
+		{@const { icon: Icon, colour } = looks[held.id]}
+		<!-- Screen readers read the link itself. -->
+		<div
+			aria-hidden="true"
+			data-slot="app-shell-held"
+			class="pointer-events-none fixed inset-0 z-50 grid place-content-center justify-items-center"
+		>
+			<div
+				class="grid justify-items-center gap-3 rounded-lg bg-popover p-6 text-3xl font-semibold text-popover-foreground shadow-4"
+			>
+				<Icon class="size-16 {colour}" />
+				{held.label}
+			</div>
+		</div>
+	{/if}
 </div>
 
 <style>
@@ -125,10 +182,16 @@
 	   around them stops as well. Otherwise five items wouldn't fit across a phone. */
 	nav[data-form='bar'],
 	nav[data-form='rail'] {
+		/* A long press shows the label large, not the menu of iOS for links. */
+		-webkit-touch-callout: none;
 		--step: min(var(--spacing-1), 5.2px);
 
 		a {
 			min-block-size: calc(12 * var(--step));
+		}
+
+		@media (pointer: coarse) {
+			column-gap: calc(2 * var(--step));
 		}
 
 		a > span {

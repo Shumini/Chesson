@@ -10,6 +10,9 @@ mod commands;
 #[cfg(all(feature = "devtools", debug_assertions))]
 mod devtools;
 mod library;
+#[cfg(desktop)]
+mod main_window;
+mod text_scale;
 
 use tauri_specta::{Builder, collect_commands};
 
@@ -36,6 +39,7 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         library::my_names,
         library::which_are_mine,
         library::mark_my_name,
+        commands::take_over_text_scale::<R>,
     ])
 }
 
@@ -61,6 +65,10 @@ pub mod entry {
         let tauri_builder = tauri::Builder::default()
             .plugin(tauri_plugin_dialog::init())
             .on_window_event(super::library::on_window_event);
+        #[cfg(desktop)]
+        let tauri_builder = tauri_builder
+            .plugin(super::main_window::remember())
+            .on_page_load(super::main_window::on_page_load);
         #[cfg(all(feature = "devtools", debug_assertions))]
         let tauri_builder = tauri_builder.plugin(super::devtools::plugin());
         #[allow(clippy::expect_used)]

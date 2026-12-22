@@ -124,7 +124,7 @@
 {/snippet}
 
 <Dialog.Root bind:open={() => open, (value) => !value && onclose()}>
-	<Dialog.Content class="max-h-full overflow-y-auto">
+	<Dialog.Content>
 		<Dialog.Header>
 			<Dialog.Title>{title}</Dialog.Title>
 			<Dialog.Description>
@@ -146,13 +146,15 @@
 		{/if}
 
 		{#if current.kind === 'idle'}
-			<div class="grid grid-cols-2 gap-2">
-				<Button variant="outline" onclick={() => onchoose(false)}>
-					<FileIcon data-icon="inline-start" />Choose files
-				</Button>
-				<Button variant="outline" onclick={() => onchoose(true)}>
-					<FolderIcon data-icon="inline-start" />Choose a folder
-				</Button>
+			<div class="@container">
+				<div class="grid gap-2 @2xs:grid-cols-2">
+					<Button variant="outline" onclick={() => onchoose(false)}>
+						<FileIcon data-icon="inline-start" />Choose files
+					</Button>
+					<Button variant="outline" onclick={() => onchoose(true)}>
+						<FolderIcon data-icon="inline-start" />Choose a folder
+					</Button>
+				</div>
 			</div>
 			<form
 				class="grid gap-2"
@@ -186,7 +188,7 @@
 				<fieldset>
 					<legend class="font-medium">Which of these is you?</legend>
 					{#each current.offer.regulars as { name, games: played } (name)}
-						<label class="mt-2 flex items-center gap-2">
+						<label class="flex min-h-7 items-center gap-2 pointer-coarse:mt-2 pointer-coarse:min-h-12">
 							<Checkbox bind:checked={() => mine.includes(name), (checked) => onmark(name, checked)} />
 							<span class="wrap-anywhere">{name}</span>
 							<span class="ml-auto shrink-0 text-muted-foreground tabular-nums">{games(played)}</span>

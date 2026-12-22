@@ -5,10 +5,8 @@
 		base: 'gap-2 text-sm flex items-center shadow-none',
 		variants: {
 			size: {
-				xs: "h-6 gap-1 rounded-sm px-2 [&>svg:not([class*='size-'])]:size-3.5",
-				sm: '',
-				'icon-xs': 'size-6 rounded-sm p-0 has-[>svg]:p-0',
-				'icon-sm': 'size-8 p-0 has-[>svg]:p-0'
+				xs: "h-7 gap-1 rounded-sm px-2 [&>svg:not([class*='size-'])]:size-3.5",
+				'icon-xs': 'size-7 rounded-sm p-0 has-[>svg]:p-0'
 			}
 		},
 		defaultVariants: {

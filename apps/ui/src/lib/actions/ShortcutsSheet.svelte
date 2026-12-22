@@ -31,7 +31,7 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class="max-h-full overflow-y-auto sm:max-w-3xl">
+	<Dialog.Content class="sm:max-w-3xl">
 		<Dialog.Header>
 			<Dialog.Title>Keyboard shortcuts</Dialog.Title>
 		</Dialog.Header>
@@ -41,7 +41,7 @@
 					<h3 class="font-medium text-muted-foreground">{name}</h3>
 					<dl class="grid gap-2">
 						{#each rows as { label, keys } (label)}
-							<div class="flex items-center justify-between gap-4">
+							<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
 								<dt>{label}</dt>
 								<dd class="shrink-0"><Keys {keys} /></dd>
 							</div>

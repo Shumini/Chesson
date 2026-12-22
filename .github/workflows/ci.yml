@@ -52,6 +52,10 @@ jobs:
           toolchain: '1.100.0'
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # One set of these caches is about 6 GB and a repository gets 10 GB. Saved from every branch, they pushed out
+          # the Gradle downloads, without which Maven Central refuses the runner. Pull requests read main's.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -94,6 +98,8 @@ jobs:
         with:
           toolchain: '1.100.0'
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       # Release mode: about 36 billion nodes, about a minute on four cores. crates/chess-core/tests/perft.rs.
       - run: cargo test -p chesson-core --release --locked --test perft -- --nocapture
         env:
@@ -198,6 +204,8 @@ jobs:
       # A release builds from nothing a cache could have changed.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: ${{ !inputs.release }}
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install cargo-cyclonedx
         run: cargo install cargo-cyclonedx --version 0.5.10 --locked
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -257,6 +265,8 @@ jobs:
       # A release builds from nothing a cache could have changed.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: ${{ !inputs.release }}
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

@@ -36,6 +36,16 @@ describe('navigation', () => {
 		expect(navigationForm(width, height, { rem: 16, rail: 64, sidebar: 256, panelMin: 320 })).toBe(form);
 	});
 
+	it('leaves the board its size beside a panel that the player made wider', () => {
+		const sizes = { rem: 16, rail: 64, sidebar: 256, panelMin: 320 };
+		expect(navigationForm(1470, 860, { ...sizes, chosen: 560 })).toBe('rail');
+		expect(navigationForm(1700, 900, { ...sizes, chosen: 560 })).toBe('rail');
+		// There is room for both.
+		expect(navigationForm(1920, 1000, { ...sizes, chosen: 560 })).toBe('sidebar');
+		// The panel is under the board, so its width doesn't matter.
+		expect(navigationForm(1200, 1300, { ...sizes, chosen: 560 })).toBe(navigationForm(1200, 1300, sizes));
+	});
+
 	it('takes the larger margins of large text into account', () => {
 		// The sidebar would make the board 536 px instead of 544.
 		const sizes = { rem: 32, rail: 83, sidebar: 512, panelMin: 480 };

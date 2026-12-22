@@ -221,9 +221,6 @@ importers:
       mode-watcher:
         specifier: ^1.1.0
         version: 1.1.0(svelte@5.61.0(@typescript-eslint/types@8.76.0))
-      paneforge:
-        specifier: ^1.0.2
-        version: 1.0.2(svelte@5.61.0(@typescript-eslint/types@8.76.0))
       shadcn-svelte:
         specifier: ^1.8.2
         version: 1.8.2(svelte@5.61.0(@typescript-eslint/types@8.76.0))
@@ -1978,11 +1975,6 @@ packages:
     resolution: {integrity: sha512-LaNjtRWUBY++zB5nE/NwcaoMylSPk+S+ZHNB1TzdbMJMny6dynpAGt7X/tl/QYq3TIeE6nxHppbo2LGymrG5Pw==}
     engines: {node: '>=10'}
 
-  paneforge@1.0.2:
-    resolution: {integrity: sha512-KzmIXQH1wCfwZ4RsMohD/IUtEjVhteR+c+ulb/CHYJHX8SuDXoJmChtsc/Xs5Wl8NHS4L5Q7cxL8MG40gSU1bA==}
-    peerDependencies:
-      svelte: ^5.29.0
-
   path-exists@4.0.0:
     resolution: {integrity: sha512-ak9Qy5Q7jYb2Wwcey5Fpvg2KoAc/ZIhLSLOSBmRmygPsGwkVVt0fZa0qrtMz+m6tJTAHfZQ8FnmB4MG4LWy7/w==}
     engines: {node: '>=8'}
@@ -2073,11 +2065,6 @@ packages:
 
   runed@0.25.0:
     resolution: {integrity: sha512-7+ma4AG9FT2sWQEA0Egf6mb7PBT2vHyuHail1ie8ropfSjvZGtEAx8YTmUjv/APCsdRRxEVvArNjALk9zFSOrg==}
-    peerDependencies:
-      svelte: ^5.7.0
-
-  runed@0.29.2:
-    resolution: {integrity: sha512-0cq6cA6sYGZwl/FvVqjx9YN+1xEBu9sDDyuWdDW1yWX7JF2wmvmVKfH+hVCZs+csW+P3ARH92MjI3H9QTagOQA==}
     peerDependencies:
       svelte: ^5.7.0
 
@@ -2175,12 +2162,6 @@ packages:
     engines: {node: '>=18', pnpm: '>=8.7.0'}
     peerDependencies:
       svelte: ^5.0.0
-
-  svelte-toolbelt@0.9.3:
-    resolution: {integrity: sha512-HCSWxCtVmv+c6g1ACb8LTwHVbDqLKJvHpo6J8TaqwUme2hj9ATJCpjCPNISR1OCq2Q4U1KT41if9ON0isINQZw==}
-    engines: {node: '>=18', pnpm: '>=8.7.0'}
-    peerDependencies:
-      svelte: ^5.30.2
 
   svelte2tsx@0.7.65:
     resolution: {integrity: sha512-NT0agk/v3SaiO3HbGkuF1NC4lfHaxyX25cWFLFdzKj7yJXLNnvzLLTmCCXtJLE85tLewRDeIpHp/teWXEEUgVg==}
@@ -3732,12 +3713,6 @@ snapshots:
     dependencies:
       p-limit: 3.1.0
 
-  paneforge@1.0.2(svelte@5.61.0(@typescript-eslint/types@8.76.0)):
-    dependencies:
-      runed: 0.23.4(svelte@5.61.0(@typescript-eslint/types@8.76.0))
-      svelte: 5.61.0(@typescript-eslint/types@8.76.0)
-      svelte-toolbelt: 0.9.3(svelte@5.61.0(@typescript-eslint/types@8.76.0))
-
   path-exists@4.0.0: {}
 
   path-key@3.1.1: {}
@@ -3817,11 +3792,6 @@ snapshots:
       svelte: 5.61.0(@typescript-eslint/types@8.76.0)
 
   runed@0.25.0(svelte@5.61.0(@typescript-eslint/types@8.76.0)):
-    dependencies:
-      esm-env: 1.2.2
-      svelte: 5.61.0(@typescript-eslint/types@8.76.0)
-
-  runed@0.29.2(svelte@5.61.0(@typescript-eslint/types@8.76.0)):
     dependencies:
       esm-env: 1.2.2
       svelte: 5.61.0(@typescript-eslint/types@8.76.0)
@@ -3925,13 +3895,6 @@ snapshots:
     dependencies:
       clsx: 2.1.1
       runed: 0.23.4(svelte@5.61.0(@typescript-eslint/types@8.76.0))
-      style-to-object: 1.0.14
-      svelte: 5.61.0(@typescript-eslint/types@8.76.0)
-
-  svelte-toolbelt@0.9.3(svelte@5.61.0(@typescript-eslint/types@8.76.0)):
-    dependencies:
-      clsx: 2.1.1
-      runed: 0.29.2(svelte@5.61.0(@typescript-eslint/types@8.76.0))
       style-to-object: 1.0.14
       svelte: 5.61.0(@typescript-eslint/types@8.76.0)
 

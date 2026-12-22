@@ -10,17 +10,31 @@ const storybookThemes = ['light', 'dark', 'high-contrast', 'high-contrast-dark']
 // CI installs Playwright's Chromium; locally, CHROME_PATH can point at an installed Chrome instead.
 const chromePath = process.env.CHROME_PATH;
 
-const storybookProject = (theme: string): TestProjectInlineConfiguration => ({
+interface StorybookProject {
+	theme: string;
+	/** Runs the stories as on a touch screen, except those tagged `pointer`. */
+	touch?: boolean;
+}
+
+const storybookProject = ({ theme, touch = false }: StorybookProject): TestProjectInlineConfiguration => ({
 	extends: true,
-	plugins: [storybookTest({ configDir: fileURLToPath(new URL('.storybook', import.meta.url)) })],
+	plugins: [
+		storybookTest({
+			configDir: fileURLToPath(new URL('.storybook', import.meta.url)),
+			tags: { exclude: touch ? ['pointer'] : [] }
+		})
+	],
 	test: {
-		name: `storybook:${theme}`,
+		name: `storybook:${touch ? 'touch' : theme}`,
 		// Read by .storybook/preview.ts as the initial theme.
 		env: { VITE_STORYBOOK_THEME: theme },
 		browser: {
 			enabled: true,
 			headless: true,
-			provider: playwright({ launchOptions: chromePath ? { executablePath: chromePath } : {} }),
+			provider: playwright({
+				launchOptions: chromePath ? { executablePath: chromePath } : {},
+				contextOptions: { hasTouch: touch, isMobile: touch }
+			}),
 			// WebKit as well (macOS, iOS and Linux render with it): https://github.com/Shumini/Chesson/issues/31
 			instances: [{ browser: 'chromium' }]
 		}
@@ -36,7 +50,8 @@ export default mergeConfig(
 					extends: true,
 					test: { name: 'unit', include: ['src/**/*.test.ts'], css: { include: [/app\.css/] } }
 				},
-				...storybookThemes.map(storybookProject)
+				...storybookThemes.map((theme) => storybookProject({ theme })),
+				storybookProject({ theme: 'light', touch: true })
 			]
 		}
 	})

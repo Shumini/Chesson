@@ -32,12 +32,19 @@ The layout follows its own box, not the device. So it works the same in any wind
   - The panel takes 320 to 560 px.
   - Width past that goes to the margins, so the pair stays centred.
 - **Portrait box: board on top, the panel under it.**
-  - The panel is at least 320 px tall and grows with its content.
+  - The panel is at least 320 px tall and grows with its content. This doesn't grow with the text.
+  - The panel is as wide as the board, or wider where large text makes it need more.
   - The screen then scrolls.
 - **Margins.** 16 px in boxes under 600 px wide or 480 px tall, 32 px from 1600 px wide, and 24 px otherwise. The
   gap between board and panel is 24 px.
 - **Short windows** (under 480 px tall, such as phones held sideways): the panel may shrink to 240 px. Content that
   does not fit scrolls.
+- **Divider (landscape, with a pointer).** The player drags the divider in the gap to make the panel 320 to 560 px
+  wide, and the board takes the largest size that is left. The board never gets narrower than 240 px.
+  - Keys: left and right arrows move it by 16 px, Home gives the widest panel and End the narrowest.
+  - Enter or a double-click goes back to the automatic layout.
+  - The width is remembered (FR-APP-11). A smaller window narrows the panel for as long as it has to, and the chosen
+    width comes back with the room. Portrait boxes and touch screens have no divider.
 - **Text size.** The panel limits are in rem, so they grow with the text, but only up to 1.5 times (480 to
   840 px).
 
@@ -47,7 +54,7 @@ Reference boards, without navigation or an eval bar:
 | --- | --- | --- |
 | 960 × 640 | 568 | 320 |
 | 1280 × 640 | 592 | 560 |
-| 1470 × 920 | 864 | 534 |
+| 1470 × 920 | 872 | 526 |
 | 2560 × 1360 | 1296 | 560 |
 | 820 × 1180 (portrait) | 768 | under it |
 | 852 × 393 | 360 | 436 |
@@ -56,7 +63,8 @@ Reference boards, without navigation or an eval bar:
 
 - **A square box.** Both arrangements give the same board. Landscape wins the tie.
 - **The panel's content is taller than the board beside it.** The card keeps its content's minimum height, so
-  nothing overlaps; the screen scrolls instead.
+  nothing overlaps. The pair is then as tall as the panel, and the screen scrolls where it doesn't fit, as with large
+  text in a small window.
 
 ## Out of scope
 
@@ -65,11 +73,7 @@ Reference boards, without navigation or an eval bar:
 - Navigation (FR-APP-01): see [app-shell.md](app-shell.md). It takes its width or height out of the box this
   component lays out.
 - The eval bar on Review and Analyze: it comes with those slices and takes 32 px from the board column.
-- A draggable divider remembered across restarts (FR-APP-11): [#64](https://github.com/Shumini/Chesson/issues/64).
-- Text size and Density in Settings (FR-APP-09), and label limits at 1.3 times (NFR-A11Y-05):
-  [#63](https://github.com/Shumini/Chesson/issues/63).
-- Target sizes on touch screens and with a pointer (NFR-A11Y-06): every control needs auditing.
-  Tracked in [#61](https://github.com/Shumini/Chesson/issues/61).
+- Text size and density (FR-APP-09), and target sizes (NFR-A11Y-06): see [app-shell.md](app-shell.md).
 
 ## Plan
 
