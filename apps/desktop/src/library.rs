@@ -248,9 +248,10 @@ impl Imports {
     }
 }
 
-/// Makes the library available to the commands. Its folder is the app's data folder (FR-DAT-09).
+/// Makes the library available to the commands. Its folder is the app's data folder (FR-DAT-09). On Windows that is the
+/// local one: a roaming folder is copied over the network at every sign-in, which a library of gigabytes can't be.
 pub(crate) fn set_up<R: Runtime>(app: &tauri::App<R>) -> Result<(), Box<dyn std::error::Error>> {
-    let folder = app.path().app_data_dir()?;
+    let folder = app.path().app_local_data_dir()?;
     std::fs::create_dir_all(&folder)?;
     let (sender, notices) = channel();
     let library = Library::new(&folder, Client::new(), Keychain::new(), move |notice| {

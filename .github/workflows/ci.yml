@@ -300,6 +300,22 @@ jobs:
             cp -- "${found[@]}" dist/
           done
           ls -l dist
+      # FR-ANA-01, NFR-LEG-01: Stockfish is inside, runs, and has its licence with it.
+      - name: Run the Stockfish of an installer
+        shell: bash
+        run: |
+          mkdir unpacked
+          case "$RUNNER_OS" in
+            Linux) dpkg-deb -x dist/*.deb unpacked ;;
+            Windows)
+              msi=(dist/*.msi)
+              MSYS2_ARG_CONV_EXCL='*' msiexec.exe /a "$(cygpath -w "${msi[0]}")" /qn TARGETDIR="$(cygpath -aw unpacked)"
+              ;;
+            macOS) hdiutil attach dist/*.dmg -nobrowse -readonly -mountpoint "$PWD/unpacked" ;;
+          esac
+          engine=$(find unpacked -type f \( -name chesson-stockfish -o -name chesson-stockfish.exe \))
+          find unpacked -path '*licences/stockfish/Copying.txt' | grep .
+          echo quit | "$engine" uci | grep 'id name Stockfish'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installers-${{ runner.os }}

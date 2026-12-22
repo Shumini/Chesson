@@ -46,10 +46,14 @@ tries moves and side lines, and keeps the result as a game. This is the Phase 1 
    the board. A switch stops and starts it.
 2. The player plays moves on the board or types them. A move at an earlier point begins a side line. Side lines can be
    promoted, deleted and commented.
-3. **Set up** opens an editor for the position: pieces, side to move, castling rights, en passant. It names the rule
-   that a position breaks, and can't be left with such a position. Pasting a FEN or a PGN anywhere on the screen
-   loads it.
-4. The analysis can be copied or saved as PGN, or kept as a game in the library.
+3. **Set up** opens an editor for the position: pieces, side to move, castling rights, en passant where a pawn could
+   just have moved two squares, and the FEN. It names the rule that a position breaks, and can't be left with such a
+   position. Pasting a FEN or a PGN anywhere on the screen loads it.
+4. The analysis can be copied as PGN, or kept as a game in the library. Any game in the list opens here again.
+5. Settings say how many threads and how much memory the engine may use, or leave both to Chesson.
+
+When the game is over on the board, the bar shows its result. What replaces or deletes moves can be undone for 10 s
+(FR-APP-14).
 
 The engine is one of: off, starting, thinking, finished (a mate or a draw is on the board), or failed. A failed one
 shows the reason, what the engine itself wrote, and Try again.
@@ -67,7 +71,8 @@ so it never gets in the way of a Stockfish that the player installed (ADR 0021).
 | Linux, x86-64 | 103 MB | 81 MB |
 | macOS, Apple and Intel processors | 105 MB | 82 MB |
 
-Nearly all of it is the network, which hardly gets smaller by packing.
+Nearly all of it is the network, which hardly gets smaller by packing. The Debian package of the app is 85 MB with it.
+Once CI has built all of them, their sizes set the limit in NFR-PERF-08.
 
 **Its process.** The app starts the engine through a guard, a second copy of itself that only passes on what is written to
 the engine. When the app ends in whatever way, the guard sees that nobody writes any more, and ends the engine.
