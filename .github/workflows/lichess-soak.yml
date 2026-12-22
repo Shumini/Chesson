@@ -1,6 +1,7 @@
 # Real games come out of the library as they went in (NFR-FUNC-03): crates/import/tests/lichess_database.rs.
 # It reads 1,000,000 games from the Lichess database, so it runs once a month and on pull requests that change how games
-# are read or stored. In the store, that is lib.rs, which inserts them, and identity.rs, which says when two are the same.
+# are read or stored. In the store, that is lib.rs, which inserts them, identity.rs, which says when two are the same,
+# and the migrations.
 name: Lichess soak
 
 on:
@@ -10,10 +11,13 @@ on:
     paths:
       - .github/workflows/lichess-soak.yml
       - crates/chess-core/src/pgn*.rs
+      - crates/chess-core/src/position.rs
       - crates/import/src/**
       - crates/import/tests/**
       - crates/store/src/lib.rs
       - crates/store/src/identity.rs
+      - crates/store/src/migrate.rs
+      - crates/store/migrations/**
   workflow_dispatch:
 
 concurrency:

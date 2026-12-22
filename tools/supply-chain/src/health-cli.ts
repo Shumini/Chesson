@@ -1,5 +1,6 @@
 // `pnpm deps:health`: fails when a direct dependency has been two or more major versions behind for over 90 days and
-// no exception names an issue that says why (NFR-MNT-07). Dependencies of dependencies are not ours to update.
+// no exception names an issue that says why (NFR-MNT-07). It ends with 2 then, and with 1 when it could not find out.
+// Dependencies of dependencies are not ours to update.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -47,6 +48,6 @@ if (problems.length > 0) {
 		'Update them, or open an issue that says why not and name it in tools/supply-chain/health-exceptions.json; ' +
 			'see docs/specs/supply-chain.md.'
 	);
-	process.exit(1);
+	process.exit(2);
 }
 console.log('None has been two or more behind for over 90 days without an issue.');

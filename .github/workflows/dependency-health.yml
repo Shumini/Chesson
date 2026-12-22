@@ -1,6 +1,6 @@
 # Whether a dependency has fallen too far behind (NFR-MNT-07): docs/specs/supply-chain.md. Time makes this fail, not a
-# change, so it runs once a month and never on a pull request. When it fails, an issue is opened. While it is open, later
-# failures don't open another.
+# change, so it runs once a month and never on a pull request. When it finds one, an issue is opened. While that is open,
+# later runs don't open another.
 name: Dependency health
 
 on:
@@ -17,6 +17,8 @@ jobs:
     name: No dependency far behind without an issue
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      found: ${{ steps.check.outputs.found }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,12 +32,19 @@ jobs:
           node-version: 24
           # The check uses only Node built-ins, so nothing is installed.
           package-manager-cache: false
-      - run: node tools/supply-chain/src/health-cli.ts
+      # It ends with 2 when a dependency is too far behind, and with 1 when it could not ask, such as when a registry is
+      # down. Only the first is worth an issue.
+      - id: check
+        run: |
+          status=0
+          node tools/supply-chain/src/health-cli.ts || status=$?
+          if [ "$status" = 2 ]; then echo 'found=true' >> "$GITHUB_OUTPUT"; fi
+          exit "$status"
 
   report:
     name: Open an issue
     needs: behind
-    if: failure() && github.event_name == 'schedule'
+    if: failure() && needs.behind.outputs.found && github.event_name == 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

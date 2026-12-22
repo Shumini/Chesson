@@ -9,6 +9,8 @@ on:
   pull_request:
     paths:
       - .github/workflows/import-soak.yml
+      # A new version of SQLite, among others.
+      - Cargo.lock
       - crates/import/src/**
       - crates/import/tests/**
       - crates/store/**
