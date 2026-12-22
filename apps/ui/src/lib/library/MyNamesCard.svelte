@@ -38,7 +38,7 @@
 						<span class="mr-auto wrap-anywhere">{mine}</span>
 						<Button
 							variant="ghost"
-							size="icon-sm"
+							size="icon-xs"
 							aria-label="Remove {mine}"
 							onclick={() => onmark(mine, false)}
 						>

@@ -189,12 +189,12 @@
 		block-size: var(--board);
 	}
 
-	/* It lies in the gap, as wide as that, so that it is easy to grab. */
+	/* It lies in the gap and 2 px over the edges on both sides, which makes it 28 px wide (NFR-A11Y-06). */
 	[data-slot='board-screen-divider'] {
 		display: grid;
 		grid-area: 1 / 2;
-		inline-size: var(--gap);
-		margin-inline-start: calc(-1 * var(--gap));
+		inline-size: calc(var(--gap) + 4px);
+		margin-inline-start: calc(-1 * var(--gap) - 2px);
 		cursor: col-resize;
 		touch-action: none;
 

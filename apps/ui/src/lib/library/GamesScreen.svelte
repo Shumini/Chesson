@@ -38,9 +38,11 @@
 
 {#snippet importButton()}
 	{#if progress === null}
-		<Button onclick={onimport}>Import games</Button>
+		<Button size="lg" onclick={onimport}>Import games</Button>
 	{:else}
-		<Button variant="outline" class="tabular-nums" onclick={onimport}>Importing, {progress}%</Button>
+		<Button size="lg" variant="outline" class="tabular-nums" onclick={onimport}>
+			Importing, {progress}%
+		</Button>
 	{/if}
 {/snippet}
 
@@ -54,7 +56,7 @@
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger>
 			{#snippet child({ props })}
-				<Button variant="outline" {...props}>
+				<Button size="lg" variant="outline" {...props}>
 					<span class="sr-only">{name}:</span>
 					{value === null ? all : options[value]}
 					<ChevronDownIcon data-icon="inline-end" />
@@ -77,7 +79,7 @@
 {#if list.error !== null}
 	<EmptyScreen title="Your games could not be read" text={list.error}>
 		{#snippet actions()}
-			<Button onclick={() => list.reload()}>Try again</Button>
+			<Button size="lg" onclick={() => list.reload()}>Try again</Button>
 		{/snippet}
 	</EmptyScreen>
 {:else if list.empty}
@@ -97,7 +99,7 @@
 			</div>
 			<Input
 				type="search"
-				class="max-w-xs min-w-32 flex-1"
+				class="h-10 max-w-xs min-w-32 flex-1"
 				placeholder="Player"
 				aria-label="Player"
 				bind:value={() => list.filters.player, (player: string) => list.change({ player })}

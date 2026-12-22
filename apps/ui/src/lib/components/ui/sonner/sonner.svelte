@@ -48,4 +48,14 @@
 			--width: var(--width-panel-min-short) !important;
 		}
 	}
+
+	/* Its own buttons are 24 px tall. */
+	:global([data-sonner-toast] [data-button]) {
+		block-size: var(--height-7) !important;
+
+		@media (pointer: coarse) {
+			block-size: var(--spacing-12) !important;
+			min-inline-size: var(--spacing-12);
+		}
+	}
 </style>

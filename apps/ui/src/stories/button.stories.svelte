@@ -7,8 +7,8 @@
 	import { Button, type ButtonProps } from '#lib/components/ui/button/index.ts';
 
 	const variants = ['default', 'secondary', 'outline', 'ghost', 'destructive', 'link'] as const;
-	const textSizes = ['xs', 'sm', 'default', 'lg'] as const;
-	const iconSizes = ['icon-xs', 'icon-sm', 'icon', 'icon-lg'] as const;
+	const textSizes = ['xs', 'default', 'lg'] as const;
+	const iconSizes = ['icon-xs', 'icon', 'icon-lg'] as const;
 
 	const { Story } = defineMeta({
 		title: 'Components/Button',
@@ -47,7 +47,6 @@
 <Story name="Link" args={{ variant: 'link' }} {template} />
 
 <Story name="Extra small" args={{ size: 'xs' }} {template} />
-<Story name="Small" args={{ size: 'sm' }} {template} />
 <Story name="Large" args={{ size: 'lg' }} {template} />
 
 <Story name="Icon only" args={{ size: 'icon', variant: 'outline' }}>

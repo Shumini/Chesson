@@ -73,8 +73,7 @@ Reference boards, without navigation or an eval bar:
 - The eval bar on Review and Analyze: it comes with those slices and takes 32 px from the board column.
 - Text size and Density in Settings (FR-APP-09), and label limits at 1.3 times (NFR-A11Y-05):
   [#63](https://github.com/Shumini/Chesson/issues/63).
-- Target sizes on touch screens and with a pointer (NFR-A11Y-06): every control needs auditing.
-  Tracked in [#61](https://github.com/Shumini/Chesson/issues/61).
+- Target sizes on touch screens and with a pointer (NFR-A11Y-06): see [app-shell.md](app-shell.md).
 
 ## Plan
 

@@ -1,6 +1,7 @@
 import type { Decorator, Preview } from '@storybook/sveltekit';
 import '../src/app.css';
 import { remembered } from '../src/lib/layout/remembered.svelte.ts';
+import { expectTargetSizes } from './target-size.ts';
 import ThemeDecorator from './ThemeDecorator.svelte';
 
 const themes = {
@@ -45,6 +46,8 @@ const preview: Preview = {
 	beforeEach: () => {
 		remembered.panel = null;
 	},
+	// Verifies: NFR-A11Y-06
+	afterEach: expectTargetSizes,
 	parameters: {
 		layout: 'centered',
 		controls: { expanded: true },

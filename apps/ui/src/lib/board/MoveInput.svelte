@@ -47,9 +47,9 @@
 			spellcheck={false}
 			aria-invalid={error ? true : undefined}
 			aria-describedby={error ? `${uid}-hint ${uid}-error` : `${uid}-hint`}
-			class="font-mono"
+			class="h-10 font-mono"
 		/>
-		<Button type="submit" {disabled} loading={busy}>Play</Button>
+		<Button type="submit" size="lg" {disabled} loading={busy}>Play</Button>
 	</div>
 	<p id="{uid}-hint" class="text-sm text-muted-foreground">For example Nf3, exd5, O-O or g1f3.</p>
 	{#if error}

@@ -45,7 +45,7 @@
 			form: {
 				bar: {
 					frame: 'flex-col-reverse',
-					nav: 'min-h-nav w-full items-stretch justify-around border-t text-nav font-medium',
+					nav: 'min-h-nav w-full items-stretch justify-around border-t text-nav font-medium pointer-coarse:gap-2',
 					link: 'flex-1 flex-col justify-center gap-1',
 					pill: 'rounded-full'
 				},
@@ -55,8 +55,8 @@
 					pill: 'rounded-full'
 				},
 				sidebar: {
-					nav: 'w-sidebar flex-col gap-1 overflow-y-auto p-3 text-sm font-medium',
-					link: 'min-h-10 gap-3 px-3'
+					nav: 'w-sidebar flex-col gap-1 pointer-coarse:gap-2 overflow-y-auto p-3 text-sm font-medium',
+					link: 'min-h-10 gap-3 px-3 pointer-coarse:min-h-12'
 				}
 			},
 			current: {

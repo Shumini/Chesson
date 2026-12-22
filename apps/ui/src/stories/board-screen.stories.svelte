@@ -80,7 +80,7 @@
 						</ScrollArea>
 					</Card.Content>
 					<Card.Footer>
-						<Button variant="outline" size="sm">Flip</Button>
+						<Button variant="outline">Flip</Button>
 					</Card.Footer>
 				</Card.Root>
 			{/snippet}
@@ -190,6 +190,7 @@
 <!-- Verifies: FR-APP-11 -->
 <Story
 	name="Dragged divider"
+	tags={['pointer']}
 	args={{ width: 1280, height: 820 }}
 	template={screen}
 	play={async ({ canvasElement }) => {
@@ -233,6 +234,7 @@
 <!-- Verifies: FR-APP-11, NFR-A11Y-02 -->
 <Story
 	name="Divider by keyboard"
+	tags={['pointer']}
 	args={{ width: 1280, height: 820 }}
 	template={screen}
 	play={async ({ canvasElement }) => {

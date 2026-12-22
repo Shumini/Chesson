@@ -138,7 +138,7 @@
 		{/if}
 		<Button
 			variant="ghost"
-			size="icon-sm"
+			size="icon-xs"
 			aria-label="Actions for {game.white} – {game.black}"
 			aria-haspopup="menu"
 			aria-expanded={menuOpen && menu?.game.id === game.id}
@@ -159,7 +159,7 @@
 				role="row"
 				aria-rowindex={1}
 				bind:offsetHeight={rowHeight}
-				class="grid h-10 grid-cols-games-narrow items-center gap-4 border-b px-4 @2xl:grid-cols-games"
+				class="grid h-9 pointer-coarse:h-12 grid-cols-games-narrow items-center gap-4 border-b px-4 @2xl:grid-cols-games"
 			>
 				{#each COLUMNS as { name, sort, wide } (name)}
 					{@const sorted = sort !== undefined && sort === list.filters.sort}
@@ -176,7 +176,7 @@
 						{#if sort}
 							<button
 								type="button"
-								class="flex h-7 max-w-full items-center gap-1 rounded-sm font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring"
+								class="flex h-7 max-w-full pointer-coarse:min-h-12 pointer-coarse:min-w-12 items-center gap-1 rounded-sm font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring"
 								onclick={() => list.sortBy(sort)}
 							>
 								{name}
@@ -200,7 +200,7 @@
 						role="row"
 						aria-rowindex={index + 2}
 						class={[
-							'grid h-10 grid-cols-games-narrow items-center gap-4 border-b px-4 @2xl:grid-cols-games',
+							'grid h-9 pointer-coarse:h-12 grid-cols-games-narrow items-center gap-4 border-b px-4 @2xl:grid-cols-games',
 							game?.excluded && 'text-muted-foreground'
 						]}
 					>

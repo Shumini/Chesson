@@ -186,7 +186,7 @@
 				<fieldset>
 					<legend class="font-medium">Which of these is you?</legend>
 					{#each current.offer.regulars as { name, games: played } (name)}
-						<label class="mt-2 flex items-center gap-2">
+						<label class="flex min-h-7 items-center gap-2 pointer-coarse:min-h-12">
 							<Checkbox bind:checked={() => mine.includes(name), (checked) => onmark(name, checked)} />
 							<span class="wrap-anywhere">{name}</span>
 							<span class="ml-auto shrink-0 text-muted-foreground tabular-nums">{games(played)}</span>
