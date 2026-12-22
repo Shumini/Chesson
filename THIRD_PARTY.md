@@ -1,8 +1,18 @@
 # Third-party material
 
+Chesson's own art is not third-party material, but it is listed here because it has its own licence:
+
 | Component | Author | Licence | Used for |
 | --- | --- | --- | --- |
-| cburnett piece set (`apps/ui/static/pieces/cburnett`; its knight is also in the app icon, `apps/desktop/icons`) | Colin M.L. Burnett, via the Lichess repository | GPL-2.0-or-later | Default pieces, app icon |
+| Chesson Regular piece set, board themes and piece palettes (`design/pieces/chesson-regular`, `apps/ui/static/pieces/chesson-regular`) | The Chesson authors | CC-BY-SA-4.0, proposed until the owner decides ([#42](https://github.com/Shumini/Chesson/issues/42)); see [`design/LICENSE.md`](design/LICENSE.md) | Default pieces and boards |
+
+No NonCommercial piece set (such as the Lichess sets under CC BY-NC-SA) is shipped or bundled.
+
+## Third-party components
+
+| Component | Author | Licence | Used for |
+| --- | --- | --- | --- |
+| cburnett piece set (`apps/ui/static/pieces/cburnett`; its knight is also in the app icon, `apps/desktop/icons`) | Colin M.L. Burnett, via the Lichess repository | GPL-2.0-or-later | Alternative piece set, app icon |
 | chessground (`@lichess-org/chessground`), including its `chessground.base.css` | The Lichess team and contributors | GPL-3.0-or-later | Board rendering, drag and drop, arrows (see ADR 0004) |
 | shakmaty | Niklas Fiekas | GPL-3.0-or-later | Chess rules and move notation |
 | Stockfish (bundled in a later phase) | The Stockfish developers | GPL-3.0 | Analysis engine |

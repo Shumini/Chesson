@@ -2,11 +2,13 @@
   Chessboard. Chessground (the Lichess board) draws the position and handles mouse, touch and drag.
   A transparent ARIA grid on top keeps the board playable by keyboard and screen reader.
   The board never decides legality: `dests` are the legal moves from Rust's `legalMoves`.
+  Its look comes from the board theme, piece set and palette (FR-UI-01, FR-UI-05).
 -->
 <script lang="ts">
 	import '@lichess-org/chessground/assets/chessground.base.css';
 	import '#lib/board/chessboard.css';
 	import '#lib/board/pieces-cburnett.css';
+	import '#lib/board/pieces-chesson-regular.css';
 	import { Chessground } from '@lichess-org/chessground';
 	import type { Api } from '@lichess-org/chessground/api';
 	import type { Config } from '@lichess-org/chessground/config';
@@ -17,6 +19,17 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { navigateSquare, toRows } from '#lib/board/keyboard.ts';
+	import {
+		DEFAULT_BOARD_THEME,
+		DEFAULT_PALETTE,
+		DEFAULT_PIECE_SET,
+		pieceDuration,
+		pieceImage,
+		trackSquareTones,
+		type BoardTheme,
+		type PiecePalette,
+		type PieceSet
+	} from '#lib/board/theme.ts';
 	import {
 		promotionChoices,
 		targetsFrom,
@@ -60,6 +73,12 @@
 		 * move the app rejects snaps back.
 		 */
 		onmove?: (orig: Square, dest: Square, promotion?: PromotionRole) => unknown;
+		/** Board theme. The high-contrast appearance always shows the High contrast board. */
+		board?: BoardTheme;
+		/** Piece set: Chesson's own, or cburnett. */
+		pieceSet?: PieceSet;
+		/** Colours of the Chesson Regular pieces; cburnett has one look. */
+		palette?: PiecePalette;
 	}
 
 	let {
@@ -71,7 +90,10 @@
 		turnColor,
 		viewOnly = false,
 		shapes = [],
-		onmove
+		onmove,
+		board = DEFAULT_BOARD_THEME,
+		pieceSet = DEFAULT_PIECE_SET,
+		palette = DEFAULT_PALETTE
 	}: Props = $props();
 
 	const uid = $props.id();
@@ -120,14 +142,18 @@
 
 	// Chessground is created once on its element and only reconfigured afterwards.
 	const chessground: Attachment<HTMLElement> = (element) => {
+		// Pieces glide for the --duration-piece motion token (FR-UI-07).
+		const duration = pieceDuration(element);
 		const ground = untrack(() =>
 			Chessground(element, {
 				...positionConfig(),
 				orientation: toCgColor(orientation),
 				coordinates: true,
+				// Ranks along the a-file (or the h-file when flipped), so the labels sit in the left corners.
+				ranksPosition: 'left',
 				disableContextMenu: true,
 				blockTouchScroll: true,
-				animation: { enabled: !prefersReducedMotion.current, duration: 200 },
+				animation: { enabled: !prefersReducedMotion.current, duration },
 				highlight: { lastMove: true, check: true },
 				movable: {
 					free: false,
@@ -142,7 +168,9 @@
 			})
 		);
 		api = ground;
+		const stopTones = trackSquareTones(element);
 		return () => {
+			stopTones();
 			ground.destroy();
 			api = undefined;
 		};
@@ -308,73 +336,80 @@
 	}
 </script>
 
-<!-- data-slot and data-pieces are the hooks for chessboard.css and pieces-cburnett.css. -->
-<div
-	data-slot="chessboard"
-	data-pieces="cburnett"
-	data-view-only={viewOnly || undefined}
-	class="relative isolate aspect-square w-full select-none"
->
-	<!--
+<!--
+	The frame: a 4 px edge in the board's deep tone with 10 px corners, on elevation 3. data-board picks the
+	board theme's tokens for the frame and everything in it; data-slot, data-pieces and data-palette are the
+	hooks for chessboard.css and the piece CSS.
+-->
+<div data-board={board} class="w-full rounded-md bg-board-edge p-1 shadow-3">
+	<div
+		data-slot="chessboard"
+		data-pieces={pieceSet}
+		data-palette={palette}
+		data-view-only={viewOnly || undefined}
+		class="relative isolate aspect-square w-full select-none"
+	>
+		<!--
 		Chessground's own DOM is visual only; the grid below is what assistive technology reads.
 		Chessground adds the `cg-wrap` class to this element itself.
 	-->
-	<div aria-hidden="true" {@attach chessground}></div>
+		<div aria-hidden="true" {@attach chessground}></div>
 
-	<div
-		bind:this={gridEl}
-		role="grid"
-		aria-label="Chessboard, {turn === 'w' ? 'white' : 'black'} to move"
-		aria-describedby="{uid}-help"
-		class="pointer-events-none absolute inset-0 z-10 flex flex-col"
-	>
-		<!-- Cells are positional: flipping the board moves squares through them, so they are keyed by index. -->
-		{#each rows as row, r (r)}
-			<div role="row" class="flex flex-1">
-				{#each row as square, c (c)}
-					<div
-						role="gridcell"
-						tabindex={square === cursor ? 0 : -1}
-						data-square={square}
-						class="flex-1"
-						onfocus={() => (cursor = square)}
-						onkeydown={(event) => onCellKeydown(event, square)}
-						onclick={() => activate(square)}
-					>
-						<span class="sr-only">{cellLabel(square)}</span>
-					</div>
-				{/each}
-			</div>
-		{/each}
+		<div
+			bind:this={gridEl}
+			role="grid"
+			aria-label="Chessboard, {turn === 'w' ? 'white' : 'black'} to move"
+			aria-describedby="{uid}-help"
+			class="pointer-events-none absolute inset-0 z-10 flex flex-col"
+		>
+			<!-- Cells are positional: flipping the board moves squares through them, so they are keyed by index. -->
+			{#each rows as row, r (r)}
+				<div role="row" class="flex flex-1">
+					{#each row as square, c (c)}
+						<div
+							role="gridcell"
+							tabindex={square === cursor ? 0 : -1}
+							data-square={square}
+							class="flex-1"
+							onfocus={() => (cursor = square)}
+							onkeydown={(event) => onCellKeydown(event, square)}
+							onclick={() => activate(square)}
+						>
+							<span class="sr-only">{cellLabel(square)}</span>
+						</div>
+					{/each}
+				</div>
+			{/each}
+		</div>
+
+		<p id="{uid}-help" class="sr-only">
+			Use the arrow keys to move between squares. Press Enter or Space on a piece to pick it up, then on a
+			square to move it there. Escape puts it back.
+		</p>
+		<p class="sr-only" role="status" aria-live="polite">{feedback}</p>
+
+		<dialog
+			{@attach modalWhile(promotion !== null)}
+			aria-labelledby="{uid}-promotion"
+			class="m-auto rounded-lg bg-popover p-4 text-popover-foreground shadow-4 ring-1 ring-foreground/10 backdrop:bg-overlay"
+			onclose={cancelPromotion}
+		>
+			{#if promotion}
+				<h2 id="{uid}-promotion" class="mb-3 text-sm font-semibold">Promote pawn to</h2>
+				<div class="flex gap-2">
+					{#each promotion.choices as role (role)}
+						<Button
+							variant="outline"
+							size="icon-lg"
+							class="size-16 p-1"
+							aria-label={ROLE_LABELS[role]}
+							onclick={() => choosePromotion(role)}
+						>
+							<img src={pieceImage(pieceSet, palette, promotion.color, role)} alt="" class="size-full" />
+						</Button>
+					{/each}
+				</div>
+			{/if}
+		</dialog>
 	</div>
-
-	<p id="{uid}-help" class="sr-only">
-		Use the arrow keys to move between squares. Press Enter or Space on a piece to pick it up, then on a
-		square to move it there. Escape puts it back.
-	</p>
-	<p class="sr-only" role="status" aria-live="polite">{feedback}</p>
-
-	<dialog
-		{@attach modalWhile(promotion !== null)}
-		aria-labelledby="{uid}-promotion"
-		class="m-auto rounded-lg bg-popover p-4 text-popover-foreground shadow-lg ring-1 ring-foreground/10 backdrop:bg-overlay"
-		onclose={cancelPromotion}
-	>
-		{#if promotion}
-			<h2 id="{uid}-promotion" class="mb-3 text-sm font-semibold">Promote pawn to</h2>
-			<div class="flex gap-2">
-				{#each promotion.choices as role (role)}
-					<Button
-						variant="outline"
-						size="icon-lg"
-						class="size-16 p-1"
-						aria-label={ROLE_LABELS[role]}
-						onclick={() => choosePromotion(role)}
-					>
-						<img src="/pieces/cburnett/{promotion.color}{role.toUpperCase()}.svg" alt="" class="size-full" />
-					</Button>
-				{/each}
-			</div>
-		{/if}
-	</dialog>
 </div>

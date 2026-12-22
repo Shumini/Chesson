@@ -40,3 +40,12 @@ export const OPEN_GAME = {
 	),
 	lastMove: { from: 'g1', to: 'f3' }
 };
+
+/** 1. e4 d5: white can take on d5 or push to e5. */
+export const CAPTURE = {
+	fen: 'rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 2',
+	dests: moves(
+		'e4e5 e4d5 a2a3 a2a4 b2b3 b2b4 c2c3 c2c4 d2d3 d2d4 f2f3 f2f4 g2g3 g2g4 h2h3 h2h4 b1a3 b1c3 g1e2 g1f3 g1h3 f1e2 f1d3 f1c4 f1b5 f1a6 d1e2 d1f3 d1g4 d1h5 e1e2'
+	),
+	lastMove: { from: 'd7', to: 'd5' }
+};

@@ -3,8 +3,7 @@
  * radius, elevation and motion; components use these tokens only (see docs/adr/0003-design-system.md).
  * The Tailwind lint (`pnpm lint`) reads this file, so a class that is not generated from these
  * tokens is reported as unknown.
- * Colours, squares and motion are Phase 0 placeholders until the art direction is applied:
- * https://github.com/Shumini/Chesson/issues/25
+ * The values follow the approved art direction (https://claude.ai/artifact/YRbPf4R5CtASpJUF49vkWJ).
  */
 @import 'tailwindcss';
 @import 'tw-animate-css';
@@ -42,6 +41,7 @@
 	--height-72: 18rem; /* 288 px command list */
 	--width-0\.5: 0.125rem;
 	--width-5: 1.25rem;
+	--width-board-thumbnail: 10rem; /* 160 px board in lists and previews */
 	--min-width-5: 1.25rem;
 	--min-width-32: 8rem; /* 128 px menu */
 	--size-3\.5: 0.875rem; /* 14 px icon */
@@ -58,12 +58,13 @@
 	/* Move list: move number, then white's and black's move. */
 	--grid-template-columns-move-pairs: auto minmax(0, 1fr) minmax(0, 1fr);
 	/*
-	 * The chessboard: the largest square that fits its size container (`@container-size`),
-	 * so the board fills its column without overflowing the window's height.
+	 * The chessboard: the largest square that fits its size container (`@container-size`), so the board
+	 * fills its column without overflowing the window's height. It snaps down to a multiple of 8 px, so
+	 * inside its 4 px frame every square is a whole pixel.
 	 */
-	--size-board: 100cqmin;
+	--size-board: round(down, 100cqmin, 8px);
 
-	/* Type: six sizes with line heights, three weights. */
+	/* Type: six sizes with line heights, four weights. */
 	--font-*: initial;
 	--font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
 	--font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -86,28 +87,38 @@
 	--font-weight-normal: 400;
 	--font-weight-medium: 500;
 	--font-weight-semibold: 600;
+	/* For buttons and large numbers only. */
+	--font-weight-bold: 700;
 
-	/* Radii: 4, 8 and 12 px (plus the static rounded-none and rounded-full). */
+	/* Radii (plus the static rounded-none and rounded-full for badges and toggles): 6 px for chips and
+	   inputs, 10 px for buttons, tabs, menus and the board, 16 px for cards and dialogs. */
 	--radius-*: initial;
-	--radius-sm: 0.25rem;
-	--radius-md: 0.5rem;
-	--radius-lg: 0.75rem;
+	--radius-sm: 0.375rem;
+	--radius-md: 0.625rem;
+	--radius-lg: 1rem;
 
-	/* Elevation: two shadows. sm for raised surfaces, lg for overlays (menus, dialogs, toasts). */
+	/* Elevation: four levels, defined per appearance below and mapped in `@theme inline` (shadow-1 to
+	   shadow-4). Button lips are shadow-lip-primary and shadow-lip-secondary, with -pressed states. */
 	--shadow-*: initial;
-	--shadow-sm: 0 1px 2px 0 oklch(0 0 0 / 0.06), 0 1px 3px 0 oklch(0 0 0 / 0.1);
-	--shadow-lg: 0 4px 6px -2px oklch(0 0 0 / 0.08), 0 12px 24px -4px oklch(0 0 0 / 0.18);
 	--inset-shadow-*: initial;
 	--drop-shadow-*: initial;
 	--text-shadow-*: initial;
 
-	/* Motion: 120, 200 and 300 ms, ease-out. The lint restricts duration-* to these values. */
+	/* Motion: 80 ms for a button press, 150 ms for a piece move, and 120, 200 and 300 ms for the rest,
+	   ease-out. The lint restricts duration-* to these values. */
 	--ease-*: initial;
 	--ease-out: cubic-bezier(0, 0, 0.2, 1);
+	/* Pieces glide and stop softly (art direction). */
+	--ease-piece: cubic-bezier(0.2, 0, 0, 1);
 	--default-transition-duration: 120ms;
 	--default-transition-timing-function: cubic-bezier(0, 0, 0.2, 1);
-	/* For hand-written CSS; utilities use duration-120, duration-200 and duration-300. */
+	/* For hand-written CSS and for chessground, which reads --duration-piece; utilities use duration-80,
+	   duration-120, duration-150, duration-200 and duration-300. */
+	--duration-press: 80ms;
+	/* A dragged piece's shadow moves out to its lifted pose (chessboard pieces only). */
+	--duration-lift: 90ms;
 	--duration-fast: 120ms;
+	--duration-piece: 150ms;
 	--duration-normal: 200ms;
 	--duration-slow: 300ms;
 
@@ -117,246 +128,357 @@
 
 /*
  * Semantic colours, mapped to shadcn-svelte's variable names plus Chesson's chess tokens.
- * Values are OKLCH and stay inside the sRGB gamut; src/lib/design/contrast.test.ts checks the
- * WCAG contrast of the main pairs in every theme.
+ * Values follow the approved art direction (warm paper, ink and one green; docs/adr/0003-design-system.md),
+ * written in OKLCH inside the sRGB gamut; src/lib/design/contrast.test.ts checks the WCAG contrast of the
+ * main pairs in every appearance and on every board.
  */
 :root {
 	/* Base unit for third-party CSS that computes with var(--spacing) (tw-animate-css slide
 	   distances, shadcn-svelte scroll-fade). It is not a theme key, so it generates no utilities. */
 	--spacing: 0.25rem;
 
-	--background: oklch(0.985 0.002 250);
-	--foreground: oklch(0.2 0.015 250);
+	/* Warm paper and ink. Cards and popovers are white and stand on elevation, not on a border. */
+	--background: oklch(0.974 0.011 84.6);
+	--foreground: oklch(0.241 0.016 62.6);
 	--card: oklch(1 0 0);
-	--card-foreground: oklch(0.2 0.015 250);
+	--card-foreground: oklch(0.241 0.016 62.6);
 	--popover: oklch(1 0 0);
-	--popover-foreground: oklch(0.2 0.015 250);
-	--primary: oklch(0.5 0.15 255);
-	--primary-foreground: oklch(0.985 0.002 250);
-	--secondary: oklch(0.945 0.006 250);
-	--secondary-foreground: oklch(0.25 0.015 250);
-	--muted: oklch(0.955 0.005 250);
-	--muted-foreground: oklch(0.47 0.015 250);
-	--accent: oklch(0.5 0.15 255);
-	--accent-foreground: oklch(0.985 0.002 250);
-	--destructive: oklch(0.48 0.18 27);
-	--border: oklch(0.9 0.006 250);
-	--input: oklch(0.6 0.012 250);
-	--ring: oklch(0.55 0.15 255);
-	--chart-1: oklch(0.55 0.15 255);
-	--chart-2: oklch(0.55 0.12 160);
-	--chart-3: oklch(0.58 0.12 75);
-	--chart-4: oklch(0.55 0.18 320);
-	--chart-5: oklch(0.55 0.18 27);
-	--sidebar: oklch(0.97 0.004 250);
-	--sidebar-foreground: oklch(0.2 0.015 250);
-	--sidebar-primary: oklch(0.5 0.15 255);
-	--sidebar-primary-foreground: oklch(0.985 0.002 250);
-	--sidebar-accent: oklch(0.925 0.01 250);
-	--sidebar-accent-foreground: oklch(0.2 0.015 250);
-	--sidebar-border: oklch(0.9 0.006 250);
-	--sidebar-ring: oklch(0.55 0.15 255);
-	/* Scrim behind modal dialogs and sheets. */
-	--overlay: oklch(0.2 0.015 250 / 0.3);
+	--popover-foreground: oklch(0.241 0.016 62.6);
+	/* One green for primary actions; the lip is the darker edge under a primary button. */
+	--primary: oklch(0.539 0.14 150);
+	--primary-foreground: oklch(1 0 0);
+	--primary-lip: oklch(0.44 0.12 149.8);
+	--primary-hover: oklch(0.5 0.13 150);
+	/* Green text, such as links: the primary green a step darker, so it reads at 4.5:1 on paper. */
+	--primary-ink: oklch(0.52 0.14 150);
+	--secondary: oklch(0.95 0.014 84.6);
+	--secondary-foreground: oklch(0.241 0.016 62.6);
+	--muted: oklch(0.95 0.014 84.6);
+	--muted-foreground: oklch(0.5 0.018 61.1);
+	--accent: oklch(0.539 0.14 150);
+	--accent-foreground: oklch(1 0 0);
+	--destructive: oklch(0.487 0.19 27);
+	--border: oklch(0.899 0.012 79.8);
+	--input: oklch(0.61 0.02 64.7);
+	--ring: oklch(0.539 0.14 150);
+	--chart-1: oklch(0.545 0.13 254.9);
+	--chart-2: oklch(0.533 0.094 183.3);
+	--chart-3: oklch(0.548 0.115 75.9);
+	--chart-4: oklch(0.559 0.151 304.9);
+	--chart-5: oklch(0.557 0.153 47.4);
+	--sidebar: oklch(0.95 0.014 84.6);
+	--sidebar-foreground: oklch(0.241 0.016 62.6);
+	--sidebar-primary: oklch(0.539 0.14 150);
+	--sidebar-primary-foreground: oklch(1 0 0);
+	--sidebar-accent: oklch(0.912 0.018 81.3);
+	--sidebar-accent-foreground: oklch(0.241 0.016 62.6);
+	--sidebar-border: oklch(0.899 0.012 79.8);
+	--sidebar-ring: oklch(0.539 0.14 150);
+	/* Scrim behind modal dialogs and sheets: the ink, never black. */
+	--overlay: oklch(0.241 0.016 62.6 / 0.35);
 
 	/* Move classification labels: text colours, always paired with the label text or symbol. */
-	--move-best: oklch(0.5 0.094 175);
-	--move-excellent: oklch(0.5 0.13 145);
-	--move-good: oklch(0.48 0.06 240);
-	--move-inaccuracy: oklch(0.52 0.106 85);
-	--move-mistake: oklch(0.52 0.128 55);
-	--move-blunder: oklch(0.5 0.19 27);
+	--move-best: oklch(0.53 0.15 145.1);
+	--move-excellent: oklch(0.533 0.094 183.3);
+	--move-good: oklch(0.545 0.13 254.9);
+	--move-inaccuracy: oklch(0.548 0.115 75.9);
+	--move-mistake: oklch(0.557 0.153 47.4);
+	--move-blunder: oklch(0.487 0.19 27);
 
 	/* Evaluation bar: white's and black's share; each is the text colour on the other. */
-	--eval-white: oklch(0.97 0 0);
-	--eval-black: oklch(0.27 0 0);
+	--eval-white: oklch(0.971 0.009 84.6);
+	--eval-black: oklch(0.321 0.018 60);
 
-	/* Board squares and overlays. */
-	--board-light: oklch(0.92 0.03 85);
-	--board-dark: oklch(0.6 0.07 60);
-	--board-highlight: oklch(0.85 0.14 105 / 0.6);
-	--board-check: oklch(0.6 0.2 27 / 0.75);
-	--board-hint: oklch(0.25 0.02 250 / 0.28);
+	/*
+	 * Elevation: layered shadows in the paper's own brown at low opacity, never grey or black.
+	 * 1 chips, inputs and small tiles; 2 cards and panels; 3 the board, popovers and menus; 4 dialogs.
+	 * Dark mode adds a faint warm rim along the top edge.
+	 */
+	--elevation-1: 0 1px 1px oklch(0.345 0.047 65.2 / 0.14), 0 2px 4px -1px oklch(0.345 0.047 65.2 / 0.12);
+	--elevation-2:
+		0 1px 2px oklch(0.345 0.047 65.2 / 0.12), 0 4px 8px -2px oklch(0.345 0.047 65.2 / 0.12),
+		0 14px 28px -10px oklch(0.345 0.047 65.2 / 0.28);
+	--elevation-3:
+		0 2px 4px oklch(0.345 0.047 65.2 / 0.12), 0 8px 16px -4px oklch(0.345 0.047 65.2 / 0.16),
+		0 26px 48px -14px oklch(0.345 0.047 65.2 / 0.38);
+	--elevation-4:
+		0 4px 8px oklch(0.345 0.047 65.2 / 0.14), 0 14px 28px -6px oklch(0.345 0.047 65.2 / 0.2),
+		0 42px 76px -18px oklch(0.345 0.047 65.2 / 0.48);
+	/* Button lips (art direction): a primary button stands on a 4 px darker edge, a secondary one on a
+	   3 px border edge; pressed, the button sinks by --press-depth and the edge shrinks to match. */
+	--lip-primary: inset 0 -4px 0 var(--primary-lip), 0 2px 6px -2px oklch(0.345 0.047 65.2 / 0.35);
+	--lip-primary-pressed: inset 0 -2px 0 var(--primary-lip);
+	--lip-secondary: inset 0 -2px 0 var(--border), 0 1px 2px oklch(0.345 0.047 65.2 / 0.08);
+	--lip-secondary-pressed: inset 0 0 0 transparent;
+	--press-depth: 2px;
+
 	/* Keyboard focus on a square: an outer ring and an inner band, at least 9:1 apart, so one
 	   of them stands out on any square (WCAG technique C40). */
-	--board-focus: oklch(0.3 0.12 260);
+	--board-focus: oklch(0.241 0.016 62.6);
 	--board-focus-ring: oklch(1 0 0);
-	/* Coordinates are board graphics (art direction): a darker board tone on each square colour,
-	   at least 3:1 on the square plain or highlighted (4.5:1 in the high-contrast themes, where a
-	   halo carries the contrast on highlighted dark squares). 22% of a square, never below text-xs. */
-	--board-coord-size: max(var(--text-xs), 2.75cqi);
-	--board-coord-on-light: oklch(0.48 0.06 60);
-	--board-coord-on-dark: oklch(0.3 0.05 60);
-	--board-coord-on-dark-halo: transparent;
 }
 
 .dark {
-	--background: oklch(0.17 0.008 250);
-	--foreground: oklch(0.95 0.004 250);
-	--card: oklch(0.21 0.01 250);
-	--card-foreground: oklch(0.95 0.004 250);
-	--popover: oklch(0.23 0.011 250);
-	--popover-foreground: oklch(0.95 0.004 250);
-	--primary: oklch(0.72 0.12 250);
-	--primary-foreground: oklch(0.17 0.02 250);
-	--secondary: oklch(0.27 0.012 250);
-	--secondary-foreground: oklch(0.95 0.004 250);
-	--muted: oklch(0.26 0.01 250);
-	--muted-foreground: oklch(0.72 0.012 250);
-	--accent: oklch(0.72 0.12 250);
-	--accent-foreground: oklch(0.17 0.02 250);
-	--destructive: oklch(0.72 0.15 25);
-	--border: oklch(0.3 0.01 250);
-	--input: oklch(0.52 0.015 250);
-	--ring: oklch(0.68 0.13 250);
-	--chart-1: oklch(0.7 0.13 250);
-	--chart-2: oklch(0.72 0.12 160);
-	--chart-3: oklch(0.78 0.12 75);
-	--chart-4: oklch(0.7 0.16 320);
-	--chart-5: oklch(0.7 0.16 27);
-	--sidebar: oklch(0.2 0.009 250);
-	--sidebar-foreground: oklch(0.95 0.004 250);
-	--sidebar-primary: oklch(0.72 0.12 250);
-	--sidebar-primary-foreground: oklch(0.17 0.02 250);
-	--sidebar-accent: oklch(0.28 0.012 250);
-	--sidebar-accent-foreground: oklch(0.95 0.004 250);
-	--sidebar-border: oklch(0.3 0.01 250);
-	--sidebar-ring: oklch(0.68 0.13 250);
-	--overlay: oklch(0 0 0 / 0.5);
+	/* A warm dark ramp: surfaces get lighter with each elevation level. */
+	--background: oklch(0.24 0.013 61.9);
+	--foreground: oklch(0.95 0.01 81.8);
+	--card: oklch(0.3 0.016 59);
+	--card-foreground: oklch(0.95 0.01 81.8);
+	--popover: oklch(0.321 0.018 60);
+	--popover-foreground: oklch(0.95 0.01 81.8);
+	--primary: oklch(0.72 0.16 148);
+	--primary-foreground: oklch(0.237 0.047 143);
+	--primary-lip: oklch(0.58 0.14 147.9);
+	--primary-hover: oklch(0.76 0.15 148);
+	--primary-ink: oklch(0.72 0.16 148);
+	--secondary: oklch(0.321 0.018 60);
+	--secondary-foreground: oklch(0.95 0.01 81.8);
+	--muted: oklch(0.218 0.011 60.8);
+	--muted-foreground: oklch(0.74 0.014 78.2);
+	--accent: oklch(0.72 0.16 148);
+	--accent-foreground: oklch(0.237 0.047 143);
+	--destructive: oklch(0.82 0.1 27);
+	--border: oklch(0.356 0.017 60.1);
+	--input: oklch(0.603 0.02 64.7);
+	--ring: oklch(0.72 0.16 148);
+	--chart-1: oklch(0.635 0.11 254.8);
+	--chart-2: oklch(0.659 0.102 185);
+	--chart-3: oklch(0.8 0.128 85.3);
+	--chart-4: oklch(0.645 0.128 305);
+	--chart-5: oklch(0.69 0.135 52.3);
+	--sidebar: oklch(0.218 0.011 60.8);
+	--sidebar-foreground: oklch(0.95 0.01 81.8);
+	--sidebar-primary: oklch(0.72 0.16 148);
+	--sidebar-primary-foreground: oklch(0.237 0.047 143);
+	--sidebar-accent: oklch(0.283 0.015 62.8);
+	--sidebar-accent-foreground: oklch(0.95 0.01 81.8);
+	--sidebar-border: oklch(0.356 0.017 60.1);
+	--sidebar-ring: oklch(0.72 0.16 148);
+	--overlay: oklch(0.154 0.02 64 / 0.6);
 
-	--move-best: oklch(0.76 0.11 175);
-	--move-excellent: oklch(0.76 0.14 145);
-	--move-good: oklch(0.75 0.06 240);
-	--move-inaccuracy: oklch(0.8 0.13 85);
-	--move-mistake: oklch(0.76 0.13 55);
-	--move-blunder: oklch(0.7 0.17 25);
+	--move-best: oklch(0.68 0.127 145.2);
+	--move-excellent: oklch(0.68 0.102 185);
+	--move-good: oklch(0.695 0.11 254.8);
+	--move-inaccuracy: oklch(0.8 0.128 85.3);
+	--move-mistake: oklch(0.705 0.135 52.3);
+	--move-blunder: oklch(0.74 0.14 27);
 
-	--eval-white: oklch(0.95 0 0);
-	--eval-black: oklch(0.12 0 0);
+	--eval-white: oklch(0.95 0.01 81.8);
+	--eval-black: oklch(0.177 0.01 67.1);
 
-	--board-light: oklch(0.86 0.03 85);
-	--board-dark: oklch(0.55 0.065 60);
-	--board-highlight: oklch(0.85 0.14 105 / 0.5);
-	--board-check: oklch(0.6 0.2 27 / 0.75);
-	--board-hint: oklch(0.15 0.02 250 / 0.35);
-	--board-focus: oklch(0.25 0.1 260);
-	--board-focus-ring: oklch(1 0 0);
-	--board-coord-on-light: oklch(0.45 0.06 60);
-	--board-coord-on-dark: oklch(0.25 0.045 60);
+	--elevation-1:
+		inset 0 1px 0 oklch(0.953 0.035 71.4 / 0.06), 0 1px 1px oklch(0.154 0.02 64 / 0.45),
+		0 2px 4px -1px oklch(0.154 0.02 64 / 0.35);
+	--elevation-2:
+		inset 0 1px 0 oklch(0.953 0.035 71.4 / 0.06), 0 1px 2px oklch(0.154 0.02 64 / 0.4),
+		0 4px 8px -2px oklch(0.154 0.02 64 / 0.35), 0 14px 28px -10px oklch(0.154 0.02 64 / 0.6);
+	--elevation-3:
+		inset 0 1px 0 oklch(0.953 0.035 71.4 / 0.06), 0 2px 4px oklch(0.154 0.02 64 / 0.4),
+		0 8px 16px -4px oklch(0.154 0.02 64 / 0.4), 0 26px 48px -14px oklch(0.154 0.02 64 / 0.7);
+	--elevation-4:
+		inset 0 1px 0 oklch(0.953 0.035 71.4 / 0.06), 0 4px 8px oklch(0.154 0.02 64 / 0.45),
+		0 14px 28px -6px oklch(0.154 0.02 64 / 0.45), 0 42px 76px -18px oklch(0.154 0.02 64 / 0.8);
+	--lip-primary: inset 0 -4px 0 var(--primary-lip), 0 2px 6px -2px oklch(0.154 0.02 64 / 0.6);
+	--lip-secondary: inset 0 -2px 0 var(--border), 0 1px 2px oklch(0.154 0.02 64 / 0.4);
 }
 
 /* High contrast, light. Set by the OS preference (prefers-contrast: more) or by the user. */
 [data-contrast='more'] {
 	--background: oklch(1 0 0);
-	--foreground: oklch(0.15 0 0);
+	--foreground: oklch(0.209 0.012 67.1);
 	--card: oklch(1 0 0);
-	--card-foreground: oklch(0.15 0 0);
+	--card-foreground: oklch(0.209 0.012 67.1);
 	--popover: oklch(1 0 0);
-	--popover-foreground: oklch(0.15 0 0);
-	--primary: oklch(0.38 0.15 260);
+	--popover-foreground: oklch(0.209 0.012 67.1);
+	--primary: oklch(0.411 0.107 150.2);
 	--primary-foreground: oklch(1 0 0);
-	--secondary: oklch(0.92 0 0);
-	--secondary-foreground: oklch(0.15 0 0);
-	--muted: oklch(0.94 0 0);
-	--muted-foreground: oklch(0.3 0 0);
-	--accent: oklch(0.38 0.15 260);
+	--primary-lip: oklch(0.317 0.081 150.8);
+	--primary-hover: oklch(0.37 0.1 150.2);
+	--primary-ink: oklch(0.411 0.107 150.2);
+	--secondary: oklch(0.93 0.016 82.8);
+	--secondary-foreground: oklch(0.209 0.012 67.1);
+	--muted: oklch(0.95 0.014 84.6);
+	--muted-foreground: oklch(0.335 0.017 63.4);
+	--accent: oklch(0.411 0.107 150.2);
 	--accent-foreground: oklch(1 0 0);
-	--destructive: oklch(0.38 0.15 27);
-	--border: oklch(0.45 0 0);
-	--input: oklch(0.3 0 0);
-	--ring: oklch(0.38 0.15 260);
-	--chart-1: oklch(0.4 0.16 260);
-	--chart-2: oklch(0.42 0.09 160);
-	--chart-3: oklch(0.45 0.09 75);
-	--chart-4: oklch(0.42 0.16 320);
-	--chart-5: oklch(0.42 0.16 27);
+	--destructive: oklch(0.386 0.157 27.2);
+	--border: oklch(0.5 0.018 61.1);
+	--input: oklch(0.335 0.017 63.4);
+	--ring: oklch(0.411 0.107 150.2);
+	--chart-1: oklch(0.431 0.108 256.3);
+	--chart-2: oklch(0.42 0.074 183.2);
+	--chart-3: oklch(0.43 0.089 77);
+	--chart-4: oklch(0.441 0.126 304.5);
+	--chart-5: oklch(0.434 0.117 48.5);
 	--sidebar: oklch(1 0 0);
-	--sidebar-foreground: oklch(0.15 0 0);
-	--sidebar-primary: oklch(0.38 0.15 260);
+	--sidebar-foreground: oklch(0.209 0.012 67.1);
+	--sidebar-primary: oklch(0.411 0.107 150.2);
 	--sidebar-primary-foreground: oklch(1 0 0);
-	--sidebar-accent: oklch(0.92 0 0);
-	--sidebar-accent-foreground: oklch(0.15 0 0);
-	--sidebar-border: oklch(0.45 0 0);
-	--sidebar-ring: oklch(0.38 0.15 260);
-	--overlay: oklch(0 0 0 / 0.6);
+	--sidebar-accent: oklch(0.93 0.016 82.8);
+	--sidebar-accent-foreground: oklch(0.209 0.012 67.1);
+	--sidebar-border: oklch(0.5 0.018 61.1);
+	--sidebar-ring: oklch(0.411 0.107 150.2);
+	--overlay: oklch(0.209 0.012 67.1 / 0.6);
 
-	--move-best: oklch(0.4 0.075 175);
-	--move-excellent: oklch(0.4 0.11 145);
-	--move-good: oklch(0.38 0.06 240);
-	--move-inaccuracy: oklch(0.42 0.085 85);
-	--move-mistake: oklch(0.42 0.1 55);
-	--move-blunder: oklch(0.42 0.16 27);
+	--move-best: oklch(0.408 0.112 145.6);
+	--move-excellent: oklch(0.42 0.074 183.2);
+	--move-good: oklch(0.431 0.108 256.3);
+	--move-inaccuracy: oklch(0.43 0.089 77);
+	--move-mistake: oklch(0.434 0.117 48.5);
+	--move-blunder: oklch(0.386 0.157 27.2);
 
 	--eval-white: oklch(1 0 0);
-	--eval-black: oklch(0.15 0 0);
+	--eval-black: oklch(0.209 0.012 67.1);
 
-	--board-light: oklch(0.95 0.02 85);
-	--board-dark: oklch(0.5 0.06 60);
-	--board-highlight: oklch(0.85 0.17 105 / 0.75);
-	--board-check: oklch(0.55 0.22 27 / 0.85);
-	--board-hint: oklch(0.15 0 0 / 0.5);
-	--board-focus: oklch(0.2 0.08 260);
+	--board-focus: oklch(0.209 0.012 67.1);
 	--board-focus-ring: oklch(1 0 0);
-	--board-coord-on-light: oklch(0.32 0.05 60);
-	--board-coord-on-dark: oklch(0.99 0.01 85);
-	--board-coord-on-dark-halo: oklch(0.2 0.03 60);
 }
 
 /* High contrast, dark. */
 .dark[data-contrast='more'] {
-	--background: oklch(0.1 0 0);
+	--background: oklch(0.177 0.01 67.1);
 	--foreground: oklch(1 0 0);
-	--card: oklch(0.1 0 0);
+	--card: oklch(0.177 0.01 67.1);
 	--card-foreground: oklch(1 0 0);
-	--popover: oklch(0.14 0 0);
+	--popover: oklch(0.218 0.011 60.8);
 	--popover-foreground: oklch(1 0 0);
-	--primary: oklch(0.85 0.075 250);
-	--primary-foreground: oklch(0.1 0 0);
-	--secondary: oklch(0.25 0 0);
+	--primary: oklch(0.818 0.136 149.5);
+	--primary-foreground: oklch(0.2 0.032 149.3);
+	--primary-lip: oklch(0.68 0.142 149.1);
+	--primary-hover: oklch(0.86 0.12 149.5);
+	--primary-ink: oklch(0.818 0.136 149.5);
+	--secondary: oklch(0.283 0.015 62.8);
 	--secondary-foreground: oklch(1 0 0);
-	--muted: oklch(0.2 0 0);
-	--muted-foreground: oklch(0.88 0 0);
-	--accent: oklch(0.85 0.075 250);
-	--accent-foreground: oklch(0.1 0 0);
-	--destructive: oklch(0.8 0.11 25);
-	--border: oklch(0.7 0 0);
-	--input: oklch(0.68 0 0);
-	--ring: oklch(0.85 0.075 250);
-	--chart-1: oklch(0.82 0.09 250);
-	--chart-2: oklch(0.84 0.12 160);
-	--chart-3: oklch(0.88 0.12 85);
-	--chart-4: oklch(0.82 0.12 320);
-	--chart-5: oklch(0.8 0.11 27);
-	--sidebar: oklch(0.1 0 0);
+	--muted: oklch(0.218 0.011 60.8);
+	--muted-foreground: oklch(0.893 0.012 79.8);
+	--accent: oklch(0.818 0.136 149.5);
+	--accent-foreground: oklch(0.2 0.032 149.3);
+	--destructive: oklch(0.873 0.067 26.8);
+	--border: oklch(0.74 0.014 78.2);
+	--input: oklch(0.68 0.014 78.2);
+	--ring: oklch(0.818 0.136 149.5);
+	--chart-1: oklch(0.798 0.076 254.8);
+	--chart-2: oklch(0.803 0.096 186.2);
+	--chart-3: oklch(0.861 0.11 87.2);
+	--chart-4: oklch(0.776 0.096 307.8);
+	--chart-5: oklch(0.793 0.11 53.7);
+	--sidebar: oklch(0.177 0.01 67.1);
 	--sidebar-foreground: oklch(1 0 0);
-	--sidebar-primary: oklch(0.85 0.075 250);
-	--sidebar-primary-foreground: oklch(0.1 0 0);
-	--sidebar-accent: oklch(0.25 0 0);
+	--sidebar-primary: oklch(0.818 0.136 149.5);
+	--sidebar-primary-foreground: oklch(0.2 0.032 149.3);
+	--sidebar-accent: oklch(0.283 0.015 62.8);
 	--sidebar-accent-foreground: oklch(1 0 0);
-	--sidebar-border: oklch(0.7 0 0);
-	--sidebar-ring: oklch(0.85 0.075 250);
-	--overlay: oklch(0 0 0 / 0.7);
+	--sidebar-border: oklch(0.74 0.014 78.2);
+	--sidebar-ring: oklch(0.818 0.136 149.5);
+	--overlay: oklch(0.154 0.02 64 / 0.75);
 
-	--move-best: oklch(0.85 0.1 175);
-	--move-excellent: oklch(0.85 0.13 145);
-	--move-good: oklch(0.85 0.05 240);
-	--move-inaccuracy: oklch(0.88 0.12 85);
-	--move-mistake: oklch(0.84 0.1 55);
-	--move-blunder: oklch(0.8 0.11 25);
+	--move-best: oklch(0.807 0.113 146.2);
+	--move-excellent: oklch(0.803 0.096 186.2);
+	--move-good: oklch(0.798 0.076 254.8);
+	--move-inaccuracy: oklch(0.861 0.11 87.2);
+	--move-mistake: oklch(0.793 0.11 53.7);
+	--move-blunder: oklch(0.788 0.122 26.8);
 
 	--eval-white: oklch(1 0 0);
-	--eval-black: oklch(0.1 0 0);
+	--eval-black: oklch(0.177 0.01 67.1);
 
-	--board-light: oklch(0.9 0.02 85);
-	--board-dark: oklch(0.45 0.05 60);
-	--board-highlight: oklch(0.85 0.17 105 / 0.7);
-	--board-check: oklch(0.6 0.22 27 / 0.85);
-	--board-hint: oklch(0.1 0 0 / 0.55);
-	--board-focus: oklch(0.15 0.05 260);
+	--board-focus: oklch(0.177 0.01 67.1);
 	--board-focus-ring: oklch(1 0 0);
-	--board-coord-on-light: oklch(0.3 0.05 60);
-	--board-coord-on-dark: oklch(0.99 0.01 85);
-	--board-coord-on-dark-halo: oklch(0.18 0.03 60);
+}
+
+/*
+ * Board themes (FR-UI-01). The board element carries `data-board`; Tournament is the default. Each theme
+ * sets its two square colours, the coordinate ink on each (the other square's tone), the halo behind the
+ * ink on dark squares (the edge tone, so labels stay readable under a highlight), the two cast-shadow tints
+ * the pieces' shadows take on each square, and the 4 px edge of the frame. Boards do not change with dark
+ * mode. The high-contrast appearance always shows the High contrast board, whose highlights also get an
+ * ink ring. Licence of these colours: design/LICENSE.md.
+ */
+:root,
+[data-board='tournament'] {
+	--board-light: oklch(0.945 0.042 99.8);
+	--board-dark: oklch(0.631 0.106 147.8);
+	--board-coord-on-light: oklch(0.53 0.104 148.1);
+	--board-coord-on-dark: oklch(0.985 0.021 101);
+	--board-coord-halo: oklch(0.431 0.095 147.7);
+	--board-cast-light: oklch(0.675 0.098 99.8 / 0.6);
+	--board-cast-dark: oklch(0.346 0.106 145.9 / 0.6);
+	--board-edge: oklch(0.431 0.095 147.7);
+	--board-highlight-ring: oklch(0 0 0 / 0);
+
+	/* Square states, the same on every board: a warm yellow wash for the last move (55%) and the
+	   selected piece (80%), ink dots and rings for legal moves, a flat red tint for check. */
+	--board-highlight: oklch(0.916 0.171 101.2 / 0.55);
+	--board-selected: oklch(0.916 0.171 101.2 / 0.8);
+	--board-hint: oklch(0.227 0.03 72.1 / 0.26);
+	--board-capture: oklch(0.227 0.03 72.1 / 0.32);
+	--board-check: oklch(0.579 0.2 26.9 / 0.55);
+}
+
+[data-board='maple'] {
+	--board-light: oklch(0.93 0.045 78.1);
+	--board-dark: oklch(0.66 0.105 52.1);
+	--board-coord-on-light: oklch(0.559 0.105 51.7);
+	--board-coord-on-dark: oklch(0.983 0.02 88.7);
+	--board-coord-halo: oklch(0.461 0.095 51.9);
+	--board-cast-light: oklch(0.663 0.105 76.9 / 0.6);
+	--board-cast-dark: oklch(0.375 0.107 44.9 / 0.6);
+	--board-edge: oklch(0.461 0.095 51.9);
+	--board-highlight-ring: oklch(0 0 0 / 0);
+}
+
+[data-board='lagoon'] {
+	--board-light: oklch(0.946 0.025 212.2);
+	--board-dark: oklch(0.64 0.085 236.4);
+	--board-coord-on-light: oklch(0.54 0.085 235.7);
+	--board-coord-on-dark: oklch(0.984 0.012 215.8);
+	--board-coord-halo: oklch(0.441 0.076 235.4);
+	--board-cast-light: oklch(0.678 0.07 215.5 / 0.6);
+	--board-cast-dark: oklch(0.356 0.084 242 / 0.6);
+	--board-edge: oklch(0.441 0.076 235.4);
+	--board-highlight-ring: oklch(0 0 0 / 0);
+}
+
+[data-board='heather'] {
+	--board-light: oklch(0.934 0.031 320.9);
+	--board-dark: oklch(0.62 0.087 315.2);
+	--board-coord-on-light: oklch(0.519 0.086 314.6);
+	--board-coord-on-dark: oklch(0.985 0.013 325.7);
+	--board-coord-halo: oklch(0.421 0.076 314.9);
+	--board-cast-light: oklch(0.666 0.08 319.8 / 0.6);
+	--board-cast-dark: oklch(0.331 0.093 314.8 / 0.6);
+	--board-edge: oklch(0.421 0.076 314.9);
+	--board-highlight-ring: oklch(0 0 0 / 0);
+}
+
+[data-board='stone'] {
+	--board-light: oklch(0.911 0.019 86.1);
+	--board-dark: oklch(0.661 0.035 76.3);
+	--board-coord-on-light: oklch(0.56 0.035 74.9);
+	--board-coord-on-dark: oklch(0.985 0.01 87.5);
+	--board-coord-halo: oklch(0.461 0.031 74.3);
+	--board-cast-light: oklch(0.641 0.059 84.8 / 0.6);
+	--board-cast-dark: oklch(0.369 0.038 77.2 / 0.6);
+	--board-edge: oklch(0.461 0.031 74.3);
+	--board-highlight-ring: oklch(0 0 0 / 0);
+}
+
+[data-board='contrast'],
+[data-contrast='more'] [data-board] {
+	--board-light: oklch(0.979 0.009 93.6);
+	--board-dark: oklch(0.541 0.1 239.7);
+	--board-coord-on-light: oklch(0.44 0.101 240.5);
+	--board-coord-on-dark: oklch(0.985 0.005 95.1);
+	--board-coord-halo: oklch(0.343 0.084 244);
+	--board-cast-light: oklch(0.711 0.044 95.3 / 0.6);
+	--board-cast-dark: oklch(0.265 0.088 255.5 / 0.6);
+	--board-edge: oklch(0.343 0.084 244);
+	--board-highlight-ring: oklch(0.241 0.016 62.6);
+	/* Legal-move dots and capture rings in solid ink, 3:1 or more on every square and highlight, and a
+	   stronger check tint. */
+	--board-hint: oklch(0.241 0.016 62.6);
+	--board-capture: oklch(0.241 0.016 62.6);
+	--board-check: oklch(0.579 0.2 26.9 / 0.75);
 }
 
 @theme inline {
@@ -368,6 +490,9 @@
 	--color-popover-foreground: var(--popover-foreground);
 	--color-primary: var(--primary);
 	--color-primary-foreground: var(--primary-foreground);
+	--color-primary-lip: var(--primary-lip);
+	--color-primary-hover: var(--primary-hover);
+	--color-primary-ink: var(--primary-ink);
 	--color-secondary: var(--secondary);
 	--color-secondary-foreground: var(--secondary-foreground);
 	--color-muted: var(--muted);
@@ -403,14 +528,25 @@
 	--color-eval-black: var(--eval-black);
 	--color-board-light: var(--board-light);
 	--color-board-dark: var(--board-dark);
+	--color-board-edge: var(--board-edge);
 	--color-board-highlight: var(--board-highlight);
+	--color-board-selected: var(--board-selected);
 	--color-board-check: var(--board-check);
 	--color-board-hint: var(--board-hint);
 	--color-board-focus: var(--board-focus);
 	--color-board-focus-ring: var(--board-focus-ring);
 	--color-board-coord-on-light: var(--board-coord-on-light);
 	--color-board-coord-on-dark: var(--board-coord-on-dark);
-	--color-board-coord-on-dark-halo: var(--board-coord-on-dark-halo);
+
+	/* Elevation changes with the appearance, so it maps to its variables. */
+	--shadow-1: var(--elevation-1);
+	--shadow-2: var(--elevation-2);
+	--shadow-3: var(--elevation-3);
+	--shadow-4: var(--elevation-4);
+	--shadow-lip-primary: var(--lip-primary);
+	--shadow-lip-primary-pressed: var(--lip-primary-pressed);
+	--shadow-lip-secondary: var(--lip-secondary);
+	--shadow-lip-secondary-pressed: var(--lip-secondary-pressed);
 }
 
 @layer base {
@@ -431,6 +567,21 @@
 /* Inner padding of a card, read by its header, content and footer: `card-spacing-6`. */
 @utility card-spacing-* {
 	--card-spacing: --value(--spacing-*);
+}
+
+/* Tactile buttons (art direction): a pressed button sinks onto its lip, like a key. The ::before fills
+   the strip the button leaves above it, so a press that starts on its top edge still ends on the button
+   and clicks it. The element needs `relative`. */
+@utility press-sink {
+	translate: 0 var(--press-depth);
+
+	&::before {
+		content: '';
+		position: absolute;
+		inset-inline: -1px;
+		bottom: 100%;
+		height: calc(var(--press-depth) + 1px);
+	}
 }
 
 /* Lets a child (such as a scroll viewport) clip to its parent's radius. */

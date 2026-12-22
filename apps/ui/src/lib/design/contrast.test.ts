@@ -1,7 +1,7 @@
-// Checks the WCAG 2.2 contrast of the main colour token pairs in every theme defined in app.css.
-// Text needs 4.5:1 (7:1 in the high-contrast themes); UI boundaries such as input borders and the
-// focus ring, chart marks, board squares and the board's focus ring need 3:1 (4.5:1 in the
-// high-contrast themes).
+// Checks the WCAG 2.2 contrast of the main colour token pairs in every theme defined in app.css, and of
+// every board theme in the appearances that show it. Text needs 4.5:1 (7:1 in the high-contrast themes);
+// UI boundaries such as input borders and the focus ring, chart marks, coordinates and the board's focus
+// ring need 3:1 (4.5:1 in the high-contrast themes).
 import { converter, displayable, parse, wcagContrast, type Color, type Rgb } from 'culori';
 import { describe, expect, it } from 'vitest';
 import appCss from '../../app.css?raw';
@@ -17,16 +17,36 @@ function block(selector: string): Record<string, string> {
 	return vars;
 }
 
+// Board themes (FR-UI-01): Tournament is also the :root default; the high-contrast appearance always
+// shows the High contrast board.
+const tournament = block(":root,\n[data-board='tournament']");
+const contrastBoard = block("[data-board='contrast'],\n[data-contrast='more'] [data-board]");
+const boards: Record<string, Record<string, string>> = {
+	tournament,
+	maple: { ...tournament, ...block("[data-board='maple']") },
+	lagoon: { ...tournament, ...block("[data-board='lagoon']") },
+	heather: { ...tournament, ...block("[data-board='heather']") },
+	stone: { ...tournament, ...block("[data-board='stone']") },
+	contrast: { ...tournament, ...contrastBoard }
+};
+const everyBoard = Object.keys(boards);
+
 // Later blocks win, as in the cascade (the selectors in app.css appear in this order).
 const root = block(':root');
 const dark = block('.dark');
 const hc = block("[data-contrast='more']");
 const hcDark = block(".dark[data-contrast='more']");
 const themes = {
-	light: { vars: root, dark: false, text: 4.5, ui: 3 },
-	dark: { vars: { ...root, ...dark }, dark: true, text: 4.5, ui: 3 },
-	'high contrast': { vars: { ...root, ...hc }, dark: false, text: 7, ui: 4.5 },
-	'high contrast dark': { vars: { ...root, ...dark, ...hc, ...hcDark }, dark: true, text: 7, ui: 4.5 }
+	light: { vars: root, dark: false, text: 4.5, ui: 3, boards: everyBoard },
+	dark: { vars: { ...root, ...dark }, dark: true, text: 4.5, ui: 3, boards: everyBoard },
+	'high contrast': { vars: { ...root, ...hc }, dark: false, text: 7, ui: 4.5, boards: ['contrast'] },
+	'high contrast dark': {
+		vars: { ...root, ...dark, ...hc, ...hcDark },
+		dark: true,
+		text: 7,
+		ui: 4.5,
+		boards: ['contrast']
+	}
 };
 
 const toRgb = converter('rgb');
@@ -57,8 +77,8 @@ const overSurfaces = (fg: string, bg: string): Pair[] => surfaces.map((s): Pair 
 const textPairs: Pair[] = [
 	...surfaces.map((s) => on(`${s === 'background' ? '' : `${s}-`}foreground`, s)),
 	on('primary-foreground', 'primary'),
-	...overSurfaces('primary-foreground', 'primary/90'),
-	...surfaces.map((s) => on('primary', s)),
+	on('primary-foreground', 'primary-hover'),
+	...surfaces.map((s) => on('primary-ink', s)),
 	on('secondary-foreground', 'secondary'),
 	...overSurfaces('secondary-foreground', 'secondary/80'),
 	on('muted-foreground', 'muted'),
@@ -92,7 +112,6 @@ const uiPairs: Pair[] = [
 	...surfaces.map((s) => on('input', s)),
 	...surfaces.map((s) => on('ring', s)),
 	on('sidebar-ring', 'sidebar'),
-	on('board-dark', 'board-light'),
 	...[1, 2, 3, 4, 5].map((n) => on(`chart-${n}`, 'background'))
 ];
 
@@ -104,18 +123,30 @@ const focusSquares: [string, string][] = [
 	['board-light', 'background'],
 	['board-dark', 'background'],
 	['board-highlight', 'board-light'],
-	['board-highlight', 'board-dark']
+	['board-highlight', 'board-dark'],
+	['board-selected', 'board-light'],
+	['board-selected', 'board-dark']
 ];
 
 /**
- * Squares a coordinate label can sit on, for each square colour: plain, or under the last-move
- * highlight. [ink, square, surface under a translucent square, halo].
+ * Squares a coordinate label can sit on, for each square colour: plain, or under the last-move or
+ * selection highlight. [ink, square, surface under a translucent square, halo].
  */
 const coordSquares: [string, string, string, string | undefined][] = [
 	['board-coord-on-light', 'board-light', 'background', undefined],
 	['board-coord-on-light', 'board-highlight', 'board-light', undefined],
-	['board-coord-on-dark', 'board-dark', 'background', 'board-coord-on-dark-halo'],
-	['board-coord-on-dark', 'board-highlight', 'board-dark', 'board-coord-on-dark-halo']
+	['board-coord-on-light', 'board-selected', 'board-light', undefined],
+	['board-coord-on-dark', 'board-dark', 'background', 'board-coord-halo'],
+	['board-coord-on-dark', 'board-highlight', 'board-dark', 'board-coord-halo'],
+	['board-coord-on-dark', 'board-selected', 'board-dark', 'board-coord-halo']
+];
+
+/** Highlighted squares, where the High contrast board draws its ink ring. [square, surface]. */
+const highlightedSquares: [string, string][] = [
+	['board-highlight', 'board-light'],
+	['board-highlight', 'board-dark'],
+	['board-selected', 'board-light'],
+	['board-selected', 'board-dark']
 ];
 
 // Verifies: NFR-A11Y-01
@@ -149,25 +180,82 @@ describe.each(Object.entries(themes))('%s theme', (_name, theme) => {
 		expect(ratio('board-focus', 'board-focus-ring', 'background')).toBeGreaterThanOrEqual(9);
 	});
 
-	it.each(focusSquares)(
-		`board focus ring stands out on --%s (over --%s) at ${theme.ui}:1`,
+	describe.each(theme.boards)('on the %s board', (board) => {
+		const vars = { ...theme.vars, ...boards[board] };
+		const boardRatio = (fg: string, bg: string, under: string) => {
+			const back = resolve(vars, bg, resolve(vars, under));
+			return wcagContrast(resolve(vars, fg, back), back);
+		};
+
+		it.each(focusSquares)(
+			`board focus ring stands out on --%s (over --%s) at ${theme.ui}:1`,
+			(square, under) => {
+				const ring = boardRatio('board-focus', square, under);
+				const band = boardRatio('board-focus-ring', square, under);
+				expect(Math.max(ring, band)).toBeGreaterThanOrEqual(theme.ui);
+			}
+		);
+
+		// Coordinates are board graphics (art direction), so they need the UI ratio. Where the label has
+		// an opaque halo, the halo is what the label is read against (WCAG 1.4.3 understanding: outlined
+		// text is measured against its outline), and the halo itself must stand out from the square.
+		it.each(coordSquares)(
+			`coordinate --%s on --%s (over --%s) reaches ${theme.ui}:1`,
+			(ink, square, under, halo) => {
+				const haloColour = halo ? toRgb(parse(vars[halo] ?? 'transparent') as Color) : undefined;
+				const backing = haloColour && (haloColour.alpha ?? 1) >= 1 ? halo! : square;
+				const surface = backing === square ? under : 'background';
+				expect(boardRatio(ink, backing, surface)).toBeGreaterThanOrEqual(theme.ui);
+			}
+		);
+	});
+});
+
+// Verifies: FR-UI-01
+describe.each(Object.entries(boards))('%s board', (name, vars) => {
+	const rgb = (token: string) => toRgb(parse(vars[token]!) as Color);
+	const chroma = (token: string) => converter('oklch')(parse(vars[token]!) as Color)?.c ?? 0;
+
+	it('keeps its squares 2.3:1 to 3.2:1 apart (High contrast 4.5:1 or more)', () => {
+		const ratio = wcagContrast(rgb('board-light'), rgb('board-dark'));
+		if (name === 'contrast') expect(ratio).toBeGreaterThanOrEqual(4.5);
+		else {
+			expect(ratio).toBeGreaterThanOrEqual(2.3);
+			expect(ratio).toBeLessThanOrEqual(3.2);
+		}
+	});
+
+	it('keeps square chroma at 0.11 or less', () => {
+		expect(chroma('board-light')).toBeLessThanOrEqual(0.11);
+		expect(chroma('board-dark')).toBeLessThanOrEqual(0.11);
+	});
+
+	it('defines every board token inside the sRGB gamut', () => {
+		const outside = Object.entries(vars)
+			.filter(([, value]) => value.startsWith('oklch(') && !displayable(parse(value) as Color))
+			.map(([token]) => token);
+		expect(outside).toEqual([]);
+	});
+
+	// Verifies: FR-ACC-05
+	it.runIf(name === 'contrast').each(highlightedSquares)(
+		'rings highlighted squares (--%s over --%s) at 3:1 or more',
 		(square, under) => {
-			const ring = ratio('board-focus', square, under);
-			const band = ratio('board-focus-ring', square, under);
-			expect(Math.max(ring, band)).toBeGreaterThanOrEqual(theme.ui);
+			const back = resolve(vars, square, resolve(vars, under));
+			expect(wcagContrast(rgb('board-highlight-ring'), back)).toBeGreaterThanOrEqual(3);
 		}
 	);
 
-	// Coordinates are board graphics (art direction), so they need the UI ratio. Where a theme gives
-	// the label an opaque halo, the halo is what the label is read against (WCAG 1.4.3 understanding:
-	// outlined text is measured against its outline).
-	it.each(coordSquares)(
-		`coordinate --%s on --%s (over --%s) reaches ${theme.ui}:1`,
-		(ink, square, under, halo) => {
-			const haloColour = halo ? toRgb(parse(theme.vars[halo] ?? 'transparent') as Color) : undefined;
-			const backing = haloColour && (haloColour.alpha ?? 1) >= 1 ? halo! : square;
-			const surface = backing === square ? under : 'background';
-			expect(ratio(ink, backing, surface)).toBeGreaterThanOrEqual(theme.ui);
-		}
-	);
+	// Legal-move dots and capture rings are graphics a player needs (WCAG 2.2 SC 1.4.11).
+	// Verifies: NFR-A11Y-01
+	it
+		.runIf(name === 'contrast')
+		.each(
+			['board-hint', 'board-capture'].flatMap((mark) =>
+				[['board-light'], ['board-dark'], ...highlightedSquares].map((square) => [mark, ...square])
+			)
+		)('draws --%s at 3:1 or more on --%s (over --%s)', (mark, square, under) => {
+		const back = under ? resolve(vars, square!, resolve(vars, under)) : resolve(vars, square!);
+		expect(wcagContrast(resolve(vars, mark!, back), back)).toBeGreaterThanOrEqual(3);
+	});
 });
