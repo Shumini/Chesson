@@ -18,6 +18,14 @@
 | tw-animate-css | Luca Bosin | MIT | Enter and exit animations |
 | `@internationalized/date` | Adobe | Apache-2.0 | Dates in Bits UI components |
 
+## Test data (not shipped)
+
+| Data | Source | Licence | Used for |
+| --- | --- | --- | --- |
+| Perft suite `chess960.perft` (`crates/chess-core/tests/perft`), copied unchanged from shakmaty 0.30.3 | Niklas Fiekas; positions and counts from Ethereal's `fischer.epd` (Andrew Grant) and the Chess Programming Wiki, as the file's header says | GPL-3.0-or-later | Move generation tests (NFR-FUNC-01) |
+| Perft suite `tricky.perft` (`crates/chess-core/tests/perft`), copied unchanged from shakmaty 0.30.3 | Niklas Fiekas; positions from the Chess Programming Wiki and TalkChess threads named in the file | GPL-3.0-or-later | Move generation tests (NFR-FUNC-01) |
+| Perft counts in `standard.perft` | Chess Programming Wiki, "Perft Results" | Facts, not copyrightable | Move generation tests (NFR-FUNC-01) |
+
 Rust dependency licences are checked in CI with `cargo-deny`. JavaScript runtime dependencies,
 including transitive ones (runed, svelte-toolbelt, Floating UI, tabbable, style-to-object: all MIT),
 can be listed with `pnpm --filter @chesson/ui licenses list --prod`.
