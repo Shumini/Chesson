@@ -55,6 +55,7 @@ record decisions.
 | npm advisories | `pnpm audit` |
 | Added dependency versions are 3 days old | `pnpm deps:age --base origin/main` |
 | Licences of everything that ships | `pnpm licences:check` |
+| Version fields agree (and match a tag) | `pnpm release:version [--tag v0.2.0]` |
 | Rust only | `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` |
 | UI only | `pnpm format:check && pnpm check && pnpm lint && pnpm test` |
 | Storybook (components, tokens) | `just storybook` (<http://localhost:6006>) |
@@ -63,6 +64,7 @@ record decisions.
 | Regenerate TS bindings | `just bindings` |
 | Format all | `just fmt` |
 | Build installers | `pnpm build` |
+| Release | Push tag `v<version>` on `main`; `.github/workflows/release.yml` reruns CI and drafts it (`docs/specs/release-drafts.md`) |
 
 While fixing failures, re-run only the failing crate or test file; run the full `just check` before pushing.
 
@@ -76,7 +78,8 @@ While fixing failures, re-run only the failing crate or test file; run the full 
 - `apps/ui` SvelteKit SPA; `src/lib` components, `src/routes` screens
 - `docs/requirements` the requirements baseline and its change log; `docs/specs` one spec per slice
 - `tools/requirements` the requirement ID checker and traceability report (`pnpm req:*`)
-- `tools/supply-chain` the release-age check (`pnpm deps:age`) and the licence check (`pnpm licences:check`)
+- `tools/supply-chain` the release-age check (`pnpm deps:age`), the licence check (`pnpm licences:check`) and the
+  release version check (`pnpm release:version`)
 
 ## Conventions
 

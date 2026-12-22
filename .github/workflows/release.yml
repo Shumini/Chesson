@@ -1,0 +1,131 @@
+# Builds a release from a version tag such as v0.2.0. It runs every CI check on the tagged commit, including the
+# advisory checks, and puts CI's unsigned installers and SBOMs, with a SHA256SUMS file, in a draft GitHub release.
+# Nothing is published here: the maintainer checks the draft and publishes it. A pull request that changes this
+# workflow or the version check, or a manual run, does everything except the draft.
+# Spec: docs/specs/release-drafts.md. Signing, notarisation and automatic updates:
+# https://github.com/Shumini/Chesson/issues/6
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - tools/supply-chain/src/release-version*.ts
+      # Not ci.yml: that would run CI twice on each change to it. tools/supply-chain/test/release-workflow.test.ts
+      # checks, on every pull request, the artifacts and installer kinds the release takes from CI.
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  # A tag's run is never cancelled halfway; a pull request's older run is.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The whole history and every branch, so the next step can see main without a token.
+          fetch-depth: 0
+      - name: A tag names a commit on main
+        if: github.ref_type == 'tag'
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
+            || { echo "::error::$GITHUB_REF_NAME names a commit that is not on main"; exit 1; }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          # The check installs no packages, so there is nothing to cache.
+          package-manager-cache: false
+      # Verifies: NFR-SEC-05
+      - name: The tag and every version field name the same version
+        id: version
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: node tools/supply-chain/src/release-version-cli.ts ${TAG:+--tag "$TAG"} >> "$GITHUB_OUTPUT"
+
+  # Every check CI runs on a pull request, again on this commit and today: tests, lints, cargo-deny and pnpm audit,
+  # so an advisory published since the merge stops the release. Then the installers and SBOMs, built without caches.
+  ci:
+    name: CI
+    needs: version
+    uses: ./.github/workflows/ci.yml
+    with:
+      release: true
+
+  files:
+    name: Release files and checksums
+    needs: ci
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: '{installers-*,sbom}'
+          path: artifacts
+      # Verifies: NFR-SEC-05
+      - name: Every installer and SBOM, with their SHA-256 checksums
+        run: |
+          mkdir release
+          for file in artifacts/*/*; do
+            name="$(basename -- "$file")"
+            if [ -e "release/$name" ]; then
+              echo "::error::two release files are named $name"
+              exit 1
+            fi
+            cp -- "$file" release/
+          done
+          for kind in deb rpm AppImage msi exe dmg cdx.json; do
+            ls release/*."$kind" > /dev/null || { echo "::error::no .$kind file in the release"; exit 1; }
+          done
+          (cd release && sha256sum -- * > ../SHA256SUMS) && mv SHA256SUMS release/
+          cat release/SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release/
+          if-no-files-found: error
+          retention-days: 7
+
+  draft:
+    name: Draft GitHub release
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [version, files]
+    runs-on: ubuntu-24.04
+    # The only job that can write, and only for a pushed tag. Pushing a tag takes write access to the repository.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - name: Create the draft release with every file
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          # The tag may have moved since this run started; the files are built from GITHUB_SHA.
+          tagged="$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)"
+          if [ "$tagged" != "$GITHUB_SHA" ]; then
+            echo "::error::$TAG now names $tagged, but this run built $GITHUB_SHA; push the tag again to rebuild"
+            exit 1
+          fi
+          # GitHub accepts several drafts for one tag, so a re-run would add a second one.
+          tags="$(gh release list --limit 1000 --json tagName --jq '.[].tagName')"
+          if grep -Fxq -- "$TAG" <<< "$tags"; then
+            echo "::error::a release for $TAG already exists; delete it before running this again"
+            exit 1
+          fi
+          gh release create "$TAG" release/* --draft --verify-tag --generate-notes --title "Chesson $VERSION"

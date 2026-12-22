@@ -15,7 +15,7 @@ check on every version a change adds to a lockfile, and CycloneDX SBOMs. It clos
 | --- | --- | --- |
 | NFR-SEC-05 | cargo-deny and pnpm audit pass | The `cargo-deny` and `pnpm audit` steps of the `Licences and advisories` CI job |
 | NFR-SEC-05 | Dependency cooldown enforced | `tools/supply-chain/test/release-age.test.ts`; the `Added dependency versions` step |
-| NFR-SEC-05 | A CycloneDX SBOM ships with each release | The `SBOMs (CycloneDX)` CI job builds them on every change; attaching them to releases is #6 |
+| NFR-SEC-05 | A CycloneDX SBOM ships with each release | The `SBOMs (CycloneDX)` job builds them on every change; the release workflow attaches them (`docs/specs/release-drafts.md`) |
 | NFR-SEC-05 | No known critical vulnerability at release | Both advisory checks fail on any advisory, whatever its severity |
 
 ## Rules
@@ -38,7 +38,9 @@ check on every version a change adds to a lockfile, and CycloneDX SBOMs. It clos
 
 ## SBOMs
 
-The `SBOMs (CycloneDX)` job builds four CycloneDX 1.6 JSON files and uploads them as the `sbom` artifact:
+The `SBOMs (CycloneDX)` CI job builds four CycloneDX 1.6 JSON files and uploads them as the `sbom` artifact. It runs
+on every change, and the release workflow runs it again on the tagged commit and attaches the files to the release
+(`docs/specs/release-drafts.md`):
 
 | File | Content | Tool |
 | --- | --- | --- |
@@ -62,6 +64,6 @@ An exception names one version or advisory, says why in a comment beside it, and
 
 ## Out of scope
 
-- Attaching the SBOMs to releases, and SBOMs for the Android and iOS builds: the release workflow, #6.
+- SBOMs for the Android and iOS apps, which have no release until Phase 3: #57.
 - Checking that every package in the built UI bundle is a production dependency: the licence check
   (`docs/specs/licences.md`).
