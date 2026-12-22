@@ -48,6 +48,11 @@ pub(crate) fn migrate(
     path: Option<&Path>,
     steps: &[&str],
 ) -> Result<(), StoreError> {
+    // Most opens have nothing to do, and needn't wait for a connection that is writing. The transaction makes both
+    // reads see the same state.
+    if version(&*conn.transaction()?)? == steps.len() {
+        return Ok(());
+    }
     // Rebuilding a table needs the references to it left alone meanwhile. They are checked before the commit.
     conn.pragma_update(None, "foreign_keys", "OFF")?;
     let migrated = apply_missing(conn, path, steps);

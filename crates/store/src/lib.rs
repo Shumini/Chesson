@@ -171,6 +171,13 @@ impl Store {
         let identity = Identity::of(p);
         if let Some(id) = Self::find_same(tx, &identity)? {
             if Self::continues(tx, id, p)? {
+                if let Some(finished) = Self::find_same_content(tx, &identity, Some(id))? {
+                    // The whole game was stored from another copy, before anything linked it to this one.
+                    tx.prepare_cached("DELETE FROM games WHERE id = ?1")?
+                        .execute([id])?;
+                    Self::complete(tx, finished, p, &identity)?;
+                    return Ok(Inserted::AlreadyPresent(finished));
+                }
                 Self::write_game(tx, Some(id), game, &identity)?;
                 return Ok(Inserted::Continued(id));
             }
@@ -180,7 +187,8 @@ impl Store {
         Ok(Inserted::New(Self::write_game(tx, None, game, &identity)?))
     }
 
-    /// Writes a game and its positions, over the game with this id or as a new one. Returns the game's id.
+    /// Writes a game and its positions, as a new one or over the game with this id, which keeps what the new copy
+    /// doesn't know. Its PGN text stays too unless the copy has more moves. Returns the game's id.
     fn write_game(
         tx: &Transaction<'_>,
         id: Option<i64>,
@@ -195,11 +203,16 @@ impl Store {
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
                  ON CONFLICT (id) DO UPDATE SET
                     source = excluded.source, site_id = coalesce(excluded.site_id, site_id),
-                    content_key = excluded.content_key, white = excluded.white, black = excluded.black,
-                    white_elo = excluded.white_elo, black_elo = excluded.black_elo, result = excluded.result,
-                    time_control = excluded.time_control, played_on = excluded.played_on,
-                    started_at = coalesce(excluded.started_at, started_at), eco = excluded.eco,
-                    start_fen = excluded.start_fen, pgn = excluded.pgn, ply_count = excluded.ply_count
+                    content_key = excluded.content_key,
+                    white = coalesce(nullif(excluded.white, '?'), white),
+                    black = coalesce(nullif(excluded.black, '?'), black),
+                    white_elo = coalesce(excluded.white_elo, white_elo),
+                    black_elo = coalesce(excluded.black_elo, black_elo), result = excluded.result,
+                    time_control = coalesce(excluded.time_control, time_control),
+                    played_on = coalesce(excluded.played_on, played_on),
+                    started_at = coalesce(excluded.started_at, started_at), eco = coalesce(excluded.eco, eco),
+                    pgn = CASE WHEN excluded.ply_count > ply_count THEN excluded.pgn ELSE pgn END,
+                    ply_count = excluded.ply_count
                  RETURNING id",
             )?
             .query_row(
@@ -208,8 +221,8 @@ impl Store {
                     game.source,
                     identity.site_id,
                     identity.content_key,
-                    p.header("White").unwrap_or("?"),
-                    p.header("Black").unwrap_or("?"),
+                    identity::player(p, "White"),
+                    identity::player(p, "Black"),
                     elo("WhiteElo"),
                     elo("BlackElo"),
                     p.result,
@@ -224,7 +237,8 @@ impl Store {
                 |r| r.get(0),
             )?;
         let mut stmt = tx.prepare_cached(
-            "INSERT OR REPLACE INTO game_positions (game_id, ply, key, clock_ms) VALUES (?1, ?2, ?3, ?4)",
+            "INSERT INTO game_positions (game_id, ply, key, clock_ms) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT DO UPDATE SET clock_ms = coalesce(excluded.clock_ms, clock_ms)",
         )?;
         for (ply, (key, clock_ms)) in positions(p).enumerate() {
             stmt.execute(params![
@@ -306,15 +320,24 @@ impl Store {
                 return Ok(id);
             }
         }
+        Self::find_same_content(tx, game, None)
+    }
+
+    /// The stored game with the same content that nothing tells apart from this one. Leaves out the game `except`.
+    fn find_same_content(
+        tx: &Transaction<'_>,
+        game: &Identity,
+        except: Option<i64>,
+    ) -> Result<Option<i64>, StoreError> {
         Ok(tx
             .prepare_cached(
-                "SELECT id FROM games WHERE content_key = ?1
+                "SELECT id FROM games WHERE content_key = ?1 AND id IS NOT ?4
                  AND (site_id IS NULL OR ?2 IS NULL)
                  AND (started_at IS NULL OR ?3 IS NULL OR started_at = ?3)
                  ORDER BY started_at IS ?3 DESC, id LIMIT 1",
             )?
             .query_row(
-                params![game.content_key, game.site_id, game.started_at],
+                params![game.content_key, game.site_id, game.started_at, except],
                 |r| r.get(0),
             )
             .optional()?)

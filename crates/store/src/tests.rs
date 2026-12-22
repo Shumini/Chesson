@@ -246,6 +246,62 @@ fn an_unfinished_game_is_continued() {
     assert_eq!(store.clocks(id).unwrap(), [None, None, Some(60_000)]);
 }
 
+// Verifies: FR-IMP-08
+#[test]
+fn a_continued_game_and_its_finished_copy_become_one() {
+    let mut store = Store::open_in_memory().unwrap();
+    let site = "[Site \"https://lichess.org/AAAAAAA1\"]\n";
+    insert_new(&mut store, &format!("{site}\n1. e4 e5 *"));
+    let finished = "1. e4 e5 2. Nf3 1-0";
+    let from_file = insert_new(&mut store, finished);
+    let again = insert(&mut store, &format!("{site}\n{finished}"));
+    assert_eq!(again, Inserted::AlreadyPresent(from_file));
+    assert_eq!(store.recent_games(10).unwrap().len(), 1);
+    // It took over the id.
+    let again = insert(&mut store, &format!("{site}\n1. e4 e5 *"));
+    assert_eq!(again, Inserted::AlreadyPresent(from_file));
+}
+
+// Verifies: FR-IMP-12
+#[test]
+fn a_barer_copy_that_ends_a_game_erases_nothing() {
+    let mut store = Store::open_in_memory().unwrap();
+    let id = insert_new(
+        &mut store,
+        "[White \"A\"]\n[WhiteElo \"1500\"]\n[TimeControl \"60\"]\n\n1. e4 {[%clk 0:00:59]} e5 *",
+    );
+    let ended = insert(&mut store, "[White \"A\"]\n\n1. e4 e5 1-0");
+    assert_eq!(ended, Inserted::Continued(id));
+    let game = store.recent_games(1).unwrap().remove(0);
+    assert_eq!((game.result.as_str(), game.white_elo), ("1-0", Some(1500)));
+    assert_eq!(store.clocks(id).unwrap(), [Some(59_000), None]);
+    let (pgn, time_control): (String, String) = store
+        .conn
+        .query_row("SELECT pgn, time_control FROM games", [], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .unwrap();
+    assert!(pgn.contains("%clk"));
+    assert_eq!(time_control, "60");
+}
+
+// Verifies: FR-IMP-08
+#[test]
+fn dates_and_names_are_the_same_however_programs_write_them() {
+    let mut store = Store::open_in_memory().unwrap();
+    let id = insert_new(&mut store, "[White \"\"]\n[Date \"2026.1.5\"]\n\n1. e4 *");
+    let same = insert(
+        &mut store,
+        "[White \"?\"]\n[Date \"2026.01.05\"]\n\n1. e4 *",
+    );
+    assert_eq!(same, Inserted::AlreadyPresent(id));
+    let game = store.recent_games(1).unwrap().remove(0);
+    assert_eq!(
+        (game.white.as_str(), game.played_on.as_deref()),
+        ("?", Some("2026-01-05"))
+    );
+}
+
 // Verifies: FR-IMP-12
 #[test]
 fn clocks_are_added_from_a_later_copy() {
@@ -292,7 +348,10 @@ fn clocks_are_stored_per_move() {
     let id = insert_new(&mut store, pgn);
     let clocks = store.clocks(id).unwrap();
     assert_eq!(clocks, [Some(59_000), Some(58_500), Some(50_000), None]);
-    assert_eq!(time_spent(Some("60+1"), &clocks), parse(pgn).time_spent());
+    assert_eq!(
+        time_spent(Some("60+1"), chesson_core::STARTING_FEN, &clocks),
+        parse(pgn).time_spent()
+    );
 }
 
 #[test]
@@ -325,6 +384,21 @@ fn a_new_library_can_be_opened_by_many_at_once() {
             }
         });
     }
+}
+
+#[test]
+fn opening_needs_no_wait_while_another_connection_writes() {
+    let dir = TempDir::new("open-while-writing");
+    let path = dir.0.join("profile.sqlite");
+    let mut writer = Store::open(&path).unwrap();
+    let held = writer
+        .conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .unwrap();
+    let started = Instant::now();
+    Store::open(&path).unwrap();
+    assert!(started.elapsed() < BUSY_TIMEOUT / 2);
+    drop(held);
 }
 
 #[test]

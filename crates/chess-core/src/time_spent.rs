@@ -7,28 +7,49 @@ impl ParsedGame {
     /// doesn't say enough, such as without a time control or after a player was given extra time.
     pub fn time_spent(&self) -> Vec<Option<u64>> {
         let clocks: Vec<_> = self.moves.iter().map(|ply| ply.clock_ms).collect();
-        time_spent(self.header("TimeControl"), &clocks)
+        time_spent(self.header("TimeControl"), &self.start_fen, &clocks)
     }
 }
 
-/// As [`ParsedGame::time_spent`], from the parts of a stored game: the clock after each half-move.
-pub fn time_spent(time_control: Option<&str>, clocks: &[Option<u64>]) -> Vec<Option<u64>> {
+/// As [`ParsedGame::time_spent`], from the parts of a stored game: the position it starts from and the clock after
+/// each half-move.
+pub fn time_spent(
+    time_control: Option<&str>,
+    start_fen: &str,
+    clocks: &[Option<u64>],
+) -> Vec<Option<u64>> {
     let stages = time_control.and_then(parse_stages);
+    let mut fen = start_fen.split_whitespace().skip(1);
+    let black_starts = fen.next() == Some("b");
+    let first_number: usize = fen.nth(3).and_then(|n| n.parse().ok()).unwrap_or(1);
     let spent = |ply: usize, now: u64| {
         let stages = stages.as_ref()?;
         let first = stages.first()?;
-        let Some(previous) = ply.checked_sub(2) else {
-            // On Lichess the clock doesn't run on the first move, and no time is added for it either.
-            if now == first.base_ms {
-                return Some(0);
-            }
-            return difference(first.base_ms + first.increment_ms, now);
-        };
         if first.moves == Some(1) {
             // Correspondence chess: the full time is given again for every move.
             return difference(first.base_ms, now);
         }
-        let increment_ms = increment_at(stages, ply / 2 + 1)?;
+        // On Lichess, a player who berserks starts with half the time and gets no increment.
+        let berserk = first_number <= 1
+            && first.base_ms > 0
+            && clocks.get(ply % 2).copied().flatten() == Some(first.base_ms / 2);
+        let Some(previous) = ply.checked_sub(2) else {
+            // A game from a later position starts with whatever time was left then.
+            if first_number > 1 {
+                return None;
+            }
+            // On Lichess the clock doesn't run on the first move, and no time is added for it either.
+            if now == first.base_ms || berserk {
+                return Some(0);
+            }
+            return difference(first.base_ms + first.increment_ms, now);
+        };
+        let increment_ms = if berserk {
+            0
+        } else {
+            let half_moves = ply + usize::from(black_starts);
+            increment_at(stages, first_number + half_moves / 2)?
+        };
         difference((*clocks.get(previous)?)?.checked_add(increment_ms)?, now)
     };
     clocks
@@ -98,12 +119,12 @@ fn increment_at(stages: &[Stage], number: usize) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::PgnGames;
+    use crate::{PgnGames, STARTING_FEN};
 
     fn spent(control: &str, clocks: &[u64]) -> Vec<Option<u64>> {
         let clocks: Vec<_> = clocks.iter().map(|&s| Some(s * 1000)).collect();
         let seconds = |ms: Option<u64>| ms.map(|ms| ms / 1000);
-        time_spent(Some(control), &clocks)
+        time_spent(Some(control), STARTING_FEN, &clocks)
             .into_iter()
             .map(seconds)
             .collect()
@@ -129,9 +150,35 @@ mod tests {
     }
 
     #[test]
+    fn a_berserk_player_starts_with_half_the_time() {
+        assert_eq!(
+            spent("180+2", &[90, 180, 80, 175]),
+            [Some(0), Some(0), Some(10), Some(7)]
+        );
+    }
+
+    #[test]
+    fn a_game_from_a_later_position_keeps_its_move_numbers() {
+        let clocks = [900, 1200, 880, 1190].map(|s: u64| Some(s * 1000));
+        let fen = "4k3/4p3/8/8/8/8/4P3/4K3 b - - 0 41";
+        // Black plays move 41, White and Black move 42, White move 43.
+        assert_eq!(
+            time_spent(Some("30/7200:3600+30"), fen, &clocks),
+            [None, None, Some(50_000), Some(40_000)]
+        );
+        assert_eq!(
+            time_spent(Some("41/7200:3600+30"), fen, &clocks)[2..],
+            [None, Some(40_000)]
+        );
+    }
+
+    #[test]
     fn absurd_clocks_are_not_added_up() {
         let clocks = [Some(u64::MAX), None, Some(1)];
-        assert_eq!(time_spent(Some("60+1"), &clocks), [None, None, None]);
+        assert_eq!(
+            time_spent(Some("60+1"), STARTING_FEN, &clocks),
+            [None, None, None]
+        );
     }
 
     #[test]

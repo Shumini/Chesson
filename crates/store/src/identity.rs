@@ -16,8 +16,8 @@ pub(crate) struct Identity {
 impl Identity {
     pub(crate) fn of(game: &ParsedGame) -> Self {
         let mut key = Fnv128::default();
-        for name in ["White", "Black"] {
-            key.field(plain_name(game.header(name).unwrap_or("?")).as_bytes());
+        for tag in ["White", "Black"] {
+            key.field(plain_name(player(game, tag)).as_bytes());
         }
         key.field(date(game).unwrap_or_default().as_bytes());
         key.field(&game.start_key.to_le_bytes());
@@ -30,6 +30,13 @@ impl Identity {
             content_key: key.0.to_be_bytes(),
         }
     }
+}
+
+/// The player's name from the `White` or `Black` tag, or `?` when it is missing or empty.
+pub(crate) fn player<'a>(game: &'a ParsedGame, tag: &str) -> &'a str {
+    game.header(tag)
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or("?")
 }
 
 /// As much of the date as is known, such as `1987-??-??`.
@@ -50,13 +57,20 @@ pub(crate) fn played_on(game: &ParsedGame) -> Option<String> {
         .find_map(|tag| iso_date(game.header(tag)?))
 }
 
+/// The date with dashes, and with the zeros that some programs leave out.
 fn plain_date(tag: &str) -> String {
-    tag.trim().replace(['.', '/'], "-")
+    let parts = tag.trim().split(['.', '/', '-']);
+    let padded: Vec<_> = parts.map(|part| format!("{part:0>2}")).collect();
+    padded.join("-")
 }
 
 fn iso_date(tag: &str) -> Option<String> {
     let date = plain_date(tag);
-    has_shape(&date, "0000-00-00").then_some(date)
+    // Some programs write zeros for what they don't know.
+    let known = has_shape(&date, "0000-00-00")
+        && ("01"..="12").contains(&&date[5..7])
+        && ("01"..="31").contains(&&date[8..]);
+    known.then_some(date)
 }
 
 fn started_at(game: &ParsedGame) -> Option<String> {
@@ -196,7 +210,10 @@ mod tests {
     #[test]
     fn unknown_dates_and_times_are_left_out() {
         assert_eq!(iso_date("2026.12.01").as_deref(), Some("2026-12-01"));
+        assert_eq!(iso_date("2026.1.5").as_deref(), Some("2026-01-05"));
         assert_eq!(iso_date("2026.12.??"), None);
+        assert_eq!(iso_date("2026.00.00"), None);
+        assert_eq!(iso_date("2026.13.01"), None);
         assert_eq!(iso_date("last week"), None);
     }
 

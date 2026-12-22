@@ -68,13 +68,12 @@ The date in rule 3 is as much of it as the PGN has, so `1987.??.??` and `1991.??
 
 What happens to a copy of a stored game:
 
-- If the stored game has no result and the copy goes on from its last move, the copy replaces it. That covers
-  correspondence games imported while they were still being played.
+- If the stored game has no result and the copy goes on from its last move or ends it, the stored game takes over the
+  new moves and result. That covers correspondence games imported while they were still being played. If the finished
+  game was already stored from another copy, the unfinished one is removed.
 - Otherwise the stored game stays, and takes over the ID, start time and clocks if only the copy has them.
-
-So two quick draws with the same moves on one evening stay two games, and a game re-exported without its ID is still
-recognised. A single unique index cannot express rule 1, so the store decides inside the insert transaction.
-[#29](https://github.com/Shumini/Chesson/issues/29) asked for that index; this replaces it.
+- What only the stored game has is kept, such as ratings and clocks. Comments in its PGN text are replaced when the
+  copy has more moves.
 
 ## Edge cases
 
