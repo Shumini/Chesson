@@ -81,6 +81,13 @@ impl Site {
         }
     }
 
+    /// Why the app contacts it, for the Network page (FR-DAT-08).
+    pub const fn purpose(self) -> &'static str {
+        match self {
+            Self::ChessCom | Self::Lichess => "Fetches the games of the accounts you add.",
+        }
+    }
+
     const fn index(self) -> usize {
         match self {
             Self::ChessCom => 0,

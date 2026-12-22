@@ -13,6 +13,9 @@
 	import AccountDialog from '#lib/accounts/AccountDialog.svelte';
 	import AccountsCard from '#lib/accounts/AccountsCard.svelte';
 	import DisplayCard from '#lib/design/DisplayCard.svelte';
+	import BackgroundCard from '#lib/jobs/BackgroundCard.svelte';
+	import JobsSheet from '#lib/jobs/JobsSheet.svelte';
+	import NetworkCard from '#lib/network/NetworkCard.svelte';
 	import BoardScreen from '#lib/layout/BoardScreen.svelte';
 	import { GameList } from '#lib/library/games.svelte.ts';
 	import GamesScreen from '#lib/library/GamesScreen.svelte';
@@ -221,6 +224,46 @@
 	</div>
 {/snippet}
 
+{#snippet background()}
+	<div class="grid gap-6 bg-background p-6">
+		<BackgroundCard activity="failed" notifications onjobs={fn()} onnotifications={fn()} />
+		<NetworkCard
+			offline
+			hosts={[
+				{ host: 'api.chess.com', site: 'chesscom', purpose: 'Fetches the games of the accounts you add.' }
+			]}
+			onoffline={fn()}
+		/>
+	</div>
+{/snippet}
+
+{#snippet jobs()}
+	<JobsSheet
+		open
+		jobs={[
+			{
+				id: 1,
+				work: { kind: 'sync', account: 1, site: 'chesscom', report: sync },
+				state: { kind: 'paused' },
+				progress: { done: 3, of: 10 },
+				secondsLeft: null
+			},
+			{
+				id: 2,
+				work: { kind: 'sync', account: 1, site: 'lichess', report: sync },
+				state: { kind: 'failed', reason: 'Lichess can’t be read right now: it answered with error 503.' },
+				progress: null,
+				secondsLeft: null
+			}
+		]}
+		accounts={new Map([[1, 'WillemAlexanderVanDerBerg']])}
+		now={0}
+		onchange={fn()}
+		ondetails={fn()}
+		onclose={fn()}
+	/>
+{/snippet}
+
 {#snippet account()}
 	<AccountDialog
 		open
@@ -281,6 +324,14 @@
 <Story name="Analysis, desktop" globals={desktop} template={analysis} />
 <Story name="Settings, phone" globals={phone} template={settings} />
 <Story name="Settings, desktop" globals={desktop} template={settings} />
+<Story name="Background and network, phone" globals={phone} template={background} />
+<Story name="Jobs, phone" globals={phone} template={jobs} play={async () => void (await opened('Jobs'))} />
+<Story
+	name="Jobs, desktop"
+	globals={desktop}
+	template={jobs}
+	play={async () => void (await opened('Jobs'))}
+/>
 <Story
 	name="Edit account, phone"
 	globals={phone}

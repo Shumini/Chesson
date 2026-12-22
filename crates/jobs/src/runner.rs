@@ -13,6 +13,8 @@ use chesson_import::Cancel;
 use chesson_store::{SavedJob, Store, StoreError};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
+/// How long a run has to be watched before its end can be told.
+const WATCH: Duration = Duration::from_secs(3);
 /// How often a running job is saved. After a crash it repeats at most this much.
 const SAVE_EVERY: Duration = Duration::from_secs(2);
 
@@ -26,6 +28,9 @@ pub trait Task: Debug + PartialEq + Serialize + DeserializeOwned + Send + Sync +
     /// Jobs in the same lane run one after another, jobs in different lanes side by side.
     fn lane(&self) -> &'static str;
 
+    /// How far this report is, when that is known.
+    fn progress(&self, report: &Self::Report) -> Option<Progress>;
+
     /// Does the work, or the rest of it, and keeps `report` up to date. Calls `on_progress` now and then with it, and
     /// stops within two seconds of a cancel.
     fn run(
@@ -36,6 +41,15 @@ pub trait Task: Debug + PartialEq + Serialize + DeserializeOwned + Send + Sync +
         cancel: &Cancel,
         on_progress: &mut dyn FnMut(&Self::Report),
     ) -> Finish;
+}
+
+/// How much of a job is done. The parts are of whatever kind the task counts, such as games or months.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Progress {
+    /// The parts that are done.
+    pub done: u64,
+    /// All parts.
+    pub of: u64,
 }
 
 /// How a task ended.
@@ -93,6 +107,29 @@ pub struct Job<T: Task> {
     /// Counts the ends of all jobs since the app started, so that this one's last end can be told from the one before.
     /// `None` until a run is done or fails.
     pub ended: Option<u64>,
+    /// How long its last run took. `None` until one has ended since the app started.
+    pub took: Option<Duration>,
+    /// How much longer it runs, by its speed so far. `None` while that can't be told.
+    pub left: Option<Duration>,
+}
+
+impl<T: Task> Job<T> {
+    /// How far it is, when that is known.
+    pub fn progress(&self) -> Option<Progress> {
+        self.task.progress(&self.report)
+    }
+
+    fn new(id: i64, task: T, state: State, report: T::Report) -> Self {
+        Self {
+            id,
+            task: Arc::new(task),
+            state,
+            report,
+            ended: None,
+            took: None,
+            left: None,
+        }
+    }
 }
 
 impl<T: Task> Clone for Job<T> {
@@ -103,6 +140,8 @@ impl<T: Task> Clone for Job<T> {
             state: self.state.clone(),
             report: self.report.clone(),
             ended: self.ended,
+            took: self.took,
+            left: self.left,
         }
     }
 }
@@ -151,6 +190,28 @@ struct Entry<T: Task> {
     cancel: Cancel,
     /// What becomes of the job once its run has stopped.
     then: Then,
+    started: Instant,
+    pace: Pace,
+}
+
+/// How fast a run gets on.
+#[derive(Debug, Default)]
+struct Pace(Option<(Instant, u64)>);
+
+impl Pace {
+    /// How long the rest takes at the speed since the first call. What was done before that doesn't count, because an
+    /// earlier run did it.
+    fn left(&mut self, Progress { done, of }: Progress, now: Instant) -> Option<Duration> {
+        let (since, first) = *self.0.get_or_insert((now, done));
+        let watched = now.saturating_duration_since(since);
+        let gained = done.saturating_sub(first);
+        if watched < WATCH || gained == 0 {
+            return None;
+        }
+        let rest = u128::from(of.saturating_sub(done));
+        let millis = watched.as_millis() * rest / u128::from(gained);
+        u64::try_from(millis).ok().map(Duration::from_millis)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -238,13 +299,7 @@ impl<T: Task> Jobs<T> {
                 [json(&task), json(&state), json(&report)].map(Option::unwrap_or_default);
             store.add_job(&task, &state, &report)
         })?;
-        let job = Job {
-            id,
-            task: Arc::new(task),
-            state,
-            report,
-            ended: None,
-        };
+        let job = Job::new(id, task, state, report);
         (self.0.on_change)(Change::Updated(&job));
         list.entries.push(Entry::new(job));
         self.start_next(&mut list);
@@ -359,6 +414,7 @@ impl<T: Task> Jobs<T> {
             return;
         };
         entry.job.state = state;
+        entry.job.left = None;
         list.save(id);
         if let Some(entry) = list.entries.iter().find(|e| e.job.id == id) {
             (self.0.on_change)(Change::Updated(&entry.job));
@@ -391,6 +447,8 @@ impl<T: Task> Jobs<T> {
             entry.job.state = State::Running;
             entry.then = Then::Queue;
             entry.cancel = Cancel::default();
+            entry.started = Instant::now();
+            entry.pace = Pace::default();
             (self.0.on_change)(Change::Updated(&entry.job));
             let (jobs, job, cancel) = (self.clone(), entry.job.clone(), entry.cancel.clone());
             thread::spawn(move || jobs.run(job, &cancel));
@@ -406,6 +464,8 @@ impl<T: Task> Jobs<T> {
             let mut list = self.lock();
             if let Some(entry) = list.entries.iter_mut().find(|e| e.job.id == id) {
                 entry.job.report.clone_from(report);
+                let progress = entry.job.progress();
+                entry.job.left = progress.and_then(|p| entry.pace.left(p, Instant::now()));
                 (self.0.on_change)(Change::Updated(&entry.job));
             }
             if saved.elapsed() >= SAVE_EVERY {
@@ -441,6 +501,7 @@ impl<T: Task> Jobs<T> {
         if let Some(report) = report {
             entry.job.report = report;
         }
+        entry.job.took = Some(entry.started.elapsed());
         let state = match (finish, entry.then) {
             (_, Then::Remove) => None,
             (_, Then::Again) | (Finish::Stopped, Then::Queue) => Some(State::Queued),
@@ -499,6 +560,8 @@ impl<T: Task> Entry<T> {
             job,
             cancel: Cancel::default(),
             then: Then::Queue,
+            started: Instant::now(),
+            pace: Pace::default(),
         }
     }
 }
@@ -540,14 +603,11 @@ impl<T: Task> List<T> {
 }
 
 fn read<T: Task>(saved: &SavedJob) -> Option<Job<T>> {
-    Some(Job {
-        id: saved.id,
-        task: Arc::new(serde_json::from_str(&saved.task).ok()?),
-        state: serde_json::from_str(&saved.state).ok()?,
-        // Without it, the job starts over.
-        report: serde_json::from_str(&saved.report).unwrap_or_default(),
-        ended: None,
-    })
+    let task = serde_json::from_str(&saved.task).ok()?;
+    let state = serde_json::from_str(&saved.state).ok()?;
+    // Without its report, the job starts over.
+    let report = serde_json::from_str(&saved.report).unwrap_or_default();
+    Some(Job::new(saved.id, task, state, report))
 }
 
 fn json(value: &impl Serialize) -> Option<String> {

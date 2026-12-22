@@ -5,9 +5,11 @@
 	"windows": ["main"],
 	"permissions": [
 		"allow-add-account",
+		"allow-background-settings",
 		"allow-cancel-import",
 		"allow-cancel-lookup",
 		"allow-change-account",
+		"allow-change-job",
 		"allow-choose-import-files",
 		"allow-delete-game",
 		"allow-exclude-game",
@@ -19,12 +21,15 @@
 		"allow-play-move",
 		"allow-remove-account",
 		"allow-restore-game",
+		"allow-set-notifications",
+		"allow-set-offline",
 		"allow-set-sync-interval",
 		"allow-start-import",
 		"allow-sync-account",
 		"allow-take-over-text-scale",
 		"allow-watch-accounts",
 		"allow-watch-import",
+		"allow-watch-jobs",
 		"allow-which-are-mine"
 	]
 }

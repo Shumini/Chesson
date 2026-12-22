@@ -26,6 +26,13 @@ impl Task for Count {
         ["a", "b"][usize::from(self.lane)]
     }
 
+    fn progress(&self, &done: &u32) -> Option<Progress> {
+        Some(Progress {
+            done: done.into(),
+            of: self.to.into(),
+        })
+    }
+
     fn run(
         &self,
         permits: &Permits,
@@ -125,6 +132,22 @@ impl Setup {
     fn saved(&self) -> usize {
         Store::open(&self.path).unwrap().saved_jobs().unwrap().len()
     }
+}
+
+// Verifies: FR-APP-07
+#[test]
+fn the_time_left_follows_from_the_speed_of_this_run() {
+    let mut pace = Pace::default();
+    let start = Instant::now();
+    let mut left = |done, seconds| {
+        let now = start + Duration::from_secs(seconds);
+        pace.left(Progress { done, of: 1_000 }, now)
+    };
+    assert_eq!(left(400, 0), None, "nothing to go by yet");
+    assert_eq!(left(410, 1), None, "too early to tell");
+    // 100 in 10 seconds, whatever an earlier run did.
+    assert_eq!(left(500, 10), Some(Duration::from_secs(50)));
+    assert_eq!(left(1_000, 60), Some(Duration::ZERO));
 }
 
 // Verifies: FR-APP-07

@@ -6,7 +6,7 @@ use chesson_online::{OnlineError, Sync, SyncReport, SystemClock};
 use chesson_store::{Account, Store};
 use serde::{Deserialize, Serialize};
 
-use crate::{Finish, Task};
+use crate::{Finish, Progress, Task};
 
 /// Something the app does in the background.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,6 +61,22 @@ impl Task for Work {
             // A site gets one request at a time, so its accounts take turns.
             Self::Sync { site, .. } => Site::from_id(site).map_or("unknown site", Site::id),
         }
+    }
+
+    fn progress(&self, report: &WorkReport) -> Option<Progress> {
+        let (done, of) = match (self, report) {
+            (Self::Import { games, .. }, WorkReport::Import(report)) => {
+                (report.totals.read, *games)
+            }
+            (Self::Import { games, .. }, _) => (0, *games),
+            (Self::Sync { .. }, WorkReport::Sync(report)) => (report.done, report.of?),
+            (Self::Sync { .. }, _) => return None,
+        };
+        // There can be more by now than were counted.
+        (of > 0).then(|| Progress {
+            done: done.min(of),
+            of,
+        })
     }
 
     fn run(

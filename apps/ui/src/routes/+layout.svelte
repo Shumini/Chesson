@@ -1,6 +1,7 @@
 <script lang="ts">
 	import '../app.css';
 	import { ModeWatcher } from 'mode-watcher';
+	import { onMount } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import AccountCenter from '#lib/accounts/AccountCenter.svelte';
@@ -9,9 +10,12 @@
 	import { offerActions } from '#lib/actions/registry.svelte.ts';
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
 	import { followContrastPreference } from '#lib/design/contrast.svelte.ts';
+	import { jobs } from '#lib/jobs/jobs.svelte.ts';
+	import JobsCenter from '#lib/jobs/JobsCenter.svelte';
 	import ImportCenter from '#lib/library/ImportCenter.svelte';
 	import { imports } from '#lib/library/import.svelte.ts';
 	import { remembered } from '#lib/layout/remembered.svelte.ts';
+	import { network } from '#lib/network/network.svelte.ts';
 	import AppShell from '#lib/shell/AppShell.svelte';
 	import { destinationOf } from '#lib/shell/navigation.ts';
 	import type { LayoutProps } from './$types';
@@ -21,6 +25,8 @@
 	// Light/dark (mode-watcher) and high contrast follow the OS until the app has its own setting.
 	followContrastPreference();
 
+	onMount(() => void network.load());
+
 	afterNavigate(({ to }) => {
 		const destination = to && destinationOf(to.url.pathname);
 		if (destination) remembered.screen = destination.href;
@@ -29,7 +35,8 @@
 	offerActions({
 		'import-games': { run: imports.begin },
 		'add-account': { run: () => (accounts.window = { kind: 'add' }) },
-		'sync-accounts': { run: accounts.syncAll, disabled: () => !accounts.all?.length }
+		'sync-accounts': { run: accounts.syncAll, disabled: () => !accounts.all?.length },
+		'show-jobs': { run: jobs.show }
 	});
 </script>
 
@@ -38,8 +45,14 @@
 <Toaster />
 <ImportCenter />
 <AccountCenter />
+<JobsCenter />
 <ActionCenter navigate={(href) => void goto(href)} />
 
-<AppShell path={page.url.pathname}>
+<AppShell
+	path={page.url.pathname}
+	activity={jobs.activity}
+	offline={network.settings?.offline}
+	onjobs={jobs.show}
+>
 	{@render children()}
 </AppShell>

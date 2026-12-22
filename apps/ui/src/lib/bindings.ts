@@ -56,6 +56,16 @@ export const commands = {
 	syncAccount: (id: AccountId, options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_account", { id }, options),
 	/** Changes how often the accounts sync by themselves, or turns that off. */
 	setSyncInterval: (hours: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_sync_interval", { hours }, options),
+	/** Sends the jobs to the page, now and whenever one changes. Replaces the page that listened before. */
+	watchJobs: (events: Channel<JobDto_Serialize[]>, options?: InvokeOptions) => __TAURI_INVOKE<void>("watch_jobs", { events }, options),
+	/** Pauses, resumes, cancels or removes a job. */
+	changeJob: (id: JobId, change: JobChangeDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("change_job", { id, change }, options),
+	/** The settings of the network and the notifications. */
+	backgroundSettings: (options?: InvokeOptions) => __TAURI_INVOKE<BackgroundSettingsDto>("background_settings", undefined, options),
+	/** Keeps the app off the network, or lets it on again. */
+	setOffline: (offline: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_offline", { offline }, options),
+	/** Turns the notifications on or off. */
+	setNotifications: (wanted: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_notifications", { wanted }, options),
 	/**
 	 * How much bigger than normal the system draws text, or nothing where it doesn't say. From then on the page applies
 	 * it, not the webview. Sync, because GTK answers on the main thread only.
@@ -155,6 +165,15 @@ export type AppError = { kind: "invalidInput"; message: string } |
 export type AppInfo = {
 	version: string,
 	startingFen: string,
+};
+
+export type BackgroundSettingsDto = {
+	/**  Nothing is sent to the network. */
+	offline: boolean,
+	/**  The system tells when long work ends while the window is not in front. */
+	notifications: boolean,
+	/**  Every host that the app can contact. */
+	hosts: HostDto[],
 };
 
 export type BrokenGameDto = BrokenGameDto_Serialize | BrokenGameDto_Deserialize;
@@ -283,6 +302,12 @@ export type GameQueryDto_Serialize = {
 
 export type GameSortDto = "date" | "white" | "black" | "result" | "speed";
 
+export type HostDto = {
+	host: string,
+	site: SiteDto,
+	purpose: string,
+};
+
 /**  What the page is told about the import. */
 export type ImportEvent = ImportEvent_Serialize | ImportEvent_Deserialize;
 
@@ -313,6 +338,43 @@ export type ImportStateDto = ImportStateDto_Serialize | ImportStateDto_Deseriali
 export type ImportStateDto_Deserialize = { kind: "idle" } | { kind: "counting" } | { kind: "ready"; offer: OfferDto } | { kind: "importing"; offer: OfferDto; totals: TotalsDto } | { kind: "done"; offer: OfferDto; report: ReportDto_Deserialize };
 
 export type ImportStateDto_Serialize = { kind: "idle" } | { kind: "counting" } | { kind: "ready"; offer: OfferDto } | { kind: "importing"; offer: OfferDto; totals: TotalsDto } | { kind: "done"; offer: OfferDto; report: ReportDto_Serialize };
+
+/**  What the player can do with a job. */
+export type JobChangeDto = "pause" | 
+/**  Goes on with a paused, failed or cancelled job where it was. */
+"resume" | "cancel" | 
+/**  Takes it off the list. */
+"remove";
+
+/**  A job in the panel. */
+export type JobDto = JobDto_Serialize | JobDto_Deserialize;
+
+/**  A job in the panel. */
+export type JobDto_Deserialize = {
+	id: JobId,
+	work: WorkDto_Deserialize,
+	state: JobStateDto,
+	/**  How far it is, when that is known. */
+	progress?: ProgressDto | null,
+	/**  How much longer it runs, in seconds. `None` while that can't be told. */
+	secondsLeft?: number | null,
+};
+
+/**  A job in the panel. */
+export type JobDto_Serialize = {
+	id: JobId,
+	work: WorkDto_Serialize,
+	state: JobStateDto,
+	/**  How far it is, when that is known. */
+	progress: ProgressDto | null,
+	/**  How much longer it runs, in seconds. `None` while that can't be told. */
+	secondsLeft: number | null,
+};
+
+/**  The number of a job. */
+export type JobId = number;
+
+export type JobStateDto = { kind: "queued" } | { kind: "running" } | { kind: "paused" } | { kind: "done" } | { kind: "failed"; reason: string } | { kind: "cancelled" };
 
 export type MoveDto = MoveDto_Serialize | MoveDto_Deserialize;
 
@@ -360,6 +422,11 @@ export type PlayedDto = {
 	fenAfter: string,
 	isCheck: boolean,
 	status: StatusDto,
+};
+
+export type ProgressDto = {
+	done: number,
+	of: number,
 };
 
 export type RegularDto = {
@@ -459,6 +526,12 @@ export type UnreadableDto = {
 	path: string,
 	reason: string,
 };
+
+export type WorkDto = WorkDto_Serialize | WorkDto_Deserialize;
+
+export type WorkDto_Deserialize = { kind: "import"; offer: OfferDto; totals: TotalsDto } | { kind: "sync"; account: AccountId; site: SiteDto; report: SyncReportDto_Deserialize };
+
+export type WorkDto_Serialize = { kind: "import"; offer: OfferDto; totals: TotalsDto } | { kind: "sync"; account: AccountId; site: SiteDto; report: SyncReportDto_Serialize };
 
 /* Tauri Specta runtime */
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;

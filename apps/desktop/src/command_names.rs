@@ -31,5 +31,10 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "remove_account",
     "sync_account",
     "set_sync_interval",
+    "watch_jobs",
+    "change_job",
+    "background_settings",
+    "set_offline",
+    "set_notifications",
     "take_over_text_scale",
 ];

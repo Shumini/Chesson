@@ -9,13 +9,17 @@
 
 use std::{
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+        mpsc::channel,
+    },
     thread,
 };
 
 use chesson_core::Speed;
 use chesson_import::{Offer, Report, Session, Source, State as OfferState, Totals};
-use chesson_jobs::{Change, Job, Jobs, State as JobState, Work, WorkReport};
+use chesson_jobs::{Change, Job, Jobs, Notice, State as JobState, Work, WorkReport, is_offline};
 use chesson_net::Client;
 use chesson_store::{GameQuery, GameSort, Side, Store, StoreError};
 use serde::{Deserialize, Serialize};
@@ -25,6 +29,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::{
     accounts::{self, Accounts},
+    background::Background,
     commands::{AppError, run_blocking},
     store::SharedStore,
     watch::{Page, Waker, follow},
@@ -42,6 +47,7 @@ pub(crate) struct Library {
     store: SharedStore,
     imports: Arc<Imports>,
     pub(crate) accounts: Arc<Accounts>,
+    pub(crate) background: Arc<Background>,
 }
 
 /// What the import window shows.
@@ -54,25 +60,55 @@ struct Imports {
 }
 
 impl Library {
-    pub(crate) fn new(folder: &Path) -> Self {
-        Self::with_client(folder, Client::new())
-    }
-
-    pub(crate) fn with_client(folder: &Path, client: Client) -> Self {
+    /// `on_notice` gets what the player should know when long work ends.
+    pub(crate) fn new(
+        folder: &Path,
+        client: Client,
+        on_notice: impl Fn(Notice) + Send + Sync + 'static,
+    ) -> Self {
         let path = folder.join(FILE_NAME);
         let (import_changed, import_wakes) = Waker::new();
         let (accounts_changed, account_wakes) = Waker::new();
+        let (jobs_changed, job_wakes) = Waker::new();
         let library = path.clone();
-        let (imports, syncs) = (import_changed.clone(), accounts_changed.clone());
+        let (imports, syncs, any) = (
+            import_changed.clone(),
+            accounts_changed.clone(),
+            jobs_changed.clone(),
+        );
+        // Until the library says otherwise, nothing is sent (FR-DAT-08).
+        client.set_offline(true);
+        let network = client.clone();
+        let is_known = AtomicBool::new(false);
         let jobs = Jobs::new(
-            move || Store::open(&library),
+            move || {
+                let store = Store::open(&library)?;
+                // The first one is opened before any job runs. Later the player may change the setting any time.
+                if !is_known.load(Ordering::Relaxed) {
+                    network.set_offline(is_offline(&store)?);
+                    is_known.store(true, Ordering::Relaxed);
+                }
+                Ok(store)
+            },
             client.clone(),
-            move |change| match change {
-                Change::Updated(job) if is_import(&job.task) => imports.wake(),
-                Change::Updated(_) => syncs.wake(),
-                Change::Removed(_) => {
-                    imports.wake();
-                    syncs.wake();
+            move |change| {
+                any.wake();
+                match change {
+                    Change::Updated(job) => {
+                        if is_import(&job.task) {
+                            &imports
+                        } else {
+                            &syncs
+                        }
+                        .wake();
+                        if let Some(notice) = Notice::of(job) {
+                            on_notice(notice);
+                        }
+                    }
+                    Change::Removed(_) => {
+                        imports.wake();
+                        syncs.wake();
+                    }
                 }
             },
         );
@@ -87,6 +123,14 @@ impl Library {
         follow(import_wakes, Arc::downgrade(&imports), |imports| {
             imports.page.tell(ImportEvent::State(imports.state()));
         });
+        let background = Arc::new(Background {
+            store: store.clone(),
+            jobs: jobs.clone(),
+            client: client.clone(),
+            page: Page::default(),
+            changed: jobs_changed,
+        });
+        follow(job_wakes, Arc::downgrade(&background), Background::tell);
         let accounts = Arc::new(Accounts {
             store: store.clone(),
             jobs,
@@ -100,6 +144,7 @@ impl Library {
             store,
             imports,
             accounts,
+            background,
         }
     }
 }
@@ -196,7 +241,19 @@ impl Imports {
 pub(crate) fn set_up<R: Runtime>(app: &tauri::App<R>) -> Result<(), Box<dyn std::error::Error>> {
     let folder = app.path().app_data_dir()?;
     std::fs::create_dir_all(&folder)?;
-    let library = Library::new(&folder);
+    let (sender, notices) = channel();
+    let library = Library::new(&folder, Client::new(), move |notice| {
+        // Phones have no one who listens yet (Phase 3).
+        let _ = sender.send(notice);
+    });
+    #[cfg(desktop)]
+    crate::notices::show_all(
+        app.handle().clone(),
+        Arc::downgrade(&library.background),
+        notices,
+    );
+    #[cfg(mobile)]
+    drop(notices);
     // Opening the library goes on with the jobs that the last run left.
     accounts::keep_current(Arc::clone(&library.accounts));
     app.manage(library);
@@ -363,7 +420,7 @@ impl From<&chesson_import::Unreadable> for UnreadableDto {
 }
 
 impl OfferDto {
-    fn of(sources: &[Source], games: u64) -> Self {
+    pub(crate) fn of(sources: &[Source], games: u64) -> Self {
         let files = sources.iter().filter_map(source_name);
         Self {
             names: files.clone().take(MAX_NAMES).collect(),
@@ -373,6 +430,20 @@ impl OfferDto {
             unreadable: Vec::new(),
         }
     }
+}
+
+fn import_report(report: &WorkReport) -> Option<&Report> {
+    match report {
+        WorkReport::Import(report) => Some(report),
+        _ => None,
+    }
+}
+
+/// What became of the games of an import so far.
+pub(crate) fn import_totals(report: &WorkReport) -> TotalsDto {
+    import_report(report)
+        .map_or_default(|report| report.totals)
+        .into()
 }
 
 /// The name of a file, or `None` for pasted text.
@@ -437,10 +508,7 @@ impl ImportStateDto {
             return None;
         };
         let nothing = Report::default();
-        let report = match &job.report {
-            WorkReport::Import(report) => report,
-            _ => &nothing,
-        };
+        let report = import_report(&job.report).unwrap_or(&nothing);
         let offer = OfferDto::of(sources, *games);
         let end = match &job.state {
             JobState::Queued | JobState::Running | JobState::Paused => {
@@ -750,7 +818,7 @@ mod tests {
     ) {
         let folder = tempfile::tempdir().unwrap();
         let app = mock_app();
-        app.manage(Library::new(folder.path()));
+        app.manage(Library::new(folder.path(), Client::new(), drop));
         let (sender, events) = mpsc::channel();
         watch_import(
             app.state(),
@@ -881,7 +949,7 @@ mod tests {
         let task = serde_json::to_string(&work).unwrap();
         store.add_job(&task, "\"queued\"", "\"nothing\"").unwrap();
 
-        let library = Library::new(folder.path());
+        let library = Library::new(folder.path(), Client::new(), drop);
         // Asking for anything in the library starts its jobs, should that have failed before.
         block_on(with_store(&library, |_| Ok(()))).unwrap();
         while library.imports.current().unwrap().state.is_active() {

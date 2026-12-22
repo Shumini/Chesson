@@ -36,7 +36,7 @@ pub enum OnlineError {
     #[error("This account was removed.")]
     NoAccount,
     /// The player has the app offline.
-    #[error("Chesson is set to stay offline. Turn that off on the Network page to fetch games.")]
+    #[error("Chesson is set to stay offline. Turn that off in Settings to fetch games.")]
     Offline,
     /// The site knows no player with this name.
     #[error("{} has no player named “{name}”.", site.name())]

@@ -346,7 +346,7 @@ impl SyncDto {
 }
 
 impl SyncReportDto {
-    fn of(report: &SyncReport) -> Self {
+    pub(crate) fn of(report: &SyncReport) -> Self {
         let problems = report.problems.iter().map(|problem| SyncProblemDto {
             what: problem.what.clone(),
             reason: capitalized(&problem.reason),
@@ -513,9 +513,10 @@ mod tests {
         });
         let folder = tempfile::tempdir().unwrap();
         let app = mock_app();
-        app.manage(Library::with_client(
+        app.manage(Library::new(
             folder.path(),
             server.client(Site::ChessCom),
+            drop,
         ));
         let (sender, events) = mpsc::channel();
         let page = Channel::new(move |event| {

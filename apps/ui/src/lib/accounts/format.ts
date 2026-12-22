@@ -3,6 +3,7 @@
 import type {
 	AccountDto_Serialize as Account,
 	FiltersDto_Serialize as Filters,
+	SiteDto as Site,
 	SyncReportDto_Serialize as SyncReport
 } from '#lib/bindings.ts';
 import { formatDate, formatSource, SPEEDS } from '#lib/library/format.ts';
@@ -25,16 +26,16 @@ export function formatAgo(time: number, now: number): string {
 }
 
 /** How far a sync is, such as `240 games so far, month 3 of 120`. */
-function progress(account: Account, report: SyncReport, now: number): string {
+export function syncProgress(site: Site, report: SyncReport, now: number): string {
 	if (report.waitingUntil !== null) {
 		const seconds = Math.max(0, Math.ceil((report.waitingUntil - now) / 1000));
-		return `Waiting ${formatNumber(seconds)} s for ${formatSource(account.site)}`;
+		return `Waiting ${formatNumber(seconds)} s for ${formatSource(site)}`;
 	}
 	const imported = report.totals.stored + report.totals.continued;
 	const soFar = imported > 0 ? `${games(imported)} so far` : 'Fetching games';
 	if (report.of === null || report.of === 0) return soFar;
 	const done = Math.min(report.done, report.of);
-	return account.site === 'chesscom'
+	return site === 'chesscom'
 		? `${soFar}, month ${formatNumber(Math.min(done + 1, report.of))} of ${formatNumber(report.of)}`
 		: `${soFar}, ${formatNumber(done)} of ${formatNumber(report.of)} read`;
 }
@@ -46,7 +47,7 @@ export function status(account: Account, now: number): string {
 		case 'queued':
 			return 'Waiting for its turn';
 		case 'running':
-			return progress(account, sync.report, now);
+			return syncProgress(account.site, sync.report, now);
 		case 'paused':
 			return 'Paused';
 		case 'failed':

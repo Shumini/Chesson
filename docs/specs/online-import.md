@@ -104,6 +104,27 @@ goes on where it was when it is resumed or retried, and after a restart:
   games that are there already are not doubled.
 - A sync keeps finished months and the last stored game with the account, as described above.
 
+**The panel** lists every job in the order they were added, with how far it is and how long it still takes, by its speed
+since it was started. A job under way has Pause and Cancel, a paused one Resume and Cancel, a failed one its reason and
+Retry. Ended jobs stay until the player removes them, a new import begins, or the app is closed. Failed ones stay after
+a restart, too.
+
+While a job runs, is paused or has failed, the rail and the sidebar have a **Jobs** button above Settings. The bottom bar
+has no room for it, so there a dot on Settings tells, and Settings always has a way to the panel. The command palette
+has one as well.
+
+![The jobs panel](../screenshots/jobs-light.png)
+
+**Notifications** come from the system when a job of more than 30 seconds is done or fails while no window of Chesson
+is in front (ADR 0017). They can be turned off in Settings. Seeing them
+on real computers is [#87](https://github.com/Shumini/Chesson/issues/87).
+
+**Offline** is a switch on the Network card in Settings, below the list of hosts. Rust reads it before the first job
+runs, so nothing is sent after a restart either. Turning it on ends the requests under way, and their syncs fail with
+that reason. Turning it off lets the failed syncs go on. While it is on, the rail and the sidebar say so.
+
+![Background work and the network in Settings](../screenshots/settings-network-light.png)
+
 ## Edge cases
 
 - A name that no longer exists (404, 410) fails that account only. The others go on.

@@ -7,9 +7,13 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod current;
+mod network;
+mod notice;
 mod runner;
 mod work;
 
 pub use current::{Schedule, set_sync_every, sync_every};
-pub use runner::{Change, Finish, Job, Jobs, State, Task};
+pub use network::{is_offline, set_offline};
+pub use notice::{Notice, set_wants_notices, wants_notices};
+pub use runner::{Change, Finish, Job, Jobs, Progress, State, Task};
 pub use work::{Work, WorkReport};

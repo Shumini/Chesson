@@ -5,6 +5,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod accounts;
+mod background;
 #[cfg(test)]
 mod command_grants;
 mod commands;
@@ -13,6 +14,8 @@ mod devtools;
 mod library;
 #[cfg(desktop)]
 mod main_window;
+#[cfg(desktop)]
+mod notices;
 mod store;
 mod text_scale;
 mod watch;
@@ -49,6 +52,11 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         accounts::remove_account,
         accounts::sync_account,
         accounts::set_sync_interval,
+        background::watch_jobs,
+        background::change_job,
+        background::background_settings,
+        background::set_offline,
+        background::set_notifications,
         commands::take_over_text_scale::<R>,
     ])
 }

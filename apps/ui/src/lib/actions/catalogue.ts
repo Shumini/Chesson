@@ -28,6 +28,7 @@ export type ActionId =
 	| 'flip-board'
 	| 'reset-board'
 	| 'copy-fen'
+	| 'show-jobs'
 	| 'show-commands'
 	| 'show-shortcuts';
 
@@ -74,6 +75,11 @@ export const catalogue: Readonly<Record<ActionId, ActionInfo>> = {
 		label: 'Copy the position as FEN',
 		group: 'Board',
 		shortcut: 'Mod+Shift+C'
+	},
+	'show-jobs': {
+		label: 'Show background jobs',
+		group: 'App',
+		keywords: ['progress', 'pause', 'cancel', 'imports', 'syncs']
 	},
 	'show-commands': { label: 'Commands', group: 'App', shortcut: 'Mod+K' },
 	'show-shortcuts': {

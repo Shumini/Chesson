@@ -1,0 +1,326 @@
+//! The commands of the jobs panel (FR-APP-07), the Network page (FR-DAT-08) and the notifications (FR-APP-08).
+#![allow(
+    clippy::needless_pass_by_value,
+    reason = "Tauri commands receive owned arguments"
+)]
+
+use std::sync::Arc;
+
+use chesson_jobs::{Job, Jobs, State as JobState, Work, WorkReport};
+use chesson_net::{Client, Site};
+use serde::{Deserialize, Serialize};
+use specta::Type;
+use tauri::{State, ipc::Channel};
+
+use crate::{
+    accounts::{AccountId, SiteDto, SyncReportDto},
+    commands::{AppError, run_blocking},
+    library::{Library, OfferDto, TotalsDto, capitalized, count, import_totals},
+    store::SharedStore,
+    watch::{Page, Waker},
+};
+
+/// Everything that runs in the background.
+pub(crate) struct Background {
+    pub(crate) store: SharedStore,
+    pub(crate) jobs: Jobs<Work>,
+    pub(crate) client: Client,
+    pub(crate) page: Page<Vec<JobDto>>,
+    pub(crate) changed: Waker,
+}
+
+impl Background {
+    pub(crate) fn tell(&self) {
+        let jobs = self.jobs.list();
+        self.page.tell(jobs.iter().filter_map(JobDto::of).collect());
+    }
+
+    fn settings(&self) -> Result<BackgroundSettingsDto, AppError> {
+        let (offline, notifications) = self.store.with(|store| {
+            Ok((
+                chesson_jobs::is_offline(store)?,
+                chesson_jobs::wants_notices(store)?,
+            ))
+        })?;
+        let hosts = Site::ALL.map(|site| HostDto {
+            host: site.host().to_owned(),
+            site: site.into(),
+            purpose: site.purpose().to_owned(),
+        });
+        Ok(BackgroundSettingsDto {
+            offline,
+            notifications,
+            hosts: hosts.into(),
+        })
+    }
+}
+
+/// The number of a job.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub(crate) struct JobId(#[specta(type = specta_typescript::Number)] pub(crate) i64);
+
+/// A job in the panel.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct JobDto {
+    pub(crate) id: JobId,
+    pub(crate) work: WorkDto,
+    pub(crate) state: JobStateDto,
+    /// How far it is, when that is known.
+    pub(crate) progress: Option<ProgressDto>,
+    /// How much longer it runs, in seconds. `None` while that can't be told.
+    pub(crate) seconds_left: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(crate) enum WorkDto {
+    Import {
+        offer: OfferDto,
+        totals: TotalsDto,
+    },
+    Sync {
+        account: AccountId,
+        site: SiteDto,
+        report: SyncReportDto,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(crate) enum JobStateDto {
+    Queued,
+    Running,
+    Paused,
+    Done,
+    Failed { reason: String },
+    Cancelled,
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ProgressDto {
+    pub(crate) done: u32,
+    pub(crate) of: u32,
+}
+
+/// What the player can do with a job.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum JobChangeDto {
+    Pause,
+    /// Goes on with a paused, failed or cancelled job where it was.
+    Resume,
+    Cancel,
+    /// Takes it off the list.
+    Remove,
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BackgroundSettingsDto {
+    /// Nothing is sent to the network.
+    pub(crate) offline: bool,
+    /// The system tells when long work ends while the window is not in front.
+    pub(crate) notifications: bool,
+    /// Every host that the app can contact.
+    pub(crate) hosts: Vec<HostDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct HostDto {
+    pub(crate) host: String,
+    pub(crate) site: SiteDto,
+    pub(crate) purpose: String,
+}
+
+impl JobDto {
+    /// `None` for a sync with a site that only a newer version of the app knows.
+    fn of(job: &Job<Work>) -> Option<Self> {
+        let work = match &*job.task {
+            Work::Import { sources, games } => WorkDto::Import {
+                offer: OfferDto::of(sources, *games),
+                totals: import_totals(&job.report),
+            },
+            Work::Sync { account, site } => WorkDto::Sync {
+                account: AccountId(*account),
+                site: Site::from_id(site)?.into(),
+                report: match &job.report {
+                    WorkReport::Sync(report) => SyncReportDto::of(report),
+                    _ => SyncReportDto::of(&chesson_online::SyncReport::default()),
+                },
+            },
+        };
+        Some(Self {
+            id: JobId(job.id),
+            work,
+            state: match &job.state {
+                JobState::Queued => JobStateDto::Queued,
+                JobState::Running => JobStateDto::Running,
+                JobState::Paused => JobStateDto::Paused,
+                JobState::Done => JobStateDto::Done,
+                JobState::Failed(reason) => JobStateDto::Failed {
+                    reason: capitalized(reason),
+                },
+                JobState::Cancelled => JobStateDto::Cancelled,
+            },
+            progress: job.progress().map(|progress| ProgressDto {
+                done: count(progress.done),
+                of: count(progress.of),
+            }),
+            seconds_left: job.left.map(|left| count(left.as_secs())),
+        })
+    }
+}
+
+/// Sends the jobs to the page, now and whenever one changes. Replaces the page that listened before.
+#[tauri::command]
+pub(crate) fn watch_jobs(library: State<'_, Library>, events: Channel<Vec<JobDto>>) {
+    library.background.page.listen(events);
+    library.background.changed.wake();
+}
+
+/// Pauses, resumes, cancels or removes a job.
+#[tauri::command]
+pub(crate) async fn change_job(
+    library: State<'_, Library>,
+    id: JobId,
+    change: JobChangeDto,
+) -> Result<(), AppError> {
+    let jobs = library.background.jobs.clone();
+    run_blocking(move || match change {
+        JobChangeDto::Pause => jobs.pause(id.0),
+        JobChangeDto::Resume => jobs.resume(id.0),
+        JobChangeDto::Cancel => jobs.cancel(id.0),
+        JobChangeDto::Remove => jobs.remove(id.0),
+    })
+    .await
+}
+
+/// The settings of the network and the notifications.
+#[tauri::command]
+pub(crate) async fn background_settings(
+    library: State<'_, Library>,
+) -> Result<BackgroundSettingsDto, AppError> {
+    let background = Arc::clone(&library.background);
+    run_blocking(move || background.settings()).await?
+}
+
+/// Keeps the app off the network, or lets it on again.
+#[tauri::command]
+pub(crate) async fn set_offline(
+    library: State<'_, Library>,
+    offline: bool,
+) -> Result<(), AppError> {
+    let background = Arc::clone(&library.background);
+    run_blocking(move || {
+        let Background {
+            store,
+            client,
+            jobs,
+            ..
+        } = &*background;
+        Ok(store.with(|store| chesson_jobs::set_offline(store, client, jobs, offline))?)
+    })
+    .await?
+}
+
+/// Turns the notifications on or off.
+#[tauri::command]
+pub(crate) async fn set_notifications(
+    library: State<'_, Library>,
+    wanted: bool,
+) -> Result<(), AppError> {
+    let background = Arc::clone(&library.background);
+    run_blocking(move || {
+        Ok(background
+            .store
+            .with(|store| chesson_jobs::set_wants_notices(store, wanted))?)
+    })
+    .await?
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{sync::mpsc, time::Duration};
+
+    use chesson_net::testing::{Reply, Server};
+    use chesson_online::{Filters, link};
+    use serde_json::{Value, json};
+    use tauri::{Manager, async_runtime::block_on, ipc::InvokeResponseBody, test::mock_app};
+
+    use super::*;
+
+    // Verifies: FR-APP-07, FR-DAT-08
+    #[test]
+    fn the_page_follows_the_jobs_and_keeps_the_app_offline() {
+        let server = Server::start(|_| Reply::new(200, r#"{"archives": []}"#));
+        let folder = tempfile::tempdir().unwrap();
+        let start = || {
+            let app = mock_app();
+            let client = server.client(Site::ChessCom);
+            app.manage(Library::new(folder.path(), client, drop));
+            app
+        };
+        let app = start();
+        let (sender, events) = mpsc::channel::<Value>();
+        let page = Channel::new(move |event| {
+            if let InvokeResponseBody::Json(event) = event {
+                // The test may have ended.
+                let _ = sender.send(serde_json::from_str(&event).unwrap());
+            }
+            Ok(())
+        });
+        let next = |kind: &str| loop {
+            let jobs = events.recv_timeout(Duration::from_secs(20)).unwrap();
+            if jobs[0]["state"]["kind"] == kind {
+                return jobs[0].clone();
+            }
+        };
+        watch_jobs(app.state(), page);
+        assert_eq!(
+            events.recv_timeout(Duration::from_secs(20)).unwrap(),
+            json!([])
+        );
+
+        block_on(set_offline(app.state(), true)).unwrap();
+        let background = Arc::clone(&app.state::<Library>().background);
+        let id = background
+            .store
+            .with(|store| link(store, Site::ChessCom, "Ann", &Filters::default()));
+        let account = background.store.with(|store| store.account(id?.unwrap()));
+        let sync = Work::sync(&account.unwrap().unwrap());
+        let id = JobId(background.jobs.add(sync, WorkReport::Nothing).unwrap());
+        let failed = next("failed");
+        assert_eq!(failed["work"]["kind"], "sync");
+        assert_eq!(
+            failed["state"]["reason"],
+            "Chesson is set to stay offline. Turn that off in Settings to fetch games."
+        );
+        block_on(change_job(app.state(), id, JobChangeDto::Cancel)).unwrap();
+        next("cancelled");
+        block_on(change_job(app.state(), id, JobChangeDto::Resume)).unwrap();
+        next("failed");
+
+        // It is still offline after a restart, where the failed job is taken up again by nobody.
+        let app = start();
+        assert!(app.state::<Library>().background.client.is_offline());
+        block_on(set_notifications(app.state(), false)).unwrap();
+        let settings = block_on(background_settings(app.state())).unwrap();
+        assert!(settings.offline && !settings.notifications);
+        let hosts = settings.hosts.iter().map(|host| host.host.as_str());
+        assert!(hosts.eq(Site::ALL.map(Site::host)));
+        assert_eq!(server.received().len(), 0);
+
+        block_on(set_offline(app.state(), false)).unwrap();
+        let background = Arc::clone(&app.state::<Library>().background);
+        while background.jobs.list()[0].state.is_active() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(background.jobs.list()[0].state, JobState::Done);
+        assert_ne!(server.received().len(), 0);
+        block_on(change_job(app.state(), id, JobChangeDto::Remove)).unwrap();
+        assert_eq!(background.jobs.list().len(), 0);
+    }
+}

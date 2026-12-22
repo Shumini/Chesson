@@ -3,8 +3,12 @@
 	import { accounts } from '#lib/accounts/accounts.svelte.ts';
 	import AccountsCard from '#lib/accounts/AccountsCard.svelte';
 	import DisplayCard from '#lib/design/DisplayCard.svelte';
+	import BackgroundCard from '#lib/jobs/BackgroundCard.svelte';
+	import { jobs } from '#lib/jobs/jobs.svelte.ts';
 	import MyNamesCard from '#lib/library/MyNamesCard.svelte';
 	import { myNames } from '#lib/library/names.svelte.ts';
+	import { network } from '#lib/network/network.svelte.ts';
+	import NetworkCard from '#lib/network/NetworkCard.svelte';
 
 	let now = $state(Date.now());
 
@@ -36,5 +40,18 @@
 		/>
 		<DisplayCard />
 		<MyNamesCard names={myNames.all} error={myNames.error} onmark={myNames.mark} />
+		{#if network.error}
+			<p class="text-destructive" role="alert">{network.error}</p>
+		{/if}
+		{#if network.settings}
+			{@const { offline, notifications, hosts } = network.settings}
+			<BackgroundCard
+				activity={jobs.activity}
+				{notifications}
+				onjobs={jobs.show}
+				onnotifications={network.setNotifications}
+			/>
+			<NetworkCard {offline} {hosts} onoffline={network.setOffline} />
+		{/if}
 	</div>
 </main>
