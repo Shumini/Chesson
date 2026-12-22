@@ -1,0 +1,20 @@
+{
+	"name": "@chesson/engine-tools",
+	"private": true,
+	"type": "module",
+	"description": "Fetches the Stockfish that the installers carry, and checks that it is the one we chose.",
+	"engines": {
+		"node": ">=24"
+	},
+	"scripts": {
+		"check": "tsc --noEmit",
+		"lint": "oxlint --deny-warnings src test",
+		"test": "vitest run"
+	},
+	"devDependencies": {
+		"@types/node": "^24.19.5",
+		"oxlint": "^1",
+		"typescript": "^6",
+		"vitest": "^5"
+	}
+}

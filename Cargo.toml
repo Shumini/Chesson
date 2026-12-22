@@ -50,6 +50,7 @@ publish = false
 
 [workspace.dependencies]
 chesson-core = { path = "crates/chess-core" }
+chesson-engine = { path = "crates/engine" }
 chesson-import = { path = "crates/import" }
 chesson-jobs = { path = "crates/jobs" }
 chesson-logs = { path = "crates/logs" }

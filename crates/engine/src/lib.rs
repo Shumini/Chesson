@@ -2,12 +2,21 @@
 //!
 //! [`uci`] is a pure parser for the protocol's text lines. [`Engine`] owns one
 //! engine process, performs the handshake, and runs searches with timeouts.
-//! Engines run as separate processes so a crash never takes the app down.
+//! [`Live`] keeps one engine thinking about whatever is on the board.
+//! Engines run as separate processes so a crash never takes the app down, and
+//! behind a guard ([`guard_if_asked`]) so that none is left when the app is gone.
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod engine;
+mod guard;
+mod live;
+mod program;
+mod stderr;
 pub mod uci;
 
-pub use engine::{Engine, EngineError, EngineInfo, Limit, SearchResult};
+pub use engine::{Engine, EngineError, EngineInfo, Limit, Question, SearchResult};
+pub use guard::guard_if_asked;
+pub use live::{Failure, Line, Live, News, Order, Settings, State};
+pub use program::Program;
 pub use uci::{Bound, Info, Score};

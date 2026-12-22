@@ -1,15 +1,20 @@
-use std::{collections::BTreeMap, ffi::OsStr, path::Path, process::Stdio, time::Duration};
+use std::{collections::BTreeMap, time::Duration};
 
+use chesson_core::{CoreError, Standing};
 use serde::Serialize;
 use thiserror::Error;
 use tokio::{
-    io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines},
-    process::{Child, ChildStdin, ChildStdout, Command},
-    time::timeout,
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    process::{Child, ChildStdin, ChildStdout},
+    time::{Instant, timeout, timeout_at},
 };
 use tracing::{debug, warn};
 
-use crate::uci::{Bound, EngineLine, Info, parse_line};
+use crate::{
+    program::Program,
+    stderr::LastWords,
+    uci::{Bound, EngineLine, Info, parse_line},
+};
 
 /// What can go wrong while driving an engine.
 #[derive(Debug, Error)]
@@ -26,9 +31,12 @@ pub enum EngineError {
     /// The engine's output ended, usually because the process exited.
     #[error("engine closed its output unexpectedly")]
     Closed,
-    /// A FEN, option name or option value contains a line break, which would break the UCI protocol.
+    /// An option name or option value contains a line break, which would break the UCI protocol.
     #[error("invalid input for the engine: {0}")]
     InvalidInput(String),
+    /// The position is not legal, or a move in it isn't. An engine may crash on such a position, so it never gets it.
+    #[error("the engine was not asked: {0}")]
+    IllegalPosition(#[from] CoreError),
 }
 
 /// Identity reported by the engine during the handshake.
@@ -52,6 +60,8 @@ pub enum Limit {
     MoveTimeMs(u64),
     /// Search this many nodes (`go nodes`).
     Nodes(u64),
+    /// Search until told to stop (`go infinite`).
+    Infinite,
 }
 
 impl Limit {
@@ -60,15 +70,61 @@ impl Limit {
             Self::Depth(d) => format!("go depth {d}"),
             Self::MoveTimeMs(ms) => format!("go movetime {ms}"),
             Self::Nodes(n) => format!("go nodes {n}"),
+            Self::Infinite => "go infinite".to_owned(),
         }
     }
 
-    /// Generous upper bound on how long the search may take before we give up.
-    fn deadline(self, grace: Duration) -> Duration {
+    /// When the search counts as stuck. `None` for the limits that say nothing about time: a deep search may take
+    /// hours, and only an engine that has stopped answering is given up on.
+    fn deadline(self, grace: Duration) -> Option<Instant> {
         match self {
-            Self::MoveTimeMs(ms) => Duration::from_millis(ms).saturating_add(grace),
-            Self::Depth(_) | Self::Nodes(_) => UNBOUNDED_SEARCH_DEADLINE,
+            Self::MoveTimeMs(ms) => {
+                Instant::now().checked_add(Duration::from_millis(ms).saturating_add(grace))
+            }
+            Self::Depth(_) | Self::Nodes(_) | Self::Infinite => None,
         }
+    }
+}
+
+/// What to search: a position, and the moves that were played from it.
+///
+/// The moves matter, because an engine sees a repetition only when it knows how the position came about.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Question {
+    /// Where the moves start, as FEN.
+    pub start_fen: String,
+    /// The moves from there, in UCI notation.
+    pub moves: Vec<String>,
+}
+
+impl Question {
+    /// Ask about a position without any moves before it.
+    pub fn about(fen: impl Into<String>) -> Self {
+        Self {
+            start_fen: fen.into(),
+            moves: Vec::new(),
+        }
+    }
+
+    /// The position that is asked about, once `chess-core` has found all of it legal.
+    ///
+    /// # Errors
+    /// Fails if the FEN is not a legal position, or a move is not legal where it is played.
+    pub fn standing(&self) -> Result<Standing, CoreError> {
+        chesson_core::standing(&self.start_fen, &self.moves)
+    }
+}
+
+/// The `position` command. Written from the checked line, so nothing of the text that came in reaches the engine.
+fn position_command(standing: &Standing) -> String {
+    if standing.moves.is_empty() {
+        format!("position fen {}", standing.fen)
+    } else {
+        format!(
+            "position fen {} moves {}",
+            standing.start_fen,
+            standing.moves.join(" ")
+        )
     }
 }
 
@@ -84,52 +140,57 @@ pub struct SearchResult {
 
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 const DEFAULT_GRACE: Duration = Duration::from_secs(10);
-const UNBOUNDED_SEARCH_DEADLINE: Duration = Duration::from_secs(600);
+/// How long an engine may think without writing anything before it is asked whether it is still there. UCI engines
+/// answer `isready` during a search, too.
+const DEFAULT_SILENCE: Duration = Duration::from_secs(30);
 
-/// One running UCI engine process. Killed when dropped.
+/// One running UCI engine process. It ends when this is dropped.
 #[derive(Debug)]
 pub struct Engine {
     child: Child,
     stdin: ChildStdin,
-    lines: Lines<BufReader<ChildStdout>>,
+    stdout: BufReader<ChildStdout>,
+    /// The line being read. Kept here, so that a search that is given up halfway through a line loses nothing.
+    line: Vec<u8>,
+    last_words: LastWords,
     info: EngineInfo,
     grace: Duration,
+    silence: Duration,
     /// `go` was sent and its `bestmove` has not been read: the search timed
     /// out, its future was dropped, or the engine has not answered `stop` yet.
     search_pending: bool,
+    /// How many `isready` have had no `readyok` yet.
+    unanswered: u32,
 }
 
 impl Engine {
-    /// Start the engine at `path` and complete the `uci` handshake.
+    /// Start the engine and complete the `uci` handshake.
     ///
     /// # Errors
     /// Fails if the program cannot be started or does not speak UCI in time.
-    pub async fn spawn<I, S>(path: impl AsRef<Path>, args: I) -> Result<Self, EngineError>
-    where
-        I: IntoIterator<Item = S>,
-        S: AsRef<OsStr>,
-    {
-        let mut child = Command::new(path.as_ref())
-            .args(args)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            // Engine stderr is dropped and a force-killed app can leave the engine
-            // running: https://github.com/Shumini/Chesson/issues/33
-            .stderr(Stdio::null())
-            .kill_on_drop(true)
-            .spawn()
-            .map_err(EngineError::Spawn)?;
+    pub async fn start(program: &Program) -> Result<Self, EngineError> {
+        let mut child = program.command().spawn().map_err(EngineError::Spawn)?;
         let stdin = child.stdin.take().ok_or(EngineError::Closed)?;
         let stdout = child.stdout.take().ok_or(EngineError::Closed)?;
+        let last_words = LastWords::listen(child.stderr.take());
         let mut engine = Self {
             child,
             stdin,
-            lines: BufReader::new(stdout).lines(),
+            stdout: BufReader::new(stdout),
+            line: Vec::new(),
+            last_words,
             info: EngineInfo::default(),
             grace: DEFAULT_GRACE,
+            silence: DEFAULT_SILENCE,
             search_pending: false,
+            unanswered: 0,
         };
-        engine.handshake().await?;
+        if let Err(error) = engine.handshake().await {
+            for line in engine.last_words().await {
+                warn!(target: "engine", "engine wrote: {line}");
+            }
+            return Err(error);
+        }
         Ok(engine)
     }
 
@@ -140,9 +201,20 @@ impl Engine {
         self.grace = grace;
     }
 
+    /// How long a search may go without a word from the engine before it is asked whether it still answers. If it then
+    /// stays silent for the same time again, the search fails. Defaults to 30 seconds.
+    pub fn set_silence(&mut self, silence: Duration) {
+        self.silence = silence;
+    }
+
     /// Identity and option names the engine reported.
     pub fn info(&self) -> &EngineInfo {
         &self.info
+    }
+
+    /// The last lines the engine wrote to its error output, oldest first. After an error they often say why.
+    pub async fn last_words(&mut self) -> Vec<String> {
+        self.last_words.take().await
     }
 
     async fn send(&mut self, command: &str) -> Result<(), EngineError> {
@@ -162,14 +234,33 @@ impl Engine {
         Ok(())
     }
 
+    /// Reads one line. Bytes that aren't UTF-8 are replaced: names in `id author` come in other encodings.
+    ///
+    /// May be given up at any time: what was read stays in `self.line`.
     async fn next_line(&mut self) -> Result<EngineLine, EngineError> {
-        let line = self.lines.next_line().await?.ok_or(EngineError::Closed)?;
-        debug!(target: "engine", "<< {line}");
-        Ok(parse_line(&line))
+        self.stdout.read_until(b'\n', &mut self.line).await?;
+        if self.line.last() != Some(&b'\n') {
+            return Err(EngineError::Closed);
+        }
+        let line = parse_line(&String::from_utf8_lossy(&self.line));
+        self.line.clear();
+        debug!(target: "engine", "<< {line:?}");
+        if line == EngineLine::ReadyOk {
+            self.unanswered = self.unanswered.saturating_sub(1);
+        }
+        Ok(line)
     }
 
-    /// End a search whose `bestmove` was never read, so its output cannot be
-    /// mistaken for the answer to the next command.
+    /// Asks for a `readyok` without waiting for it.
+    async fn ask_ready(&mut self) -> Result<(), EngineError> {
+        self.write_line("isready").await?;
+        self.unanswered += 1;
+        self.stdin.flush().await?;
+        Ok(())
+    }
+
+    /// End a search that is still running, for example because the future of [`Engine::search`] was dropped. Does
+    /// nothing without one.
     ///
     /// UCI requires a `bestmove` after `stop`, and that line is the only
     /// reliable end-of-search marker: Stockfish answers `isready` at once even
@@ -178,7 +269,10 @@ impl Engine {
     /// up to it. If the engine stays silent the search remains pending, so every
     /// later command retries and fails with [`EngineError::Timeout`] instead of
     /// reading stale lines.
-    async fn finish_pending_search(&mut self) -> Result<(), EngineError> {
+    ///
+    /// # Errors
+    /// Fails on I/O errors, or if the engine does not stop within the grace period.
+    pub async fn stop(&mut self) -> Result<(), EngineError> {
         if !self.search_pending {
             return Ok(());
         }
@@ -223,14 +317,13 @@ impl Engine {
     /// Fails on I/O errors, if an unfinished search does not stop within the
     /// grace period, or if the engine does not answer within 10 seconds.
     pub async fn wait_ready(&mut self) -> Result<(), EngineError> {
-        self.finish_pending_search().await?;
-        self.send("isready").await?;
+        self.stop().await?;
+        self.ask_ready().await?;
         timeout(HANDSHAKE_TIMEOUT, async {
-            loop {
-                if self.next_line().await? == EngineLine::ReadyOk {
-                    return Ok::<_, EngineError>(());
-                }
+            while self.unanswered > 0 {
+                self.next_line().await?;
             }
+            Ok::<_, EngineError>(())
         })
         .await
         .map_err(|_| EngineError::Timeout("isready"))?
@@ -247,7 +340,7 @@ impl Engine {
                 return Err(EngineError::InvalidInput(part.to_owned()));
             }
         }
-        self.finish_pending_search().await?;
+        self.stop().await?;
         self.send(&format!("setoption name {name} value {value}"))
             .await
     }
@@ -257,13 +350,12 @@ impl Engine {
     /// # Errors
     /// Fails on I/O errors or if the engine does not become ready.
     pub async fn new_game(&mut self) -> Result<(), EngineError> {
-        self.finish_pending_search().await?;
+        self.stop().await?;
         self.send("ucinewgame").await?;
         self.wait_ready().await
     }
 
-    /// Search the position given as FEN until `limit`, calling `on_info` for
-    /// every progress line, and return the final lines.
+    /// Search until `limit`, calling `on_info` for every progress line, and return the final lines.
     ///
     /// If the search outlives its deadline it is stopped and its late
     /// `bestmove` is discarded before this returns [`EngineError::Timeout`].
@@ -271,19 +363,16 @@ impl Engine {
     /// first.
     ///
     /// # Errors
-    /// Rejects FENs with line breaks, fails on I/O errors or a stuck engine.
-    /// Legality is not checked yet: <https://github.com/Shumini/Chesson/issues/13>.
+    /// Refuses a position that is not legal before the engine sees it, and fails on I/O errors or a stuck engine.
     pub async fn search(
         &mut self,
-        fen: &str,
+        question: &Question,
         limit: Limit,
         mut on_info: impl FnMut(&Info),
     ) -> Result<SearchResult, EngineError> {
-        if fen.contains(['\n', '\r']) {
-            return Err(EngineError::InvalidInput(fen.to_owned()));
-        }
-        self.finish_pending_search().await?;
-        self.send(&format!("position fen {fen}")).await?;
+        let position = position_command(&question.standing()?);
+        self.stop().await?;
+        self.send(&position).await?;
         self.write_line(&limit.go_command()).await?;
         // `go` is written or queued, so a search is running from here on, even
         // if this future is dropped before the flush below completes.
@@ -291,38 +380,52 @@ impl Engine {
         self.stdin.flush().await?;
         let mut best: BTreeMap<u32, Info> = BTreeMap::new();
         let deadline = limit.deadline(self.grace);
-        let result = timeout(deadline, async {
-            loop {
-                match self.next_line().await? {
-                    EngineLine::Info(info) if info.score.is_some() && !info.pv.is_empty() => {
-                        on_info(&info);
-                        if info.bound == Bound::Exact {
-                            best.insert(info.multipv.unwrap_or(1), info);
-                        }
-                    }
-                    EngineLine::BestMove { mv, .. } => {
-                        let best_move = (mv != "(none)" && mv != "0000").then_some(mv);
-                        return Ok::<_, EngineError>(best_move);
-                    }
-                    _ => {}
+        loop {
+            let Some(line) = self.next_line_of_search(deadline).await? else {
+                warn!(target: "engine", "search timed out, stopping engine search");
+                if let Err(e) = self.stop().await {
+                    warn!(target: "engine", "engine did not stop after a timeout: {e}");
                 }
+                return Err(EngineError::Timeout("go"));
+            };
+            match line {
+                EngineLine::Info(info) if info.score.is_some() && !info.pv.is_empty() => {
+                    on_info(&info);
+                    if info.bound == Bound::Exact {
+                        best.insert(info.multipv.unwrap_or(1), info);
+                    }
+                }
+                EngineLine::BestMove { mv, .. } => {
+                    self.search_pending = false;
+                    return Ok(SearchResult {
+                        best_move: (mv != "(none)" && mv != "0000").then_some(mv),
+                        lines: best.into_values().collect(),
+                    });
+                }
+                _ => {}
             }
-        })
-        .await;
-        if let Ok(best_move) = result {
-            let best_move = best_move?;
-            self.search_pending = false;
-            Ok(SearchResult {
-                best_move,
-                lines: best.into_values().collect(),
-            })
-        } else {
-            warn!(target: "engine", "search timed out, stopping engine search");
-            if let Err(e) = self.finish_pending_search().await {
-                warn!(target: "engine", "engine did not stop after a timeout: {e}");
-            }
-            Err(EngineError::Timeout("go"))
         }
+    }
+
+    /// The next line of a running search, or `None` when it is past its deadline or the engine has stopped answering.
+    async fn next_line_of_search(
+        &mut self,
+        deadline: Option<Instant>,
+    ) -> Result<Option<EngineLine>, EngineError> {
+        for is_asked in [false, true] {
+            let silent_until = Instant::now() + self.silence;
+            let until = deadline.map_or(silent_until, |deadline| deadline.min(silent_until));
+            if let Ok(line) = timeout_at(until, self.next_line()).await {
+                return line.map(Some);
+            }
+            if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+                break;
+            }
+            if !is_asked {
+                self.ask_ready().await?;
+            }
+        }
+        Ok(None)
     }
 
     /// Ask the engine to quit and wait briefly for it to exit; kill it otherwise.
@@ -331,11 +434,10 @@ impl Engine {
     /// Fails only if killing the process fails.
     pub async fn shutdown(mut self) -> Result<(), EngineError> {
         let _ = self.send("quit").await;
-        if timeout(Duration::from_secs(2), self.child.wait())
-            .await
-            .is_err()
-        {
-            self.child.kill().await?;
+        // A guard ends the engine when this pipe closes, and then itself.
+        let Self { mut child, .. } = self;
+        if timeout(Duration::from_secs(3), child.wait()).await.is_err() {
+            child.kill().await?;
         }
         Ok(())
     }

@@ -6,21 +6,88 @@
 //!   tell a stale answer from a fresh `bestmove e2e4`.
 //! - `IgnoreStop`: a stalled search never answers `stop`.
 //!
+//! Arguments script the rest, because [`chesson_engine::Live`] sets no options but its own:
+//! - `--think`: every search writes one block of lines and then goes on until `stop`, as `Stall` does.
+//! - `--crash`: `go` writes to the error output and ends the process.
+//! - `--crash-once <file>`: the same, but only if the file isn't there yet. It is there afterwards.
+//! - `--odd-author`: the author's name is not UTF-8.
+//! - `--deaf <address>`: goes on when its input ends, as a badly written engine might, and keeps a connection to the
+//!   address open, so that a test can see when it is gone.
+//! - `--app <engine> <address>`: not an engine. Starts `engine` behind a guard and then only waits to be killed.
+//!
 //! Like Stockfish, `isready` is answered at once even while a search runs, and
 //! a `go` sent during a search first finishes the running one.
 use std::{
+    fs,
     io::{self, BufRead, Write},
+    net::TcpStream,
+    process::{self, ExitCode},
     thread,
     time::Duration,
 };
 
+use chesson_engine::{Engine, Program, guard_if_asked};
+
 const STALE_MOVE: &str = "d2d4";
 
-fn main() -> io::Result<()> {
+fn main() -> ExitCode {
+    if let Some(code) = guard_if_asked() {
+        return code;
+    }
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let done = match args[..] {
+        ["--app", engine, address] => app(engine, address),
+        ["--deaf", address] => TcpStream::connect(address).and_then(|_open| {
+            engine(&args)?;
+            thread::sleep(Duration::from_secs(600));
+            Ok(())
+        }),
+        _ => engine(&args),
+    };
+    if done.is_ok() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
+/// Stands for the app in the test that kills it.
+fn app(engine: &str, address: &str) -> io::Result<()> {
+    let program = Program::new(engine)
+        .arg("--deaf")
+        .arg(address)
+        .guarded_by(std::env::current_exe()?);
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?
+        .block_on(async {
+            let _engine = Engine::start(&program).await.map_err(io::Error::other)?;
+            println!("started");
+            std::future::pending::<()>().await;
+            Ok(())
+        })
+}
+
+/// Ends the process on `go` if the arguments ask for it.
+fn crash_if_asked(args: &[&str]) {
+    let crashes = match args {
+        ["--crash"] => true,
+        ["--crash-once", marker] => fs::File::create_new(marker).is_ok(),
+        _ => false,
+    };
+    if crashes {
+        eprintln!("out of ideas");
+        process::exit(3);
+    }
+}
+
+fn engine(args: &[&str]) -> io::Result<()> {
     let stdin = io::stdin();
     let mut out = io::stdout().lock();
     let mut multipv = 1u32;
     let mut stall = false;
+    let thinks = args == ["--think"];
     let mut ignore_stop = false;
     let mut searching = false;
     for line in stdin.lock().lines() {
@@ -28,7 +95,11 @@ fn main() -> io::Result<()> {
         let cmd = line.trim();
         if cmd == "uci" {
             writeln!(out, "id name FakeFish 1")?;
-            writeln!(out, "id author Chesson tests")?;
+            if args == ["--odd-author"] {
+                out.write_all(b"id author J\xf6rg\n")?;
+            } else {
+                writeln!(out, "id author Chesson tests")?;
+            }
             writeln!(out, "option name MultiPV type spin default 1 min 1 max 5")?;
             writeln!(out, "option name Stall type check default false")?;
             writeln!(out, "option name IgnoreStop type check default false")?;
@@ -49,6 +120,7 @@ fn main() -> io::Result<()> {
                 searching = false;
             }
         } else if cmd.starts_with("go") {
+            crash_if_asked(args);
             if searching {
                 writeln!(out, "bestmove {STALE_MOVE}")?;
                 searching = false;
@@ -65,7 +137,11 @@ fn main() -> io::Result<()> {
                         "info depth 12 multipv {rank} score cp {cp} nodes 1000 time 5 pv e2e4 e7e5"
                     )?;
                 }
-                writeln!(out, "bestmove e2e4 ponder e7e5")?;
+                if thinks {
+                    searching = true;
+                } else {
+                    writeln!(out, "bestmove e2e4 ponder e7e5")?;
+                }
             }
         } else if cmd == "hang" {
             // Never answer: used to test timeouts.
