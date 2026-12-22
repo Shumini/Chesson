@@ -18,7 +18,9 @@ on:
 concurrency:
   # The workflow's name keeps a release's run of these checks apart from the pull request's own run.
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A new commit replaces the run on a pull request's older one. On main a run is finished first: Mac runners can
+  # take an hour to come, and quick merges would leave main without a Mac result.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

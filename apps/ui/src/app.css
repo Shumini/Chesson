@@ -66,6 +66,12 @@
 	/* The move list never shrinks below three rows of moves (20 px lines, 4 px apart). */
 	--min-height-moves: 4.5rem;
 
+	/* Navigation (lib/shell/AppShell.svelte): its labels stop growing at 1.3 times, and the rail and the bottom bar
+	   with them. */
+	--width-nav: min(4rem, 83px);
+	--height-nav: min(4rem, 83px);
+	--width-sidebar: 16rem;
+
 	/* Type: six sizes with line heights, four weights. */
 	--font-*: initial;
 	--font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
@@ -74,6 +80,8 @@
 	--text-*: initial;
 	--text-xs: 0.75rem; /* 12 px */
 	--text-xs--line-height: 1rem;
+	--text-nav: min(0.75rem, 15.6px); /* 12 px label under a navigation icon */
+	--text-nav--line-height: min(1rem, 20.8px);
 	--text-sm: 0.875rem; /* 14 px */
 	--text-sm--line-height: 1.25rem;
 	--text-base: 1rem; /* 16 px */
@@ -126,6 +134,11 @@
 
 	/* Colour: no default palette. Every colour is a semantic token defined per theme below. */
 	--color-*: initial;
+	/* One colour per part of the app, for its icon and marks, never for text. The same in every appearance. */
+	--color-tab-today: oklch(0.781 0.15 75);
+	--color-tab-review: oklch(0.625 0.108 190);
+	--color-tab-train: oklch(0.64 0.171 35);
+	--color-tab-analyze: oklch(0.58 0.14 255.1);
 }
 
 /*
