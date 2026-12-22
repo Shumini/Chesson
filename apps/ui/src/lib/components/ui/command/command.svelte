@@ -21,7 +21,7 @@
 	bind:ref
 	data-slot="command"
 	class={cn(
-		'bg-popover text-popover-foreground rounded-lg! p-1 flex size-full flex-col overflow-hidden',
+		'bg-popover text-popover-foreground rounded-lg! p-1 flex size-full min-h-0 flex-col overflow-hidden',
 		className
 	)}
 	{...restProps}

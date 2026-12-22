@@ -1,5 +1,7 @@
 /** The app's screens, and which form the navigation takes in a window (FR-APP-01). */
 
+import { boardSize, type BoardSizes } from '#lib/layout/board-size.ts';
+
 export interface Destination {
 	id: 'today' | 'review' | 'train' | 'analyze' | 'settings';
 	label: string;
@@ -25,12 +27,9 @@ export function destinationOf(path: string): Destination | undefined {
 export type NavigationForm = 'bar' | 'rail' | 'sidebar';
 
 /** Sizes in px that grow with the text size. */
-export interface NavigationSizes {
-	/** The text size's unit, normally 16. Margins and gaps grow with it. */
-	rem: number;
+export interface NavigationSizes extends BoardSizes {
 	rail: number;
 	sidebar: number;
-	panelMin: number;
 }
 
 /**
@@ -44,22 +43,4 @@ export function navigationForm(width: number, height: number, sizes: NavigationS
 	return boardSize(width - sizes.sidebar, height, sizes) >= boardSize(width - sizes.rail, height, sizes)
 		? 'sidebar'
 		: 'rail';
-}
-
-/** The board that `BoardScreen.svelte` draws in a box at least 480 px tall. Keep the two in step. */
-export function boardSize(
-	width: number,
-	height: number,
-	{ rem, panelMin }: Pick<NavigationSizes, 'rem' | 'panelMin'>
-): number {
-	const margin = rem * (width < 600 ? 1 : width >= 1600 ? 2 : 1.5);
-	const gap = rem * 1.5;
-	const frame = rem / 2;
-	const innerWidth = width - 2 * margin;
-	const innerHeight = height - 2 * margin;
-	const available =
-		height >= width
-			? Math.min(innerWidth, innerHeight - gap - panelMin)
-			: Math.min(innerHeight, innerWidth - gap - panelMin);
-	return Math.floor((available - frame) / 8) * 8 + frame;
 }

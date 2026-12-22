@@ -42,3 +42,14 @@ devtools = ["dep:tauri-plugin-mcp-bridge"]
 
 [lints]
 workspace = true
+
+[target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))'.dependencies]
+# Restores the window's size and place (FR-APP-11). Used from Rust only, as above. Not for phones.
+tauri-plugin-window-state = "2"
+
+# These two read the system's text size (FR-ACC-06). Tauri uses the same versions.
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.62", features = ["UI_ViewManagement"] }

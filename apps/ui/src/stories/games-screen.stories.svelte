@@ -58,7 +58,7 @@
 	const onimport = fn();
 	const onexclude = fn();
 	const ondelete = fn();
-	const windows = { small: { width: 960, height: 640 }, phone: { width: 393, height: 780 } };
+	const windows = { small: { width: 960, height: 640 }, phone: { width: 360, height: 640 } };
 
 	const { Story } = defineMeta({
 		title: 'Library/Games',

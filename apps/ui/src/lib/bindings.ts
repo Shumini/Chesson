@@ -36,6 +36,11 @@ export const commands = {
 	whichAreMine: (names: string[], options?: InvokeOptions) => __TAURI_INVOKE<string[]>("which_are_mine", { names }, options),
 	/** Marks a name as the player's, or no longer. */
 	markMyName: (name: string, mine: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("mark_my_name", { name, mine }, options),
+	/**
+	 * How much bigger than normal the system draws text, or nothing where it doesn't say. From then on the page applies
+	 * it, not the webview. Sync, because GTK answers on the main thread only.
+	 */
+	takeOverTextScale: (options?: InvokeOptions) => __TAURI_INVOKE<number | null>("take_over_text_scale", undefined, options),
 };
 
 /** Built-in Tauri events */

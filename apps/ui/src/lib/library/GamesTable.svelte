@@ -98,7 +98,7 @@
 		{me ? 'You' : name === '?' ? 'Unknown' : name}
 	</span>
 	{#if elo !== null}
-		<span class="hidden shrink-0 text-muted-foreground tabular-nums @2xl:inline">{elo}</span>
+		<span class="hidden shrink-0 text-muted-foreground tabular-nums @3xl:inline">{elo}</span>
 	{/if}
 {/snippet}
 
@@ -119,26 +119,26 @@
 			<span class="sr-only">No result</span>
 		{/if}
 	</span>
-	<span role="cell" class="hidden gap-2 truncate @2xl:flex">
+	<span role="cell" class="hidden gap-2 truncate @3xl:flex">
 		{game.speed ? SPEEDS[game.speed] : ''}
 		<span class="text-muted-foreground tabular-nums">
 			{game.timeControl ? formatTimeControl(game.timeControl) : ''}
 		</span>
 	</span>
-	<span role="cell" class="hidden text-right tabular-nums @2xl:block">{game.moves}</span>
-	<span role="cell" class="hidden truncate text-muted-foreground @2xl:block">
+	<span role="cell" class="hidden text-right tabular-nums @3xl:block">{game.moves}</span>
+	<span role="cell" class="hidden truncate text-muted-foreground @3xl:block">
 		{formatSource(game.source)}
 	</span>
 	<span role="cell" class="flex items-center justify-end gap-1">
 		{#if game.excluded}
-			<span class="hidden @2xl:inline" title="Left out of statistics">
+			<span class="hidden @3xl:inline" title="Left out of statistics">
 				<EyeOffIcon class="size-3.5 text-muted-foreground" aria-hidden="true" />
 			</span>
 			<span class="sr-only">Left out of statistics</span>
 		{/if}
 		<Button
 			variant="ghost"
-			size="icon-sm"
+			size="icon-xs"
 			aria-label="Actions for {game.white} – {game.black}"
 			aria-haspopup="menu"
 			aria-expanded={menuOpen && menu?.game.id === game.id}
@@ -152,14 +152,26 @@
 	</span>
 {/snippet}
 
-<ScrollArea bind:viewportRef={viewport} viewportLabel="Games list" class="@container min-h-0 flex-1 text-sm">
-	<div role="table" aria-label="Games" aria-rowcount={total + 1} aria-colcount={COLUMNS.length}>
+<ScrollArea
+	bind:viewportRef={viewport}
+	viewportLabel="Games list"
+	orientation="both"
+	class="@container min-h-list flex-1 text-sm"
+>
+	<!-- With large text on a phone the list is wider than the screen and scrolls sideways. -->
+	<div
+		class="w-max min-w-full"
+		role="table"
+		aria-label="Games"
+		aria-rowcount={total + 1}
+		aria-colcount={COLUMNS.length}
+	>
 		<div role="rowgroup" class="sticky top-0 z-10 bg-background">
 			<div
 				role="row"
 				aria-rowindex={1}
 				bind:offsetHeight={rowHeight}
-				class="grid h-10 grid-cols-games-narrow items-center gap-4 border-b px-4 @2xl:grid-cols-games"
+				class="grid h-9 pointer-coarse:h-12 grid-cols-games-narrow items-center gap-2 border-b px-4 @3xl:gap-4 @3xl:grid-cols-games"
 			>
 				{#each COLUMNS as { name, sort, wide } (name)}
 					{@const sorted = sort !== undefined && sort === list.filters.sort}
@@ -168,7 +180,7 @@
 						aria-sort={sorted ? (list.filters.ascending ? 'ascending' : 'descending') : undefined}
 						class={[
 							'min-w-0',
-							wide && 'hidden @2xl:block',
+							wide && 'hidden @3xl:block',
 							name === 'Moves' && 'text-right',
 							name === 'Actions' && 'sr-only'
 						]}
@@ -176,7 +188,7 @@
 						{#if sort}
 							<button
 								type="button"
-								class="flex h-7 max-w-full items-center gap-1 rounded-sm font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring"
+								class="flex h-7 max-w-full pointer-coarse:min-h-12 pointer-coarse:min-w-12 items-center gap-1 rounded-sm font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring"
 								onclick={() => list.sortBy(sort)}
 							>
 								{name}
@@ -200,7 +212,7 @@
 						role="row"
 						aria-rowindex={index + 2}
 						class={[
-							'grid h-10 grid-cols-games-narrow items-center gap-4 border-b px-4 @2xl:grid-cols-games',
+							'grid h-9 pointer-coarse:h-12 grid-cols-games-narrow items-center gap-2 border-b px-4 @3xl:gap-4 @3xl:grid-cols-games',
 							game?.excluded && 'text-muted-foreground'
 						]}
 					>

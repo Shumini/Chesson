@@ -16,7 +16,7 @@
 	data-slot="card"
 	data-size={size}
 	class={cn(
-		'bg-card text-card-foreground gap-(--card-spacing) overflow-hidden rounded-lg py-(--card-spacing) text-sm shadow-2 card-spacing-6 has-[>img:first-child]:pt-0 data-[size=sm]:card-spacing-4 *:[img:first-child]:rounded-t-lg *:[img:last-child]:rounded-b-lg group/card flex flex-col',
+		'bg-card text-card-foreground gap-(--card-spacing) overflow-hidden rounded-lg py-(--card-spacing) text-sm shadow-2 card-spacing-6 compact:card-spacing-4 has-[>img:first-child]:pt-0 data-[size=sm]:card-spacing-4 *:[img:first-child]:rounded-t-lg *:[img:last-child]:rounded-b-lg group/card flex flex-col',
 		className
 	)}
 	{...restProps}
