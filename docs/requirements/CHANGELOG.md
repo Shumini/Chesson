@@ -10,6 +10,17 @@ Section 3.6 of the requirements sets the rules:
 - **IDs.** An ID is never reused or renumbered. A dropped requirement keeps its row, its statement starts with
   "Withdrawn:" and says why, and the entry here names it.
 
+## 1.3 (2026-12-22)
+
+The project owner approved two additions after a check of the app against
+[Apple's guidelines](https://claude.ai/artifact/B49xgVeE93TFopxLzKBZYA) on 22 December 2026 ("Add both", in the
+project thread). Pull request: PR_LINK.
+
+- New Must requirements, both for phase 1, which now has 162 requirements:
+  - FR-APP-17: a full menu bar on macOS ([#80](https://github.com/Shumini/Chesson/issues/80)).
+  - FR-UI-11: an app icon in the approved style and in each system's format
+    ([#81](https://github.com/Shumini/Chesson/issues/81)).
+
 ## 1.2 (2026-12-22)
 
 The project owner approved the recommended answers of the
