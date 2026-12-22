@@ -222,7 +222,12 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chesson_core::{parse_pgn, position_key};
+    use chesson_core::{PgnGames, position_key};
+
+    fn parse(pgn: &str) -> ParsedGame {
+        let game = PgnGames::new(pgn.as_bytes()).next().unwrap().unwrap();
+        game.parse().unwrap()
+    }
 
     const PGN: &str = "[White \"Alice\"]\n[Black \"Bob\"]\n[WhiteElo \"1500\"]\n[Date \"2026.12.01\"]\n[Result \"1-0\"]\n\n1. e4 e5 2. Nf3 Nc6 1-0\n";
 
@@ -239,7 +244,7 @@ mod tests {
     #[test]
     fn insert_is_idempotent_and_indexed() {
         let mut store = Store::open_in_memory().unwrap();
-        let parsed = parse_pgn(PGN).remove(0).unwrap();
+        let parsed = parse(PGN);
         let g = NewGame {
             source: "pgn",
             source_id: "abc",
@@ -256,18 +261,18 @@ mod tests {
         assert_eq!(games[0].white_elo, Some(1500));
         assert_eq!(games[0].played_on.as_deref(), Some("2026-12-01"));
 
-        let key = position_key(&parsed.moves[3].fen_after).unwrap();
+        let key = position_key(&parsed.fen_at(4).unwrap()).unwrap();
         assert_eq!(store.games_reaching(key).unwrap(), vec![id]);
     }
 
     #[test]
     fn start_positions_are_indexed() {
         let mut store = Store::open_in_memory().unwrap();
-        let standard = parse_pgn(PGN).remove(0).unwrap();
+        let standard = parse(PGN);
         let from_fen_pgn = "[FEN \"4k3/8/8/8/8/8/8/4K2R w K - 0 1\"]\n[SetUp \"1\"]\n\n1. O-O *\n";
-        let from_fen = parse_pgn(from_fen_pgn).remove(0).unwrap();
+        let from_fen = parse(from_fen_pgn);
         let empty_pgn = "[Event \"No moves\"]\n\n*\n";
-        let empty = parse_pgn(empty_pgn).remove(0).unwrap();
+        let empty = parse(empty_pgn);
         let mut insert = |source_id, pgn, parsed| {
             let g = NewGame {
                 source: "pgn",
