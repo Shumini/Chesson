@@ -13,20 +13,23 @@ impl ParsedGame {
 
 /// As [`ParsedGame::time_spent`], from the parts of a stored game: the clock after each half-move.
 pub fn time_spent(time_control: Option<&str>, clocks: &[Option<u64>]) -> Vec<Option<u64>> {
-    let control = time_control.and_then(TimeControl::parse);
+    let stages = time_control.and_then(parse_stages);
     let spent = |ply: usize, now: u64| {
-        let control = control?;
+        let stages = stages.as_ref()?;
+        let first = stages.first()?;
         let Some(previous) = ply.checked_sub(2) else {
             // On Lichess the clock doesn't run on the first move, and no time is added for it either.
-            if now == control.base_ms {
+            if now == first.base_ms {
                 return Some(0);
             }
-            return difference(control.base_ms + control.increment_ms, now);
+            return difference(first.base_ms + first.increment_ms, now);
         };
-        if control.per_move {
-            return difference(control.base_ms, now);
+        if first.moves == Some(1) {
+            // Correspondence chess: the full time is given again for every move.
+            return difference(first.base_ms, now);
         }
-        difference((*clocks.get(previous)?)? + control.increment_ms, now)
+        let increment_ms = increment_at(stages, ply / 2 + 1)?;
+        difference((*clocks.get(previous)?)?.checked_add(increment_ms)?, now)
     };
     clocks
         .iter()
@@ -40,34 +43,56 @@ fn difference(before: u64, now: u64) -> Option<u64> {
     (now <= before.saturating_add(1000)).then(|| before.saturating_sub(now))
 }
 
-/// The first stage of a PGN `TimeControl` tag.
+/// One stage of a PGN `TimeControl` tag.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct TimeControl {
+struct Stage {
+    /// How many moves it lasts, or `None` for the rest of the game.
+    moves: Option<usize>,
     base_ms: u64,
     increment_ms: u64,
-    /// The full time is given again for every move, as in correspondence chess.
-    per_move: bool,
 }
 
-impl TimeControl {
-    /// Reads `300`, `180+2`, `40/7200:3600` or `1/259200`.
-    fn parse(tag: &str) -> Option<Self> {
-        let first = tag.split(':').next()?.trim();
-        let (moves, time) = first
-            .split_once('/')
-            .map_or((None, first), |(moves, time)| (Some(moves), time));
-        let (base, increment) = time.split_once('+').unwrap_or((time, "0"));
-        // A year is more than any time control, and keeps the sums far from overflow.
-        let ms = |seconds: &str| {
-            let seconds: u32 = seconds.parse().ok()?;
-            (seconds <= 366 * 24 * 3600).then(|| u64::from(seconds) * 1000)
-        };
-        Some(Self {
-            base_ms: ms(base)?,
-            increment_ms: ms(increment)?,
-            per_move: moves == Some("1"),
+/// Reads `300`, `180+2`, `40/7200:3600` or `1/259200`.
+fn parse_stages(tag: &str) -> Option<Vec<Stage>> {
+    // A year is more than any time control, and keeps the sums far from overflow.
+    let ms = |seconds: &str| {
+        let seconds: u32 = seconds.parse().ok()?;
+        (seconds <= 366 * 24 * 3600).then(|| u64::from(seconds) * 1000)
+    };
+    tag.split(':')
+        .map(|stage| {
+            let (moves, time) = match stage.trim().split_once('/') {
+                Some((moves, time)) => (Some(moves.parse().ok()?), time),
+                None => (None, stage.trim()),
+            };
+            let (base, increment) = time.split_once('+').unwrap_or((time, "0"));
+            Some(Stage {
+                moves,
+                base_ms: ms(base)?,
+                increment_ms: ms(increment)?,
+            })
         })
+        .collect()
+}
+
+/// The time added after a player's move with this number. `None` around the change to the next stage: its time is
+/// added on one move or the next, and nobody can tell which part of it was used. Also `None` after the last stage.
+fn increment_at(stages: &[Stage], number: usize) -> Option<u64> {
+    let mut end = 0_usize;
+    for stage in stages {
+        let start = end;
+        let Some(moves) = stage.moves else {
+            return (start == 0 || number > start + 1).then_some(stage.increment_ms);
+        };
+        end = start.checked_add(moves)?;
+        if number < end {
+            return (start == 0 || number > start + 1).then_some(stage.increment_ms);
+        }
+        if number == end {
+            return None;
+        }
     }
+    None
 }
 
 #[cfg(test)]
@@ -104,6 +129,12 @@ mod tests {
     }
 
     #[test]
+    fn absurd_clocks_are_not_added_up() {
+        let clocks = [Some(u64::MAX), None, Some(1)];
+        assert_eq!(time_spent(Some("60+1"), &clocks), [None, None, None]);
+    }
+
+    #[test]
     fn time_controls_are_read_as_sites_write_them() {
         // Lichess: the first moves are free. Then White thinks 5 s, Black loses to rounding.
         assert_eq!(
@@ -115,10 +146,21 @@ mod tests {
             spent("1/259200", &[259_000, 259_200, 200_000, 100]),
             [Some(200), Some(0), Some(59_200), Some(259_100)]
         );
-        // The second stage adds an hour, and nobody can tell which part of it was used.
+        // The second stage adds an hour and an increment after move 2. How much of the hour went on moves 2 and 3
+        // is unknown.
+        let clocks = [7000, 7000, 6900, 6900, 10_000, 10_000, 9985, 10_020];
         assert_eq!(
-            spent("40/7200:3600", &[7000, 7000, 3700, 9000]),
-            [Some(200), Some(200), Some(3300), None]
+            spent("2/7200:3600+30", &clocks),
+            [
+                Some(200),
+                Some(200),
+                None,
+                None,
+                None,
+                None,
+                Some(45),
+                Some(10)
+            ]
         );
         for unknown in ["-", "?", "", "blitz", "99999999999+1"] {
             assert_eq!(spent(unknown, &[60, 60]), [None, None], "{unknown}");

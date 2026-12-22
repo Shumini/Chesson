@@ -21,7 +21,9 @@ fn insert(store: &mut Store, pgn: &str) -> Inserted {
 fn insert_new(store: &mut Store, pgn: &str) -> i64 {
     match insert(store, pgn) {
         Inserted::New(id) => id,
-        Inserted::AlreadyPresent(id) => panic!("same as game {id}: {pgn}"),
+        Inserted::AlreadyPresent(id) | Inserted::Continued(id) => {
+            panic!("same as game {id}: {pgn}")
+        }
     }
 }
 
@@ -192,6 +194,71 @@ fn a_stored_game_takes_over_the_id_of_its_copy() {
     insert_new(&mut store, &with_id("AAAAAAA2"));
 }
 
+// Verifies: FR-IMP-08
+#[test]
+fn a_copy_matches_the_game_with_its_start_time_first() {
+    let game = |tags: &str| format!("{tags}[UTCDate \"2026.12.01\"]\n\n1. e4 e5 *");
+    let mut store = Store::open_in_memory().unwrap();
+    insert_new(
+        &mut store,
+        &game("[Site \"https://lichess.org/AAAAAAA1\"]\n"),
+    );
+    let second = insert_new(
+        &mut store,
+        &game("[Site \"https://lichess.org/AAAAAAA2\"]\n[UTCTime \"13:00:00\"]\n"),
+    );
+    let copy = game("[UTCTime \"13:00:00\"]\n");
+    assert_eq!(insert(&mut store, &copy), Inserted::AlreadyPresent(second));
+}
+
+// Verifies: FR-IMP-08
+#[test]
+fn what_little_is_known_of_the_date_tells_games_apart() {
+    let mut store = Store::open_in_memory().unwrap();
+    let game = |date: &str| format!("[Date \"{date}\"]\n\n1. e4 e5 1/2-1/2");
+    insert_new(&mut store, &game("1987.??.??"));
+    insert_new(&mut store, &game("1991.??.??"));
+    let id = insert_new(&mut store, &game("????.??.??"));
+    assert_eq!(
+        insert(&mut store, "1. e4 e5 1/2-1/2"),
+        Inserted::AlreadyPresent(id)
+    );
+}
+
+// Verifies: FR-IMP-08
+#[test]
+fn an_unfinished_game_is_continued() {
+    let mut store = Store::open_in_memory().unwrap();
+    let game = |moves: &str| format!("[Site \"https://lichess.org/AAAAAAA1\"]\n\n{moves}");
+    let id = insert_new(&mut store, &game("1. e4 e5 *"));
+    let other_moves = insert(&mut store, &game("1. d4 d5 2. c4 1-0"));
+    assert_eq!(other_moves, Inserted::AlreadyPresent(id));
+    let finished = game("1. e4 e5 2. Nf3 {[%clk 0:01:00]} 1-0");
+    assert_eq!(insert(&mut store, &finished), Inserted::Continued(id));
+    assert_eq!(insert(&mut store, &finished), Inserted::AlreadyPresent(id));
+    assert_eq!(
+        insert(&mut store, &game("1. e4 e5 *")),
+        Inserted::AlreadyPresent(id)
+    );
+    let games = store.recent_games(10).unwrap();
+    assert_eq!(games.len(), 1);
+    assert_eq!((games[0].ply_count, games[0].result.as_str()), (3, "1-0"));
+    assert_eq!(store.clocks(id).unwrap(), [None, None, Some(60_000)]);
+}
+
+// Verifies: FR-IMP-12
+#[test]
+fn clocks_are_added_from_a_later_copy() {
+    let mut store = Store::open_in_memory().unwrap();
+    let id = insert_new(&mut store, "1. e4 e5 1-0");
+    let with_clocks = "[TimeControl \"60\"]\n\n1. e4 {[%clk 0:00:59]} e5 1-0";
+    assert_eq!(
+        insert(&mut store, with_clocks),
+        Inserted::AlreadyPresent(id)
+    );
+    assert_eq!(store.clocks(id).unwrap(), [Some(59_000), None]);
+}
+
 #[test]
 fn a_failed_batch_stores_nothing() {
     let mut store = Store::open_in_memory().unwrap();
@@ -250,12 +317,14 @@ fn a_write_and_a_read_at_the_same_time_both_succeed() {
 #[test]
 fn a_new_library_can_be_opened_by_many_at_once() {
     let dir = TempDir::new("open-together");
-    let path = dir.0.join("profile.sqlite");
-    std::thread::scope(|scope| {
-        for _ in 0..8 {
-            scope.spawn(|| Store::open(&path).unwrap());
-        }
-    });
+    for round in 0..20 {
+        let path = dir.0.join(format!("{round}.sqlite"));
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| Store::open(&path).unwrap());
+            }
+        });
+    }
 }
 
 #[test]
@@ -331,6 +400,24 @@ mod migrations {
 
     // Verifies: FR-DAT-07
     #[test]
+    fn connections_that_migrate_together_keep_the_old_backup() {
+        let dir = TempDir::new("migrate-together");
+        let path = library(&dir);
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| open(&path, &[NEXT]).unwrap());
+            }
+        });
+        let version = migrate::STEPS.len();
+        let backup = dir.0.join(format!("backups/profile-v{version}.sqlite"));
+        assert_eq!(
+            Store::open(backup).unwrap().schema_version().unwrap(),
+            version
+        );
+    }
+
+    // Verifies: FR-DAT-07
+    #[test]
     fn a_failed_migration_leaves_the_library_as_it_was() {
         let orphan = "INSERT INTO game_positions (game_id, ply, key) VALUES (99, 0, 0);";
         for (name, failing) in [
@@ -369,11 +456,17 @@ mod migrations {
         drop(open(&path, &[NEXT]).unwrap());
         assert!(matches!(Store::open(&path), Err(StoreError::TooNew { .. })));
 
-        let other = dir.0.join("other.sqlite");
-        Connection::open(&other)
-            .unwrap()
-            .execute_batch("CREATE TABLE theirs (x);")
-            .unwrap();
-        assert!(matches!(Store::open(&other), Err(StoreError::NotAProfile)));
+        for version in [0, 1, 7] {
+            let other = dir.0.join(format!("other-{version}.sqlite"));
+            Connection::open(&other)
+                .unwrap()
+                .execute_batch(&format!(
+                    "CREATE TABLE theirs (x); PRAGMA user_version = {version};"
+                ))
+                .unwrap();
+            let before = std::fs::read(&other).unwrap();
+            assert!(matches!(Store::open(&other), Err(StoreError::NotAProfile)));
+            assert_eq!(std::fs::read(&other).unwrap(), before);
+        }
     }
 }

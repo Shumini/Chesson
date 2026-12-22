@@ -8,11 +8,13 @@ mod migrate;
 
 use std::{
     path::{Path, PathBuf},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use chesson_core::ParsedGame;
-use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
+use rusqlite::{
+    Connection, ErrorCode, OptionalExtension, Transaction, TransactionBehavior, params,
+};
 use serde::Serialize;
 use thiserror::Error;
 
@@ -96,7 +98,9 @@ pub struct GameSummary {
 pub enum Inserted {
     /// The game was stored under this new row id.
     New(i64),
-    /// The game was already stored, under this row id; nothing changed.
+    /// An unfinished copy was stored under this row id. It now has the new moves and result.
+    Continued(i64),
+    /// The game was already stored, under this row id.
     AlreadyPresent(i64),
 }
 
@@ -130,8 +134,7 @@ impl Store {
         conn.busy_timeout(BUSY_TIMEOUT)?;
         // First, so that a file that isn't ours is refused before anything in it changes.
         migrate::migrate(&mut conn, path, steps)?;
-        conn.pragma_update(None, "journal_mode", "WAL")?;
-        conn.pragma_update(None, "foreign_keys", "ON")?;
+        use_wal(&conn)?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         Ok(Self { conn })
     }
@@ -167,53 +170,129 @@ impl Store {
         let p = game.parsed;
         let identity = Identity::of(p);
         if let Some(id) = Self::find_same(tx, &identity)? {
-            // A copy with an id or a start time tells the stored game apart from others from now on.
-            tx.prepare_cached(
-                "UPDATE games SET site_id = coalesce(site_id, ?2), started_at = coalesce(started_at, ?3)
-                 WHERE id = ?1 AND (site_id IS NULL OR started_at IS NULL)",
-            )?
-            .execute(params![id, identity.site_id, identity.started_at])?;
+            if Self::continues(tx, id, p)? {
+                Self::write_game(tx, Some(id), game, &identity)?;
+                return Ok(Inserted::Continued(id));
+            }
+            Self::complete(tx, id, p, &identity)?;
             return Ok(Inserted::AlreadyPresent(id));
         }
+        Ok(Inserted::New(Self::write_game(tx, None, game, &identity)?))
+    }
+
+    /// Writes a game and its positions, over the game with this id or as a new one. Returns the game's id.
+    fn write_game(
+        tx: &Transaction<'_>,
+        id: Option<i64>,
+        game: &NewGame<'_>,
+        identity: &Identity,
+    ) -> Result<i64, StoreError> {
+        let p = game.parsed;
         let elo = |name: &str| p.header(name).and_then(|v| v.parse::<i64>().ok());
-        tx.prepare_cached(
-            "INSERT INTO games (source, site_id, content_key, white, black, white_elo, black_elo, result, time_control, played_on, started_at, eco, start_fen, pgn, ply_count)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
-        )?
-        .execute(params![
-            game.source,
-            identity.site_id,
-            identity.content_key,
-            p.header("White").unwrap_or("?"),
-            p.header("Black").unwrap_or("?"),
-            elo("WhiteElo"),
-            elo("BlackElo"),
-            p.result,
-            p.header("TimeControl"),
-            identity::played_on(p),
-            identity.started_at,
-            p.header("ECO"),
-            p.start_fen,
-            game.pgn,
-            i64::try_from(p.moves.len()).unwrap_or(i64::MAX),
-        ])?;
-        let id = tx.last_insert_rowid();
+        let id: i64 = tx
+            .prepare_cached(
+                "INSERT INTO games (id, source, site_id, content_key, white, black, white_elo, black_elo, result, time_control, played_on, started_at, eco, start_fen, pgn, ply_count)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
+                 ON CONFLICT (id) DO UPDATE SET
+                    source = excluded.source, site_id = coalesce(excluded.site_id, site_id),
+                    content_key = excluded.content_key, white = excluded.white, black = excluded.black,
+                    white_elo = excluded.white_elo, black_elo = excluded.black_elo, result = excluded.result,
+                    time_control = excluded.time_control, played_on = excluded.played_on,
+                    started_at = coalesce(excluded.started_at, started_at), eco = excluded.eco,
+                    start_fen = excluded.start_fen, pgn = excluded.pgn, ply_count = excluded.ply_count
+                 RETURNING id",
+            )?
+            .query_row(
+                params![
+                    id,
+                    game.source,
+                    identity.site_id,
+                    identity.content_key,
+                    p.header("White").unwrap_or("?"),
+                    p.header("Black").unwrap_or("?"),
+                    elo("WhiteElo"),
+                    elo("BlackElo"),
+                    p.result,
+                    p.header("TimeControl"),
+                    identity::played_on(p),
+                    identity.started_at,
+                    p.header("ECO"),
+                    p.start_fen,
+                    game.pgn,
+                    i64::try_from(p.moves.len()).unwrap_or(i64::MAX),
+                ],
+                |r| r.get(0),
+            )?;
         let mut stmt = tx.prepare_cached(
-            "INSERT INTO game_positions (game_id, ply, key, clock_ms) VALUES (?1, ?2, ?3, ?4)",
+            "INSERT OR REPLACE INTO game_positions (game_id, ply, key, clock_ms) VALUES (?1, ?2, ?3, ?4)",
         )?;
-        // Ply 0 is the start position, so games can be found from it too, once positions can be searched.
-        let start = std::iter::once((p.start_key, None));
-        let moves = p.moves.iter().map(|m| (m.key_after, m.clock_ms));
-        for (ply, (key, clock_ms)) in start.chain(moves).enumerate() {
-            // SQLite integers are signed; store the key's bits unchanged.
+        for (ply, (key, clock_ms)) in positions(p).enumerate() {
             stmt.execute(params![
                 id,
                 i64::try_from(ply).unwrap_or(i64::MAX),
-                key.cast_signed(),
-                clock_ms.and_then(|ms| i64::try_from(ms).ok()),
+                key,
+                clock_ms
             ])?;
         }
-        Ok(Inserted::New(id))
+        Ok(id)
+    }
+
+    /// Whether the stored game has no result yet, and this one goes on from its last move or ends it.
+    fn continues(tx: &Transaction<'_>, id: i64, game: &ParsedGame) -> Result<bool, StoreError> {
+        let result: String = tx
+            .prepare_cached("SELECT result FROM games WHERE id = ?1")?
+            .query_row([id], |r| r.get(0))?;
+        if result != "*" {
+            return Ok(false);
+        }
+        let stored: Vec<i64> = tx
+            .prepare_cached("SELECT key FROM game_positions WHERE game_id = ?1 ORDER BY ply")?
+            .query_map([id], |r| r.get(0))?
+            .collect::<Result<_, _>>()?;
+        let adds = game.moves.len() + 1 > stored.len() || game.result != "*";
+        let mut keys = positions(game).map(|(key, _)| key);
+        Ok(adds && stored.into_iter().all(|key| keys.next() == Some(key)))
+    }
+
+    /// Adds to a stored game what only this copy of it knows: its id and start time, which tell it apart from
+    /// others from now on, and its clocks.
+    fn complete(
+        tx: &Transaction<'_>,
+        id: i64,
+        game: &ParsedGame,
+        identity: &Identity,
+    ) -> Result<(), StoreError> {
+        tx.prepare_cached(
+            "UPDATE games SET site_id = coalesce(site_id, ?2), started_at = coalesce(started_at, ?3)
+             WHERE id = ?1 AND (site_id IS NULL OR started_at IS NULL)",
+        )?
+        .execute(params![id, identity.site_id, identity.started_at])?;
+        if game.moves.iter().all(|ply| ply.clock_ms.is_none()) {
+            return Ok(());
+        }
+        let lacks_clocks = tx
+            .prepare_cached(
+                "SELECT 1 FROM games WHERE id = ?1 AND content_key = ?2 AND NOT EXISTS
+                 (SELECT 1 FROM game_positions WHERE game_id = ?1 AND clock_ms IS NOT NULL)",
+            )?
+            .exists(params![id, identity.content_key])?;
+        if lacks_clocks {
+            tx.prepare_cached(
+                "UPDATE games SET time_control = coalesce(?2, time_control) WHERE id = ?1",
+            )?
+            .execute(params![id, game.header("TimeControl")])?;
+            let mut stmt = tx.prepare_cached(
+                "UPDATE game_positions SET clock_ms = ?3 WHERE game_id = ?1 AND ply = ?2",
+            )?;
+            for (ply, (_, clock_ms)) in positions(game).enumerate() {
+                stmt.execute(params![
+                    id,
+                    i64::try_from(ply).unwrap_or(i64::MAX),
+                    clock_ms
+                ])?;
+            }
+        }
+        Ok(())
     }
 
     /// The stored game that is the same as this one, if any.
@@ -232,7 +311,7 @@ impl Store {
                 "SELECT id FROM games WHERE content_key = ?1
                  AND (site_id IS NULL OR ?2 IS NULL)
                  AND (started_at IS NULL OR ?3 IS NULL OR started_at = ?3)
-                 ORDER BY id LIMIT 1",
+                 ORDER BY started_at IS ?3 DESC, id LIMIT 1",
             )?
             .query_row(
                 params![game.content_key, game.site_id, game.started_at],
@@ -279,6 +358,33 @@ impl Store {
             })
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
+    }
+}
+
+/// Key and clock of each position of the main line, as SQLite stores them. Position 0 is the start position, so games
+/// can be found from it too, once positions can be searched.
+fn positions(game: &ParsedGame) -> impl Iterator<Item = (i64, Option<i64>)> + '_ {
+    let start = std::iter::once((game.start_key.cast_signed(), None));
+    start.chain(game.moves.iter().map(|ply| {
+        let clock = ply.clock_ms.and_then(|ms| i64::try_from(ms).ok());
+        (ply.key_after.cast_signed(), clock)
+    }))
+}
+
+/// Switches the file to a write-ahead log, which lets reads go on during a write. SQLite doesn't wait for other
+/// connections here, whatever the busy timeout says.
+fn use_wal(conn: &Connection) -> rusqlite::Result<()> {
+    let started = Instant::now();
+    loop {
+        match conn.pragma_update(None, "journal_mode", "WAL") {
+            Err(e)
+                if e.sqlite_error_code() == Some(ErrorCode::DatabaseBusy)
+                    && started.elapsed() < BUSY_TIMEOUT =>
+            {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            result => return result,
+        }
     }
 }
 

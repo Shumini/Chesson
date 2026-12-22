@@ -19,7 +19,7 @@ impl Identity {
         for name in ["White", "Black"] {
             key.field(plain_name(game.header(name).unwrap_or("?")).as_bytes());
         }
-        key.field(played_on(game).unwrap_or_default().as_bytes());
+        key.field(date(game).unwrap_or_default().as_bytes());
         key.field(&game.start_key.to_le_bytes());
         for ply in &game.moves {
             key.field(ply.uci.as_bytes());
@@ -32,6 +32,17 @@ impl Identity {
     }
 }
 
+/// As much of the date as is known, such as `1987-??-??`.
+fn date(game: &ParsedGame) -> Option<String> {
+    played_on(game).or_else(|| {
+        ["UTCDate", "Date"]
+            .iter()
+            .filter_map(|tag| game.header(tag))
+            .find(|date| date.contains(|c: char| c.is_ascii_digit()))
+            .map(plain_date)
+    })
+}
+
 /// The date the game was played, `YYYY-MM-DD`, when it is fully known.
 pub(crate) fn played_on(game: &ParsedGame) -> Option<String> {
     ["UTCDate", "Date"]
@@ -39,8 +50,12 @@ pub(crate) fn played_on(game: &ParsedGame) -> Option<String> {
         .find_map(|tag| iso_date(game.header(tag)?))
 }
 
+fn plain_date(tag: &str) -> String {
+    tag.trim().replace(['.', '/'], "-")
+}
+
 fn iso_date(tag: &str) -> Option<String> {
-    let date = tag.trim().replace(['.', '/'], "-");
+    let date = plain_date(tag);
     has_shape(&date, "0000-00-00").then_some(date)
 }
 
@@ -73,14 +88,10 @@ fn plain_name(name: &str) -> String {
 }
 
 fn site_id(game: &ParsedGame) -> Option<String> {
-    ["Site", "Link", "GameId"]
+    // A bare `GameId` tag doesn't say which site or program numbered the game.
+    ["Site", "Link"]
         .iter()
         .find_map(|tag| site_id_in_url(game.header(tag)?))
-        .or_else(|| {
-            // Lichess also writes the bare id.
-            let id = game.header("GameId")?;
-            is_lichess_id(id).then(|| format!("lichess:{id}"))
-        })
 }
 
 fn site_id_in_url(url: &str) -> Option<String> {
@@ -99,9 +110,10 @@ fn site_id_in_url(url: &str) -> Option<String> {
             is_lichess_id(id).then(|| format!("lichess:{id}"))
         }
         // Live and daily games are numbered separately.
-        ("chess.com", [.., kind @ ("live" | "daily"), id])
-            if !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) =>
-        {
+        (
+            "chess.com",
+            ["game", kind @ ("live" | "daily"), id] | [kind @ ("live" | "daily"), "game", id],
+        ) if !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) => {
             Some(format!("chesscom:{kind}/{id}"))
         }
         _ => None,
@@ -158,7 +170,10 @@ mod tests {
                 "https://www.chess.com/game/live/123",
                 Some("chesscom:live/123"),
             ),
-            ("https://www.chess.com/live/game/123", None),
+            (
+                "https://www.chess.com/live/game/123",
+                Some("chesscom:live/123"),
+            ),
             (
                 "https://www.chess.com/game/daily/123?x=1",
                 Some("chesscom:daily/123"),

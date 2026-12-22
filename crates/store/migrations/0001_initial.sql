@@ -1,3 +1,6 @@
+-- Marks the file as a Chesson library (migrate.rs).
+PRAGMA application_id = 0x4368736e;
+
 -- One row per game, whatever it was imported from. The store decides what counts as the same game (identity.rs).
 CREATE TABLE games (
     id           INTEGER PRIMARY KEY,

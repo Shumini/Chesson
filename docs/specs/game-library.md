@@ -58,11 +58,19 @@ storage that online import, review and Today build on.
 
 The first rule that applies decides.
 
-1. Both carry a game ID (the `Site`, `Link` or `GameId` tag, or the API): same site and ID, same game;
-   different IDs, different games.
+1. Both carry a game ID (a Lichess or Chess.com link in the `Site` or `Link` tag): same site and ID, same game;
+   different IDs, different games. A bare `GameId` tag doesn't count, because other programs number games too.
 2. Both have a UTC start time and the times differ: different games.
 3. Otherwise they are the same when players, date, start position and main-line moves all match. Names ignore case
    and spacing, and "Last, First" equals "First Last". The date is `UTCDate`, or `Date` when that is missing.
+
+The date in rule 3 is as much of it as the PGN has, so `1987.??.??` and `1991.??.??` differ.
+
+What happens to a copy of a stored game:
+
+- If the stored game has no result and the copy goes on from its last move, the copy replaces it. That covers
+  correspondence games imported while they were still being played.
+- Otherwise the stored game stays, and takes over the ID, start time and clocks if only the copy has them.
 
 So two quick draws with the same moves on one evening stay two games, and a game re-exported without its ID is still
 recognised. A single unique index cannot express rule 1, so the store decides inside the insert transaction.
