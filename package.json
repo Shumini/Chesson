@@ -18,6 +18,7 @@
 		"req:check": "node tools/requirements/src/cli.ts check",
 		"req:check-pr": "node tools/requirements/src/cli.ts check-pr",
 		"req:report": "node tools/requirements/src/cli.ts report",
+		"deps:age": "node tools/supply-chain/src/cli.ts",
 		"format": "prettier --write .",
 		"format:check": "prettier --check ."
 	},
