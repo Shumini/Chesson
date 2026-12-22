@@ -69,7 +69,8 @@ While fixing failures, re-run only the failing crate or test file; run the full 
 ## Conventions
 
 - Rust: edition 2024, `clippy::pedantic`, `unwrap`/`expect` only in tests, errors via `thiserror`, `pub(crate)`
-  unless something truly is public API.
+  unless something truly is public API. Every public item, field and variant has a doc comment (`missing_docs`);
+  `cargo doc` must build without warnings.
 - Svelte 5 runes only (`$state`, `$derived`, `$props`, `$effect`); no legacy `export let` or stores for local state.
 - Imports inside the UI use `#lib/...` with explicit `.ts`/`.svelte` extensions.
 - Conventional Commits (`feat:`, `fix:`, `ci:`, `docs:`, `refactor:`, `test:`, `chore:`), small PRs, one slice each.

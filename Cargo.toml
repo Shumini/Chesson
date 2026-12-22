@@ -53,9 +53,10 @@ thiserror = "2.0.21"
 tokio = { version = "1.54.2", features = ["process", "io-util", "rt", "macros", "sync", "time"] }
 tracing = "0.1.45"
 
-# missing_docs is not on yet: https://github.com/Shumini/Chesson/issues/20
 [workspace.lints.rust]
 unsafe_code = "forbid"
+# Every public item is documented (NFR-MNT-04). CI turns warnings into errors.
+missing_docs = "warn"
 missing_debug_implementations = "warn"
 unreachable_pub = "warn"
 

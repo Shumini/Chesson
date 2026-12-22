@@ -14,14 +14,19 @@ use crate::uci::{Bound, EngineLine, Info, parse_line};
 /// What can go wrong while driving an engine.
 #[derive(Debug, Error)]
 pub enum EngineError {
+    /// The engine process could not be started.
     #[error("could not start engine: {0}")]
     Spawn(#[source] std::io::Error),
+    /// Reading from or writing to the engine failed.
     #[error("engine I/O failed: {0}")]
     Io(#[from] std::io::Error),
+    /// The engine did not answer the named command before its deadline.
     #[error("engine did not answer `{0}` in time")]
     Timeout(&'static str),
+    /// The engine's output ended, usually because the process exited.
     #[error("engine closed its output unexpectedly")]
     Closed,
+    /// A FEN, option name or option value contains a line break, which would break the UCI protocol.
     #[error("invalid input for the engine: {0}")]
     InvalidInput(String),
 }
@@ -29,8 +34,11 @@ pub enum EngineError {
 /// Identity reported by the engine during the handshake.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct EngineInfo {
+    /// From `id name`.
     pub name: String,
+    /// From `id author`.
     pub author: String,
+    /// Names of the options the engine advertises with `option name`.
     pub options: Vec<String>,
 }
 
@@ -38,8 +46,11 @@ pub struct EngineInfo {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", content = "value", rename_all = "camelCase")]
 pub enum Limit {
+    /// Search to this depth in plies (`go depth`).
     Depth(u32),
+    /// Search for this many milliseconds (`go movetime`).
     MoveTimeMs(u64),
+    /// Search this many nodes (`go nodes`).
     Nodes(u64),
 }
 
@@ -65,6 +76,7 @@ impl Limit {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchResult {
+    /// The engine's `bestmove` in UCI notation, or `None` when it has no move (mate or stalemate).
     pub best_move: Option<String>,
     /// Lines ordered by `multipv` rank, best first.
     pub lines: Vec<Info>,

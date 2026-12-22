@@ -73,11 +73,17 @@ pub fn move_accuracy(win_before: f64, win_after: f64) -> f64 {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Label {
+    /// The engine's best move, or a loss under 0.5 win-probability points.
     Best,
+    /// Lost less than [`Thresholds::excellent`].
     Excellent,
+    /// Lost less than [`Thresholds::good`].
     Good,
+    /// Lost less than [`Thresholds::inaccuracy`].
     Inaccuracy,
+    /// Lost less than [`Thresholds::blunder`].
     Mistake,
+    /// Lost [`Thresholds::blunder`] or more.
     Blunder,
 }
 
@@ -87,13 +93,18 @@ pub enum Label {
 /// larger is a Blunder.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Thresholds {
+    /// Losses below this are Excellent.
     pub excellent: f64,
+    /// Losses below this are Good.
     pub good: f64,
+    /// Losses below this are an Inaccuracy.
     pub inaccuracy: f64,
+    /// Losses below this are a Mistake; this or more is a Blunder.
     pub blunder: f64,
 }
 
 impl Thresholds {
+    /// The thresholds of scoring version 1, as published in `docs/spec/scoring.md`.
     pub const V1: Self = Self {
         excellent: 2.0,
         good: 5.0,
@@ -133,7 +144,9 @@ pub struct MoveVerdict {
     pub win_before: f64,
     /// Mover's win probability after the move.
     pub win_after: f64,
+    /// Accuracy of the move, 0 to 100 ([`move_accuracy`]).
     pub accuracy: f64,
+    /// The label the loss earns under the thresholds used.
     pub label: Label,
 }
 
@@ -163,7 +176,9 @@ pub fn judge_move(
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GameAccuracy {
+    /// White's accuracy, 0 to 100, or `None` if White made no move.
     pub white: Option<f64>,
+    /// Black's accuracy, 0 to 100, or `None` if Black made no move.
     pub black: Option<f64>,
 }
 

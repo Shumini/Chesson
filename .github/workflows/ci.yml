@@ -60,6 +60,12 @@ jobs:
       - name: Clippy with the dev-only inspection bridge (devtools feature)
         if: runner.os == 'Linux'
         run: cargo clippy -p chesson-desktop --features devtools --all-targets --locked
+      # Verifies: NFR-MNT-04
+      - name: Public API documented (missing_docs) and rustdoc builds without warnings
+        if: runner.os == 'Linux'
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --workspace --no-deps --all-features --locked
       - run: cargo test --workspace --locked
       - name: Generated TypeScript bindings are up to date
         if: runner.os == 'Linux'

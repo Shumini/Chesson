@@ -20,27 +20,40 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
     ])
 }
 
-/// Start the desktop (or mobile) app.
-///
-/// # Panics
-/// Panics if Tauri cannot create the main window, which leaves nothing to recover.
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
-pub fn run() {
-    let builder = specta_builder();
-    let tauri_builder = tauri::Builder::default();
-    #[cfg(all(feature = "devtools", debug_assertions))]
-    let tauri_builder = tauri_builder.plugin(devtools::plugin());
-    #[allow(clippy::expect_used)]
-    tauri_builder
-        .invoke_handler(builder.invoke_handler())
-        .setup(move |app| {
-            builder.mount_events(app)?;
-            #[cfg(all(feature = "devtools", debug_assertions))]
-            devtools::grant_permissions(app)?;
-            Ok(())
-        })
-        .run(tauri::generate_context!())
-        .expect("failed to run Chesson");
+pub use entry::run;
+
+/// Where the app starts. `run` has a module of its own because on iOS, `tauri::mobile_entry_point` adds a
+/// `start_app` function beside it without a doc comment, which `missing_docs` would reject.
+#[cfg_attr(
+    target_os = "ios",
+    allow(
+        missing_docs,
+        reason = "tauri::mobile_entry_point generates an undocumented `start_app`"
+    )
+)]
+pub mod entry {
+    /// Start the desktop (or mobile) app.
+    ///
+    /// # Panics
+    /// Panics if Tauri cannot create the main window, which leaves nothing to recover.
+    #[cfg_attr(mobile, tauri::mobile_entry_point)]
+    pub fn run() {
+        let builder = super::specta_builder();
+        let tauri_builder = tauri::Builder::default();
+        #[cfg(all(feature = "devtools", debug_assertions))]
+        let tauri_builder = tauri_builder.plugin(super::devtools::plugin());
+        #[allow(clippy::expect_used)]
+        tauri_builder
+            .invoke_handler(builder.invoke_handler())
+            .setup(move |app| {
+                builder.mount_events(app)?;
+                #[cfg(all(feature = "devtools", debug_assertions))]
+                super::devtools::grant_permissions(app)?;
+                Ok(())
+            })
+            .run(tauri::generate_context!())
+            .expect("failed to run Chesson");
+    }
 }
 
 #[cfg(test)]

@@ -20,6 +20,7 @@ check:
     cargo fmt --all -- --check
     cargo clippy --workspace --all-targets -- -D warnings
     cargo clippy -p chesson-desktop --features devtools --all-targets -- -D warnings
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features
     cargo test --workspace
     pnpm format:check
     pnpm check
