@@ -39,9 +39,9 @@ storage that online import, review and Today build on.
 | FR-DAT-07 | A forced migration failure leaves the database untouched | Failing migration on a copy of a version 1 file |
 | FR-DAT-09 | One SQLite file holds the profile | Files in the app-data folder after an import |
 | FR-APP-14 | Undo restores a deleted game | Delete, undo and compare every row |
-| NFR-FUNC-03 | 1,000,000 Lichess games round-trip | Monthly run on the Lichess database; a file per program on every pull request |
+| NFR-FUNC-03 | 1,000,000 Lichess games round-trip | The `Lichess soak` workflow, monthly and when a change touches how games are read or stored; a file per program on every pull request |
 | NFR-COMP-02 | Lichess, Chess.com, ChessBase and SCID samples import without loss | One file per program, SCID's made by SCID itself |
-| NFR-REL-03 | No corruption after 1,000 forced kills | Monthly run; 10 kills on every pull request |
+| NFR-REL-03 | No corruption after 1,000 forced kills | The `Import soak` workflow, monthly and when a change touches the store or the import; 10 kills on every pull request |
 | NFR-REL-04 | Every earlier schema version migrates | Fixture database per version |
 | NFR-PERF-12 | 2,000 games a second | Benchmark on the reference machine |
 
