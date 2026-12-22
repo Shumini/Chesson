@@ -31,7 +31,8 @@ chesson-core = { may-use = [], pure = true }
 chesson-analysis = { may-use = ["chesson-core"], pure = true }
 chesson-engine = { may-use = ["chesson-core"] }
 chesson-store = { may-use = ["chesson-core", "chesson-analysis"] }
-chesson-desktop = { may-use = ["chesson-core", "chesson-analysis", "chesson-engine", "chesson-store"] }
+chesson-import = { may-use = ["chesson-core", "chesson-store"] }
+chesson-desktop = { may-use = ["chesson-core", "chesson-analysis", "chesson-engine", "chesson-store", "chesson-import"] }
 
 [workspace.package]
 version = "0.1.0"
@@ -43,10 +44,12 @@ publish = false
 
 [workspace.dependencies]
 chesson-core = { path = "crates/chess-core" }
+chesson-store = { path = "crates/store" }
 
 shakmaty = "0.30.3"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 serde = { version = "1.0.230", features = ["derive"] }
+tempfile = "3.27.0"
 thiserror = "2.0.21"
 tokio = { version = "1.54.2", features = ["process", "io-util", "rt", "macros", "sync", "time"] }
 tracing = "0.1.45"

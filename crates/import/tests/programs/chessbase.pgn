@@ -1,0 +1,33 @@
+[Event "Städtewettkampf"]
+[Site "Köln"]
+[Date "1998.03.14"]
+[Round "2.1"]
+[White "Müller, Jörg"]
+[Black "Grünfeld, André"]
+[Result "1/2-1/2"]
+[ECO "D85"]
+[WhiteElo "2210"]
+[BlackElo "2245"]
+[Annotator "Müller"]
+[PlyCount "14"]
+[EventDate "1998.??.??"]
+[SourceDate "1998.05.01"]
+
+{[%evp 0,2,19,-30,12] Ein ruhiger Tag.} 1. d4 Nf6 2. c4 g6 3. Nc3 d5 $5 {[%csl
+Gd5][%cal Gc3d5,Yc4d5]} 4. cxd5 Nxd5 5. e4 Nxc3 6. bxc3 Bg7 (6... c5 $6 7. -- cxd4
+{droht einen Bauern} 8. cxd4) (6... e5 $2 7. dxe5 Qxd1+ 8. Kxd1 $16) 7. Nf3 $146 c5
+{[%emt 0:00:12] Remis vereinbart.} 1/2-1/2
+
+[Event "Training"]
+[Site "?"]
+[Date "2004.??.??"]
+[Round "?"]
+[White "Weiß am Zug"]
+[Black "?"]
+[Result "1-0"]
+[SetUp "1"]
+[FEN "6k1/5ppp/8/8/8/8/8/K2R4 w - - 0 1"]
+[PlyCount "1"]
+
+1. Rd8# 1-0
+

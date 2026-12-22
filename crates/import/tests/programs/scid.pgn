@@ -1,0 +1,45 @@
+[Event "Paris"]
+[Site "Paris FRA"]
+[Date "1858.??.??"]
+[Round "?"]
+[White "Morphy, Paul"]
+[Black "Duke Karl / Count Isouard"]
+[Result "1-0"]
+[ECO "C41"]
+[Annotator "Chesson"]
+
+{The Opera Game.} 
+1. e4 e5 2. Nf3 d6 3. d4 Bg4 $6 ( 3. ... exd4 4. Nxd4 ( 4. Qxd4 Nc6 {hits 
+the queen} ) 4. ... Nf6 ) 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 $1 {
+[%csl Rf7,Rb7][%cal Gb3f7,Gb3b7] Two targets at once.} 7. ... Qe7 8. Nc3 
+c6 9. Bg5 b5 $2 10. Nxb5 $1 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 
+Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ $3 Nxb8 17. Rd8# 1-0
+
+[Event "Club, blitz"]
+[Site "?"]
+[Date "2026.11.07"]
+[Round "3"]
+[White "Müller, Jörg"]
+[Black "Nováková, Šárka"]
+[Result "1/2-1/2"]
+[WhiteElo "1510"]
+[BlackElo "1498"]
+[TimeControl "180+2"]
+
+1. d4 {[%clk 0:03:01]} 1. ... d5 {[%clk 0:03:00]} 2. c4 {[%clk 0:02:59]} 
+2. ... c6 {[%clk 0:02:58]} 3. cxd5 {[%clk 0:02:55]} 3. ... cxd5 {[%clk 
+0:02:57]} 4. Nc3 {[%clk 0:02:50]} 4. ... Nc6 {[%clk 0:02:51]} 1/2-1/2
+
+[Event "Study"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "?"]
+[Black "?"]
+[Result "1-0"]
+[SetUp "1"]
+[FEN "8/8/8/8/8/4k3/4p3/4K2R b K - 0 1"]
+
+{Black to move is lost.} 
+1. ... Kf3 2. Rh3+ Kg2 3. Kxe2 1-0
+

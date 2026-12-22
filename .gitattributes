@@ -2,4 +2,6 @@
 *.png binary
 *.icns binary
 *.ico binary
+# Kept byte for byte: chess programs write other line ends and encodings.
+crates/import/tests/programs/* -text
 apps/ui/src/lib/bindings.ts linguist-generated
