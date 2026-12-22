@@ -21,6 +21,7 @@ use std::{
 };
 
 use time::{OffsetDateTime, format_description::well_known::Rfc2822};
+use tracing::{info, warn};
 use ureq::{
     Agent,
     http::{HeaderMap, Response, header},
@@ -263,6 +264,19 @@ impl Client {
     /// # Errors
     /// Fails without an answer. An answer with an error status is still an answer.
     pub fn get(&self, request: Request, stop: &dyn Fn() -> bool) -> Result<Answer, NetError> {
+        let (site, started) = (request.site.name(), Instant::now());
+        let result = self.send(request, stop);
+        let seconds = started.elapsed().as_secs_f32();
+        // Not what was asked for, because it has the names of players.
+        match &result {
+            Ok(answer) => info!(site, status = answer.status, seconds, "answered"),
+            Err(NetError::Offline | NetError::Stopped) => {}
+            Err(e) => warn!(seconds, "{e}"),
+        }
+        result
+    }
+
+    fn send(&self, request: Request, stop: &dyn Fn() -> bool) -> Result<Answer, NetError> {
         if self.is_offline() {
             return Err(NetError::Offline);
         }

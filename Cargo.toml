@@ -31,11 +31,12 @@ chesson-core = { may-use = [], pure = true }
 chesson-analysis = { may-use = ["chesson-core"], pure = true }
 chesson-engine = { may-use = ["chesson-core"] }
 chesson-net = { may-use = [] }
+chesson-logs = { may-use = [] }
 chesson-store = { may-use = ["chesson-core", "chesson-analysis"] }
 chesson-import = { may-use = ["chesson-core", "chesson-store"] }
 chesson-online = { may-use = ["chesson-core", "chesson-net", "chesson-store", "chesson-import"] }
 chesson-jobs = { may-use = ["chesson-core", "chesson-net", "chesson-store", "chesson-import", "chesson-online"] }
-chesson-desktop = { may-use = ["chesson-core", "chesson-analysis", "chesson-engine", "chesson-net", "chesson-store", "chesson-import", "chesson-online", "chesson-jobs"] }
+chesson-desktop = { may-use = ["chesson-core", "chesson-analysis", "chesson-engine", "chesson-net", "chesson-store", "chesson-import", "chesson-online", "chesson-jobs", "chesson-logs"] }
 
 [workspace.package]
 version = "0.1.0"
@@ -49,6 +50,7 @@ publish = false
 chesson-core = { path = "crates/chess-core" }
 chesson-import = { path = "crates/import" }
 chesson-jobs = { path = "crates/jobs" }
+chesson-logs = { path = "crates/logs" }
 chesson-net = { path = "crates/net" }
 chesson-online = { path = "crates/online" }
 chesson-store = { path = "crates/store" }

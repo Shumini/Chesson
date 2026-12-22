@@ -15,6 +15,7 @@ testing = []
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
 thiserror.workspace = true
 time.workspace = true
+tracing.workspace = true
 ureq = { version = "3.6", default-features = false, features = ["gzip", "rustls-no-provider", "win-system-proxy"] }
 
 # Certificates are checked by the system, which knows a company's or a virus scanner's own ones. On Android that needs

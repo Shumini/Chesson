@@ -312,6 +312,7 @@ pub(crate) fn capitalized(error: &str) -> String {
 
 impl From<StoreError> for AppError {
     fn from(e: StoreError) -> Self {
+        tracing::warn!("library: {e}");
         Self::Library(capitalized(&e.to_string()))
     }
 }

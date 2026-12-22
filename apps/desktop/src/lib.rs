@@ -12,6 +12,7 @@ mod commands;
 #[cfg(all(feature = "devtools", debug_assertions))]
 mod devtools;
 mod library;
+mod log;
 #[cfg(desktop)]
 mod main_window;
 #[cfg(desktop)]
@@ -94,6 +95,7 @@ pub mod entry {
         tauri_builder
             .invoke_handler(builder.invoke_handler())
             .setup(move |app| {
+                super::log::start(app);
                 builder.mount_events(app)?;
                 super::library::set_up(app)?;
                 #[cfg(all(feature = "devtools", debug_assertions))]
