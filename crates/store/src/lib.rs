@@ -3,6 +3,7 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+mod accounts;
 mod edit;
 mod games;
 mod identity;
@@ -20,6 +21,7 @@ use rusqlite::{
 };
 use thiserror::Error;
 
+pub use accounts::Account;
 pub use games::{GamePage, GameQuery, GameSort, GameSummary, Side};
 use identity::Identity;
 pub use identity::plain_name;
@@ -77,13 +79,16 @@ impl From<rusqlite::Error> for StoreError {
 /// A game ready to be stored.
 #[derive(Debug, Clone)]
 pub struct NewGame<'a> {
-    /// Where the game came from, e.g. `pgn`.
+    /// Where the game came from: [`BY_HAND`], or the site whose account it was fetched from.
     pub source: &'a str,
     /// The game's PGN text, stored as given.
     pub pgn: &'a str,
     /// The game as `chesson-core` read it.
     pub parsed: &'a ParsedGame,
 }
+
+/// The [`source`](NewGame::source) of games the player imports themselves, from a file or pasted text.
+pub const BY_HAND: &str = "pgn";
 
 /// Outcome of inserting a game.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -94,6 +99,8 @@ pub enum Inserted {
     Continued(i64),
     /// The game was already stored, under this row id.
     AlreadyPresent(i64),
+    /// The player deleted this game, so fetching it from their account again leaves it out.
+    LeftOut,
 }
 
 /// Handle to one profile database.
@@ -162,6 +169,13 @@ impl Store {
     fn insert_game(tx: &Transaction<'_>, game: &NewGame<'_>) -> Result<Inserted, StoreError> {
         let p = game.parsed;
         let identity = Identity::of(p);
+        if let Some(site_id) = &identity.site_id {
+            if game.source == BY_HAND {
+                edit::want_again(tx, site_id)?;
+            } else if edit::was_deleted(tx, site_id)? {
+                return Ok(Inserted::LeftOut);
+            }
+        }
         edit::forget_same(tx, &identity)?;
         if let Some(id) = Self::find_same(tx, &identity)? {
             // The player deleted this game a moment ago and now imports it again.

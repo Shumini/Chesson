@@ -12,6 +12,7 @@ mod session;
 mod source;
 
 use std::{
+    ops::AddAssign,
     path::PathBuf,
     sync::{
         Arc,
@@ -22,7 +23,7 @@ use std::{
 use chesson_store::StoreError;
 
 pub use find::{Found, find_pgn_files};
-pub use pipeline::{count_games, import};
+pub use pipeline::{count_games, import, import_games};
 pub use session::{Offer, Refused, Session, State};
 
 /// Something to read games from.
@@ -59,12 +60,23 @@ pub struct Totals {
     pub stored: u64,
     /// Unfinished games in the library that got new moves or a result.
     pub continued: u64,
-    /// Games the library already had.
+    /// Games the library already had, and those fetched from a site that the player had deleted from it.
     pub already_present: u64,
     /// Games of a chess variant, which are skipped.
     pub variants: u64,
     /// Games that could not be read.
     pub broken: u64,
+}
+
+impl AddAssign for Totals {
+    fn add_assign(&mut self, more: Self) {
+        self.read += more.read;
+        self.stored += more.stored;
+        self.continued += more.continued;
+        self.already_present += more.already_present;
+        self.variants += more.variants;
+        self.broken += more.broken;
+    }
 }
 
 /// A game that could not be read.
@@ -131,6 +143,18 @@ pub struct Report {
     pub broken: Vec<BrokenGame>,
     /// Files that could not be read. The games before the problem are imported.
     pub unreadable: Vec<Unreadable>,
+}
+
+impl Report {
+    /// Of an import that has read nothing yet.
+    fn new() -> Self {
+        Self {
+            end: End::Finished,
+            totals: Totals::default(),
+            broken: Vec::new(),
+            unreadable: Vec::new(),
+        }
+    }
 }
 
 /// How many broken games a report lists, so that a file that isn't PGN at all doesn't fill the memory.

@@ -6,7 +6,7 @@
 use std::{io, num::NonZero, thread};
 
 use chesson_core::{CoreError, ParsedGame, PgnGames, RawGame};
-use chesson_store::{Inserted, NewGame, Store, StoreError};
+use chesson_store::{BY_HAND, Inserted, NewGame, Store, StoreError};
 
 use crate::{
     BrokenGame, Cancel, Count, End, MAX_LISTED, Report, Source, Totals, Unreadable,
@@ -54,6 +54,37 @@ fn count_source(
     Ok(())
 }
 
+/// Imports games fetched from a site, one text each. Otherwise like [`import`]. A [`BrokenGame::number`] is the
+/// position of the game in `games`, from 1.
+pub fn import_games(
+    store: &mut Store,
+    site: &str,
+    games: Vec<String>,
+    cancel: &Cancel,
+    mut on_progress: impl FnMut(Totals),
+) -> Report {
+    let mut report = Report::new();
+    let mut games = (1..).zip(games).map(|(number, text)| {
+        Ok(RawGame {
+            number,
+            line: 1,
+            text: Ok(text),
+        })
+    });
+    // Reading from memory can't fail.
+    if let Ok(Some(end)) = import_all(
+        store,
+        (site, 0),
+        &mut games,
+        cancel,
+        &mut report,
+        &mut on_progress,
+    ) {
+        report.end = end;
+    }
+    report
+}
+
 /// Imports the games of all sources and says what became of them. Broken games and unreadable files never stop the
 /// rest. Calls `on_progress` after every few hundred games.
 pub fn import(
@@ -62,14 +93,18 @@ pub fn import(
     cancel: &Cancel,
     mut on_progress: impl FnMut(Totals),
 ) -> Report {
-    let mut report = Report {
-        end: End::Finished,
-        totals: Totals::default(),
-        broken: Vec::new(),
-        unreadable: Vec::new(),
-    };
+    let mut report = Report::new();
     for (index, source) in sources.iter().enumerate() {
-        let read = import_source(store, index, source, cancel, &mut report, &mut on_progress);
+        let read = SourceReader::open(source, cancel).and_then(|reader| {
+            import_all(
+                store,
+                (BY_HAND, index),
+                &mut PgnGames::new(reader),
+                cancel,
+                &mut report,
+                &mut on_progress,
+            )
+        });
         match (read, source) {
             (Ok(Some(end)), _) => {
                 report.end = end;
@@ -90,23 +125,23 @@ pub fn import(
     report
 }
 
-/// Returns how the import ended, or `None` to go on with the next source.
-fn import_source(
+/// Imports all games of a source, which is given by where it comes from and its index. Returns how the import ended,
+/// or `None` to go on with the next source.
+fn import_all(
     store: &mut Store,
-    index: usize,
-    source: &Source,
+    source: (&str, usize),
+    games: &mut impl Iterator<Item = io::Result<RawGame>>,
     cancel: &Cancel,
     report: &mut Report,
     on_progress: &mut impl FnMut(Totals),
 ) -> io::Result<Option<End>> {
-    let mut games = PgnGames::new(SourceReader::open(source, cancel)?);
     loop {
         if cancel.is_cancelled() {
             return Ok(Some(End::Cancelled));
         }
-        let (chunk, problem) = read_chunk(&mut games);
+        let (chunk, problem) = read_chunk(games);
         if !chunk.is_empty() {
-            if let Err(e) = store_chunk(store, index, &chunk, report) {
+            if let Err(e) = store_chunk(store, source, &chunk, report) {
                 return Ok(Some(End::Failed(e)));
             }
             on_progress(report.totals);
@@ -140,7 +175,7 @@ fn read_chunk(
 
 fn store_chunk(
     store: &mut Store,
-    source: usize,
+    (origin, source): (&str, usize),
     chunk: &[RawGame],
     report: &mut Report,
 ) -> Result<(), StoreError> {
@@ -150,7 +185,7 @@ fn store_chunk(
         .zip(&parsed)
         .filter_map(|(raw, parsed)| {
             Some(NewGame {
-                source: "pgn",
+                source: origin,
                 pgn: raw.text.as_ref().ok()?,
                 parsed: parsed.as_ref().ok()?,
             })
@@ -164,7 +199,7 @@ fn store_chunk(
         *match inserted {
             Inserted::New(_) => &mut totals.stored,
             Inserted::Continued(_) => &mut totals.continued,
-            Inserted::AlreadyPresent(_) => &mut totals.already_present,
+            Inserted::AlreadyPresent(_) | Inserted::LeftOut => &mut totals.already_present,
         } += 1;
     }
     for (raw, parsed) in chunk.iter().zip(parsed) {

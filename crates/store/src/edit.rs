@@ -15,10 +15,17 @@ impl Store {
     /// # Errors
     /// Fails on database errors.
     pub fn delete_game(&mut self, id: i64) -> Result<bool, StoreError> {
-        let changed = self.conn.execute(
+        let tx = self.conn.transaction()?;
+        let changed = tx.execute(
             "UPDATE games SET deleted_at = unixepoch() WHERE id = ?1 AND deleted_at IS NULL",
             [id],
         )?;
+        tx.execute(
+            "INSERT OR IGNORE INTO deleted_site_ids
+             SELECT site_id FROM games WHERE id = ?1 AND site_id IS NOT NULL",
+            [id],
+        )?;
+        tx.commit()?;
         Ok(changed > 0)
     }
 
@@ -92,7 +99,25 @@ pub(crate) fn restore(tx: &Transaction<'_>, id: i64) -> Result<bool, StoreError>
             "UPDATE games SET deleted_at = NULL WHERE id = ?1 AND deleted_at IS NOT NULL",
         )?
         .execute([id])?;
+    tx.prepare_cached(
+        "DELETE FROM deleted_site_ids WHERE site_id = (SELECT site_id FROM games WHERE id = ?1)",
+    )?
+    .execute([id])?;
     Ok(changed > 0)
+}
+
+/// Whether the player deleted the game with this id at a site, a moment ago or earlier.
+pub(crate) fn was_deleted(tx: &Transaction<'_>, site_id: &str) -> Result<bool, StoreError> {
+    Ok(tx
+        .prepare_cached("SELECT 1 FROM deleted_site_ids WHERE site_id = ?1")?
+        .exists([site_id])?)
+}
+
+/// The player imports a game by hand that they once deleted.
+pub(crate) fn want_again(tx: &Transaction<'_>, site_id: &str) -> Result<(), StoreError> {
+    tx.prepare_cached("DELETE FROM deleted_site_ids WHERE site_id = ?1")?
+        .execute([site_id])?;
+    Ok(())
 }
 
 #[cfg(test)]

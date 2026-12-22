@@ -75,6 +75,8 @@ While fixing failures, re-run only the failing crate or test file; run the full 
 - `crates/analysis` scoring model (win %, accuracy, labels)
 - `crates/store` SQLite storage and migrations
 - `crates/import` reads PGN files, folders and pasted text into the store
+- `crates/net` the only way out to the network: HTTPS to a fixed list of sites, one request at a time, and Offline
+- `crates/online` fetches games from Chess.com and Lichess into the store
 - `apps/desktop` Tauri shell, commands, capabilities, bindings exporter
 - `apps/ui` SvelteKit SPA; `src/lib` components, `src/routes` screens
 - `docs/requirements` the requirements baseline and its change log; `docs/specs` one spec per slice

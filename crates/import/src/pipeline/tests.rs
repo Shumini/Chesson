@@ -223,3 +223,19 @@ fn all(limit: u32) -> GameQuery {
         ..GameQuery::default()
     }
 }
+
+#[test]
+fn games_from_a_site_are_numbered_one_by_one() {
+    let mut store = Store::open_in_memory().unwrap();
+    let games = ["1. e4 *", "1. e5 *", "1. d4 *"].map(str::to_owned);
+    let cancel = Cancel::default();
+    let report = import_games(&mut store, "lichess", games.to_vec(), &cancel, |_| {});
+    assert!(matches!(report.end, End::Finished));
+    assert_eq!((report.totals.read, report.totals.stored), (3, 2));
+    assert_eq!(report.broken.len(), 1);
+    assert_eq!(report.broken[0].number, 2);
+
+    cancel.cancel();
+    let report = import_games(&mut store, "lichess", games.to_vec(), &cancel, |_| {});
+    assert!(matches!(report.end, End::Cancelled));
+}

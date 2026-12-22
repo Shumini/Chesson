@@ -1,0 +1,322 @@
+//! Fetches the player's games from Chess.com and Lichess into the library, and later only the new ones.
+//!
+//! [`Sync::run`] blocks until an account is up to date, waits by itself when a site is busy, and can be cancelled from
+//! another thread. What was fetched is remembered in the library, so an interrupted sync goes on where it was. How each
+//! site is read is in `docs/specs/online-import.md`.
+
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+
+mod ask;
+mod chesscom;
+mod filters;
+mod lichess;
+
+use std::{
+    thread,
+    time::{Duration, Instant},
+};
+
+use chesson_import::{Cancel, End, Totals, import_games};
+use chesson_net::{Client, NetError, Site};
+use chesson_store::{Account, Store, StoreError};
+use serde::{Serialize, de::DeserializeOwned};
+use time::OffsetDateTime;
+
+use filters::Facts;
+pub use filters::Filters;
+
+/// Why games could not be fetched.
+#[derive(Debug, thiserror::Error)]
+pub enum OnlineError {
+    /// It was cancelled, or the account was removed.
+    #[error("Cancelled.")]
+    Cancelled,
+    /// The player has the app offline.
+    #[error("Chesson is set to stay offline. Turn that off on the Network page to fetch games.")]
+    Offline,
+    /// The site knows no player with this name.
+    #[error("{} has no player named “{name}”.", site.name())]
+    NoSuchPlayer {
+        /// The site.
+        site: Site,
+        /// The name.
+        name: String,
+    },
+    /// The site can't be reached, or answers something else than games.
+    #[error("{} can't be read right now: {reason}", site.name())]
+    Site {
+        /// The site.
+        site: Site,
+        /// What went wrong.
+        reason: String,
+    },
+    /// The library could not take the games.
+    #[error(transparent)]
+    Store(#[from] StoreError),
+}
+
+impl OnlineError {
+    fn from_net(site: Site, error: NetError) -> Self {
+        match error {
+            NetError::Offline => Self::Offline,
+            NetError::Stopped => Self::Cancelled,
+            NetError::Unreachable { reason, .. } => Self::Site { site, reason },
+        }
+    }
+
+    fn unreadable(site: Site, error: &serde_json::Error) -> Self {
+        Self::Site {
+            site,
+            reason: format!("its answer has another form than expected ({error})"),
+        }
+    }
+}
+
+/// The time, which tests bring along.
+pub trait Clock {
+    /// The time now.
+    fn now(&self) -> OffsetDateTime;
+    /// Waits, but no longer than until `stop` says so.
+    fn wait(&self, time: Duration, stop: &dyn Fn() -> bool);
+}
+
+/// The computer's clock.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SystemClock;
+
+impl Clock for SystemClock {
+    fn now(&self) -> OffsetDateTime {
+        OffsetDateTime::now_utc()
+    }
+
+    fn wait(&self, time: Duration, stop: &dyn Fn() -> bool) {
+        let started = Instant::now();
+        while let Some(left) = time.checked_sub(started.elapsed())
+            && !stop()
+        {
+            thread::sleep(left.min(Duration::from_millis(100)));
+        }
+    }
+}
+
+/// How far a sync has come.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Progress {
+    /// What became of the games so far.
+    pub totals: Totals,
+    /// Games that the account's filters leave out.
+    pub filtered: u64,
+    /// How much was read: months at Chess.com, games at Lichess. Counts what earlier syncs did, too.
+    pub done: u64,
+    /// How much there is to read, when known.
+    pub of: Option<u64>,
+    /// How long the sync waits before it asks the site again.
+    pub waiting: Option<Duration>,
+}
+
+/// Something that was left out, because it can't be read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Problem {
+    /// The game's address, or the month.
+    pub what: String,
+    /// What is wrong with it.
+    pub reason: String,
+}
+
+/// What a sync did.
+#[derive(Debug)]
+pub struct SyncReport {
+    /// Why it ended early. The games counted in `progress` are in the library all the same.
+    pub error: Option<OnlineError>,
+    /// What became of the games.
+    pub progress: Progress,
+    /// Games and months that can't be read, up to [`chesson_import::MAX_LISTED`].
+    pub problems: Vec<Problem>,
+}
+
+/// The name of a player as the site writes it. Asks the site once.
+///
+/// # Errors
+/// Fails if there is no such player or the site can't be reached.
+pub fn find_player(
+    client: &Client,
+    site: Site,
+    name: &str,
+    cancel: &Cancel,
+) -> Result<String, OnlineError> {
+    let name = name.trim();
+    // Both sites have only such names. Anything else would change the address that is asked.
+    let allowed = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'-';
+    let found = if name.is_empty() || name.len() > 50 || !name.bytes().all(allowed) {
+        None
+    } else {
+        match site {
+            Site::ChessCom => chesscom::find_player(client, name, cancel)?,
+            Site::Lichess => lichess::find_player(client, name, cancel)?,
+        }
+    };
+    found.ok_or_else(|| OnlineError::NoSuchPlayer {
+        site,
+        name: name.to_owned(),
+    })
+}
+
+/// Adds the account of a player that [`find_player`] found. The name counts as the player's own from now on. Returns
+/// the account's id.
+///
+/// # Errors
+/// Fails if the library can't be written.
+pub fn link(
+    store: &mut Store,
+    site: Site,
+    name: &str,
+    filters: &Filters,
+) -> Result<i64, StoreError> {
+    store.add_account(site.id(), name, &filters.to_json())
+}
+
+/// Changes which games of an account are fetched. The next sync reads all of them again.
+///
+/// # Errors
+/// Fails if the library can't be written.
+pub fn set_filters(store: &mut Store, account: i64, filters: &Filters) -> Result<(), StoreError> {
+    store.set_account_filters(account, &filters.to_json())
+}
+
+/// Brings one account up to date.
+#[allow(
+    missing_debug_implementations,
+    reason = "a function and a clock have nothing to show"
+)]
+pub struct Sync<'a> {
+    /// Sends the requests.
+    pub client: &'a Client,
+    /// Takes the games.
+    pub store: &'a mut Store,
+    /// Stops the sync, within a second or so.
+    pub cancel: &'a Cancel,
+    /// Tells the time.
+    pub clock: &'a dyn Clock,
+    /// Is told how far the sync has come, every few hundred games and whenever it waits.
+    pub on_progress: &'a mut dyn FnMut(Progress),
+}
+
+impl Sync<'_> {
+    /// Fetches the games of the account with this id that aren't in the library yet.
+    pub fn run(self, account: i64) -> SyncReport {
+        let mut run = Run {
+            sync: self,
+            report: SyncReport {
+                error: None,
+                progress: Progress::default(),
+                problems: Vec::new(),
+            },
+        };
+        run.report.error = run.account(account).err();
+        run.report.progress.waiting = None;
+        run.report
+    }
+}
+
+/// A sync that is under way.
+struct Run<'a> {
+    sync: Sync<'a>,
+    report: SyncReport,
+}
+
+/// A game as a site sends it.
+struct Fetched {
+    /// Its address, for the player.
+    link: String,
+    /// `None` when the site sends none.
+    pgn: Option<String>,
+    /// Whether it is a chess variant.
+    variant: bool,
+    facts: Facts,
+}
+
+impl Run<'_> {
+    fn account(&mut self, id: i64) -> Result<(), OnlineError> {
+        let account = self.sync.store.account(id)?;
+        let account = account.ok_or(OnlineError::Cancelled)?;
+        let filters = Filters::from_json(&account.filters);
+        match Site::from_id(&account.site) {
+            Some(Site::ChessCom) => self.chesscom(&account, &filters)?,
+            Some(Site::Lichess) => self.lichess(&account, &filters)?,
+            // A site that a newer version of the app knows.
+            None => return Ok(()),
+        }
+        let now = self.sync.clock.now().unix_timestamp();
+        Ok(self.sync.store.set_account_synced(id, now)?)
+    }
+
+    fn tell(&mut self) {
+        (self.sync.on_progress)(self.report.progress);
+    }
+
+    fn problem(&mut self, what: String, reason: String) {
+        if self.report.problems.len() < chesson_import::MAX_LISTED {
+            self.report.problems.push(Problem { what, reason });
+        }
+    }
+
+    /// Remembers what was fetched, once it is stored.
+    fn save(&mut self, account: &Account, progress: &impl Serialize) -> Result<(), OnlineError> {
+        // Structs of strings and numbers can always be written as JSON.
+        let json = serde_json::to_string(progress).unwrap_or_default();
+        Ok(self.sync.store.set_account_progress(account.id, &json)?)
+    }
+
+    /// Stores the games that the filters let through.
+    fn store(
+        &mut self,
+        site: Site,
+        filters: &Filters,
+        games: Vec<Fetched>,
+    ) -> Result<(), OnlineError> {
+        let mut links = Vec::new();
+        let mut texts = Vec::new();
+        for game in games {
+            if game.variant {
+                self.report.progress.totals.read += 1;
+                self.report.progress.totals.variants += 1;
+            } else if !filters.allow(&game.facts) {
+                self.report.progress.filtered += 1;
+            } else if let Some(pgn) = game.pgn {
+                links.push(game.link);
+                texts.push(pgn);
+            } else {
+                self.report.progress.totals.read += 1;
+                self.report.progress.totals.broken += 1;
+                self.problem(game.link, format!("{} sent no moves for it", site.name()));
+            }
+        }
+        let before = self.report.progress;
+        let sync = &mut self.sync;
+        let stored = import_games(sync.store, site.id(), texts, sync.cancel, |totals| {
+            let mut progress = before;
+            progress.totals += totals;
+            (sync.on_progress)(progress);
+        });
+        self.report.progress.totals += stored.totals;
+        for broken in stored.broken {
+            let index = usize::try_from(broken.number - 1).unwrap_or(usize::MAX);
+            if let Some(link) = links.get(index) {
+                self.problem(link.clone(), broken.reason);
+            }
+        }
+        match stored.end {
+            End::Finished => Ok(()),
+            End::Cancelled => Err(OnlineError::Cancelled),
+            End::Failed(e) => Err(e.into()),
+        }
+    }
+}
+
+/// What was fetched so far. What can't be read is fetched again.
+fn progress_of<T: DeserializeOwned + Default>(account: &Account) -> T {
+    serde_json::from_str(&account.progress).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests;

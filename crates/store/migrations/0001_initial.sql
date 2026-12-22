@@ -51,6 +51,22 @@ CREATE TABLE game_positions (
     PRIMARY KEY (game_id, ply)
 ) STRICT, WITHOUT ROWID;
 
+-- Games the player deleted, so that the next sync of an account doesn't bring them back.
+CREATE TABLE deleted_site_ids (
+    site_id TEXT PRIMARY KEY
+) STRICT, WITHOUT ROWID;
+
+-- The player's names at chess sites whose games are fetched from there.
+CREATE TABLE accounts (
+    id        INTEGER PRIMARY KEY,
+    site      TEXT    NOT NULL,               -- 'chesscom' or 'lichess', as in games.source
+    plain     TEXT    NOT NULL,               -- the name as it is compared
+    name      TEXT    NOT NULL,               -- the name as the site writes it
+    filters   TEXT    NOT NULL,               -- JSON: which games to fetch (crates/online)
+    progress  TEXT    NOT NULL DEFAULT '{}',  -- JSON: what was fetched so far (crates/online)
+    synced_at INTEGER,                        -- Unix time when the last complete sync ended
+    UNIQUE (site, plain)
+) STRICT;
 
 -- Small settings and flags.
 CREATE TABLE kv (

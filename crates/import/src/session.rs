@@ -184,9 +184,7 @@ impl Session {
                 }),
                 Err(e) => Report {
                     end: End::Failed(e),
-                    totals: Totals::default(),
-                    broken: Vec::new(),
-                    unreadable: Vec::new(),
+                    ..Report::new()
                 },
             };
             // Most of these the import has just met again.

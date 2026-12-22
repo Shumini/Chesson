@@ -1,0 +1,129 @@
+//! The player's accounts at chess sites. `chesson-online` fetches their games and decides what is in
+//! [`Account::filters`] and [`Account::progress`].
+
+use rusqlite::{OptionalExtension, Row, params};
+
+use crate::{Store, StoreError, identity::plain_name};
+
+/// A name at a chess site whose games are fetched.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Account {
+    /// Its row id.
+    pub id: i64,
+    /// The site, by the name that its games have as their source.
+    pub site: String,
+    /// The player's name there, as the site writes it.
+    pub name: String,
+    /// JSON that says which games to fetch.
+    pub filters: String,
+    /// JSON that says what was fetched.
+    pub progress: String,
+    /// Unix time when the last complete sync ended.
+    pub synced_at: Option<i64>,
+}
+
+impl Account {
+    fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            id: row.get(0)?,
+            site: row.get(1)?,
+            name: row.get(2)?,
+            filters: row.get(3)?,
+            progress: row.get(4)?,
+            synced_at: row.get(5)?,
+        })
+    }
+}
+
+impl Store {
+    /// The accounts, in the order they were added.
+    ///
+    /// # Errors
+    /// Fails on database errors.
+    pub fn accounts(&self) -> Result<Vec<Account>, StoreError> {
+        let mut rows = self.conn.prepare_cached(
+            "SELECT id, site, name, filters, progress, synced_at FROM accounts ORDER BY id",
+        )?;
+        Ok(rows
+            .query_map([], Account::from_row)?
+            .collect::<Result<_, _>>()?)
+    }
+
+    /// The account with this id.
+    ///
+    /// # Errors
+    /// Fails on database errors.
+    pub fn account(&self, id: i64) -> Result<Option<Account>, StoreError> {
+        let mut rows = self.conn.prepare_cached(
+            "SELECT id, site, name, filters, progress, synced_at FROM accounts WHERE id = ?1",
+        )?;
+        Ok(rows.query_row([id], Account::from_row).optional()?)
+    }
+
+    /// Adds an account and marks its name as the player's (FR-IMP-10). Returns its id. An account that is already
+    /// there stays as it is.
+    ///
+    /// # Errors
+    /// Fails on database errors.
+    pub fn add_account(
+        &mut self,
+        site: &str,
+        name: &str,
+        filters: &str,
+    ) -> Result<i64, StoreError> {
+        self.mark_my_name(name, true)?;
+        Ok(self.conn.query_row(
+            "INSERT INTO accounts (site, plain, name, filters) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (site, plain) DO UPDATE SET name = excluded.name RETURNING id",
+            params![site, plain_name(name), name, filters],
+            |row| row.get(0),
+        )?)
+    }
+
+    /// Removes an account. Its games stay in the library, and its name stays the player's.
+    ///
+    /// # Errors
+    /// Fails on database errors.
+    pub fn remove_account(&mut self, id: i64) -> Result<(), StoreError> {
+        self.conn
+            .execute("DELETE FROM accounts WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    /// Changes which games of an account are fetched, and forgets what was fetched, since the new choice may include
+    /// games that were left out.
+    ///
+    /// # Errors
+    /// Fails on database errors.
+    pub fn set_account_filters(&mut self, id: i64, filters: &str) -> Result<(), StoreError> {
+        self.conn.execute(
+            "UPDATE accounts SET filters = ?2, progress = '{}', synced_at = NULL WHERE id = ?1",
+            params![id, filters],
+        )?;
+        Ok(())
+    }
+
+    /// Remembers what was fetched of an account.
+    ///
+    /// # Errors
+    /// Fails on database errors.
+    pub fn set_account_progress(&mut self, id: i64, progress: &str) -> Result<(), StoreError> {
+        self.conn
+            .prepare_cached("UPDATE accounts SET progress = ?2 WHERE id = ?1")?
+            .execute(params![id, progress])?;
+        Ok(())
+    }
+
+    /// Remembers when all games of an account were last fetched, in Unix time.
+    ///
+    /// # Errors
+    /// Fails on database errors.
+    pub fn set_account_synced(&mut self, id: i64, at: i64) -> Result<(), StoreError> {
+        self.conn
+            .execute("UPDATE accounts SET synced_at = ?2 WHERE id = ?1", [id, at])?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests;
