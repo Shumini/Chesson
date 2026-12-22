@@ -1,0 +1,379 @@
+use std::sync::mpsc;
+
+use super::*;
+use chesson_core::{PgnGames, position_key, time_spent};
+
+fn parse(pgn: &str) -> ParsedGame {
+    let game = PgnGames::new(pgn.as_bytes()).next().unwrap().unwrap();
+    game.parse().unwrap()
+}
+
+fn insert(store: &mut Store, pgn: &str) -> Inserted {
+    let parsed = parse(pgn);
+    let game = NewGame {
+        source: "pgn",
+        pgn,
+        parsed: &parsed,
+    };
+    store.insert_games(&[game]).unwrap()[0]
+}
+
+fn insert_new(store: &mut Store, pgn: &str) -> i64 {
+    match insert(store, pgn) {
+        Inserted::New(id) => id,
+        Inserted::AlreadyPresent(id) => panic!("same as game {id}: {pgn}"),
+    }
+}
+
+/// An empty folder that is removed again at the end of the test.
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new(test: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("chesson-store-{test}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        Self(dir)
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+const PGN: &str = "[White \"Alice\"]\n[Black \"Bob\"]\n[WhiteElo \"1500\"]\n[Date \"2026.12.01\"]\n[Result \"1-0\"]\n\n1. e4 e5 2. Nf3 Nc6 1-0\n";
+
+#[test]
+fn games_are_listed_with_their_tags() {
+    let mut store = Store::open_in_memory().unwrap();
+    let id = insert_new(&mut store, PGN);
+    let games = store.recent_games(10).unwrap();
+    assert_eq!(games.len(), 1);
+    assert_eq!(games[0].id, id);
+    assert_eq!(games[0].white_elo, Some(1500));
+    assert_eq!(games[0].played_on.as_deref(), Some("2026-12-01"));
+}
+
+#[test]
+fn every_position_is_stored_from_the_start_position_on() {
+    let mut store = Store::open_in_memory().unwrap();
+    for pgn in [
+        PGN,
+        "[FEN \"4k3/8/8/8/8/8/8/4K2R w K - 0 1\"]\n[SetUp \"1\"]\n\n1. O-O *\n",
+        "[Event \"No moves\"]\n\n*\n",
+    ] {
+        let id = insert_new(&mut store, pgn);
+        let mut stmt = store
+            .conn
+            .prepare("SELECT key FROM game_positions WHERE game_id = ?1 ORDER BY ply")
+            .unwrap();
+        let stored: Vec<i64> = stmt
+            .query_map([id], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        let game = parse(pgn);
+        let expected: Vec<_> = (0..=game.moves.len())
+            .map(|ply| {
+                position_key(&game.fen_at(ply).unwrap())
+                    .unwrap()
+                    .cast_signed()
+            })
+            .collect();
+        assert_eq!(stored, expected);
+    }
+}
+
+// Verifies: FR-IMP-08
+#[test]
+fn the_same_500_games_from_a_site_and_from_a_file_are_stored_once() {
+    let mut store = Store::open_in_memory().unwrap();
+    let knight_moves = ["Nf3 Nf6", "Nc3 Nc6", "Nh3 Nh6", "Na3 Na6"];
+    let game = |i: usize, tags: &str| {
+        format!(
+            "{tags}[UTCDate \"2026.12.01\"]\n\n1. {} 2. e4 e5 1-0\n",
+            knight_moves[i % 4]
+        )
+    };
+    let from_site = |i| {
+        let time = format!("{:02}:{:02}:00", i / 60, i % 60);
+        game(
+            i,
+            &format!(
+                "[Site \"https://lichess.org/{i:08}\"]\n[White \"Al Ice{}\"]\n[Black \"Bob\"]\n[UTCTime \"{time}\"]\n",
+                i / 4
+            ),
+        )
+    };
+    let from_file = |i| {
+        game(
+            i,
+            &format!(
+                "[Event \"Saved\"]\n[White \"Ice{},  AL\"]\n[Black \"bob\"]\n",
+                i / 4
+            ),
+        )
+    };
+    for i in 0..500 {
+        insert_new(&mut store, &from_site(i));
+    }
+    for i in 0..500 {
+        assert!(matches!(
+            insert(&mut store, &from_site(i)),
+            Inserted::AlreadyPresent(_)
+        ));
+        assert!(matches!(
+            insert(&mut store, &from_file(i)),
+            Inserted::AlreadyPresent(_)
+        ));
+    }
+    assert_eq!(store.recent_games(1000).unwrap().len(), 500);
+}
+
+// Verifies: FR-IMP-08
+#[test]
+fn games_are_the_same_only_when_nothing_tells_them_apart() {
+    const SITE_1: &str = "[Site \"https://lichess.org/AAAAAAA1\"]\n";
+    const SITE_2: &str = "[Site \"https://lichess.org/AAAAAAA2\"]\n";
+    const NOON: &str = "[UTCTime \"12:00:00\"]\n";
+    const ONE: &str = "[UTCTime \"13:00:00\"]\n";
+    let game = |tags: &str, moves: &str| {
+        format!("{tags}[White \"A\"]\n[Black \"B\"]\n[UTCDate \"2026.12.01\"]\n\n{moves} 1/2-1/2\n")
+    };
+    let draw = "1. e4 e5";
+    for (first, second, same) in [
+        ((SITE_1, draw), (SITE_1, "1. e4 e5 2. Nf3"), true),
+        ((SITE_1, draw), (SITE_2, draw), false),
+        ((NOON, draw), (ONE, draw), false),
+        ((NOON, draw), (NOON, draw), true),
+        ((NOON, draw), ("", draw), true),
+        ((SITE_1, draw), ("", draw), true),
+        (("", draw), ("", "1. e4 c5"), false),
+        (
+            ("", draw),
+            ("[FEN \"4k3/4p3/8/8/8/8/4P3/4K3 w - - 0 1\"]\n", draw),
+            false,
+        ),
+    ] {
+        for (a, b) in [(first, second), (second, first)] {
+            let mut store = Store::open_in_memory().unwrap();
+            insert_new(&mut store, &game(a.0, a.1));
+            let again = insert(&mut store, &game(b.0, b.1));
+            assert_eq!(
+                matches!(again, Inserted::AlreadyPresent(_)),
+                same,
+                "{a:?} and {b:?}"
+            );
+        }
+    }
+    // Games without any tags are the same when the moves are.
+    let mut store = Store::open_in_memory().unwrap();
+    insert_new(&mut store, "1. e4 e5 *");
+    assert!(matches!(
+        insert(&mut store, "1. e4 e5 *"),
+        Inserted::AlreadyPresent(_)
+    ));
+    insert_new(&mut store, "1. d4 *");
+}
+
+// Verifies: FR-IMP-08
+#[test]
+fn a_stored_game_takes_over_the_id_of_its_copy() {
+    let mut store = Store::open_in_memory().unwrap();
+    let with_id = |id: &str| format!("[Site \"https://lichess.org/{id}\"]\n\n1. e4 e5 *");
+    let id = insert_new(&mut store, "1. e4 e5 *");
+    assert_eq!(
+        insert(&mut store, &with_id("AAAAAAA1")),
+        Inserted::AlreadyPresent(id)
+    );
+    // Now the stored game is known to be the first one, so this is another.
+    insert_new(&mut store, &with_id("AAAAAAA2"));
+}
+
+#[test]
+fn a_failed_batch_stores_nothing() {
+    let mut store = Store::open_in_memory().unwrap();
+    store
+        .conn
+        .execute_batch(
+            "CREATE TRIGGER full BEFORE INSERT ON games WHEN new.white = 'C'
+             BEGIN SELECT raise(ABORT, 'disk full'); END;",
+        )
+        .unwrap();
+    let pgns = ["[White \"A\"]\n\n1. e4 *", "[White \"C\"]\n\n1. e4 *"];
+    let parsed = pgns.map(parse);
+    let games: Vec<_> = pgns
+        .iter()
+        .zip(&parsed)
+        .map(|(pgn, parsed)| NewGame {
+            source: "pgn",
+            pgn,
+            parsed,
+        })
+        .collect();
+    assert!(store.insert_games(&games).is_err());
+    assert_eq!(store.recent_games(10).unwrap(), []);
+}
+
+// Verifies: FR-IMP-12
+#[test]
+fn clocks_are_stored_per_move() {
+    let pgn = "[TimeControl \"60+1\"]\n\n1. e4 {[%clk 0:00:59]} e5 {[%clk 0:00:58.5]} 2. d4 {[%clk 0:00:50]} d5 *";
+    let mut store = Store::open_in_memory().unwrap();
+    let id = insert_new(&mut store, pgn);
+    let clocks = store.clocks(id).unwrap();
+    assert_eq!(clocks, [Some(59_000), Some(58_500), Some(50_000), None]);
+    assert_eq!(time_spent(Some("60+1"), &clocks), parse(pgn).time_spent());
+}
+
+#[test]
+fn a_write_and_a_read_at_the_same_time_both_succeed() {
+    let dir = TempDir::new("read-write");
+    let path = dir.0.join("profile.sqlite");
+    let mut writer = Store::open(&path).unwrap();
+    let mut reader = Store::open(&path).unwrap();
+    insert_new(&mut writer, "1. e4 *");
+    let read = reader.conn.transaction().unwrap();
+    let count = |conn: &Connection| -> i64 {
+        conn.query_row("SELECT count(*) FROM games", [], |r| r.get(0))
+            .unwrap()
+    };
+    assert_eq!(count(&read), 1);
+    insert_new(&mut writer, "1. d4 *");
+    assert_eq!(count(&read), 1);
+    drop(read);
+    assert_eq!(count(&reader.conn), 2);
+}
+
+#[test]
+fn a_new_library_can_be_opened_by_many_at_once() {
+    let dir = TempDir::new("open-together");
+    let path = dir.0.join("profile.sqlite");
+    std::thread::scope(|scope| {
+        for _ in 0..8 {
+            scope.spawn(|| Store::open(&path).unwrap());
+        }
+    });
+}
+
+#[test]
+fn a_second_writer_waits_for_the_first() {
+    let dir = TempDir::new("two-writers");
+    let path = dir.0.join("profile.sqlite");
+    let mut first = Store::open(&path).unwrap();
+    let mut second = Store::open(&path).unwrap();
+    let held = first
+        .conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .unwrap();
+    let (started, wait) = mpsc::channel();
+    let waiting = std::thread::spawn(move || {
+        started.send(()).unwrap();
+        insert_new(&mut second, "1. e4 *")
+    });
+    wait.recv().unwrap();
+    std::thread::sleep(Duration::from_millis(100));
+    held.commit().unwrap();
+    waiting.join().unwrap();
+}
+
+mod migrations {
+    use super::*;
+
+    const NEXT: &str = "ALTER TABLE games ADD COLUMN note TEXT;";
+
+    fn open(path: &Path, more: &[&str]) -> Result<Store, StoreError> {
+        let steps = [migrate::STEPS, more].concat();
+        Store::init(Connection::open(path).unwrap(), Some(path), &steps)
+    }
+
+    fn library(dir: &TempDir) -> PathBuf {
+        let path = dir.0.join("profile.sqlite");
+        insert_new(&mut Store::open(&path).unwrap(), PGN);
+        path
+    }
+
+    #[test]
+    fn a_new_library_needs_no_backup() {
+        let dir = TempDir::new("new");
+        let path = library(&dir);
+        let store = Store::open(&path).unwrap();
+        assert_eq!(store.schema_version().unwrap(), migrate::STEPS.len());
+        assert_eq!(store.recent_games(10).unwrap().len(), 1);
+        assert!(!dir.0.join("backups").exists());
+    }
+
+    // Verifies: FR-DAT-07
+    #[test]
+    fn a_backup_is_made_before_a_migration() {
+        let dir = TempDir::new("backup");
+        let path = library(&dir);
+        let before = migrate::STEPS.len();
+        let migrated = open(&path, &[NEXT]).unwrap();
+        assert_eq!(migrated.schema_version().unwrap(), before + 1);
+        assert_eq!(migrated.recent_games(10).unwrap().len(), 1);
+
+        let backups: Vec<_> = std::fs::read_dir(dir.0.join("backups"))
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .collect();
+        assert_eq!(
+            backups,
+            [dir.0.join(format!("backups/profile-v{before}.sqlite"))]
+        );
+        // The backup is a complete library that this version opens.
+        let backup = Store::open(&backups[0]).unwrap();
+        assert_eq!(backup.schema_version().unwrap(), before);
+        assert_eq!(backup.recent_games(10).unwrap().len(), 1);
+    }
+
+    // Verifies: FR-DAT-07
+    #[test]
+    fn a_failed_migration_leaves_the_library_as_it_was() {
+        let orphan = "INSERT INTO game_positions (game_id, ply, key) VALUES (99, 0, 0);";
+        for (name, failing) in [
+            ("sql", "DELETE FROM games; SELECT * FROM missing;"),
+            ("orphan", orphan),
+        ] {
+            let dir = TempDir::new(&format!("failed-{name}"));
+            let path = library(&dir);
+            // The step before the failing one is undone as well.
+            let Err(StoreError::Migration { backup, .. }) = open(&path, &[NEXT, failing]) else {
+                panic!("expected a failed migration")
+            };
+            assert!(backup.unwrap().exists());
+            let store = Store::open(&path).unwrap();
+            assert_eq!(store.schema_version().unwrap(), migrate::STEPS.len());
+            assert_eq!(store.recent_games(10).unwrap().len(), 1);
+            assert!(store.conn.prepare("SELECT note FROM games").is_err());
+        }
+    }
+
+    // Verifies: FR-DAT-07
+    #[test]
+    fn without_a_backup_nothing_is_migrated() {
+        let dir = TempDir::new("no-backup");
+        let path = library(&dir);
+        std::fs::write(dir.0.join("backups"), "a file in the way").unwrap();
+        assert!(matches!(open(&path, &[NEXT]), Err(StoreError::Backup(_))));
+        let version = Store::open(&path).unwrap().schema_version().unwrap();
+        assert_eq!(version, migrate::STEPS.len());
+    }
+
+    #[test]
+    fn libraries_from_a_newer_version_and_other_databases_are_left_alone() {
+        let dir = TempDir::new("foreign");
+        let path = library(&dir);
+        drop(open(&path, &[NEXT]).unwrap());
+        assert!(matches!(Store::open(&path), Err(StoreError::TooNew { .. })));
+
+        let other = dir.0.join("other.sqlite");
+        Connection::open(&other)
+            .unwrap()
+            .execute_batch("CREATE TABLE theirs (x);")
+            .unwrap();
+        assert!(matches!(Store::open(&other), Err(StoreError::NotAProfile)));
+    }
+}

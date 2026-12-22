@@ -3,13 +3,23 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
-use std::path::Path;
+mod identity;
+mod migrate;
+
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use chesson_core::ParsedGame;
-use rusqlite::{Connection, OptionalExtension, params};
-use rusqlite_migration::{M, Migrations};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use serde::Serialize;
 use thiserror::Error;
+
+use identity::Identity;
+
+/// How long a connection waits for another one to finish writing.
+const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Errors from the storage layer.
 #[derive(Debug, Error)]
@@ -17,13 +27,32 @@ pub enum StoreError {
     /// A query or the connection failed.
     #[error("database error: {0}")]
     Sql(#[from] rusqlite::Error),
-    /// The schema could not be brought up to date.
-    #[error("migration failed: {0}")]
-    Migration(#[from] rusqlite_migration::Error),
-}
-
-fn migrations() -> Migrations<'static> {
-    Migrations::new(vec![M::up(include_str!("../migrations/0001_initial.sql"))])
+    /// The schema could not be brought up to date. The database is as it was before.
+    #[error(
+        "the library could not be updated for this version of Chesson, and was left as it was: {reason}"
+    )]
+    Migration {
+        /// What went wrong.
+        reason: rusqlite::Error,
+        /// The copy made before the attempt, unless the database was new.
+        backup: Option<PathBuf>,
+    },
+    /// The database was not migrated because it could not be copied first.
+    #[error("the library could not be backed up before updating it: {0}")]
+    Backup(std::io::Error),
+    /// A newer version of the app wrote this database.
+    #[error(
+        "the library was made by a newer version of Chesson (format {found}, this version reads up to {supported})"
+    )]
+    TooNew {
+        /// The database's schema version.
+        found: usize,
+        /// The newest schema version this build knows.
+        supported: usize,
+    },
+    /// The file is a database, but not one of ours.
+    #[error("the file is not a Chesson library")]
+    NotAProfile,
 }
 
 /// A game ready to be stored.
@@ -31,9 +60,6 @@ fn migrations() -> Migrations<'static> {
 pub struct NewGame<'a> {
     /// Where the game came from, e.g. `pgn`.
     pub source: &'a str,
-    /// The game's identifier within its source. A game whose `source` and `source_id` are already stored
-    /// is not stored again.
-    pub source_id: &'a str,
     /// The game's PGN text, stored as given.
     pub pgn: &'a str,
     /// The game as `chesson-core` read it.
@@ -81,13 +107,14 @@ pub struct Store {
 }
 
 impl Store {
-    /// Open (creating if needed) and migrate the database at `path`.
+    /// Open (creating if needed) and migrate the database at `path`. Before migrating a database that holds data, a
+    /// copy is made in a `backups` folder beside it.
     ///
     /// # Errors
     /// Fails if the file cannot be opened or a migration fails.
-    // No busy timeout is set yet; needed before a second connection: https://github.com/Shumini/Chesson/issues/37
     pub fn open(path: impl AsRef<Path>) -> Result<Self, StoreError> {
-        Self::init(Connection::open(path)?)
+        let path = path.as_ref();
+        Self::init(Connection::open(path)?, Some(path), migrate::STEPS)
     }
 
     /// An in-memory database, for tests and previews.
@@ -95,14 +122,17 @@ impl Store {
     /// # Errors
     /// Fails if SQLite cannot allocate the database or a migration fails.
     pub fn open_in_memory() -> Result<Self, StoreError> {
-        Self::init(Connection::open_in_memory()?)
+        Self::init(Connection::open_in_memory()?, None, migrate::STEPS)
     }
 
-    fn init(mut conn: Connection) -> Result<Self, StoreError> {
+    /// Every connection is set up here.
+    fn init(mut conn: Connection, path: Option<&Path>, steps: &[&str]) -> Result<Self, StoreError> {
+        conn.busy_timeout(BUSY_TIMEOUT)?;
+        // First, so that a file that isn't ours is refused before anything in it changes.
+        migrate::migrate(&mut conn, path, steps)?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
-        migrations().to_latest(&mut conn)?;
         Ok(Self { conn })
     }
 
@@ -110,75 +140,120 @@ impl Store {
     ///
     /// # Errors
     /// Fails if the version cannot be read.
-    pub fn schema_version(&self) -> Result<i64, StoreError> {
-        Ok(self
-            .conn
-            .pragma_query_value(None, "user_version", |r| r.get(0))?)
+    pub fn schema_version(&self) -> Result<usize, StoreError> {
+        migrate::version(&self.conn)
     }
 
-    /// Insert a game and its position index in one transaction. Inserting the
-    /// same `(source, source_id)` twice is a no-op that returns the existing id.
-    /// The same game from two different sources is not detected yet:
-    /// <https://github.com/Shumini/Chesson/issues/29>.
+    /// Insert games with their positions and clocks, all in one transaction, and say for each what happened. A game that
+    /// is already stored, from this source or another, is not stored again. The rules for that are in
+    /// `docs/specs/game-library.md`.
+    ///
+    /// # Errors
+    /// Fails on database errors. Then none of the games is stored.
+    pub fn insert_games(&mut self, games: &[NewGame<'_>]) -> Result<Vec<Inserted>, StoreError> {
+        // Immediate: reading first and asking for the write lock later fails if another connection wrote between.
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let inserted = games
+            .iter()
+            .map(|game| Self::insert_game(&tx, game))
+            .collect::<Result<_, _>>()?;
+        tx.commit()?;
+        Ok(inserted)
+    }
+
+    fn insert_game(tx: &Transaction<'_>, game: &NewGame<'_>) -> Result<Inserted, StoreError> {
+        let p = game.parsed;
+        let identity = Identity::of(p);
+        if let Some(id) = Self::find_same(tx, &identity)? {
+            // A copy with an id or a start time tells the stored game apart from others from now on.
+            tx.prepare_cached(
+                "UPDATE games SET site_id = coalesce(site_id, ?2), started_at = coalesce(started_at, ?3)
+                 WHERE id = ?1 AND (site_id IS NULL OR started_at IS NULL)",
+            )?
+            .execute(params![id, identity.site_id, identity.started_at])?;
+            return Ok(Inserted::AlreadyPresent(id));
+        }
+        let elo = |name: &str| p.header(name).and_then(|v| v.parse::<i64>().ok());
+        tx.prepare_cached(
+            "INSERT INTO games (source, site_id, content_key, white, black, white_elo, black_elo, result, time_control, played_on, started_at, eco, start_fen, pgn, ply_count)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+        )?
+        .execute(params![
+            game.source,
+            identity.site_id,
+            identity.content_key,
+            p.header("White").unwrap_or("?"),
+            p.header("Black").unwrap_or("?"),
+            elo("WhiteElo"),
+            elo("BlackElo"),
+            p.result,
+            p.header("TimeControl"),
+            identity::played_on(p),
+            identity.started_at,
+            p.header("ECO"),
+            p.start_fen,
+            game.pgn,
+            i64::try_from(p.moves.len()).unwrap_or(i64::MAX),
+        ])?;
+        let id = tx.last_insert_rowid();
+        let mut stmt = tx.prepare_cached(
+            "INSERT INTO game_positions (game_id, ply, key, clock_ms) VALUES (?1, ?2, ?3, ?4)",
+        )?;
+        // Ply 0 is the start position, so games can be found from it too, once positions can be searched.
+        let start = std::iter::once((p.start_key, None));
+        let moves = p.moves.iter().map(|m| (m.key_after, m.clock_ms));
+        for (ply, (key, clock_ms)) in start.chain(moves).enumerate() {
+            // SQLite integers are signed; store the key's bits unchanged.
+            stmt.execute(params![
+                id,
+                i64::try_from(ply).unwrap_or(i64::MAX),
+                key.cast_signed(),
+                clock_ms.and_then(|ms| i64::try_from(ms).ok()),
+            ])?;
+        }
+        Ok(Inserted::New(id))
+    }
+
+    /// The stored game that is the same as this one, if any.
+    fn find_same(tx: &Transaction<'_>, game: &Identity) -> Result<Option<i64>, StoreError> {
+        if let Some(site_id) = &game.site_id {
+            let id = tx
+                .prepare_cached("SELECT id FROM games WHERE site_id = ?1")?
+                .query_row([site_id], |r| r.get(0))
+                .optional()?;
+            if id.is_some() {
+                return Ok(id);
+            }
+        }
+        Ok(tx
+            .prepare_cached(
+                "SELECT id FROM games WHERE content_key = ?1
+                 AND (site_id IS NULL OR ?2 IS NULL)
+                 AND (started_at IS NULL OR ?3 IS NULL OR started_at = ?3)
+                 ORDER BY id LIMIT 1",
+            )?
+            .query_row(
+                params![game.content_key, game.site_id, game.started_at],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
+    /// The clock time in milliseconds after each half-move of a game, where the PGN has it.
     ///
     /// # Errors
     /// Fails on database errors.
-    pub fn insert_game(&mut self, game: &NewGame<'_>) -> Result<Inserted, StoreError> {
-        let tx = self.conn.transaction()?;
-        if let Some(id) = tx
-            .query_row(
-                "SELECT id FROM games WHERE source = ?1 AND source_id = ?2",
-                params![game.source, game.source_id],
-                |r| r.get(0),
-            )
-            .optional()?
-        {
-            return Ok(Inserted::AlreadyPresent(id));
-        }
-        let p = game.parsed;
-        let elo = |name: &str| p.header(name).and_then(|v| v.parse::<i64>().ok());
-        let date = p
-            .header("UTCDate")
-            .or_else(|| p.header("Date"))
-            .filter(|d| !d.contains('?'))
-            .map(|d| d.replace('.', "-"));
-        tx.execute(
-            "INSERT INTO games (source, source_id, white, black, white_elo, black_elo, result, time_control, played_on, eco, start_fen, pgn, ply_count)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
-            params![
-                game.source,
-                game.source_id,
-                p.header("White").unwrap_or("?"),
-                p.header("Black").unwrap_or("?"),
-                elo("WhiteElo"),
-                elo("BlackElo"),
-                p.result,
-                p.header("TimeControl"),
-                date,
-                p.header("ECO"),
-                p.start_fen,
-                game.pgn,
-                i64::try_from(p.moves.len()).unwrap_or(i64::MAX),
-            ],
+    pub fn clocks(&self, game_id: i64) -> Result<Vec<Option<u64>>, StoreError> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT clock_ms FROM game_positions WHERE game_id = ?1 AND ply > 0 ORDER BY ply",
         )?;
-        let id = tx.last_insert_rowid();
-        {
-            let mut stmt = tx.prepare_cached(
-                "INSERT INTO game_positions (game_id, ply, key) VALUES (?1, ?2, ?3)",
-            )?;
-            // Ply 0 is the start position, so games can be found from it too.
-            let keys = std::iter::once(p.start_key).chain(p.moves.iter().map(|m| m.key_after));
-            for (ply, key) in keys.enumerate() {
-                // SQLite integers are signed; store the key's bits unchanged.
-                stmt.execute(params![
-                    id,
-                    i64::try_from(ply).unwrap_or(i64::MAX),
-                    i64::from_ne_bytes(key.to_ne_bytes())
-                ])?;
-            }
-        }
-        tx.commit()?;
-        Ok(Inserted::New(id))
+        let rows = stmt.query_map([game_id], |r| {
+            Ok(r.get::<_, Option<i64>>(0)?
+                .and_then(|ms| u64::try_from(ms).ok()))
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
     }
 
     /// Most recently played games first.
@@ -205,106 +280,7 @@ impl Store {
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
-
-    /// Ids of games that reached the position with this Zobrist key.
-    ///
-    /// # Errors
-    /// Fails on database errors.
-    pub fn games_reaching(&self, key: u64) -> Result<Vec<i64>, StoreError> {
-        let mut stmt = self.conn.prepare_cached(
-            "SELECT DISTINCT game_id FROM game_positions WHERE key = ?1 ORDER BY game_id",
-        )?;
-        let rows = stmt.query_map([i64::from_ne_bytes(key.to_ne_bytes())], |r| r.get(0))?;
-        Ok(rows.collect::<Result<_, _>>()?)
-    }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use chesson_core::{PgnGames, position_key};
-
-    fn parse(pgn: &str) -> ParsedGame {
-        let game = PgnGames::new(pgn.as_bytes()).next().unwrap().unwrap();
-        game.parse().unwrap()
-    }
-
-    const PGN: &str = "[White \"Alice\"]\n[Black \"Bob\"]\n[WhiteElo \"1500\"]\n[Date \"2026.12.01\"]\n[Result \"1-0\"]\n\n1. e4 e5 2. Nf3 Nc6 1-0\n";
-
-    #[test]
-    fn migrations_are_valid() {
-        migrations().validate().unwrap();
-        assert_eq!(
-            Store::open_in_memory().unwrap().schema_version().unwrap(),
-            1
-        );
-    }
-
-    // Verifies: FR-IMP-08
-    #[test]
-    fn insert_is_idempotent_and_indexed() {
-        let mut store = Store::open_in_memory().unwrap();
-        let parsed = parse(PGN);
-        let g = NewGame {
-            source: "pgn",
-            source_id: "abc",
-            pgn: PGN,
-            parsed: &parsed,
-        };
-        let Inserted::New(id) = store.insert_game(&g).unwrap() else {
-            panic!("expected new")
-        };
-        assert_eq!(store.insert_game(&g).unwrap(), Inserted::AlreadyPresent(id));
-
-        let games = store.recent_games(10).unwrap();
-        assert_eq!(games.len(), 1);
-        assert_eq!(games[0].white_elo, Some(1500));
-        assert_eq!(games[0].played_on.as_deref(), Some("2026-12-01"));
-
-        let key = position_key(&parsed.fen_at(4).unwrap()).unwrap();
-        assert_eq!(store.games_reaching(key).unwrap(), vec![id]);
-    }
-
-    #[test]
-    fn start_positions_are_indexed() {
-        let mut store = Store::open_in_memory().unwrap();
-        let standard = parse(PGN);
-        let from_fen_pgn = "[FEN \"4k3/8/8/8/8/8/8/4K2R w K - 0 1\"]\n[SetUp \"1\"]\n\n1. O-O *\n";
-        let from_fen = parse(from_fen_pgn);
-        let empty_pgn = "[Event \"No moves\"]\n\n*\n";
-        let empty = parse(empty_pgn);
-        let mut insert = |source_id, pgn, parsed| {
-            let g = NewGame {
-                source: "pgn",
-                source_id,
-                pgn,
-                parsed,
-            };
-            let Inserted::New(id) = store.insert_game(&g).unwrap() else {
-                panic!("expected new")
-            };
-            id
-        };
-        let standard_id = insert("standard", PGN, &standard);
-        let fen_id = insert("fen", from_fen_pgn, &from_fen);
-        let empty_id = insert("empty", empty_pgn, &empty);
-
-        let start = position_key(chesson_core::STARTING_FEN).unwrap();
-        assert_eq!(
-            store.games_reaching(start).unwrap(),
-            vec![standard_id, empty_id]
-        );
-        let custom = position_key(&from_fen.start_fen).unwrap();
-        assert_eq!(store.games_reaching(custom).unwrap(), vec![fen_id]);
-    }
-
-    #[test]
-    fn opens_a_file_twice_without_remigrating() {
-        let dir = std::env::temp_dir().join(format!("chesson-store-test-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("profile.sqlite");
-        drop(Store::open(&path).unwrap());
-        assert_eq!(Store::open(&path).unwrap().schema_version().unwrap(), 1);
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-}
+mod tests;

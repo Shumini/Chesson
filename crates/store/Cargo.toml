@@ -10,7 +10,6 @@ publish.workspace = true
 [dependencies]
 chesson-core.workspace = true
 rusqlite.workspace = true
-rusqlite_migration.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 

@@ -58,7 +58,7 @@ storage that online import, review and Today build on.
 
 The first rule that applies decides.
 
-1. Both carry a game ID from the same site (the `Site`, `Link` or `GameId` tag, or the API): same ID, same game;
+1. Both carry a game ID (the `Site`, `Link` or `GameId` tag, or the API): same site and ID, same game;
    different IDs, different games.
 2. Both have a UTC start time and the times differ: different games.
 3. Otherwise they are the same when players, date, start position and main-line moves all match. Names ignore case
@@ -88,13 +88,17 @@ At most five pull requests, in this order:
 
 1. **`chess-core`:** split a reader into games one at a time, keeping each game's original text and first line. Store
    position keys per move instead of FEN text ([#30](https://github.com/Shumini/Chesson/issues/30)).
-2. **`store`:** migration 2 (site ID, content key, start time, clocks, excluded and deleted marks, "me" names, import
-   reports), the sameness rule, a backup before each migration, and a busy timeout
-   ([#37](https://github.com/Shumini/Chesson/issues/37)).
+2. **`store`:** site ID, content key, start time and clocks, the sameness rule, inserts in batches, a backup before
+   each migration (ADR 0013), and a busy timeout ([#37](https://github.com/Shumini/Chesson/issues/37)). No version of
+   the app has written a library yet, so migration 1 changes in place. From the first test build on, migrations are
+   only added. The tables for import reports, "me" names, and excluded and deleted games come with the pull requests
+   that use them.
 3. **`import` (new crate, with an ADR):** read, parse on several threads and store in batches, with progress and
    cancel. The file dialog and dropped paths are handled in Rust, so the page never passes a path.
 4. **UI:** the import sheet and the games list.
 5. **UI:** exclude, delete with undo, and "me" names.
 
-The position index adds about 80 rows per game, which may break the 2,000 games a second target. Pull request 2
-measures it. If it is too slow, positions are indexed in the background after the import.
+Storing 100,000 games with 80 different positions each was measured on the build container (4 cores). With an index
+on the position keys, storing slowed from 3,300 to under 1,000 games a second. Without it, it stayed above 8,700.
+Building the index afterwards took 4 seconds. So positions are stored without an index, and the search by position
+(FR-DB-02, Phase 2) adds it. The benchmark on the reference machine (NFR-PERF-12) comes with pull request 3.
