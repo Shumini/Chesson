@@ -23,4 +23,13 @@ pub enum CoreError {
     /// A game in PGN text could not be read.
     #[error("unreadable PGN: {0}")]
     InvalidPgn(String),
+    /// A game in PGN text is longer than the reader accepts.
+    #[error("the game is longer than {max_bytes} bytes")]
+    GameTooLong {
+        /// The longest game accepted, in bytes.
+        max_bytes: usize,
+    },
+    /// The game is not standard chess. Holds the variant's name from the `Variant` tag.
+    #[error("{0} games are not supported")]
+    UnsupportedVariant(String),
 }

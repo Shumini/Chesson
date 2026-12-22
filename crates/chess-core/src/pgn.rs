@@ -1,4 +1,4 @@
-use std::{io::Cursor, ops::ControlFlow};
+use std::{borrow::Cow, io::Cursor, ops::ControlFlow};
 
 use pgn_reader::{Outcome, RawComment, RawTag, Reader, SanPlus, Skip, Visitor};
 use serde::Serialize;
@@ -6,6 +6,7 @@ use shakmaty::{CastlingMode, Chess, Position, san::SanPlus as ShakSanPlus, uci::
 
 use crate::{
     CoreError,
+    pgn_stream::is_result,
     position::{STARTING_FEN, key_of, outcome_text, parse_position, to_fen},
 };
 
@@ -16,9 +17,7 @@ pub struct Ply {
     pub san: String,
     /// The move in UCI notation, e.g. `g1f3`; castling is the king's move, e.g. `e1g1`.
     pub uci: String,
-    /// The position after the move, as FEN.
-    pub fen_after: String,
-    /// Zobrist key of the position after the move.
+    /// Zobrist key of the position after the move. [`ParsedGame::fen_at`] gives the position itself.
     pub key_after: u64,
     /// Clock time left after the move in milliseconds, from a `[%clk h:mm:ss]` comment.
     pub clock_ms: Option<u64>,
@@ -47,12 +46,24 @@ impl ParsedGame {
             .find(|(k, _)| k.eq_ignore_ascii_case(name))
             .map(|(_, v)| v.as_str())
     }
+
+    /// The position after `ply` half-moves, as FEN: 0 is the start position. Replays the game up to there.
+    /// `None` if the game is shorter.
+    pub fn fen_at(&self, ply: usize) -> Option<String> {
+        let mut pos = parse_position(&self.start_fen).ok()?;
+        for played in self.moves.get(..ply)? {
+            let uci: UciMove = played.uci.parse().ok()?;
+            pos.play_unchecked(uci.to_move(&pos).ok()?);
+        }
+        Some(to_fen(&pos))
+    }
 }
 
 #[derive(Default)]
 struct Tags {
     headers: Vec<(String, String)>,
     fen: Option<String>,
+    variant: Option<String>,
 }
 
 struct Movetext {
@@ -86,12 +97,17 @@ impl Visitor for GameBuilder {
         let value = value.decode_utf8_lossy().into_owned();
         if name.eq_ignore_ascii_case("FEN") {
             tags.fen = Some(value.clone());
+        } else if name.eq_ignore_ascii_case("Variant") && !is_standard_chess(&value) {
+            tags.variant = Some(value.clone());
         }
         tags.headers.push((name, value));
         ControlFlow::Continue(())
     }
 
     fn begin_movetext(&mut self, tags: Self::Tags) -> ControlFlow<Self::Output, Self::Movetext> {
+        if let Some(variant) = tags.variant {
+            return ControlFlow::Break(Err(CoreError::UnsupportedVariant(variant)));
+        }
         let start_fen = tags.fen.unwrap_or_else(|| STARTING_FEN.to_owned());
         match parse_position(&start_fen) {
             Ok(pos) => ControlFlow::Continue(Movetext {
@@ -117,7 +133,6 @@ impl Visitor for GameBuilder {
                 mt.moves.push(Ply {
                     san,
                     uci: UciMove::from_move(m, CastlingMode::Standard).to_string(),
-                    fen_after: to_fen(&mt.pos),
                     key_after: key_of(&mt.pos),
                     clock_ms: None,
                 });
@@ -231,49 +246,155 @@ fn seconds_ms(text: &str) -> Option<u64> {
     Some((secs * 1000.0).round() as u64)
 }
 
-/// Parse every game in a PGN text. Each game succeeds or fails on its own,
-/// so one broken game never hides the others.
-///
-/// Holds the whole text and every game in memory; a streaming parser is
-/// tracked in <https://github.com/Shumini/Chesson/issues/30>. The `Variant` header is not read yet, so variant
-/// games parse as standard chess: <https://github.com/Shumini/Chesson/issues/34>.
-pub fn parse_pgn(text: &str) -> Vec<Result<ParsedGame, CoreError>> {
-    let mut reader = Reader::new(Cursor::new(text.as_bytes()));
-    let mut builder = GameBuilder;
-    let mut games = Vec::new();
-    // Every reader error consumes input, so there are at most `text.len()` of
-    // them; the bound only guards against a reader that stops doing so.
-    let mut errors_left = text.len() + 1;
-    loop {
-        let game = match reader.read_game(&mut builder) {
-            Ok(Some(game)) => game,
-            Ok(None) => break,
-            Err(e) => {
-                errors_left -= 1;
-                // Skip what is left of the broken game, so its remaining tags
-                // and moves do not turn into a phantom game. As in the reader's
-                // grammar, a tag section runs across blank lines until the
-                // movetext, so the tags of a following game belong to a broken
-                // game that has no movetext, just as a well-formed tags-only
-                // game merges with them.
-                while errors_left > 0 && reader.skip_game().is_err() {
-                    errors_left -= 1;
-                }
-                Err(CoreError::InvalidPgn(e.to_string()))
-            }
-        };
-        games.push(game);
-        if errors_left == 0 {
-            break;
-        }
+/// Whether a `Variant` tag names standard chess. Lichess writes `From Position` for standard chess from a
+/// position other than the usual one.
+fn is_standard_chess(variant: &str) -> bool {
+    ["", "?", "standard", "chess", "normal", "from position"]
+        .contains(&variant.trim().to_ascii_lowercase().as_str())
+}
+
+/// Reads one game, cut out of a file by [`PgnGames`](crate::PgnGames).
+pub(crate) fn parse_game(text: &str) -> Result<ParsedGame, CoreError> {
+    let unreadable = |e: std::io::Error| CoreError::InvalidPgn(e.to_string());
+    let (text, problem) = check_movetext(text);
+    // The reader splits comments and refuses tags that are longer than its buffer.
+    let mut reader = Reader::build(Cursor::new(text.as_bytes()))
+        .set_supported_tag_line_length(text.len())
+        .set_supported_comment_length(text.len())
+        .finish();
+    let game = reader
+        .read_game(&mut GameBuilder)
+        .map_err(unreadable)
+        .and_then(|game| game.unwrap_or_else(|| Err(CoreError::InvalidPgn("no game".to_owned()))));
+    // A variant writes moves that are not readable as standard chess, so its name is the better reason.
+    if let Some(problem) = problem
+        && !matches!(game, Err(CoreError::UnsupportedVariant(_)))
+    {
+        return Err(problem);
     }
-    games
+    let game = game?;
+    if reader.has_more().map_err(unreadable)? {
+        return Err(CoreError::InvalidPgn(
+            "more text follows the game".to_owned(),
+        ));
+    }
+    if game.headers.is_empty() && game.moves.is_empty() {
+        return Err(CoreError::InvalidPgn(
+            "it has no tags and no moves".to_owned(),
+        ));
+    }
+    Ok(game)
+}
+
+/// Finds what `pgn-reader` would pass over in silence, so a damaged game is reported instead of stored with
+/// moves missing: main-line text that is not a move, and a variation that never closes. Also takes out the
+/// blank lines in the movetext, where `pgn-reader` would end the game.
+fn check_movetext(text: &str) -> (Cow<'_, str>, Option<CoreError>) {
+    let bytes = text.as_bytes();
+    let line_end = |from: usize| {
+        bytes[from..]
+            .iter()
+            .position(|&b| b == b'\n')
+            .map_or(bytes.len(), |i| from + i)
+    };
+    let mut i = 0;
+    while i < bytes.len() && matches!(bytes[i], b'[' | b'%' | b'\r' | b'\n') {
+        i = line_end(i) + 1;
+    }
+    let mut blank_lines = Vec::new();
+    let mut depth = 0_usize;
+    let mut problem = None;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'{' => {
+                // pgn-reader reports a comment that never closes.
+                i += bytes[i..]
+                    .iter()
+                    .position(|&b| b == b'}')
+                    .unwrap_or(bytes.len() - i);
+            }
+            b';' => {
+                i = line_end(i);
+                continue;
+            }
+            b'\n' => match &bytes[i + 1..] {
+                [b'%', ..] => {
+                    i = line_end(i + 1);
+                    continue;
+                }
+                [b'\n', ..] | [b'\r', b'\n', ..] => blank_lines.push(i),
+                _ => {}
+            },
+            b'(' => depth += 1,
+            b')' => depth = depth.saturating_sub(1),
+            b if depth > 0 || ends_token(b) => {}
+            _ => {
+                let end = bytes[i..]
+                    .iter()
+                    .position(|&b| ends_token(b))
+                    .map_or(bytes.len(), |n| i + n);
+                if problem.is_none() && !is_movetext_token(&bytes[i..end]) {
+                    let token = String::from_utf8_lossy(&bytes[i..end]);
+                    problem = Some(CoreError::InvalidMove(token.chars().take(20).collect()));
+                }
+                i = end;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    if depth > 0 && problem.is_none() {
+        problem = Some(CoreError::InvalidPgn("unterminated variation".to_owned()));
+    }
+    if blank_lines.is_empty() {
+        return (Cow::Borrowed(text), problem);
+    }
+    let mut joined = String::with_capacity(text.len());
+    let mut from = 0;
+    for at in blank_lines {
+        joined.push_str(&text[from..at]);
+        joined.push(' ');
+        from = at + 1;
+    }
+    joined.push_str(&text[from..]);
+    (Cow::Owned(joined), problem)
+}
+
+fn ends_token(b: u8) -> bool {
+    b.is_ascii_whitespace() || matches!(b, b'{' | b'}' | b'(' | b')' | b';' | b'!' | b'?')
+}
+
+/// Whether a main-line token is a move, a move number, a result, a `$` code or a sign without letters or
+/// digits, such as `+-`.
+fn is_movetext_token(token: &[u8]) -> bool {
+    let is_move = |t: &[u8]| {
+        // pgn-reader also reads castling written with zeros.
+        let castling = t.strip_suffix(b"+").or(t.strip_suffix(b"#")).unwrap_or(t);
+        SanPlus::from_ascii(t).is_ok() || matches!(castling, b"0-0" | b"0-0-0")
+    };
+    let digits = token.iter().take_while(|b| b.is_ascii_digit()).count();
+    let dots = token[digits..].iter().take_while(|&&b| b == b'.').count();
+    let after_number = &token[digits + dots..];
+    is_result(token)
+        || is_move(token)
+        || after_number.is_empty()
+        || is_move(after_number)
+        || matches!(token, [b'$', code @ ..] if code.iter().all(u8::is_ascii_digit))
+        || token == b"e.p."
+        || !token.iter().any(u8::is_ascii_alphanumeric)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::PgnGames;
     use proptest::prelude::*;
+
+    fn parse_pgn(text: &str) -> Vec<Result<ParsedGame, CoreError>> {
+        PgnGames::new(text.as_bytes())
+            .map(|game| game.unwrap().parse())
+            .collect()
+    }
 
     const SAMPLE: &str = r#"[Event "Casual"]
 [White "Alice"]
@@ -345,34 +466,102 @@ mod tests {
         assert_eq!(g.moves[1].clock_ms, Some(7_000));
     }
 
-    // Verifies: FR-IMP-07
     #[test]
-    fn syntax_error_is_reported_and_later_games_still_parse() {
-        // A tag value longer than the reader's buffer cannot be parsed.
-        let long = "x".repeat(40_000);
-        let text = format!(
-            "[Event \"A\"]\n\n1. e4 *\n\n[Event \"{long}\"]\n[White \"B\"]\n\n1. d4 *\n\n[Event \"C\"]\n\n1. c4 *\n"
+    fn fens_are_rebuilt_from_the_moves() {
+        let games = parse_pgn(SAMPLE);
+        for g in [games[0].as_ref().unwrap(), games[2].as_ref().unwrap()] {
+            for (i, played) in g.moves.iter().enumerate() {
+                let fen = g.fen_at(i + 1).unwrap();
+                assert_eq!(crate::position_key(&fen).unwrap(), played.key_after);
+            }
+            assert_eq!(g.fen_at(g.moves.len() + 1), None);
+        }
+        let first = games[0].as_ref().unwrap();
+        assert_eq!(first.fen_at(0).as_deref(), Some(STARTING_FEN));
+        assert_eq!(
+            first.fen_at(1).as_deref(),
+            Some("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1")
         );
-        let games = parse_pgn(&text);
-        assert_eq!(games.len(), 3, "{games:?}");
-        assert_eq!(games[0].as_ref().unwrap().header("Event"), Some("A"));
-        assert!(matches!(games[1], Err(CoreError::InvalidPgn(_))));
-        assert_eq!(games[2].as_ref().unwrap().header("Event"), Some("C"));
-        assert_eq!(games[2].as_ref().unwrap().moves[0].san, "c4");
+    }
+
+    #[test]
+    fn long_tags_and_comments_are_read_whole() {
+        let long = "x".repeat(40_000);
+        let games = parse_pgn(&format!(
+            "[Event \"{long}\"]\n\n1. d4 {{{long} [%clk 0:00:07]}} *\n\n[Event \"C\"]\n\n1. c4 *\n"
+        ));
+        assert_eq!(games.len(), 2);
+        let g = games[0].as_ref().unwrap();
+        assert_eq!(g.header("Event"), Some(long.as_str()));
+        assert_eq!(g.moves[0].clock_ms, Some(7_000));
+    }
+
+    #[test]
+    fn blank_lines_and_odd_signs_do_not_cut_a_game_short() {
+        let games = parse_pgn(
+            "[Event \"A\"]\n\n1.e4 e5 $14\n\n2. Nf3!? ; good\n\n (2. f4\n\n exf4) 2...Nc6 +-\r\n\r\n\r\n3. 0-0?? e.p. ½-½\n",
+        );
+        assert_eq!(games.len(), 1);
+        assert!(
+            matches!(&games[0], Err(CoreError::IllegalMove { mv, .. }) if mv == "O-O"),
+            "{games:?}"
+        );
+        let games = parse_pgn(
+            "1.e4 e5 $14\n\n2. Nf3!? ; good\n\n (2. f4\n\n exf4) 2...Nc6 +-\r\n\r\n3. Bc4 a6 4. 0-0 1–0",
+        );
+        let g = games[0].as_ref().unwrap();
+        assert_eq!(g.moves.len(), 7);
+        assert_eq!(g.result, "1-0");
     }
 
     // Verifies: FR-IMP-07
     #[test]
-    fn broken_tags_only_game_skips_like_a_well_formed_one_merges() {
-        let well_formed = parse_pgn("[Event \"A\"]\n\n[Event \"C\"]\n\n1. c4 *\n");
-        assert_eq!(well_formed.len(), 1, "the reader joins both tag sections");
-        let long = "x".repeat(40_000);
-        let broken = parse_pgn(&format!(
-            "[Event \"{long}\"]\n\n[Event \"C\"]\n\n1. c4 *\n\n[Event \"D\"]\n\n1. d4 *\n"
-        ));
-        assert_eq!(broken.len(), 2, "{broken:?}");
-        assert!(matches!(broken[0], Err(CoreError::InvalidPgn(_))));
-        assert_eq!(broken[1].as_ref().unwrap().header("Event"), Some("D"));
+    fn damage_is_reported_instead_of_dropping_moves() {
+        for (movetext, reason) in [
+            ("1. e4 e5 2. Nf9 1-0", CoreError::InvalidMove("Nf9".into())),
+            ("1. e4 garbage", CoreError::InvalidMove("garbage".into())),
+            (
+                "1. e4 (1. d4 d5 e5 2. Nf3 1-0",
+                CoreError::InvalidPgn("unterminated variation".into()),
+            ),
+        ] {
+            let games = parse_pgn(&format!(
+                "[Event \"A\"]\n\n{movetext}\n\n[Event \"B\"]\n\n1. d4 *"
+            ));
+            assert_eq!(games.len(), 2, "{movetext}");
+            assert_eq!(games[0], Err(reason));
+            assert!(games[1].is_ok());
+        }
+    }
+
+    // Verifies: FR-IMP-07
+    #[test]
+    fn a_pass_is_not_a_legal_move() {
+        for pass in ["--", "Z0"] {
+            let games = parse_pgn(&format!("1. e4 e5 2. {pass} d5 1-0"));
+            assert!(matches!(games[0], Err(CoreError::IllegalMove { .. })));
+        }
+    }
+
+    // Verifies: FR-IMP-07
+    #[test]
+    fn a_game_without_moves_does_not_lend_its_tags_to_the_next() {
+        let games = parse_pgn("[Event \"A\"]\n[White \"X\"]\n\n[Event \"C\"]\n\n1. c4 *\n");
+        assert_eq!(games.len(), 2);
+        assert_eq!(games[0].as_ref().unwrap().header("White"), Some("X"));
+        assert_eq!(games[1].as_ref().unwrap().header("White"), None);
+    }
+
+    #[test]
+    fn variants_are_refused_by_name() {
+        for variant in ["Three-check", "King of the Hill", "Chess960", "Crazyhouse"] {
+            let games = parse_pgn(&format!("[Variant \"{variant}\"]\n\n1. e4 P@e5 *\n"));
+            assert_eq!(games[0], Err(CoreError::UnsupportedVariant(variant.into())));
+        }
+        for standard in ["Standard", "chess", "From Position"] {
+            let games = parse_pgn(&format!("[Variant \"{standard}\"]\n\n1. e4 *\n"));
+            assert!(games[0].is_ok(), "{standard}");
+        }
     }
 
     // Verifies: FR-IMP-07

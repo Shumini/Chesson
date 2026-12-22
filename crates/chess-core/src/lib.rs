@@ -12,11 +12,13 @@
 mod error;
 mod perft;
 mod pgn;
+mod pgn_stream;
 mod position;
 
 pub use error::CoreError;
 pub use perft::perft;
-pub use pgn::{ParsedGame, Ply, parse_pgn};
+pub use pgn::{ParsedGame, Ply};
+pub use pgn_stream::{PgnGames, RawGame};
 pub use position::{
     GameStatus, LegalMove, PlayedMove, STARTING_FEN, Variant, legal_moves, play, position_key,
 };
