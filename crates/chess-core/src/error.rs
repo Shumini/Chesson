@@ -3,14 +3,24 @@ use thiserror::Error;
 /// Every way a chess input from outside (UI, file, network) can be wrong.
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum CoreError {
+    /// The text is not valid FEN.
     #[error("invalid FEN: {0}")]
     InvalidFen(String),
+    /// The FEN is well formed but describes a position that cannot arise, such as a side with two kings.
     #[error("position is not legal: {0}")]
     IllegalPosition(String),
+    /// The move is neither a legal UCI move nor readable SAN.
     #[error("invalid move notation: {0}")]
     InvalidMove(String),
+    /// The notation is readable but the move is not legal in the position.
     #[error("illegal move {mv} in position {fen}")]
-    IllegalMove { mv: String, fen: String },
+    IllegalMove {
+        /// The move as given.
+        mv: String,
+        /// The position, as FEN.
+        fen: String,
+    },
+    /// A game in PGN text could not be read.
     #[error("unreadable PGN: {0}")]
     InvalidPgn(String),
 }

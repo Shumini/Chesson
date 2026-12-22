@@ -14,8 +14,10 @@ use thiserror::Error;
 /// Errors from the storage layer.
 #[derive(Debug, Error)]
 pub enum StoreError {
+    /// A query or the connection failed.
     #[error("database error: {0}")]
     Sql(#[from] rusqlite::Error),
+    /// The schema could not be brought up to date.
     #[error("migration failed: {0}")]
     Migration(#[from] rusqlite_migration::Error),
 }
@@ -27,9 +29,14 @@ fn migrations() -> Migrations<'static> {
 /// A game ready to be stored.
 #[derive(Debug, Clone)]
 pub struct NewGame<'a> {
+    /// Where the game came from, e.g. `pgn`.
     pub source: &'a str,
+    /// The game's identifier within its source. A game whose `source` and `source_id` are already stored
+    /// is not stored again.
     pub source_id: &'a str,
+    /// The game's PGN text, stored as given.
     pub pgn: &'a str,
+    /// The game as `chesson-core` read it.
     pub parsed: &'a ParsedGame,
 }
 
@@ -37,21 +44,33 @@ pub struct NewGame<'a> {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GameSummary {
+    /// The game's row id.
     pub id: i64,
+    /// Where the game came from, as in [`NewGame::source`].
     pub source: String,
+    /// White's name, from the `White` tag, or `?` when the tag is missing.
     pub white: String,
+    /// Black's name, from the `Black` tag, or `?` when the tag is missing.
     pub black: String,
+    /// White's rating, from the `WhiteElo` tag.
     pub white_elo: Option<i64>,
+    /// Black's rating, from the `BlackElo` tag.
     pub black_elo: Option<i64>,
+    /// `1-0`, `0-1`, `1/2-1/2` or `*`.
     pub result: String,
+    /// The date the game was played, `YYYY-MM-DD`, from the `UTCDate` tag or else `Date`;
+    /// `None` when neither tag is present or the date is partly unknown (`?`).
     pub played_on: Option<String>,
+    /// Half-moves in the main line.
     pub ply_count: i64,
 }
 
 /// Outcome of inserting a game.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Inserted {
+    /// The game was stored under this new row id.
     New(i64),
+    /// The game was already stored, under this row id; nothing changed.
     AlreadyPresent(i64),
 }
 

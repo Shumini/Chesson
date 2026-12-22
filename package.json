@@ -14,9 +14,12 @@
 		"check": "pnpm --recursive check",
 		"lint": "pnpm --recursive lint",
 		"test": "pnpm --recursive test",
+		"crates:check": "node tools/crate-rules/src/cli.ts",
 		"req:check": "node tools/requirements/src/cli.ts check",
 		"req:check-pr": "node tools/requirements/src/cli.ts check-pr",
 		"req:report": "node tools/requirements/src/cli.ts report",
+		"deps:age": "node tools/supply-chain/src/cli.ts",
+		"licences:check": "node tools/supply-chain/src/licences-cli.ts",
 		"format": "prettier --write .",
 		"format:check": "prettier --check ."
 	},

@@ -4,6 +4,9 @@
 //! rest of the app knows about chess positions goes through here, so it is
 //! the one place to fuzz and property-test.
 
+// A pure crate prints nothing: it returns what it has to say. The crate-rules check also bans
+// the console handles in `std::io` (docs/specs/crate-rules.md).
+#![deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod error;
