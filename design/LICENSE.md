@@ -1,6 +1,6 @@
 # Licence of Chesson's own art
 
-> **Proposed, waiting for the owner's decision ([#42](https://github.com/Shumini/Chesson/issues/42)).**
+> **Decided by the project owner on 22 December 2026 ([#42](https://github.com/Shumini/Chesson/issues/42)).**
 > This file is the one place that sets the licence of Chesson's own art. To change it, edit the licence line below
 > and the matching row in [`THIRD_PARTY.md`](../THIRD_PARTY.md), nothing else.
 

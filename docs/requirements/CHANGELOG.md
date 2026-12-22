@@ -28,6 +28,10 @@ on 22 December 2026 ("Art direction approved", in the project chat). Pull reques
     60% of the width.
   - UF-03 step 1 follows C-9.
 - Q-21 is decided: no separate tablet layout.
+- Art decisions: later the same day the owner accepted the recommended answer to every open art decision
+  ("We will go with all your recommended approaches", in the project chat). FR-UI-01 to 10 already followed them,
+  so no requirement changes; the note under the open questions now records the answers, and only the final name
+  stays open, to be decided before the Phase 1 beta.
 
 ## 1.0 (2026-12-18)
 
