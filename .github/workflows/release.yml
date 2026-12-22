@@ -32,7 +32,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           # The whole history and every branch, so the next step can see main without a token.
@@ -42,10 +42,10 @@ jobs:
         run: |
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
             || { echo "::error::$GITHUB_REF_NAME names a commit that is not on main"; exit 1; }
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          # The check needs no packages, and pnpm is not installed in this job.
+          # The check installs no packages, so there is nothing to cache.
           package-manager-cache: false
       # Verifies: NFR-SEC-05
       - name: The tag and every version field name the same version
@@ -89,7 +89,7 @@ jobs:
           done
           (cd release && sha256sum -- * > ../SHA256SUMS) && mv SHA256SUMS release/
           cat release/SHA256SUMS
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
           path: release/
