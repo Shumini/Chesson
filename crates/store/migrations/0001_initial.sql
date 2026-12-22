@@ -74,6 +74,14 @@ CREATE TABLE accounts (
     UNIQUE (site, plain)
 ) STRICT;
 
+-- Work in the background that isn't finished, so that it goes on after a restart.
+CREATE TABLE jobs (
+    id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    task   TEXT NOT NULL,                     -- JSON: what to do (crates/jobs)
+    state  TEXT NOT NULL,                     -- JSON: whether it waits, is paused or has failed
+    report TEXT NOT NULL                      -- JSON: what was done so far
+) STRICT;
+
 -- Small settings and flags.
 CREATE TABLE kv (
     key   TEXT PRIMARY KEY,

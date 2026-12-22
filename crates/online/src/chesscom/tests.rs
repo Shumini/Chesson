@@ -76,12 +76,12 @@ fn add(months: &Months, month: &str, game: Value) {
 fn a_thousand_games_are_stored_the_newest_month_first() {
     let mut setup = Setup::new(SITE, site(&thousand_games()));
     let mut last = None;
-    let report = setup.sync_with(&mut |progress| last = Some(progress));
-    assert!(report.error.is_none(), "{report:?}");
-    assert_eq!(report.progress.totals.stored, 1000);
+    let (report, error) = setup.sync_with(&mut |report| last = Some(report.clone()));
+    assert!(error.is_none(), "{error:?}");
+    assert_eq!(report.totals.stored, 1000);
     assert_eq!(setup.games(), 1000);
-    assert_eq!(last, Some(report.progress));
-    assert_eq!((report.progress.done, report.progress.of), (10, Some(10)));
+    assert_eq!(last.as_ref(), Some(&report));
+    assert_eq!((report.done, report.of), (10, Some(10)));
     let paths: Vec<_> = setup
         .server
         .received()
@@ -117,12 +117,12 @@ fn without_new_games_the_next_sync_gets_only_304_answers() {
             .iter()
             .all(|r| r.header("if-none-match").is_some())
     );
-    assert_eq!(report.progress.totals.read, 0);
+    assert_eq!(report.totals.read, 0);
 
     add(&months, "2026/12", game(1, "600"));
     let (report, _) = setup.sync_paths();
-    assert_eq!(report.progress.totals.stored, 1);
-    assert_eq!(report.progress.totals.already_present, 100);
+    assert_eq!(report.totals.stored, 1);
+    assert_eq!(report.totals.already_present, 100);
 }
 
 // Verifies: FR-IMP-13, NFR-REL-06
@@ -130,21 +130,21 @@ fn without_new_games_the_next_sync_gets_only_304_answers() {
 fn an_interrupted_sync_does_not_repeat_complete_months() {
     let mut setup = Setup::new(SITE, site(&thousand_games()));
     let cancel = setup.cancel.clone();
-    let report = setup.sync_with(&mut |progress| {
+    let (_, error) = setup.sync_with(&mut |progress| {
         if progress.done == 4 {
             cancel.cancel();
         }
     });
-    assert!(matches!(report.error, Some(OnlineError::Cancelled)));
+    assert!(matches!(error, Some(OnlineError::Cancelled)));
     assert_eq!(setup.games(), 400);
 
     setup.cancel = Cancel::default();
     let (report, paths) = setup.sync_paths();
-    assert_eq!(report.progress.totals.stored, 600);
+    assert_eq!(report.totals.stored, 600);
     // The list, the month that isn't over, and the six that are missing.
     assert_eq!(paths.len(), 8);
     assert_eq!(paths[2], "/pub/player/ann/games/2026/08");
-    assert_eq!((report.progress.done, report.progress.of), (10, Some(10)));
+    assert_eq!((report.done, report.of), (10, Some(10)));
 }
 
 // Verifies: FR-IMP-05
@@ -162,17 +162,14 @@ fn games_that_the_filters_leave_out_are_counted() {
     };
     set_filters(&mut setup.store, setup.account, &filters).unwrap();
     let (report, paths) = setup.sync_paths();
-    assert_eq!(
-        (report.progress.totals.stored, report.progress.filtered),
-        (1, 1)
-    );
+    assert_eq!((report.totals.stored, report.filtered), (1, 1));
     assert_eq!(paths.len(), 2, "November isn't asked for: {paths:?}");
 
     filters.speeds.clear();
     set_filters(&mut setup.store, setup.account, &filters).unwrap();
     let (report, _) = setup.sync_paths();
-    assert_eq!(report.progress.totals.stored, 1);
-    assert_eq!(report.progress.totals.already_present, 1);
+    assert_eq!(report.totals.stored, 1);
+    assert_eq!(report.totals.already_present, 1);
 }
 
 // Verifies: FR-IMP-11
@@ -193,9 +190,9 @@ fn a_busy_site_is_left_alone_for_as_long_as_it_asks() {
     });
     let mut setup = Setup::new(SITE, server);
     let mut waiting = Vec::new();
-    let report = setup.sync_with(&mut |progress| waiting.extend(progress.waiting));
-    assert!(report.error.is_none(), "{report:?}");
-    assert_eq!(report.progress.totals.stored, 1000);
+    let (report, error) = setup.sync_with(&mut |progress| waiting.extend(progress.waiting));
+    assert!(error.is_none(), "{error:?}");
+    assert_eq!(report.totals.stored, 1000);
     assert_eq!(*setup.clock.0.borrow(), [60]);
     assert_eq!(waiting, [std::time::Duration::from_mins(1)]);
 }
@@ -226,7 +223,7 @@ fn what_cannot_be_read_is_named_and_the_rest_is_stored() {
     }
     let mut setup = Setup::new(SITE, site(&months));
     let (report, _) = setup.sync_paths();
-    let totals = report.progress.totals;
+    let totals = report.totals;
     assert_eq!((totals.read, totals.stored), (6, 1));
     assert_eq!((totals.broken, totals.variants), (4, 1));
     let whats: Vec<_> = report.problems.iter().map(|p| &*p.what).collect();
@@ -255,7 +252,7 @@ fn a_month_that_is_missing_does_not_stop_the_others() {
     });
     let mut setup = Setup::new(SITE, server);
     let (report, _) = setup.sync_paths();
-    assert_eq!(report.progress.totals.stored, 1);
+    assert_eq!(report.totals.stored, 1);
     assert_eq!(report.problems[0].what, "2020/02");
     // It is asked for again. So is the other, since the site didn't tell the time.
     let (_, paths) = setup.sync_paths();
@@ -265,19 +262,19 @@ fn a_month_that_is_missing_does_not_stop_the_others() {
 #[test]
 fn an_unknown_player_and_a_strange_answer_are_errors() {
     let mut setup = Setup::new(SITE, Server::start(|_| Reply::new(404, "{}")));
-    let error = setup.sync().error.unwrap();
+    let error = setup.sync().1.unwrap();
     assert_eq!(error.to_string(), "Chess.com has no player named “Ann”.");
     let mut setup = Setup::new(SITE, Server::start(|_| Reply::new(200, "<html>")));
-    assert!(matches!(setup.sync().error, Some(OnlineError::Site { .. })));
+    assert!(matches!(setup.sync().1, Some(OnlineError::Site { .. })));
 
     // Every game has another form, so the month isn't taken as read.
     let months = Months::default();
     add(&months, "2026/11", json!({ "url": 1 }));
     let mut setup = Setup::new(SITE, site(&months));
-    assert!(matches!(setup.sync().error, Some(OnlineError::Site { .. })));
+    assert!(matches!(setup.sync().1, Some(OnlineError::Site { .. })));
     months.lock().unwrap().clear();
     add(&months, "2026/11", game(1, "600"));
-    assert_eq!(setup.sync_paths().0.progress.totals.stored, 1);
+    assert_eq!(setup.sync_paths().0.totals.stored, 1);
 }
 
 #[test]

@@ -87,6 +87,15 @@ failures in a row it gives up with the reason, until Retry or the next automatic
 Games go through the same steps as those of a file (`crates/import`): the same checks, the same rule for duplicates,
 and the same report.
 
+## Jobs
+
+An import or a sync is a job (ADR 0016). File imports run one after another, and so do the accounts of one site. A job
+goes on where it was when it is resumed or retried, and after a restart:
+
+- An import keeps how many games of which file it has stored. If the file has changed, it is read from its start, and
+  games that are there already are not doubled.
+- A sync keeps finished months and the last stored game with the account, as described above.
+
 ## Edge cases
 
 - A name that no longer exists (404, 410) fails that account only. The others go on.
@@ -115,7 +124,7 @@ At most five pull requests, in this order:
 
 1. **`net` and `online` (new crates, ADR 0015):** the client with its list of hosts, and the sync of both sites
    against mock servers. `store` gets accounts and what was read of each.
-2. **`jobs` (new crate):** runs jobs one after another per site, with pause, resume, cancel, retry and progress. File
+2. **`jobs` (new crate, ADR 0016):** runs jobs one after another per site, with pause, resume, cancel, retry and progress. File
    imports become jobs too, and go on after a restart.
 3. **UI:** accounts and filters in Settings and in the import window, and automatic sync.
 4. **UI:** the jobs panel, notifications, and the Network page with the Offline switch.

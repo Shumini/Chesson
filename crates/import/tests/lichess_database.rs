@@ -12,7 +12,7 @@ use std::{
     io::{BufRead, BufReader},
 };
 
-use chesson_import::{Cancel, End, Source, Totals, import};
+use chesson_import::{Cancel, End, Report, Source, Totals, import};
 use chesson_store::Store;
 use rusqlite::Connection;
 
@@ -63,8 +63,15 @@ fn round_trip(games: &[String]) {
     let library = dir.path().join("profile.sqlite");
     let mut store = Store::open(&library).unwrap();
     let source = Source::Text(games.join("\n\n"));
-    let report = import(&mut store, &[source], &Cancel::default(), |_| {});
-    assert!(matches!(report.end, End::Finished));
+    let mut report = Report::default();
+    let end = import(
+        &mut store,
+        &[source],
+        &mut report,
+        &Cancel::default(),
+        |_| {},
+    );
+    assert!(matches!(end, End::Finished));
     assert_eq!(report.broken, []);
     let all_stored = Totals {
         read: games.len() as u64,

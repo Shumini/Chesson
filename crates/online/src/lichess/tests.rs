@@ -91,18 +91,15 @@ fn a_thousand_games_are_stored_and_the_next_sync_asks_only_for_later_ones() {
     let games = games(0..1000);
     let mut setup = Setup::new(SITE, site(&games));
     let (report, paths) = setup.sync_paths();
-    assert_eq!(report.progress.totals.stored, 1000);
-    assert_eq!(report.progress.totals.already_present, 0);
+    assert_eq!(report.totals.stored, 1000);
+    assert_eq!(report.totals.already_present, 0);
     assert_eq!(setup.games(), 1000);
-    assert_eq!(
-        (report.progress.done, report.progress.of),
-        (1000, Some(1000))
-    );
+    assert_eq!((report.done, report.of), (1000, Some(1000)));
     assert_eq!(paths.len(), 5, "the player and four pages");
     assert_eq!(setup.server.most_at_once(), 1);
 
     let (report, paths) = setup.sync_paths();
-    assert_eq!(report.progress.totals.read, 0);
+    assert_eq!(report.totals.read, 0);
     assert_eq!(paths.len(), 1);
     let since = format!("since={}", DECEMBER + 999 * 1000 + 1);
     assert!(paths[0].contains(&since), "{paths:?}");
@@ -110,8 +107,8 @@ fn a_thousand_games_are_stored_and_the_next_sync_asks_only_for_later_ones() {
     // More than a page, so that it takes several.
     games.lock().unwrap().extend((1000..1700).map(game));
     let (report, paths) = setup.sync_paths();
-    assert_eq!(report.progress.totals.read, 700);
-    assert_eq!(report.progress.totals.stored, 700);
+    assert_eq!(report.totals.read, 700);
+    assert_eq!(report.totals.stored, 700);
     assert_eq!(paths.len(), 3);
 }
 
@@ -121,12 +118,12 @@ fn an_interrupted_sync_goes_on_where_it_was() {
     let games = games(0..1000);
     let mut setup = Setup::new(SITE, site(&games));
     let cancel = setup.cancel.clone();
-    let report = setup.sync_with(&mut |progress| {
+    let (_, error) = setup.sync_with(&mut |progress| {
         if progress.done > 300 {
             cancel.cancel();
         }
     });
-    assert!(matches!(report.error, Some(OnlineError::Cancelled)));
+    assert!(matches!(error, Some(OnlineError::Cancelled)));
     // Each page after the first starts with the last game of the one before.
     assert_eq!(setup.games(), 599);
 
@@ -136,7 +133,7 @@ fn an_interrupted_sync_goes_on_where_it_was() {
     let (report, paths) = setup.sync_paths();
     assert_eq!(paths.len(), 2);
     assert!(paths[0].contains("until="), "{paths:?}");
-    assert_eq!(report.progress.totals.stored, 401);
+    assert_eq!(report.totals.stored, 401);
     setup.sync();
     assert_eq!(setup.games(), 1001);
 }
@@ -152,12 +149,12 @@ fn a_game_that_is_still_played_is_stored_once_it_ends() {
     }
     let mut setup = Setup::new(SITE, site(&games));
     let (report, _) = setup.sync_paths();
-    assert_eq!(report.progress.totals.read, 1);
+    assert_eq!(report.totals.read, 1);
 
     // The oldest ends. A newer one had been read long before.
     games.lock().unwrap()[0] = game(0);
     let (report, paths) = setup.sync_paths();
-    assert_eq!(report.progress.totals.stored, 1);
+    assert_eq!(report.totals.stored, 1);
     assert_eq!(paths.len(), 3);
     assert!(paths[1].starts_with("/game/export/game0000"), "{paths:?}");
 
@@ -186,8 +183,8 @@ fn games_that_start_at_once_are_all_stored() {
     let mut setup = Setup::new(SITE, site(&games));
     let (report, paths) = setup.sync_paths();
     // Lichess has no way to ask for the rest of more than a page of games that all start at the same moment.
-    assert_eq!(report.progress.totals.stored, 690);
-    assert_eq!(report.progress.totals.already_present, 0);
+    assert_eq!(report.totals.stored, 690);
+    assert_eq!(report.totals.already_present, 0);
     assert!(paths.len() < 8, "{paths:?}");
 }
 
@@ -211,10 +208,10 @@ fn games_that_the_filters_leave_out_are_counted() {
     };
     set_filters(&mut setup.store, setup.account, &filters).unwrap();
     let (report, paths) = setup.sync_paths();
-    assert_eq!(report.progress.filtered, 2);
-    assert_eq!(report.progress.totals.variants, 1);
-    assert_eq!(report.progress.totals.stored, 1);
-    assert_eq!(report.progress.of, None);
+    assert_eq!(report.filtered, 2);
+    assert_eq!(report.totals.variants, 1);
+    assert_eq!(report.totals.stored, 1);
+    assert_eq!(report.of, None);
     let days = format!("&since={DECEMBER}&until={}", DECEMBER + 31 * 86_400_000);
     assert!(paths[1].ends_with(&days), "{paths:?}");
 }
@@ -225,7 +222,7 @@ fn a_game_in_a_strange_form_does_not_cost_the_others() {
     games.lock().unwrap()[1]["status"] = json!(null);
     let mut setup = Setup::new(SITE, site(&games));
     let (report, _) = setup.sync_paths();
-    assert_eq!(report.progress.totals.stored, 2);
+    assert_eq!(report.totals.stored, 2);
     assert_eq!(report.problems.len(), 1);
     assert_eq!(report.problems[0].what, "https://lichess.org/game0001");
 }
@@ -237,7 +234,7 @@ fn an_account_without_games_is_up_to_date() {
     setup.sync_paths();
     games.lock().unwrap().push(game(1));
     let (report, _) = setup.sync_paths();
-    assert_eq!(report.progress.totals.stored, 1);
+    assert_eq!(report.totals.stored, 1);
 }
 
 #[test]

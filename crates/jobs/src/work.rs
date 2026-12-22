@@ -1,0 +1,112 @@
+//! What the app does in the background.
+
+use chesson_import::{Cancel, End, Source, import};
+use chesson_net::{Client, Site};
+use chesson_online::{OnlineError, Sync, SyncReport, SystemClock};
+use chesson_store::Store;
+use serde::{Deserialize, Serialize};
+
+use crate::{Finish, Task};
+
+/// Something the app does in the background.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Work {
+    /// Imports PGN files or pasted text.
+    Import {
+        /// What to read, in this order.
+        sources: Vec<Source>,
+        /// How many games there were when they were counted.
+        games: u64,
+    },
+    /// Brings an account up to date.
+    Sync {
+        /// The account's id in the library.
+        account: i64,
+        /// Its site, by [`Site::id`].
+        site: String,
+    },
+}
+
+/// What was done so far.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WorkReport {
+    /// Nothing yet.
+    #[default]
+    Nothing,
+    /// Of an import.
+    Import(chesson_import::Report),
+    /// Of a sync.
+    Sync(SyncReport),
+}
+
+impl Task for Work {
+    type Report = WorkReport;
+    type Tools = Client;
+
+    fn lane(&self) -> &'static str {
+        match self {
+            Self::Import { .. } => "import",
+            // A site gets one request at a time, so its accounts take turns.
+            Self::Sync { site, .. } => Site::from_id(site).map_or("unknown site", Site::id),
+        }
+    }
+
+    fn run(
+        &self,
+        client: &Client,
+        store: &mut Store,
+        report: &mut WorkReport,
+        cancel: &Cancel,
+        on_progress: &mut dyn FnMut(&WorkReport),
+    ) -> Finish {
+        match self {
+            Self::Import { sources, .. } => {
+                let mut import_report = match std::mem::take(report) {
+                    WorkReport::Import(report) => report,
+                    _ => chesson_import::Report::default(),
+                };
+                let end = import(store, sources, &mut import_report, cancel, |so_far| {
+                    on_progress(&WorkReport::Import(so_far.clone()));
+                });
+                *report = WorkReport::Import(import_report);
+                match end {
+                    End::Finished => Finish::Done,
+                    End::Cancelled => Finish::Stopped,
+                    End::Failed(e) => Finish::Failed(e.to_string()),
+                }
+            }
+            Self::Sync { account, .. } => {
+                let mut sync_report = match std::mem::take(report) {
+                    WorkReport::Sync(report) => report,
+                    _ => SyncReport::default(),
+                };
+                let sync = Sync {
+                    client,
+                    store,
+                    cancel,
+                    clock: &SystemClock,
+                    report: &mut sync_report,
+                    on_progress: &mut |so_far| on_progress(&WorkReport::Sync(so_far.clone())),
+                };
+                let end = sync.run(*account);
+                let changed = matches!(end, Err(OnlineError::Cancelled)) && !cancel.is_cancelled();
+                // The account got other filters, so its next run starts afresh.
+                *report = if changed {
+                    WorkReport::Nothing
+                } else {
+                    WorkReport::Sync(sync_report)
+                };
+                match end {
+                    Ok(()) | Err(OnlineError::NoAccount) => Finish::Done,
+                    Err(OnlineError::Cancelled) => Finish::Stopped,
+                    Err(e) => Finish::Failed(e.to_string()),
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

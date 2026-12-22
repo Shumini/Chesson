@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use time::{Date, Duration, Month, OffsetDateTime};
 
-use crate::{Fetched, Filters, OnlineError, Run, filters::Facts, progress_of};
+use crate::{Fetched, Filters, OnlineError, Sync, filters::Facts, progress_of};
 
 const SITE: Site = Site::ChessCom;
 const JSON: &str = "application/json";
@@ -150,7 +150,7 @@ pub(crate) fn find_player(
     Ok(Some(shown.unwrap_or(player.username)))
 }
 
-impl Run<'_> {
+impl Sync<'_> {
     pub(crate) fn chesscom(
         &mut self,
         account: &Account,
@@ -165,8 +165,8 @@ impl Run<'_> {
             .rev()
             .filter(|&i| fetches.months[i].is_wanted(filters))
             .collect();
-        self.report.progress.of = Some(wanted.len() as u64);
-        self.report.progress.done = wanted
+        self.report.of = Some(wanted.len() as u64);
+        self.report.done = wanted
             .iter()
             .filter(|&&i| fetches.months[i].complete)
             .count() as u64;
@@ -175,7 +175,7 @@ impl Run<'_> {
             if !fetches.months[i].complete {
                 self.month(&games, filters, &mut fetches.months[i])?;
                 self.save(account, &fetches)?;
-                self.report.progress.done += 1;
+                self.report.done += 1;
                 self.tell();
             }
         }

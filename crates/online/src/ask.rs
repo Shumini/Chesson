@@ -4,26 +4,22 @@ use std::time::Duration;
 
 use chesson_net::{Answer, NetError, Request};
 
-use crate::{OnlineError, Run};
+use crate::{OnlineError, Sync};
 
 const MINUTE: Duration = Duration::from_mins(1);
 const LONGEST: Duration = Duration::from_mins(30);
 /// After this many failures in a row the sync gives up.
 const TRIES: u32 = 10;
 
-impl Run<'_> {
+impl Sync<'_> {
     /// Sends a request, again and again while the site is busy or can't be reached. The answer has what was asked for,
     /// says that it hasn't changed (304), or that there is no such thing (404 and 410).
     pub(crate) fn ask(&mut self, request: &Request) -> Result<Answer, OnlineError> {
         let site = request.site();
         let mut failures = 0;
         loop {
-            let cancel = self.sync.cancel;
-            let (error, asked) = match self
-                .sync
-                .client
-                .get(request.clone(), &|| cancel.is_cancelled())
-            {
+            let cancel = self.cancel;
+            let (error, asked) = match self.client.get(request.clone(), &|| cancel.is_cancelled()) {
                 Ok(answer) if matches!(answer.status, 200 | 304 | 404 | 410) => return Ok(answer),
                 Ok(answer) => {
                     let reason = format!("it answered with error {}", answer.status);
@@ -45,13 +41,13 @@ impl Run<'_> {
     }
 
     fn wait(&mut self, time: Duration) {
-        self.report.progress.waiting = Some(time);
+        self.report.waiting = Some(time);
         self.tell();
-        let (client, cancel) = (self.sync.client, self.sync.cancel);
+        let (client, cancel) = (self.client, self.cancel);
         // The next request then says why.
         let stop = || cancel.is_cancelled() || client.is_offline();
-        self.sync.clock.wait(time, &stop);
-        self.report.progress.waiting = None;
+        self.clock.wait(time, &stop);
+        self.report.waiting = None;
         self.tell();
     }
 }

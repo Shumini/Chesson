@@ -19,7 +19,7 @@ use std::{
 use chesson_import::{Cancel, End, Totals, import_games};
 use chesson_net::{Client, NetError, Site};
 use chesson_store::{Account, Store, StoreError};
-use serde::{Serialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use time::OffsetDateTime;
 
@@ -29,9 +29,12 @@ pub use filters::Filters;
 /// Why games could not be fetched.
 #[derive(Debug, thiserror::Error)]
 pub enum OnlineError {
-    /// It was cancelled, or the account was removed or got other filters.
+    /// It was cancelled, or the account changed meanwhile.
     #[error("Cancelled.")]
     Cancelled,
+    /// The account was removed before the sync began.
+    #[error("This account was removed.")]
+    NoAccount,
     /// The player has the app offline.
     #[error("Chesson is set to stay offline. Turn that off on the Network page to fetch games.")]
     Offline,
@@ -102,39 +105,32 @@ impl Clock for SystemClock {
     }
 }
 
-/// How far a sync has come.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Progress {
-    /// What became of the games so far.
+/// What a sync did so far. A sync that was interrupted can go on with it, so that the counts are those of both.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncReport {
+    /// What became of the games.
     pub totals: Totals,
     /// Games that the account's filters leave out.
     pub filtered: u64,
+    /// Games and months that can't be read, up to [`chesson_import::MAX_LISTED`].
+    pub problems: Vec<Problem>,
     /// How much was read: months at Chess.com, games at Lichess. Counts what earlier syncs did, too.
     pub done: u64,
     /// How much there is to read, when known.
     pub of: Option<u64>,
     /// How long the sync waits before it asks the site again.
+    #[serde(skip)]
     pub waiting: Option<Duration>,
 }
 
 /// Something that was left out, because it can't be read.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Problem {
     /// The game's address, or the month.
     pub what: String,
     /// What is wrong with it.
     pub reason: String,
-}
-
-/// What a sync did.
-#[derive(Debug)]
-pub struct SyncReport {
-    /// Why it ended early. The games counted in `progress` are in the library all the same.
-    pub error: Option<OnlineError>,
-    /// What became of the games.
-    pub progress: Progress,
-    /// Games and months that can't be read, up to [`chesson_import::MAX_LISTED`].
-    pub problems: Vec<Problem>,
 }
 
 /// The name of a player as the site writes it. Asks the site once.
@@ -201,48 +197,24 @@ pub struct Sync<'a> {
     pub cancel: &'a Cancel,
     /// Tells the time.
     pub clock: &'a dyn Clock,
+    /// What the sync did before it was interrupted, or an empty report.
+    pub report: &'a mut SyncReport,
     /// Is told how far the sync has come, every few hundred games and whenever it waits.
-    pub on_progress: &'a mut dyn FnMut(Progress),
+    pub on_progress: &'a mut dyn FnMut(&SyncReport),
 }
 
 impl Sync<'_> {
     /// Fetches the games of the account with this id that aren't in the library yet.
-    pub fn run(self, account: i64) -> SyncReport {
-        let mut run = Run {
-            sync: self,
-            report: SyncReport {
-                error: None,
-                progress: Progress::default(),
-                problems: Vec::new(),
-            },
-        };
-        run.report.error = run.account(account).err();
-        run.report.progress.waiting = None;
-        run.report
+    ///
+    /// # Errors
+    /// Fails if a site or the library does. The games that the report counts are in the library all the same.
+    pub fn run(mut self, account: i64) -> Result<(), OnlineError> {
+        self.account(account)
     }
-}
 
-/// A sync that is under way.
-struct Run<'a> {
-    sync: Sync<'a>,
-    report: SyncReport,
-}
-
-/// A game as a site sends it.
-struct Fetched {
-    /// Its address, for the player.
-    link: String,
-    /// `None` when the site sends none.
-    pgn: Option<String>,
-    /// Whether it is a chess variant.
-    variant: bool,
-    facts: Facts,
-}
-
-impl Run<'_> {
     fn account(&mut self, id: i64) -> Result<(), OnlineError> {
-        let account = self.sync.store.account(id)?;
-        let account = account.ok_or(OnlineError::Cancelled)?;
+        let account = self.store.account(id)?;
+        let account = account.ok_or(OnlineError::NoAccount)?;
         let filters = Filters::from_json(&account.filters);
         match Site::from_id(&account.site) {
             Some(site) if !is_name(&account.name) => {
@@ -254,12 +226,12 @@ impl Run<'_> {
             // A site that a newer version of the app knows.
             None => return Ok(()),
         }
-        let now = self.sync.clock.now().unix_timestamp();
-        still(self.sync.store.set_account_synced(&account, now)?)
+        let now = self.clock.now().unix_timestamp();
+        still(self.store.set_account_synced(&account, now)?)
     }
 
     fn tell(&mut self) {
-        (self.sync.on_progress)(self.report.progress);
+        (self.on_progress)(self.report);
     }
 
     fn problem(&mut self, what: String, reason: String) {
@@ -272,7 +244,7 @@ impl Run<'_> {
     fn save(&mut self, account: &Account, progress: &impl Serialize) -> Result<(), OnlineError> {
         // Structs of strings and numbers can always be written as JSON.
         let json = serde_json::to_string(progress).unwrap_or_default();
-        still(self.sync.store.set_account_progress(account, &json)?)
+        still(self.store.set_account_progress(account, &json)?)
     }
 
     /// Reads the games of an answer one by one, so that one in another form than expected doesn't cost the others. But
@@ -297,8 +269,8 @@ impl Run<'_> {
             return Err(OnlineError::unreadable(site, e));
         }
         for (link, e) in bad {
-            self.report.progress.totals.read += 1;
-            self.report.progress.totals.broken += 1;
+            self.report.totals.read += 1;
+            self.report.totals.broken += 1;
             self.problem(link, OnlineError::unreadable(site, &e).to_string());
         }
         Ok(good)
@@ -315,34 +287,40 @@ impl Run<'_> {
         let mut texts = Vec::new();
         for game in games {
             if game.variant {
-                self.report.progress.totals.read += 1;
-                self.report.progress.totals.variants += 1;
+                self.report.totals.read += 1;
+                self.report.totals.variants += 1;
             } else if !filters.allow(&game.facts) {
-                self.report.progress.filtered += 1;
+                self.report.filtered += 1;
             } else if let Some(pgn) = game.pgn {
                 links.push(game.link);
                 texts.push(pgn);
             } else {
-                self.report.progress.totals.read += 1;
-                self.report.progress.totals.broken += 1;
+                self.report.totals.read += 1;
+                self.report.totals.broken += 1;
                 self.problem(game.link, format!("{} sent no moves for it", site.name()));
             }
         }
-        let before = self.report.progress;
-        let sync = &mut self.sync;
-        let stored = import_games(sync.store, site.id(), texts, sync.cancel, |totals| {
-            let mut progress = before;
-            progress.totals += totals;
-            (sync.on_progress)(progress);
+        let before = self.report.totals;
+        let mut stored = chesson_import::Report::default();
+        let Self {
+            store,
+            cancel,
+            report,
+            on_progress,
+            ..
+        } = self;
+        let end = import_games(store, site.id(), texts, &mut stored, cancel, |stored| {
+            report.totals = before;
+            report.totals += stored.totals;
+            on_progress(report);
         });
-        self.report.progress.totals += stored.totals;
         for broken in stored.broken {
             let index = usize::try_from(broken.number - 1).unwrap_or(usize::MAX);
             if let Some(link) = links.get(index) {
                 self.problem(link.clone(), broken.reason);
             }
         }
-        match stored.end {
+        match end {
             End::Finished => Ok(()),
             End::Cancelled => Err(OnlineError::Cancelled),
             End::Failed(e) => Err(e.into()),
@@ -357,6 +335,17 @@ fn still(matters: bool) -> Result<(), OnlineError> {
     } else {
         Err(OnlineError::Cancelled)
     }
+}
+
+/// A game as a site sends it.
+struct Fetched {
+    /// Its address, for the player.
+    link: String,
+    /// `None` when the site sends none.
+    pgn: Option<String>,
+    /// Whether it is a chess variant.
+    variant: bool,
+    facts: Facts,
 }
 
 /// What was fetched so far. What can't be read is fetched again.

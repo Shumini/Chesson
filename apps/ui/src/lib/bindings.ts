@@ -21,7 +21,7 @@ export const commands = {
 	/** Starts the import that was offered. */
 	startImport: (options?: InvokeOptions) => __TAURI_INVOKE<null>("start_import", undefined, options),
 	/** Stops a running import, or closes the offer or report. */
-	cancelImport: (options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_import", undefined, options),
+	cancelImport: (options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_import", undefined, options),
 	/** A window of the games list. */
 	listGames: (query: GameQueryDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<GamePageDto_Serialize>("list_games", { query }, options),
 	/** Deletes a game. `restore_game` brings it back while the page offers to undo. */

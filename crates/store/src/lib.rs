@@ -7,6 +7,7 @@ mod accounts;
 mod edit;
 mod games;
 mod identity;
+mod jobs;
 mod migrate;
 mod names;
 
@@ -25,6 +26,7 @@ pub use accounts::Account;
 pub use games::{GamePage, GameQuery, GameSort, GameSummary, Side};
 use identity::Identity;
 pub use identity::plain_name;
+pub use jobs::SavedJob;
 pub use names::MyNames;
 
 /// How long a connection waits for another one to finish writing.

@@ -493,6 +493,8 @@ version = "0.1.0"
 dependencies = [
  "chesson-core",
  "chesson-import",
+ "chesson-jobs",
+ "chesson-net",
  "chesson-store",
  "gtk",
  "serde",
@@ -526,8 +528,23 @@ dependencies = [
  "chesson-core",
  "chesson-store",
  "rusqlite",
+ "serde",
+ "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "chesson-jobs"
+version = "0.1.0"
+dependencies = [
+ "chesson-import",
+ "chesson-net",
+ "chesson-online",
+ "chesson-store",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

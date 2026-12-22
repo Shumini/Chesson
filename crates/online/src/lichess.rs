@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use time::{Date, OffsetDateTime};
 
-use crate::{Fetched, Filters, OnlineError, Run, filters::Facts, progress_of};
+use crate::{Fetched, Filters, OnlineError, Sync, filters::Facts, progress_of};
 
 const SITE: Site = Site::Lichess;
 const JSON: &str = "application/json";
@@ -133,7 +133,7 @@ pub(crate) fn find_player(
     Ok(read_user(answer.status, &answer.body)?.map(|user| user.username))
 }
 
-impl Run<'_> {
+impl Sync<'_> {
     pub(crate) fn lichess(
         &mut self,
         account: &Account,
@@ -164,8 +164,8 @@ impl Run<'_> {
             let all_days = filters.from.is_none() && filters.to.is_none();
             fetches.of = user.count.and_then(|count| count.all).filter(|_| all_days);
         }
-        self.report.progress.done = fetches.read;
-        self.report.progress.of = fetches.of;
+        self.report.done = fetches.read;
+        self.report.of = fetches.of;
         self.tell();
 
         let until = filters.to.and_then(Date::next_day).map(start_of);
@@ -185,7 +185,7 @@ impl Run<'_> {
             fetches.before = oldest.map(|start| if fresh { start + 1 } else { start });
             fetches.read_all = !full;
             self.save(account, &*fetches)?;
-            self.report.progress.done = fetches.read;
+            self.report.done = fetches.read;
             self.tell();
         }
         Ok(())
@@ -212,7 +212,7 @@ impl Run<'_> {
             let newest = last_start(&page);
             let page = without(&mut seen, page);
             let fresh = !page.is_empty();
-            self.report.progress.done += page.len() as u64;
+            self.report.done += page.len() as u64;
             self.take(filters, page, fetches)?;
 
             // As above. After the last page, later games are later.

@@ -34,7 +34,8 @@ chesson-net = { may-use = [] }
 chesson-store = { may-use = ["chesson-core", "chesson-analysis"] }
 chesson-import = { may-use = ["chesson-core", "chesson-store"] }
 chesson-online = { may-use = ["chesson-core", "chesson-net", "chesson-store", "chesson-import"] }
-chesson-desktop = { may-use = ["chesson-core", "chesson-analysis", "chesson-engine", "chesson-store", "chesson-import"] }
+chesson-jobs = { may-use = ["chesson-core", "chesson-net", "chesson-store", "chesson-import", "chesson-online"] }
+chesson-desktop = { may-use = ["chesson-core", "chesson-analysis", "chesson-engine", "chesson-net", "chesson-store", "chesson-import", "chesson-online", "chesson-jobs"] }
 
 [workspace.package]
 version = "0.1.0"
@@ -47,7 +48,9 @@ publish = false
 [workspace.dependencies]
 chesson-core = { path = "crates/chess-core" }
 chesson-import = { path = "crates/import" }
+chesson-jobs = { path = "crates/jobs" }
 chesson-net = { path = "crates/net" }
+chesson-online = { path = "crates/online" }
 chesson-store = { path = "crates/store" }
 
 shakmaty = "0.30.3"
