@@ -27,6 +27,29 @@ fn insert_new(store: &mut Store, pgn: &str) -> i64 {
     }
 }
 
+#[test]
+fn a_full_disk_is_named_and_stores_nothing() {
+    let mut store = Store::open_in_memory().unwrap();
+    // SQLite reports this limit the way it reports a full disk.
+    store.conn.pragma_update(None, "max_page_count", 1).unwrap();
+    let pgn = format!("1. e4 {{{}}} *", "x".repeat(100_000));
+    let parsed = parse(&pgn);
+    let game = NewGame {
+        source: "pgn",
+        pgn: &pgn,
+        parsed: &parsed,
+    };
+    assert!(matches!(
+        store.insert_games(&[game]),
+        Err(StoreError::DiskFull)
+    ));
+    let count: i64 = store
+        .conn
+        .query_row("SELECT count(*) FROM games", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(count, 0);
+}
+
 /// An empty folder that is removed again at the end of the test.
 struct TempDir(PathBuf);
 

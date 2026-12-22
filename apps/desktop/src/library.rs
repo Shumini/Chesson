@@ -95,6 +95,14 @@ pub(crate) fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEven
     }
 }
 
+/// An error as the player reads it: with a capital at the start.
+fn capitalized(error: &str) -> String {
+    let mut chars = error.chars();
+    chars
+        .next()
+        .map_or_default(|first| first.to_uppercase().chain(chars).collect())
+}
+
 impl From<Refused> for AppError {
     fn from(refused: Refused) -> Self {
         Self::InvalidInput(refused.to_string())
@@ -103,7 +111,7 @@ impl From<Refused> for AppError {
 
 impl From<StoreError> for AppError {
     fn from(e: StoreError) -> Self {
-        Self::Library(e.to_string())
+        Self::Library(capitalized(&e.to_string()))
     }
 }
 
@@ -200,7 +208,7 @@ impl From<&chesson_import::Unreadable> for UnreadableDto {
     fn from(unreadable: &chesson_import::Unreadable) -> Self {
         Self {
             path: unreadable.path.to_string_lossy().into_owned(),
-            reason: unreadable.reason.clone(),
+            reason: capitalized(&unreadable.reason),
         }
     }
 }
@@ -236,7 +244,7 @@ impl ReportDto {
             end: match &report.end {
                 End::Finished => EndDto::Finished,
                 End::Cancelled => EndDto::Cancelled,
-                End::Failed(e) => EndDto::Failed(e.to_string()),
+                End::Failed(e) => EndDto::Failed(capitalized(&e.to_string())),
             },
             totals: report.totals.into(),
             broken: report
@@ -246,7 +254,7 @@ impl ReportDto {
                     file: offer.files.get(game.source).map(|path| file_name(path)),
                     number: count(game.number),
                     line: count(game.line),
-                    reason: game.reason.clone(),
+                    reason: capitalized(&game.reason),
                 })
                 .collect(),
             unreadable: report.unreadable.iter().map(Into::into).collect(),
@@ -536,6 +544,8 @@ mod tests {
         assert_eq!(report["totals"]["stored"], 1);
         assert_eq!(report["broken"][0]["file"], "club.pgn");
         assert_eq!(report["broken"][0]["line"], 6);
+        let reason = report["broken"][0]["reason"].as_str().unwrap();
+        assert!(reason.starts_with("Illegal move e5"), "{reason}");
 
         let query = GameQueryDto {
             player: "anna".into(),

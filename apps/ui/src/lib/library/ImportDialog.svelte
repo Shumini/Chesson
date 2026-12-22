@@ -7,6 +7,7 @@
 	import FileIcon from '@lucide/svelte/icons/file';
 	import FolderIcon from '@lucide/svelte/icons/folder';
 	import { untrack } from 'svelte';
+	import type { Attachment } from 'svelte/attachments';
 	import { toast } from 'svelte-sonner';
 	import type { ImportStateDto_Serialize as ImportState } from '#lib/bindings.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -72,6 +73,9 @@
 			: problems.length
 	);
 
+	/** The next step takes the focus when its state comes up, so that Enter goes on and never cancels. */
+	const focus: Attachment<HTMLElement> = (button) => button.focus();
+
 	async function copyReport() {
 		if (current.kind !== 'done') return;
 		try {
@@ -90,7 +94,7 @@
 				{#each problems.slice(0, MAX_SHOWN) as { where, reason }, i (i)}
 					<li>
 						<p class="font-medium wrap-anywhere">{where}</p>
-						<p class="text-muted-foreground">{reason}</p>
+						<p class="wrap-anywhere text-muted-foreground">{reason}</p>
 					</li>
 				{/each}
 				{#if problemCount > MAX_SHOWN}
@@ -171,7 +175,7 @@
 					{current.offer.games === 0 ? 'Choose something else' : 'Back'}
 				</Button>
 				{#if current.offer.games > 0}
-					<Button onclick={onstart}>Import {games(current.offer.games)}</Button>
+					<Button {@attach focus} onclick={onstart}>Import {games(current.offer.games)}</Button>
 				{/if}
 			</Dialog.Footer>
 		{:else if current.kind === 'importing'}
@@ -184,7 +188,7 @@
 			</div>
 			<Dialog.Footer>
 				<Button variant="outline" onclick={oncancel}>Cancel import</Button>
-				<Button onclick={onclose}>Continue in the background</Button>
+				<Button {@attach focus} onclick={onclose}>Continue in the background</Button>
 			</Dialog.Footer>
 		{:else}
 			{#if current.report.end.kind === 'failed'}
@@ -209,7 +213,7 @@
 				{#if problems.length > 0}
 					<Button variant="outline" onclick={copyReport}>Copy report</Button>
 				{/if}
-				<Button onclick={onclose}>Done</Button>
+				<Button {@attach focus} onclick={onclose}>Done</Button>
 			</Dialog.Footer>
 		{/if}
 	</Dialog.Content>

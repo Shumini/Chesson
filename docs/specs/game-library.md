@@ -54,6 +54,14 @@ storage that online import, review and Today build on.
    game with its line and reason, and "Copy report".
 5. Review shows the games list: default, loading, empty (with "Import games"), filtered to nothing, and error.
 
+The import window can be closed while an import runs. The button on Review then shows the progress and opens it again.
+When the import ends, the window shows the result if it is open. Otherwise a message shows it on whatever screen the
+player is.
+
+The list has date, White, Black, ratings, result, time control, number of moves and source. Date, players, result and
+time control sort. The player's name, the kind of time control and the result filter. Under 672 px of room, only date,
+players and result stay. Only the rows in view are read from the library and drawn.
+
 ## When two games are the same
 
 The first rule that applies decides.
@@ -87,6 +95,8 @@ What happens to a copy of a stored game:
 
 - Online import, filters by time control and resuming after a restart: the online import slice.
 - Openings by name and accuracy in the list: the review slice. Both columns stay hidden until then.
+- Opening a game from the list: the review slice, which has the screen to open it in.
+- "Opponent" as a column: the list shows White and Black until the player has marked their names (pull request 5).
 - Watched folders (FR-IMP-09) and search by position (FR-DB-02): Phase 2.
 
 ## Plan

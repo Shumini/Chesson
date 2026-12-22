@@ -37,7 +37,7 @@
 			file: 'league.pgn',
 			number: i * 7 + 3,
 			line: i * 140 + 31,
-			reason: 'Rxe8 is not a legal move here'
+			reason: 'Illegal move Rxe8 in position rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2'
 		})),
 		unreadable: []
 	};
@@ -112,7 +112,8 @@
 		const view = await openDialog('Import games');
 		await expect(view.getByRole('status')).toHaveTextContent('12,000 games');
 		await expect(actions.onstart).not.toHaveBeenCalled();
-		await userEvent.click(view.getByRole('button', { name: 'Import 12,000 games' }));
+		await expect(view.getByRole('button', { name: 'Import 12,000 games' })).toHaveFocus();
+		await userEvent.keyboard('{Enter}');
 		await expect(actions.onstart).toHaveBeenCalledOnce();
 	}}
 />
@@ -164,6 +165,8 @@
 		).toBeVisible();
 		await expect(view.getByText('3 games of a chess variant were skipped.', { exact: false })).toBeVisible();
 		await expect(view.getByText('league.pgn, game 3, line 31')).toBeVisible();
+		const dialog = screen.getByRole('dialog');
+		await expect(dialog.scrollWidth).toBe(dialog.clientWidth);
 		await expect(view.getByRole('button', { name: 'Copy report' })).toBeVisible();
 	}}
 />

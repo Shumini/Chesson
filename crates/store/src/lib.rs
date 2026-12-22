@@ -29,7 +29,10 @@ const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 pub enum StoreError {
     /// A query or the connection failed.
     #[error("database error: {0}")]
-    Sql(#[from] rusqlite::Error),
+    Sql(rusqlite::Error),
+    /// There is no room to store more. Nothing was half written.
+    #[error("the disk is full. Free some space and try again.")]
+    DiskFull,
     /// The schema could not be brought up to date. The database is as it was before.
     #[error(
         "the library could not be updated for this version of Chesson, and was left as it was: {reason}"
@@ -56,6 +59,15 @@ pub enum StoreError {
     /// The file is a database, but not one of ours.
     #[error("the file is not a Chesson library")]
     NotAProfile,
+}
+
+impl From<rusqlite::Error> for StoreError {
+    fn from(e: rusqlite::Error) -> Self {
+        match e.sqlite_error_code() {
+            Some(rusqlite::ErrorCode::DiskFull) => Self::DiskFull,
+            _ => Self::Sql(e),
+        }
+    }
 }
 
 /// A game ready to be stored.
