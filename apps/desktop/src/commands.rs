@@ -148,15 +148,16 @@ fn pgn_preview(text: &str) -> PgnPreviewDto {
         games: Vec::new(),
         errors: Vec::new(),
     };
-    for (i, game) in chesson_core::parse_pgn(text).into_iter().enumerate() {
-        match game {
+    // Reading from memory cannot fail.
+    for game in chesson_core::PgnGames::new(text.as_bytes()).flatten() {
+        match game.parse() {
             Ok(g) => preview.games.push(PgnGameDto {
                 white: g.header("White").unwrap_or("?").to_owned(),
                 black: g.header("Black").unwrap_or("?").to_owned(),
                 result: g.result.clone(),
                 plies: u32::try_from(g.moves.len()).unwrap_or(u32::MAX),
             }),
-            Err(e) => preview.errors.push(format!("Game {}: {e}", i + 1)),
+            Err(e) => preview.errors.push(format!("Game {}: {e}", game.number)),
         }
     }
     preview

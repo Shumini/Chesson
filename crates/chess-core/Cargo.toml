@@ -9,7 +9,6 @@ publish.workspace = true
 
 [dependencies]
 shakmaty.workspace = true
-pgn-reader.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 
