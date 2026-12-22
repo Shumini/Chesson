@@ -37,6 +37,21 @@ export const commands = {
 	/** Marks a name as the player's, or no longer. */
 	markMyName: (name: string, mine: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("mark_my_name", { name, mine }, options),
 	/**
+	 * Sends the accounts to the page, now and whenever something about them changes. Replaces the page that listened
+	 * before.
+	 */
+	watchAccounts: (events: Channel<AccountsDto_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<null>("watch_accounts", { events }, options),
+	/** Adds the account of the player with this name, if the site has one, and starts to fetch its games. */
+	addAccount: (site: SiteDto, name: string, filters: FiltersDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<AccountId>("add_account", { site, name, filters }, options),
+	/** Gives an account another name or other filters. If anything is different, its games are fetched again. */
+	changeAccount: (id: AccountId, name: string, filters: FiltersDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("change_account", { id, name, filters }, options),
+	/** Removes an account. Its games stay in the library. */
+	removeAccount: (id: AccountId, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_account", { id }, options),
+	/** Fetches the new games of an account now. */
+	syncAccount: (id: AccountId, options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_account", { id }, options),
+	/** Changes how often the accounts sync by themselves, or turns that off. */
+	setSyncInterval: (hours: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_sync_interval", { hours }, options),
+	/**
 	 * How much bigger than normal the system draws text, or nothing where it doesn't say. From then on the page applies
 	 * it, not the webview. Sync, because GTK answers on the main thread only.
 	 */
@@ -80,10 +95,51 @@ export const tauriEvents = {
 };
 
 /* Types */
+export type AccountDto = AccountDto_Serialize | AccountDto_Deserialize;
+
+export type AccountDto_Deserialize = {
+	id: AccountId,
+	site: SiteDto,
+	name: string,
+	filters: FiltersDto_Deserialize,
+	/**  When all of its games were last fetched, in milliseconds of Unix time. */
+	syncedAt?: number | null,
+	sync: SyncDto_Deserialize,
+};
+
+export type AccountDto_Serialize = {
+	id: AccountId,
+	site: SiteDto,
+	name: string,
+	filters: FiltersDto_Serialize,
+	/**  When all of its games were last fetched, in milliseconds of Unix time. */
+	syncedAt: number | null,
+	sync: SyncDto_Serialize,
+};
+
+/**  The number of an account in the library. */
+export type AccountId = number;
+
+export type AccountsDto = AccountsDto_Serialize | AccountsDto_Deserialize;
+
+export type AccountsDto_Deserialize = {
+	accounts: AccountDto_Deserialize[],
+	/**  `None` when they sync only when the player asks. */
+	syncEveryHours?: number | null,
+};
+
+export type AccountsDto_Serialize = {
+	accounts: AccountDto_Serialize[],
+	/**  `None` when they sync only when the player asks. */
+	syncEveryHours: number | null,
+};
+
 /**  Error sent to the UI. Messages are already user-readable. */
 export type AppError = { kind: "invalidInput"; message: string } | 
 /**  The library could not be read or written. */
 { kind: "library"; message: string } | 
+/**  A site can't be asked now. */
+{ kind: "online"; message: string } | 
 /**  A bug on our side, such as a panic in a background task. */
 { kind: "internal"; message: string };
 
@@ -111,6 +167,31 @@ export type BrokenGameDto_Serialize = {
 };
 
 export type EndDto = { kind: "finished" } | { kind: "cancelled" } | { kind: "failed"; reason: string };
+
+/**  Which games to fetch. */
+export type FiltersDto = FiltersDto_Serialize | FiltersDto_Deserialize;
+
+/**  Which games to fetch. */
+export type FiltersDto_Deserialize = {
+	/**  Empty for all. */
+	speeds: SpeedDto[],
+	rated?: boolean | null,
+	/**  The first day, such as `2026-12-01`. */
+	from?: string | null,
+	/**  The last day. */
+	to?: string | null,
+};
+
+/**  Which games to fetch. */
+export type FiltersDto_Serialize = {
+	/**  Empty for all. */
+	speeds: SpeedDto[],
+	rated: boolean | null,
+	/**  The first day, such as `2026-12-01`. */
+	from: string | null,
+	/**  The last day. */
+	to: string | null,
+};
 
 export type GameDto = GameDto_Serialize | GameDto_Deserialize;
 
@@ -297,9 +378,64 @@ export type ReportDto_Serialize = {
 
 export type SideDto = "white" | "black";
 
+export type SiteDto = "chesscom" | "lichess";
+
 export type SpeedDto = "bullet" | "blitz" | "rapid" | "classical" | "daily";
 
 export type StatusDto = "ongoing" | "checkmate" | "stalemate" | "insufficientMaterial";
+
+/**  What the sync of an account does, or did since the app started. */
+export type SyncDto = SyncDto_Serialize | SyncDto_Deserialize;
+
+/**  What the sync of an account does, or did since the app started. */
+export type SyncDto_Deserialize = 
+/**  There was none. */
+{ kind: "none" } | 
+/**  Another account of the site has its turn. */
+{ kind: "queued" } | { kind: "running"; report: SyncReportDto_Deserialize } | { kind: "paused"; report: SyncReportDto_Deserialize } | { kind: "done"; report: SyncReportDto_Deserialize } | { kind: "failed"; reason: string; report: SyncReportDto_Deserialize };
+
+/**  What the sync of an account does, or did since the app started. */
+export type SyncDto_Serialize = 
+/**  There was none. */
+{ kind: "none" } | 
+/**  Another account of the site has its turn. */
+{ kind: "queued" } | { kind: "running"; report: SyncReportDto_Serialize } | { kind: "paused"; report: SyncReportDto_Serialize } | { kind: "done"; report: SyncReportDto_Serialize } | { kind: "failed"; reason: string; report: SyncReportDto_Serialize };
+
+export type SyncProblemDto = {
+	/**  The game's address, or the month. */
+	what: string,
+	reason: string,
+};
+
+export type SyncReportDto = SyncReportDto_Serialize | SyncReportDto_Deserialize;
+
+export type SyncReportDto_Deserialize = {
+	totals: TotalsDto,
+	/**  Games that the filters left out. */
+	filtered: number,
+	/**  The first games and months that can't be read. */
+	problems: SyncProblemDto[],
+	/**  How much was read: months at Chess.com, games at Lichess. */
+	done: number,
+	/**  How much there is to read, when known. */
+	of?: number | null,
+	/**  When the site is asked again, in milliseconds of Unix time, while the sync waits for that. */
+	waitingUntil?: number | null,
+};
+
+export type SyncReportDto_Serialize = {
+	totals: TotalsDto,
+	/**  Games that the filters left out. */
+	filtered: number,
+	/**  The first games and months that can't be read. */
+	problems: SyncProblemDto[],
+	/**  How much was read: months at Chess.com, games at Lichess. */
+	done: number,
+	/**  How much there is to read, when known. */
+	of: number | null,
+	/**  When the site is asked again, in milliseconds of Unix time, while the sync waits for that. */
+	waitingUntil: number | null,
+};
 
 export type TotalsDto = {
 	read: number,

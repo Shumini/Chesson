@@ -95,21 +95,34 @@ impl Store {
         Ok(())
     }
 
-    /// Changes which games of an account are fetched, and forgets what was fetched, since the new choice may include
-    /// games that were left out.
+    /// Changes an account's name, which becomes one of the player's, or which of its games are fetched. If anything is
+    /// different, what was fetched is forgotten, since there may be games now that were left out before. Returns
+    /// whether the account is there, and no other one has this name.
     ///
     /// # Errors
     /// Fails on database errors.
-    pub fn set_account_filters(&mut self, id: i64, filters: &str) -> Result<(), StoreError> {
-        self.conn.execute(
-            "UPDATE accounts SET filters = ?2, progress = '{}', synced_at = NULL WHERE id = ?1",
-            params![id, filters],
+    pub fn change_account(
+        &mut self,
+        id: i64,
+        name: &str,
+        filters: &str,
+    ) -> Result<bool, StoreError> {
+        let changed = self.conn.execute(
+            "UPDATE OR IGNORE accounts SET
+                 progress = iif(name = ?2 AND filters = ?4, progress, '{}'),
+                 synced_at = iif(name = ?2 AND filters = ?4, synced_at, NULL),
+                 name = ?2, plain = ?3, filters = ?4
+             WHERE id = ?1",
+            params![id, name, plain_name(name), filters],
         )?;
-        Ok(())
+        if changed > 0 {
+            self.mark_my_name(name, true)?;
+        }
+        Ok(changed > 0)
     }
 
     /// Remembers what was fetched of an account. Returns whether that still matters: not if the account was removed or
-    /// has other filters than the ones it was read with.
+    /// has another name or other filters than the ones it was read with.
     ///
     /// # Errors
     /// Fails on database errors.
@@ -120,8 +133,10 @@ impl Store {
     ) -> Result<bool, StoreError> {
         let changed = self
             .conn
-            .prepare_cached("UPDATE accounts SET progress = ?3 WHERE id = ?1 AND filters = ?2")?
-            .execute(params![account.id, account.filters, progress])?;
+            .prepare_cached(
+                "UPDATE accounts SET progress = ?4 WHERE id = ?1 AND name = ?2 AND filters = ?3",
+            )?
+            .execute(params![account.id, account.name, account.filters, progress])?;
         Ok(changed > 0)
     }
 
@@ -132,8 +147,8 @@ impl Store {
     /// Fails on database errors.
     pub fn set_account_synced(&mut self, account: &Account, at: i64) -> Result<bool, StoreError> {
         let changed = self.conn.execute(
-            "UPDATE accounts SET synced_at = ?3 WHERE id = ?1 AND filters = ?2",
-            params![account.id, account.filters, at],
+            "UPDATE accounts SET synced_at = ?4 WHERE id = ?1 AND name = ?2 AND filters = ?3",
+            params![account.id, account.name, account.filters, at],
         )?;
         Ok(changed > 0)
     }

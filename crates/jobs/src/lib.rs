@@ -6,8 +6,10 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+mod current;
 mod runner;
 mod work;
 
+pub use current::{Schedule, set_sync_every, sync_every};
 pub use runner::{Change, Finish, Job, Jobs, State, Task};
 pub use work::{Work, WorkReport};

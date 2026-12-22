@@ -3,7 +3,7 @@
 use chesson_import::{Cancel, End, Source, import};
 use chesson_net::{Client, Site};
 use chesson_online::{OnlineError, Sync, SyncReport, SystemClock};
-use chesson_store::Store;
+use chesson_store::{Account, Store};
 use serde::{Deserialize, Serialize};
 
 use crate::{Finish, Task};
@@ -39,6 +39,16 @@ pub enum WorkReport {
     Import(chesson_import::Report),
     /// Of a sync.
     Sync(SyncReport),
+}
+
+impl Work {
+    /// Brings this account up to date.
+    pub fn sync(account: &Account) -> Self {
+        Self::Sync {
+            account: account.id,
+            site: account.site.clone(),
+        }
+    }
 }
 
 impl Task for Work {

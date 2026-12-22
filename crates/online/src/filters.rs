@@ -2,7 +2,7 @@
 
 use chesson_core::Speed;
 use serde::{Deserialize, Serialize};
-use time::Date;
+use time::{Date, format_description::well_known::Iso8601};
 
 /// The games to fetch. By default all of them, except chess variants, which are never fetched.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -18,6 +18,17 @@ pub struct Filters {
     pub to: Option<Date>,
 }
 
+/// Why days can't be filtered by.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum DaysError {
+    /// This isn't a day.
+    #[error("“{0}” is not a day.")]
+    NoDay(String),
+    /// No day lies between them.
+    #[error("The first day is after the last one.")]
+    Reversed,
+}
+
 /// What a site says about a game, as far as filters ask for it.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Facts {
@@ -27,6 +38,22 @@ pub(crate) struct Facts {
 }
 
 impl Filters {
+    /// The same filters with these days as the first and the last one. A day is written like `2026-12-01`.
+    ///
+    /// # Errors
+    /// Fails if one isn't a day, or if they are the wrong way round.
+    pub fn between(mut self, from: Option<&str>, to: Option<&str>) -> Result<Self, DaysError> {
+        let day = |day: &str| {
+            Date::parse(day, &Iso8601::DATE).map_err(|_| DaysError::NoDay(day.to_owned()))
+        };
+        self.from = from.map(day).transpose()?;
+        self.to = to.map(day).transpose()?;
+        if self.from.zip(self.to).is_some_and(|(from, to)| from > to) {
+            return Err(DaysError::Reversed);
+        }
+        Ok(self)
+    }
+
     /// As the library keeps them.
     pub(crate) fn to_json(&self) -> String {
         // Lists, dates and flags can always be written as JSON.
@@ -131,5 +158,18 @@ mod tests {
             ..Filters::default()
         };
         assert!(filters.to_json().contains("\"2026-12-01\""));
+        assert_eq!(filters.from.unwrap().to_string(), "2026-12-01");
+        let all = Filters::default;
+        assert_eq!(all().between(Some("2026-12-01"), None), Ok(filters));
+        let same = Some("2026-12-01");
+        assert!(all().between(same, same).is_ok());
+        assert_eq!(
+            all().between(Some("2026-12-02"), same),
+            Err(DaysError::Reversed)
+        );
+        for wrong in ["", "2026-02-30", "1/2/2026"] {
+            let error = DaysError::NoDay(wrong.to_owned());
+            assert_eq!(all().between(None, Some(wrong)), Err(error));
+        }
     }
 }

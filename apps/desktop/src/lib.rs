@@ -4,6 +4,7 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+mod accounts;
 #[cfg(test)]
 mod command_grants;
 mod commands;
@@ -12,7 +13,9 @@ mod devtools;
 mod library;
 #[cfg(desktop)]
 mod main_window;
+mod store;
 mod text_scale;
+mod watch;
 
 use tauri_specta::{Builder, collect_commands};
 
@@ -39,6 +42,12 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         library::my_names,
         library::which_are_mine,
         library::mark_my_name,
+        accounts::watch_accounts,
+        accounts::add_account,
+        accounts::change_account,
+        accounts::remove_account,
+        accounts::sync_account,
+        accounts::set_sync_interval,
         commands::take_over_text_scale::<R>,
     ])
 }

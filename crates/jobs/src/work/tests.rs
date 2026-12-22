@@ -1,7 +1,7 @@
 use std::{fs, thread, time::Duration};
 
 use chesson_net::testing::{Reply, Server};
-use chesson_online::{Filters, link, set_filters};
+use chesson_online::{Filters, change, link};
 
 use super::*;
 use crate::{Jobs, State};
@@ -98,7 +98,7 @@ fn new_filters_restart_a_sync_that_is_under_way() {
         let mut store = Store::open(&path).unwrap();
         let now = store.account(account).unwrap().unwrap().filters;
         if Filters::from_json(&now) != filters {
-            set_filters(&mut store, account, &filters).unwrap();
+            change(&mut store, account, "Ann", &filters).unwrap();
         }
         let game =
             r#"{"id": "a", "createdAt": 1, "status": "mate", "rated": true, "pgn": "1. e4 *"}"#;

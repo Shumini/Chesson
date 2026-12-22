@@ -83,7 +83,7 @@ impl Run<'_> {
     }
 
     fn wait(&mut self, time: Duration) {
-        self.report.waiting = Some(time);
+        self.report.waiting = Some(self.clock.now() + time);
         self.tell();
         let (client, cancel) = (self.client, self.cancel);
         // The next request then says why.

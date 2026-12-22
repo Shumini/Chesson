@@ -10,6 +10,7 @@ mod identity;
 mod jobs;
 mod migrate;
 mod names;
+mod settings;
 
 use std::{
     path::{Path, PathBuf},

@@ -9,10 +9,7 @@
 
 use std::{
     path::{Path, PathBuf},
-    sync::{
-        Arc, Mutex, MutexGuard, PoisonError,
-        mpsc::{SyncSender, sync_channel},
-    },
+    sync::Arc,
     thread,
 };
 
@@ -26,7 +23,12 @@ use specta::Type;
 use tauri::{DragDropEvent, Manager, Runtime, State, Window, WindowEvent, ipc::Channel};
 use tauri_plugin_dialog::DialogExt;
 
-use crate::commands::{AppError, run_blocking};
+use crate::{
+    accounts::{self, Accounts},
+    commands::{AppError, run_blocking},
+    store::SharedStore,
+    watch::{Page, Waker, follow},
+};
 
 /// The library's file, in the app's data folder.
 const FILE_NAME: &str = "library.sqlite";
@@ -37,10 +39,9 @@ const MAX_PAGE: u32 = 500;
 
 /// The open library and the work in the background that feeds it.
 pub(crate) struct Library {
-    path: PathBuf,
-    /// Opened when first needed. Each job has a connection of its own, so the list can be read meanwhile.
-    store: Arc<Mutex<Option<Store>>>,
+    store: SharedStore,
     imports: Arc<Imports>,
+    pub(crate) accounts: Arc<Accounts>,
 }
 
 /// What the import window shows.
@@ -48,50 +49,58 @@ struct Imports {
     /// What the player chose to import. Once they start it, it is a job.
     offer: Session,
     jobs: Jobs<Work>,
-    page: Mutex<Option<Channel<ImportEvent>>>,
-    /// Wakes the thread that tells the page of the state. One wake is enough for any number of changes.
-    changed: SyncSender<()>,
+    page: Page<ImportEvent>,
+    changed: Waker,
 }
 
 impl Library {
     pub(crate) fn new(folder: &Path) -> Self {
+        Self::with_client(folder, Client::new())
+    }
+
+    pub(crate) fn with_client(folder: &Path, client: Client) -> Self {
         let path = folder.join(FILE_NAME);
-        let (changed, wakes) = sync_channel(1);
-        let (offers, imports, library) = (changed.clone(), changed.clone(), path.clone());
+        let (import_changed, import_wakes) = Waker::new();
+        let (accounts_changed, account_wakes) = Waker::new();
+        let library = path.clone();
+        let (imports, syncs) = (import_changed.clone(), accounts_changed.clone());
+        let jobs = Jobs::new(
+            move || Store::open(&library),
+            client.clone(),
+            move |change| match change {
+                Change::Updated(job) if is_import(&job.task) => imports.wake(),
+                Change::Updated(_) => syncs.wake(),
+                Change::Removed(_) => {
+                    imports.wake();
+                    syncs.wake();
+                }
+            },
+        );
+        let store = SharedStore::new(path, jobs.clone());
+        let offers = import_changed.clone();
         let imports = Arc::new(Imports {
-            offer: Session::new(move |_| wake(&offers)),
-            jobs: Jobs::new(
-                move || Store::open(&library),
-                Client::new(),
-                move |change| match change {
-                    Change::Updated(job) if !is_import(&job.task) => {}
-                    Change::Updated(_) | Change::Removed(_) => wake(&imports),
-                },
-            ),
-            page: Mutex::default(),
-            changed,
+            offer: Session::new(move |_| offers.wake()),
+            jobs: jobs.clone(),
+            page: Page::default(),
+            changed: import_changed,
         });
-        let shown = Arc::downgrade(&imports);
-        // Only this thread tells of states, and it asks for the newest each time, so no older one can come after it.
-        thread::spawn(move || {
-            while wakes.recv().is_ok()
-                && let Some(imports) = shown.upgrade()
-            {
-                let state = imports.state();
-                imports.tell(ImportEvent::State(state));
-            }
+        follow(import_wakes, Arc::downgrade(&imports), |imports| {
+            imports.page.tell(ImportEvent::State(imports.state()));
         });
+        let accounts = Arc::new(Accounts {
+            store: store.clone(),
+            jobs,
+            client,
+            page: Page::default(),
+            changed: accounts_changed,
+        });
+        follow(account_wakes, Arc::downgrade(&accounts), Accounts::tell);
         Self {
-            path,
-            store: Arc::default(),
+            store,
             imports,
+            accounts,
         }
     }
-}
-
-fn wake(changed: &SyncSender<()>) {
-    // If it is full, the thread is about to look anyway.
-    let _ = changed.try_send(());
 }
 
 fn is_import(work: &Work) -> bool {
@@ -180,18 +189,6 @@ impl Imports {
             }
         }
     }
-
-    /// Sends the event to the page, if one listens. A page that is gone doesn't matter: the next one asks for the
-    /// state.
-    fn tell(&self, event: ImportEvent) {
-        if let Some(channel) = &*lock(&self.page) {
-            let _ = channel.send(event);
-        }
-    }
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Makes the library available to the commands. Its folder is the app's data folder (FR-DAT-09).
@@ -199,12 +196,9 @@ pub(crate) fn set_up<R: Runtime>(app: &tauri::App<R>) -> Result<(), Box<dyn std:
     let folder = app.path().app_data_dir()?;
     std::fs::create_dir_all(&folder)?;
     let library = Library::new(&folder);
-    let jobs = library.imports.jobs.clone();
+    // Opening the library goes on with the jobs that the last run left.
+    accounts::keep_current(Arc::clone(&library.accounts));
     app.manage(library);
-    // Goes on with what the last run left. If the library doesn't open, `with_store` tries again and says so.
-    thread::spawn(move || {
-        let _ = jobs.load();
-    });
     Ok(())
 }
 
@@ -219,11 +213,11 @@ pub(crate) fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEven
     match event {
         // On macOS, dragged text and links come without a path.
         DragDropEvent::Enter { paths, .. } if !paths.is_empty() => {
-            library.imports.tell(ImportEvent::Dragging(true));
+            library.imports.page.tell(ImportEvent::Dragging(true));
         }
-        DragDropEvent::Leave => library.imports.tell(ImportEvent::Dragging(false)),
+        DragDropEvent::Leave => library.imports.page.tell(ImportEvent::Dragging(false)),
         DragDropEvent::Drop { paths, .. } => {
-            library.imports.tell(ImportEvent::Dragging(false));
+            library.imports.page.tell(ImportEvent::Dragging(false));
             if !paths.is_empty() {
                 drop_files(&library, paths.clone());
             }
@@ -237,15 +231,15 @@ fn drop_files(library: &Library, paths: Vec<PathBuf>) {
     let imports = Arc::clone(&library.imports);
     thread::spawn(
         move || match imports.offer(|session| session.offer_files(paths)) {
-            Ok(()) => imports.tell(ImportEvent::Dropped),
-            Err(AppError::InvalidInput(reason)) => imports.tell(ImportEvent::Refused(reason)),
+            Ok(()) => imports.page.tell(ImportEvent::Dropped),
+            Err(AppError::InvalidInput(reason)) => imports.page.tell(ImportEvent::Refused(reason)),
             Err(_) => {}
         },
     );
 }
 
 /// An error as the player reads it: with a capital at the start.
-fn capitalized(error: &str) -> String {
+pub(crate) fn capitalized(error: &str) -> String {
     let mut chars = error.chars();
     chars
         .next()
@@ -347,7 +341,7 @@ pub(crate) struct BrokenGameDto {
     pub(crate) reason: String,
 }
 
-fn count(n: u64) -> u32 {
+pub(crate) fn count(n: u64) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
@@ -464,8 +458,8 @@ impl ImportStateDto {
 /// Sends the state of the import to the page, now and whenever it changes. Replaces the page that listened before.
 #[tauri::command]
 pub(crate) fn watch_import(library: State<'_, Library>, events: Channel<ImportEvent>) {
-    *lock(&library.imports.page) = Some(events);
-    wake(&library.imports.changed);
+    library.imports.page.listen(events);
+    library.imports.changed.wake();
 }
 
 /// Lets the player choose PGN files, or a folder with PGN files, and offers them for import.
@@ -617,31 +611,13 @@ pub(crate) struct GamePageDto {
     pub(crate) games: Vec<GameDto>,
 }
 
-/// Runs `work` on the library, away from the thread that draws the window. Opens the library when it is first needed.
+/// Runs `work` on the library, away from the thread that draws the window.
 async fn with_store<T: Send + 'static>(
     library: &Library,
     work: impl FnOnce(&mut Store) -> Result<T, StoreError> + Send + 'static,
 ) -> Result<T, AppError> {
-    let store = Arc::clone(&library.store);
-    let path = library.path.clone();
-    let jobs = library.imports.jobs.clone();
-    let result = run_blocking(move || {
-        let mut store = lock(&store);
-        let store = match &mut *store {
-            Some(store) => store,
-            none => {
-                // The first to open a library brings it up to date, which only one can do at a time.
-                jobs.load()?;
-                let mut opened = Store::open(path)?;
-                // Whatever this can't remove now, it removes at the next start.
-                let _ = opened.purge_deleted();
-                none.insert(opened)
-            }
-        };
-        work(store)
-    })
-    .await?;
-    Ok(result?)
+    let store = library.store.clone();
+    Ok(run_blocking(move || store.with(work)).await??)
 }
 
 /// Deletes a game. `restore_game` brings it back while the page offers to undo.

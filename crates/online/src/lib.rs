@@ -24,7 +24,7 @@ use serde_json::Value;
 use time::OffsetDateTime;
 
 use filters::Facts;
-pub use filters::Filters;
+pub use filters::{DaysError, Filters};
 
 /// Why games could not be fetched.
 #[derive(Debug, thiserror::Error)]
@@ -125,9 +125,9 @@ pub struct SyncReport {
     pub done: u64,
     /// How much there is to read, when known.
     pub of: Option<u64>,
-    /// How long the sync waits before it asks the site again.
+    /// When the sync asks the site again, while it waits for that.
     #[serde(skip)]
-    pub waiting: Option<Duration>,
+    pub waiting: Option<OffsetDateTime>,
 }
 
 /// Something that was left out, because it can't be read.
@@ -181,12 +181,18 @@ pub fn link(
     store.add_account(site.id(), name, &filters.to_json())
 }
 
-/// Changes which games of an account are fetched. The next sync reads all of them again.
+/// Gives an account another name, which [`find_player`] found, or other filters. If anything is different, the next
+/// sync reads all of its games again. Returns whether the account is there, and no other one has this name.
 ///
 /// # Errors
 /// Fails if the library can't be written.
-pub fn set_filters(store: &mut Store, account: i64, filters: &Filters) -> Result<(), StoreError> {
-    store.set_account_filters(account, &filters.to_json())
+pub fn change(
+    store: &mut Store,
+    account: i64,
+    name: &str,
+    filters: &Filters,
+) -> Result<bool, StoreError> {
+    store.change_account(account, name, &filters.to_json())
 }
 
 /// Brings one account up to date.

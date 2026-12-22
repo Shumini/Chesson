@@ -205,7 +205,11 @@ fn an_account_with_new_filters_counts_from_zero() {
     };
     filtered(&mut setup);
     assert_eq!(filtered(&mut setup), 7);
-    set_filters(&mut setup.store, setup.account, &Filters::default()).unwrap();
+    let casual = Filters {
+        rated: Some(false),
+        ..Filters::default()
+    };
+    change(&mut setup.store, setup.account, "Ann", &casual).unwrap();
     assert_eq!(filtered(&mut setup), 0);
 }
 
@@ -230,7 +234,7 @@ fn a_sync_ends_when_its_account_is_removed_or_gets_other_filters() {
                     rated: Some(true),
                     ..Filters::default()
                 };
-                set_filters(&mut store, account, &filters).unwrap();
+                change(&mut store, account, "Ann", &filters).unwrap();
             }
             Reply::new(200, "")
         });

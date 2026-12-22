@@ -5,7 +5,7 @@ use serde_json::json;
 use time::macros::date;
 
 use super::*;
-use crate::{find_player, set_filters, tests::Setup};
+use crate::{change, find_player, tests::Setup};
 
 /// The player's games, in the order they started.
 type Games = Arc<Mutex<Vec<Value>>>;
@@ -206,7 +206,7 @@ fn games_that_the_filters_leave_out_are_counted() {
         from: Some(date!(2026 - 12 - 01)),
         to: Some(date!(2026 - 12 - 31)),
     };
-    set_filters(&mut setup.store, setup.account, &filters).unwrap();
+    change(&mut setup.store, setup.account, "Ann", &filters).unwrap();
     let (report, paths) = setup.sync_paths();
     assert_eq!(report.filtered, 2);
     assert_eq!(report.totals.variants, 1);

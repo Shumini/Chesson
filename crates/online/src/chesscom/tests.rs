@@ -8,7 +8,7 @@ use serde_json::json;
 use time::macros::date;
 
 use super::*;
-use crate::{find_player, set_filters, tests::Setup};
+use crate::{change, find_player, tests::Setup};
 
 /// The games of each month, by `year/month`.
 type Months = Arc<Mutex<BTreeMap<String, Vec<Value>>>>;
@@ -160,13 +160,13 @@ fn games_that_the_filters_leave_out_are_counted() {
         from: Some(date!(2026 - 12 - 01)),
         ..Filters::default()
     };
-    set_filters(&mut setup.store, setup.account, &filters).unwrap();
+    change(&mut setup.store, setup.account, "Ann", &filters).unwrap();
     let (report, paths) = setup.sync_paths();
     assert_eq!((report.totals.stored, report.filtered), (1, 1));
     assert_eq!(paths.len(), 2, "November isn't asked for: {paths:?}");
 
     filters.speeds.clear();
-    set_filters(&mut setup.store, setup.account, &filters).unwrap();
+    change(&mut setup.store, setup.account, "Ann", &filters).unwrap();
     let (report, _) = setup.sync_paths();
     assert_eq!(report.totals.stored, 1);
     assert_eq!(report.totals.already_present, 1);
@@ -194,7 +194,8 @@ fn a_busy_site_is_left_alone_for_as_long_as_it_asks() {
     assert!(error.is_none(), "{error:?}");
     assert_eq!(report.totals.stored, 1000);
     assert_eq!(*setup.clock.0.borrow(), [60]);
-    assert_eq!(waiting, [std::time::Duration::from_mins(1)]);
+    let until = crate::Clock::now(&setup.clock) + std::time::Duration::from_mins(1);
+    assert_eq!(waiting, [until]);
 }
 
 #[test]

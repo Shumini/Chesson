@@ -36,7 +36,7 @@ fn an_account_is_added_once_and_its_name_is_the_players() {
 
 // Verifies: FR-IMP-05
 #[test]
-fn new_filters_start_the_account_afresh() {
+fn a_new_name_or_new_filters_start_the_account_afresh() {
     let mut store = Store::open_in_memory().unwrap();
     let id = store.add_account("lichess", "Ann", "{}").unwrap();
     let old = store.account(id).unwrap().unwrap();
@@ -46,7 +46,9 @@ fn new_filters_start_the_account_afresh() {
     assert_eq!(account.progress, "{\"a\":1}");
     assert_eq!(account.synced_at, Some(7));
 
-    store.set_account_filters(id, "{\"b\":2}").unwrap();
+    assert!(store.change_account(id, "Ann", "{}").unwrap());
+    assert_eq!(store.account(id).unwrap().unwrap(), account, "as it was");
+    assert!(store.change_account(id, "Ann", "{\"b\":2}").unwrap());
     let account = store.account(id).unwrap().unwrap();
     assert_eq!(account.filters, "{\"b\":2}");
     assert_eq!((&*account.progress, account.synced_at), ("{}", None));
@@ -55,6 +57,19 @@ fn new_filters_start_the_account_afresh() {
     assert!(!store.set_account_progress(&old, "{\"a\":1}").unwrap());
     assert!(!store.set_account_synced(&old, 7).unwrap());
     assert_eq!(store.account(id).unwrap().unwrap(), account);
+
+    assert!(store.set_account_progress(&account, "{\"a\":1}").unwrap());
+    assert!(store.change_account(id, "Anna", "{\"b\":2}").unwrap());
+    let renamed = store.account(id).unwrap().unwrap();
+    assert_eq!((&*renamed.name, &*renamed.progress), ("Anna", "{}"));
+    assert!(store.my_names_set().unwrap().contains("Anna"));
+    assert!(!store.set_account_progress(&account, "{\"a\":1}").unwrap());
+
+    // The name of another account is taken.
+    let bob = store.add_account("lichess", "Bob", "{}").unwrap();
+    assert!(!store.change_account(bob, "ANNA", "{}").unwrap());
+    assert!(!store.change_account(99, "Cid", "{}").unwrap());
+    assert!(!store.my_names_set().unwrap().contains("Cid"));
 }
 
 #[test]
