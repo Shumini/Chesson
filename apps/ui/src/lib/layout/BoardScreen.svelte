@@ -137,7 +137,7 @@
 		container-type: size;
 		block-size: 100%;
 		inline-size: 100%;
-		/* In portrait the panel grows with its content and the screen scrolls; in landscape nothing does. */
+		/* For a panel whose content needs more room than there is. */
 		overflow-y: auto;
 	}
 
@@ -168,7 +168,8 @@
 
 		display: grid;
 		grid-template-columns: var(--board) minmax(var(--panel-min), var(--panel-max));
-		grid-template-rows: var(--board);
+		/* As tall as the board, or taller where large text needs it. The pair stays centred, and the screen scrolls. */
+		grid-template-rows: minmax(var(--board), max-content);
 		gap: var(--gap);
 		justify-content: center;
 		align-content: center;

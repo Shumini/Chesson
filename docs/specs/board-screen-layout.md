@@ -63,7 +63,8 @@ Reference boards, without navigation or an eval bar:
 
 - **A square box.** Both arrangements give the same board. Landscape wins the tie.
 - **The panel's content is taller than the board beside it.** The card keeps its content's minimum height, so
-  nothing overlaps; the screen scrolls instead.
+  nothing overlaps. The pair is then as tall as the panel, and the screen scrolls where it doesn't fit, as with large
+  text in a small window.
 
 ## Out of scope
 
