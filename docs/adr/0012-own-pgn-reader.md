@@ -27,4 +27,4 @@ the two sets differed was a bug.
 - Reading takes time in proportion to the size of the file. Tests cover a 100,000-game file and very long games.
 - We maintain about 300 lines of parsing code, covered by unit and property tests.
 - The dependency list in the requirements (D-2) still names `pgn-reader`. It is corrected with the next version of
-  the requirements.
+  the requirements ([#66](https://github.com/Shumini/Chesson/issues/66)).
