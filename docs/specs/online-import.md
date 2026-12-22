@@ -55,12 +55,18 @@ retry it. This is the online half of UF-02.
 2. Before the first import the player can choose filters: time controls, rated or casual, and a date range. Variants
    are always skipped.
 3. The games arrive in the background. The jobs panel shows each account with games stored, the total and the time left.
-4. A message tells when it is done: "1,240 games imported, 3 skipped", with Details.
+4. A message tells when it is done: "1,240 games imported, 3 skipped", with Details. Syncs that run by themselves
+   end without one.
 5. Later syncs run at start and every 6 hours. The interval can be changed or turned off. Each account shows when it
    was last synced, because Chess.com's data can be 12 hours old.
 
 An account can be: never synced, syncing, waiting ("Waiting 60 s for Chess.com"), up to date, paused, or failed with
-the reason, Retry, Edit and Remove. Removing an account keeps its games.
+the reason, Retry, Edit and Remove. Removing an account keeps its games. Editing can change the name, for a player who
+has another one at the site now, and the filters. After either, all games of the account are looked through again.
+
+| Adding an account | Settings |
+| --- | --- |
+| ![Adding an account](../screenshots/account-add-light.png) | ![Accounts in Settings](../screenshots/settings-light.png) |
 
 ## How a sync works
 

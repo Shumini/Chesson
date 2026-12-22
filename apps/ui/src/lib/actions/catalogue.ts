@@ -22,6 +22,8 @@ export interface ActionInfo {
 export type ActionId =
 	| `go-${Destination['id']}`
 	| 'import-games'
+	| 'add-account'
+	| 'sync-accounts'
 	| 'undo-move'
 	| 'flip-board'
 	| 'reset-board'
@@ -41,6 +43,16 @@ export const catalogue: Readonly<Record<ActionId, ActionInfo>> = {
 		group: 'Games',
 		shortcut: 'Mod+O',
 		keywords: ['open', 'PGN', 'file', 'folder', 'paste']
+	},
+	'add-account': {
+		label: 'Add a Chess.com or Lichess account',
+		group: 'Games',
+		keywords: ['link', 'username', 'online']
+	},
+	'sync-accounts': {
+		label: 'Fetch new games from my accounts',
+		group: 'Games',
+		keywords: ['sync', 'update', 'refresh', 'Chess.com', 'Lichess']
 	},
 	'undo-move': {
 		label: 'Take back the last move',

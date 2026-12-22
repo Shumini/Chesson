@@ -534,7 +534,10 @@ mod tests {
         while events.recv_timeout(Duration::from_secs(20)).unwrap()
             != json!({ "accounts": [], "syncEveryHours": null })
         {}
-        assert!(app.state::<Library>().accounts.jobs.list().is_empty());
+        // One that was running goes once it has stopped.
+        while !app.state::<Library>().accounts.jobs.list().is_empty() {
+            thread::sleep(Duration::from_millis(5));
+        }
         assert!(block_on(set_sync_interval(app.state(), Some(0))).is_err());
     }
 }

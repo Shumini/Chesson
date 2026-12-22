@@ -6,6 +6,7 @@
 <script lang="ts">
 	import FileIcon from '@lucide/svelte/icons/file';
 	import FolderIcon from '@lucide/svelte/icons/folder';
+	import GlobeIcon from '@lucide/svelte/icons/globe';
 	import { untrack } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
 	import { toast } from 'svelte-sonner';
@@ -13,6 +14,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Progress } from '#lib/components/ui/progress/index.ts';
 	import { ScrollArea } from '#lib/components/ui/scroll-area/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
 	import { formatNumber, games, place, reportText, summary } from './report.ts';
@@ -24,6 +26,8 @@
 		mine?: string[];
 		/** Why the last request was refused. */
 		error?: string | null;
+		/** Adds an account, whose games are then fetched. */
+		onaccount: () => void;
 		onchoose: (folder: boolean) => void;
 		onpaste: (text: string) => void;
 		/** Marks a player as the person using the app, or no longer. */
@@ -39,6 +43,7 @@
 		open,
 		mine = [],
 		error = null,
+		onaccount,
 		onchoose,
 		onpaste,
 		onmark,
@@ -129,8 +134,8 @@
 			<Dialog.Title>{title}</Dialog.Title>
 			<Dialog.Description>
 				{#if current.kind === 'idle'}
-					From PGN files, which every chess program and site can export. You can also drop files or folders
-					anywhere on the window.
+					From your accounts, or from PGN files, which every chess program can export. You can also drop files
+					or folders anywhere on the window.
 				{:else if current.kind === 'counting'}
 					Counting the games…
 				{:else if current.kind === 'done'}
@@ -148,6 +153,9 @@
 		{#if current.kind === 'idle'}
 			<div class="@container">
 				<div class="grid gap-2 @2xs:grid-cols-2">
+					<Button variant="outline" class="@2xs:col-span-2" onclick={onaccount}>
+						<GlobeIcon data-icon="inline-start" />Chess.com or Lichess
+					</Button>
 					<Button variant="outline" onclick={() => onchoose(false)}>
 						<FileIcon data-icon="inline-start" />Choose files
 					</Button>
@@ -210,8 +218,11 @@
 			</Dialog.Footer>
 		{:else if current.kind === 'importing'}
 			<div class="grid gap-2">
-				<progress aria-label="Games read" max={Math.max(current.offer.games, 1)} value={current.totals.read}
-				></progress>
+				<Progress
+					aria-label="Games read"
+					max={Math.max(current.offer.games, 1)}
+					value={current.totals.read}
+				/>
 				<p class="text-muted-foreground tabular-nums">
 					{formatNumber(current.totals.read)} of {games(current.offer.games)}
 				</p>
@@ -248,27 +259,3 @@
 		{/if}
 	</Dialog.Content>
 </Dialog.Root>
-
-<style>
-	progress {
-		appearance: none;
-		inline-size: 100%;
-		block-size: var(--spacing-2);
-		border: 0;
-		border-radius: var(--radius-sm);
-		overflow: hidden;
-		background: var(--muted);
-
-		&::-webkit-progress-bar {
-			background: var(--muted);
-		}
-
-		&::-webkit-progress-value {
-			background: var(--primary);
-		}
-
-		&::-moz-progress-bar {
-			background: var(--primary);
-		}
-	}
-</style>

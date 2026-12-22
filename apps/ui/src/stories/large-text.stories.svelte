@@ -10,6 +10,8 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
+	import AccountDialog from '#lib/accounts/AccountDialog.svelte';
+	import AccountsCard from '#lib/accounts/AccountsCard.svelte';
 	import DisplayCard from '#lib/design/DisplayCard.svelte';
 	import BoardScreen from '#lib/layout/BoardScreen.svelte';
 	import { GameList } from '#lib/library/games.svelte.ts';
@@ -59,6 +61,14 @@
 	const read = ({ offset, limit }: { offset: number; limit: number }) =>
 		Promise.resolve({ total: games.length, games: games.slice(offset, offset + limit) });
 
+	const sync = {
+		totals: { read: 0, stored: 0, continued: 0, alreadyPresent: 0, variants: 0, broken: 0 },
+		filtered: 0,
+		problems: [],
+		done: 0,
+		of: null,
+		waitingUntil: null
+	};
 	const offer = {
 		names: ['club-2025.pgn'],
 		fileCount: 1,
@@ -118,6 +128,7 @@
 	}
 
 	const actions = {
+		onaccount: fn(),
 		onchoose: fn(),
 		onpaste: fn(),
 		onmark: fn(),
@@ -180,9 +191,49 @@
 
 {#snippet settings()}
 	<div class="grid gap-6 bg-background p-6">
+		<AccountsCard
+			accounts={[
+				{
+					id: 1,
+					site: 'chesscom',
+					name: 'WillemAlexanderVanDerBerg',
+					filters: { speeds: ['rapid', 'classical'], rated: true, from: '2026-01-01', to: null },
+					syncedAt: null,
+					sync: {
+						kind: 'failed',
+						reason: 'Chess.com can’t be read right now: it answered with error 503.',
+						report: sync
+					}
+				}
+			]}
+			syncEveryHours={6}
+			now={0}
+			onadd={fn()}
+			onedit={fn()}
+			onremove={fn()}
+			onsync={fn()}
+			ondetails={fn()}
+			oninterval={fn()}
+		/>
 		<DisplayCard />
 		<MyNamesCard names={['van der Berg, Willem-Alexander Johannes', 'anna_l77']} onmark={fn()} />
 	</div>
+{/snippet}
+
+{#snippet account()}
+	<AccountDialog
+		open
+		account={{
+			id: 1,
+			site: 'lichess',
+			name: 'anna_l77',
+			filters: { speeds: ['rapid'], rated: null, from: null, to: null },
+			syncedAt: null,
+			sync: { kind: 'none' }
+		}}
+		onsave={async () => null}
+		onclose={fn()}
+	/>
 {/snippet}
 
 {#snippet choose()}
@@ -227,6 +278,12 @@
 <Story name="Analysis, desktop" globals={desktop} template={analysis} />
 <Story name="Settings, phone" globals={phone} template={settings} />
 <Story name="Settings, desktop" globals={desktop} template={settings} />
+<Story
+	name="Edit account, phone"
+	globals={phone}
+	template={account}
+	play={async () => void (await opened('Edit account'))}
+/>
 <Story
 	name="Import, phone"
 	globals={phone}

@@ -1,0 +1,212 @@
+<!-- The player's accounts: the card on the Settings screen, and their windows (UF-02). -->
+<script module lang="ts">
+	import { defineMeta } from '@storybook/sveltekit';
+	import type { ComponentProps } from 'svelte';
+	import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
+	import AccountDialog from '#lib/accounts/AccountDialog.svelte';
+	import AccountsCard from '#lib/accounts/AccountsCard.svelte';
+	import SyncDialog from '#lib/accounts/SyncDialog.svelte';
+	import { NO_FILTERS, type Account, type SyncReport } from '#lib/accounts/format.ts';
+	import { animationsSettled } from './helpers.ts';
+
+	const NOW = Date.UTC(2026, 11, 22, 12);
+
+	const actions = {
+		onadd: fn(),
+		onedit: fn(),
+		onremove: fn(),
+		onsync: fn(),
+		ondetails: fn(),
+		oninterval: fn()
+	};
+	const onclose = fn();
+
+	const report: SyncReport = {
+		totals: { read: 1243, stored: 1240, continued: 0, alreadyPresent: 0, variants: 2, broken: 1 },
+		filtered: 310,
+		problems: [
+			{
+				what: 'https://www.chess.com/game/live/113250187',
+				reason: 'Illegal move Rxe8 in position rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2'
+			}
+		],
+		done: 14,
+		of: 96,
+		waitingUntil: null
+	};
+	const ann: Account = {
+		id: 1,
+		site: 'chesscom',
+		name: 'Anna_L77',
+		filters: { ...NO_FILTERS, speeds: ['blitz', 'rapid'], rated: true },
+		syncedAt: NOW - 5 * 60_000,
+		sync: { kind: 'done', report }
+	};
+	const lichess: Account = { ...ann, id: 2, site: 'lichess', name: 'anna_l77', filters: NO_FILTERS };
+
+	const { Story } = defineMeta({ title: 'Settings/Accounts' });
+
+	type CardArgs = Partial<ComponentProps<typeof AccountsCard>>;
+	type DialogArgs = ComponentProps<typeof AccountDialog>;
+
+	async function choose(canvasElement: HTMLElement, button: RegExp, role: string, option: string) {
+		await userEvent.click(within(canvasElement).getByRole('button', { name: button }));
+		await userEvent.click(await screen.findByRole(role, { name: option }));
+		await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+		await animationsSettled(document.body);
+	}
+
+	async function openDialog(name: string) {
+		onclose.mockClear();
+		const dialog = await screen.findByRole('dialog', { name });
+		await animationsSettled(document.body);
+		return within(dialog);
+	}
+</script>
+
+{#snippet card(args: CardArgs)}
+	<AccountsCard accounts={[ann, lichess]} syncEveryHours={6} now={NOW} {...actions} {...args} />
+{/snippet}
+
+{#snippet dialog(args: DialogArgs)}
+	<AccountDialog {...args} />
+{/snippet}
+
+<!-- Verifies: FR-IMP-04 -->
+<Story
+	name="Up to date"
+	template={card}
+	play={async ({ canvasElement }) => {
+		const view = within(canvasElement);
+		await expect(view.getAllByText('Checked 5 minutes ago')).toHaveLength(2);
+		await expect(view.getByText('Only Blitz and Rapid, rated')).toBeVisible();
+		await choose(canvasElement, /^Fetch new games:/, 'menuitemradio', 'Only when I ask');
+		await expect(actions.oninterval).toHaveBeenLastCalledWith(null);
+		await choose(canvasElement, /Anna_L77 at Chess.com/, 'menuitem', 'Fetch new games now');
+		await expect(actions.onsync).toHaveBeenLastCalledWith(ann);
+		await choose(canvasElement, /anna_l77 at Lichess/, 'menuitem', 'Remove');
+		await expect(actions.onremove).toHaveBeenLastCalledWith(lichess);
+	}}
+/>
+
+<Story name="None yet" args={{ accounts: [] }} template={card} />
+
+<Story
+	name="Syncing"
+	args={{
+		accounts: [
+			{ ...ann, sync: { kind: 'running', report } },
+			{ ...lichess, sync: { kind: 'queued' } }
+		]
+	}}
+	template={card}
+	play={async ({ canvasElement }) => {
+		const view = within(canvasElement);
+		await expect(view.getByRole('progressbar', { name: 'Progress of Anna_L77 at Chess.com' })).toBeVisible();
+		await expect(view.getByText('1,240 games so far, month 15 of 96')).toBeVisible();
+	}}
+/>
+
+<!-- Verifies: FR-IMP-11 -->
+<Story
+	name="Waiting for a busy site"
+	args={{
+		accounts: [{ ...ann, sync: { kind: 'running', report: { ...report, waitingUntil: NOW + 60_000 } } }]
+	}}
+	template={card}
+	play={async ({ canvasElement }) => {
+		await expect(within(canvasElement).getByText('Waiting 60 s for Chess.com')).toBeVisible();
+	}}
+/>
+
+<Story
+	name="Failed"
+	args={{
+		accounts: [
+			{
+				...ann,
+				sync: { kind: 'failed', reason: 'Chess.com has no player named “Anna_L77”.', report }
+			}
+		]
+	}}
+	template={card}
+	play={async ({ canvasElement }) => {
+		await userEvent.click(within(canvasElement).getByRole('button', { name: /^Retry/ }));
+		await expect(actions.onsync).toHaveBeenLastCalledWith(expect.objectContaining({ id: 1 }));
+	}}
+/>
+
+<Story name="Error" args={{ accounts: null, error: 'The library file is damaged.' }} template={card} />
+
+<!-- Verifies: FR-IMP-05, UF-02 -->
+<Story
+	name="Add"
+	args={{ open: true, onsave: fn(async () => null), onclose }}
+	template={dialog}
+	play={async ({ args }) => {
+		const view = await openDialog('Add an account');
+		const add = view.getByRole('button', { name: 'Fetch my games' });
+		await expect(add).toBeDisabled();
+		await userEvent.click(view.getByRole('radio', { name: 'Lichess' }));
+		await userEvent.type(view.getByRole('textbox', { name: 'Your name at Lichess' }), 'anna_l77');
+		await userEvent.click(view.getByText('Which games'));
+		for (const speed of ['Bullet', 'Blitz', 'Classical', 'Daily']) {
+			await userEvent.click(view.getByRole('checkbox', { name: speed }));
+		}
+		await userEvent.click(view.getByRole('radio', { name: 'Rated' }));
+		await userEvent.click(add);
+		await expect(args.onsave).toHaveBeenCalledWith('lichess', 'anna_l77', {
+			speeds: ['rapid'],
+			rated: true,
+			from: null,
+			to: null
+		});
+		await waitFor(() => expect(onclose).toHaveBeenCalledOnce());
+	}}
+/>
+
+<Story
+	name="No such player"
+	args={{ open: true, onsave: async () => 'Chess.com has no player named “anna”.', onclose }}
+	template={dialog}
+	play={async () => {
+		const view = await openDialog('Add an account');
+		await userEvent.type(view.getByRole('textbox', { name: 'Your name at Chess.com' }), 'anna{Enter}');
+		await expect(await view.findByRole('alert')).toHaveTextContent('Chess.com has no player named “anna”.');
+		await expect(onclose).not.toHaveBeenCalled();
+	}}
+/>
+
+<Story
+	name="Edit"
+	args={{ open: true, account: ann, onsave: fn(async () => null), onclose }}
+	template={dialog}
+	play={async ({ args }) => {
+		const view = await openDialog('Edit account');
+		await expect(view.getByRole('checkbox', { name: 'Bullet' })).not.toBeChecked();
+		await userEvent.click(view.getByRole('checkbox', { name: 'Blitz' }));
+		await userEvent.click(view.getByRole('checkbox', { name: 'Rapid' }));
+		await expect(view.getByText('Choose at least one.')).toBeVisible();
+		await expect(view.getByRole('button', { name: 'Save' })).toBeDisabled();
+		await userEvent.click(view.getByRole('checkbox', { name: 'Daily' }));
+		await userEvent.click(view.getByRole('button', { name: 'Save' }));
+		await expect(args.onsave).toHaveBeenCalledWith('chesscom', 'Anna_L77', {
+			...ann.filters,
+			speeds: ['daily']
+		});
+	}}
+/>
+
+<!-- Verifies: FR-IMP-05, UF-02 -->
+<Story
+	name="Details of a sync"
+	play={async () => {
+		const view = await openDialog('Anna_L77 at Chess.com');
+		await expect(view.getByText('1,240 games imported, 313 skipped.')).toBeVisible();
+		await expect(view.getByText('310 games left out by your filters')).toBeVisible();
+		await expect(view.getByRole('button', { name: 'Copy report' })).toBeVisible();
+		await expect(view.getByRole('button', { name: 'Done' })).toHaveFocus();
+	}}
+>
+	<SyncDialog open account={ann} {report} {onclose} />
+</Story>

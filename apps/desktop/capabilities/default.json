@@ -4,7 +4,9 @@
 	"description": "Least privilege (NFR-SEC-01): the main window may call only the Chesson commands the UI calls (build.rs declares them all in the app manifest) and no core plugin permission. The UI calls no window, event, path, menu, tray, image or resource API. When it starts using one, grant only that command, e.g. core:event:allow-listen and core:event:allow-unlisten for tauriEvents. A command the UI starts calling needs its allow- permission here, or Tauri refuses it; the tests in src/command_grants.rs check this list against apps/ui.",
 	"windows": ["main"],
 	"permissions": [
+		"allow-add-account",
 		"allow-cancel-import",
+		"allow-change-account",
 		"allow-choose-import-files",
 		"allow-delete-game",
 		"allow-exclude-game",
@@ -14,9 +16,13 @@
 		"allow-my-names",
 		"allow-offer-import-text",
 		"allow-play-move",
+		"allow-remove-account",
 		"allow-restore-game",
+		"allow-set-sync-interval",
 		"allow-start-import",
+		"allow-sync-account",
 		"allow-take-over-text-scale",
+		"allow-watch-accounts",
 		"allow-watch-import",
 		"allow-which-are-mine"
 	]

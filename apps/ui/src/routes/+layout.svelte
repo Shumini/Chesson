@@ -3,6 +3,8 @@
 	import { ModeWatcher } from 'mode-watcher';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import AccountCenter from '#lib/accounts/AccountCenter.svelte';
+	import { accounts } from '#lib/accounts/accounts.svelte.ts';
 	import ActionCenter from '#lib/actions/ActionCenter.svelte';
 	import { offerActions } from '#lib/actions/registry.svelte.ts';
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
@@ -24,13 +26,18 @@
 		if (destination) remembered.screen = destination.href;
 	});
 
-	offerActions({ 'import-games': { run: imports.begin } });
+	offerActions({
+		'import-games': { run: imports.begin },
+		'add-account': { run: () => (accounts.window = { kind: 'add' }) },
+		'sync-accounts': { run: accounts.syncAll, disabled: () => !accounts.all?.length }
+	});
 </script>
 
 <!-- The head script only helps server-rendered pages; this is a client-only SPA under a strict CSP. -->
 <ModeWatcher disableHeadScriptInjection />
 <Toaster />
 <ImportCenter />
+<AccountCenter />
 <ActionCenter navigate={(href) => void goto(href)} />
 
 <AppShell path={page.url.pathname}>
