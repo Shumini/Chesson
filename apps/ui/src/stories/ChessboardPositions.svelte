@@ -20,7 +20,7 @@
 		index += 1;
 	}
 
-	// Like the page's shortcuts, this listens on the window, so it also works while a modal is open.
+	// Like the page's shortcuts, this listens on the window, so it also works while the promotion chooser is open.
 	function onKeydown(event: KeyboardEvent) {
 		if (event.key === 'n') next();
 	}
