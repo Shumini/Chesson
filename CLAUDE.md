@@ -65,6 +65,7 @@ record decisions.
 | UI only | `pnpm format:check && pnpm check && pnpm lint && pnpm test` |
 | Line coverage of `chess-core` and `analysis` (90%) | `just coverage`; needs `cargo install cargo-llvm-cov --version 0.9.4 --locked` |
 | Mutation tests of what a branch changes there | `just mutants`; needs `cargo install cargo-mutants --version 27.1.0 --locked` |
+| End-to-end tests of the desktop app (Linux) | `pnpm e2e`, or `xvfb-run -a -s "-screen 0 1440x1000x24" pnpm e2e` without a screen; needs what `docs/specs/test-strength.md` lists |
 | Storybook (components, tokens) | `just storybook` (<http://localhost:6006>) |
 | Storybook tests (every story in all four themes and on a touch screen, with axe and target sizes, and every screen with longer texts) | `pnpm --filter @chesson/ui test:storybook`; set `CHROME_PATH` to use an installed Chrome |
 | Build Storybook | `pnpm --filter @chesson/ui build-storybook` |
@@ -95,6 +96,7 @@ While fixing failures, re-run only the failing crate or test file; run the full 
 - `apps/desktop` Tauri shell, commands, capabilities, bindings exporter
 - `apps/ui` SvelteKit SPA; `src/lib` components, `src/routes` screens, `messages` every text
 - `docs/requirements` the requirements baseline and its change log; `docs/specs` one spec per slice
+- `tools/e2e` the end-to-end tests of the desktop app and their WebDriver client (`pnpm e2e`)
 - `tools/requirements` the requirement ID checker and traceability report (`pnpm req:*`)
 - `tools/supply-chain` the release-age check (`pnpm deps:age`), the dependency health check (`pnpm deps:health`), the
   licence check (`pnpm licences:check`) and the release version check (`pnpm release:version`)

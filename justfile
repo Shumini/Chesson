@@ -43,6 +43,10 @@ mutants base="origin/main":
     git diff --merge-base {{base}} -- crates/chess-core/src crates/analysis/src > mutants.diff
     cargo mutants --in-diff mutants.diff -- --locked
 
+# Build the desktop app and play in it through WebDriver (Linux, needs tauri-driver and WebKitWebDriver)
+e2e:
+    pnpm e2e
+
 # Traceability report: which tests verify each requirement, and the Must requirements up to a phase without one
 req-report phase="1":
     pnpm req:report --phase {{phase}}

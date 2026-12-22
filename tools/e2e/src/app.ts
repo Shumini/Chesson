@@ -1,0 +1,189 @@
+// Starts the real app with an empty profile of its own, and finds things in it the way a player does: by what they are
+// called. The names come from the app's messages, so a new wording breaks nothing here.
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { existsSync, readFileSync } from 'node:fs';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createServer, type AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { Key, Session, until, type Element } from './webdriver.ts';
+
+const root = join(import.meta.dirname, '../../..');
+const APP = process.env['CHESSON_APP'] ?? join(root, 'target/debug/chesson-desktop');
+/** Where a failed test leaves a picture of the window. CI uploads this folder. */
+const FAILURES = join(import.meta.dirname, '../failures');
+
+type Message = string | { match: Record<string, string> }[];
+const messages = JSON.parse(readFileSync(join(root, 'apps/ui/messages/en.json'), 'utf8')) as Record<
+	string,
+	Message
+>;
+
+/** A text of the app, with its placeholders filled in. */
+export function message(key: string, values: Record<string, string> = {}): string {
+	const text = messages[key];
+	if (typeof text !== 'string') throw new Error(`no plain message ${key} in en.json`);
+	return text.replaceAll(/\{(\w+)\}/g, (_, name: string) => values[name] ?? '');
+}
+
+/** What a square with a piece on it is called. The piece is a letter as in a FEN: `P` is a white pawn. */
+export function occupied(square: string, piece: string): string {
+	const role = piece.toUpperCase();
+	const names = messages['piece_name'] as { match: Record<string, string> }[];
+	const name = names[0]!.match[`color=${piece === role ? 'w' : 'b'}, role=${role}`]!;
+	return message('speech_piece_on_square', { square, piece: name });
+}
+
+/** Where to look for an element of each role. WebDriver then says which role and name it really has. */
+const CANDIDATES = {
+	button: '//button',
+	link: '//a',
+	textbox: '//input | //textarea',
+	grid: '//*[@role="grid"]'
+};
+
+export class App {
+	readonly session: Session;
+
+	constructor(session: Session) {
+		this.session = session;
+	}
+
+	/** Waits for the element with this role and name. */
+	get(role: keyof typeof CANDIDATES, name: string): Promise<Element> {
+		return until(`the ${role} "${name}"`, async () => {
+			for (const element of await this.session.find(CANDIDATES[role])) {
+				if ((await element.name()) === name && (await element.role()) === role) return element;
+			}
+			return undefined;
+		});
+	}
+
+	/** Waits until something on the page has exactly this text. */
+	async see(text: string): Promise<void> {
+		await until(
+			`the text "${text}"`,
+			async () => (await this.session.find(`//*[normalize-space()=${JSON.stringify(text)}]`)).length > 0
+		);
+	}
+
+	async openBoard(): Promise<void> {
+		await (await this.get('link', message('screen_analyze'))).click();
+		await this.get('grid', message('board_label_white'));
+	}
+
+	/** Waits for a square of the board, which is called for example `e4, empty` or `e2, white pawn, selected`. */
+	square(name: string): Promise<Element> {
+		return until(`the square "${name}"`, async () => {
+			const start = JSON.stringify(name);
+			const [cell] = await this.session.find(
+				`//*[@role="gridcell"][starts-with(normalize-space(), ${start})]`
+			);
+			return cell;
+		});
+	}
+
+	/** Waits until the square can be moved to with the piece that is picked up. */
+	target(square: string): Promise<Element> {
+		return until(`${square} to be a legal move`, async () => {
+			const cell = await this.square(`${square}, `);
+			return (await cell.text()).endsWith(message('board_legal_move')) && cell;
+		});
+	}
+
+	/** Clicks one square and then the other. */
+	async clickMove(from: string, to: string): Promise<void> {
+		await this.session.point(await this.square(`${from}, `));
+		await this.session.mouseDown();
+		await this.session.mouseUp();
+		await this.session.point(await this.target(to));
+		await this.session.mouseDown();
+		await this.session.mouseUp();
+	}
+
+	async typeMove(move: string): Promise<void> {
+		const field = await this.get('textbox', message('board_type_move'));
+		await field.type(move + Key.enter);
+	}
+
+	/** Waits until the moves of the game are these, such as `1. e4 e5`. */
+	async moves(expected: string): Promise<void> {
+		let last = '';
+		await until(`the moves "${expected}"`, async () => {
+			const rows = await this.session.find('//ol/li');
+			last = (await Promise.all(rows.map((row) => row.text()))).join(' ');
+			return last === expected;
+		}).catch((e: unknown) => {
+			throw new Error(`the moves are "${last}"`, { cause: e });
+		});
+	}
+}
+
+/** Two ports that nothing uses. */
+async function freePorts(): Promise<[number, number]> {
+	const servers = [createServer(), createServer()];
+	const ports = await Promise.all(
+		servers.map(
+			(server) =>
+				new Promise<number>((resolve) => {
+					server.listen(0, '127.0.0.1', () => resolve((server.address() as AddressInfo).port));
+				})
+		)
+	);
+	await Promise.all(servers.map((server) => new Promise((resolve) => server.close(resolve))));
+	return ports as [number, number];
+}
+
+/** A test with an app of its own, which starts with no library and no settings and is thrown away afterwards. */
+export function appTest(name: string, body: (app: App) => Promise<void>): void {
+	void test(name, { timeout: 120_000 }, async () => {
+		if (!existsSync(APP)) throw new Error(`${APP} is missing; \`pnpm e2e\` builds it`);
+		const home = await mkdtemp(join(tmpdir(), 'chesson-e2e-'));
+		const [port, nativePort] = await freePorts();
+		const driver = spawn('tauri-driver', ['--port', `${port}`, '--native-port', `${nativePort}`], {
+			stdio: 'inherit',
+			// A process group of its own, so that the app and the system's driver can be stopped with it.
+			detached: true,
+			env: {
+				...process.env,
+				// The app keeps everything below these folders, so the library of whoever runs this is never touched.
+				HOME: home,
+				XDG_DATA_HOME: join(home, 'data'),
+				XDG_CONFIG_HOME: join(home, 'config'),
+				XDG_CACHE_HOME: join(home, 'cache')
+			}
+		});
+		const failed = new Promise<never>((_, reject) => driver.once('error', reject));
+		const url = `http://127.0.0.1:${port}`;
+		try {
+			await Promise.race([
+				failed,
+				until('tauri-driver', () =>
+					fetch(`${url}/status`).then(
+						({ ok }) => ok,
+						() => false
+					)
+				)
+			]);
+			const session = await Session.start(url, APP);
+			try {
+				await body(new App(session));
+			} catch (e) {
+				await mkdir(FAILURES, { recursive: true });
+				await writeFile(join(FAILURES, `${name.replaceAll(/\W+/g, '-')}.png`), await session.screenshot());
+				throw e;
+			} finally {
+				await session.end();
+			}
+		} finally {
+			if (driver.pid !== undefined) {
+				const exited = once(driver, 'exit');
+				process.kill(-driver.pid, 'SIGKILL');
+				await exited;
+			}
+			await rm(home, { recursive: true, force: true, maxRetries: 5 });
+		}
+	});
+}

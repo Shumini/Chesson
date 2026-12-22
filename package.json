@@ -14,6 +14,7 @@
 		"check": "pnpm --recursive check",
 		"lint": "pnpm --recursive lint",
 		"test": "pnpm --recursive test",
+		"e2e": "pnpm --filter @chesson/ui build && cargo build -p chesson-desktop --features tauri/custom-protocol --locked && pnpm --filter @chesson/e2e e2e",
 		"crates:check": "node tools/crate-rules/src/cli.ts",
 		"req:check": "node tools/requirements/src/cli.ts check",
 		"req:check-pr": "node tools/requirements/src/cli.ts check-pr",
