@@ -2,7 +2,7 @@
 	"name": "@chesson/supply-chain",
 	"private": true,
 	"type": "module",
-	"description": "Checks that the dependency versions a change adds are old enough, and that everything the app ships has an allowed, listed licence.",
+	"description": "Checks that the dependency versions a change adds are old enough, that everything the app ships has an allowed, listed licence, and that a release tag names the app's version.",
 	"engines": {
 		"node": ">=24"
 	},

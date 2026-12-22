@@ -20,6 +20,7 @@
 		"req:report": "node tools/requirements/src/cli.ts report",
 		"deps:age": "node tools/supply-chain/src/cli.ts",
 		"licences:check": "node tools/supply-chain/src/licences-cli.ts",
+		"release:version": "node tools/supply-chain/src/release-version-cli.ts",
 		"format": "prettier --write .",
 		"format:check": "prettier --check ."
 	},

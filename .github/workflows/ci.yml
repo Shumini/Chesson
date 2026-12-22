@@ -6,9 +6,18 @@ on:
     branches: [main]
   # Run the checks on any branch without a new commit: Actions tab, Run workflow.
   workflow_dispatch:
+  # The release workflow runs every check on the tagged commit and drafts the release from this run's installers
+  # and SBOMs: docs/specs/release-drafts.md.
+  workflow_call:
+    inputs:
+      release:
+        description: Build the shipped files without restoring or saving any cache.
+        type: boolean
+        default: false
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # The workflow's name keeps a release's run of these checks apart from the pull request's own run.
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -173,7 +182,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  # The release workflow attaches the same files to each release: https://github.com/Shumini/Chesson/issues/6
+  # The release workflow attaches the same files to each release: docs/specs/release-drafts.md
   sbom:
     name: SBOMs (CycloneDX)
     runs-on: ubuntu-24.04
@@ -184,14 +193,16 @@ jobs:
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: '1.100.0'
+      # A release builds from nothing a cache could have changed.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: ${{ !inputs.release }}
       - name: Install cargo-cyclonedx
         run: cargo install cargo-cyclonedx --version 0.5.10 --locked
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24
-          cache: pnpm
+          cache: ${{ !inputs.release && 'pnpm' || '' }}
       - run: pnpm install --frozen-lockfile
       # Verifies: NFR-SEC-05
       - name: SBOMs for the desktop app on each release target and for the UI
@@ -239,17 +250,39 @@ jobs:
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: '1.100.0'
+      # A release builds from nothing a cache could have changed.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: ${{ !inputs.release }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24
-          cache: pnpm
+          cache: ${{ !inputs.release && 'pnpm' || '' }}
       - run: pnpm install --frozen-lockfile
+      # Signing and notarisation: https://github.com/Shumini/Chesson/issues/6
       - name: Build unsigned installers
         run: pnpm --filter @chesson/ui tauri build
+      - name: Collect the installers, one of each kind this system builds
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Linux) kinds="deb rpm AppImage" ;;
+            Windows) kinds="msi exe" ;;
+            macOS) kinds="dmg" ;;
+          esac
+          mkdir dist
+          for kind in $kinds; do
+            found=(target/release/bundle/*/*."$kind")
+            if [ ! -f "${found[0]}" ]; then
+              echo "::error::no .$kind installer in target/release/bundle"
+              exit 1
+            fi
+            cp -- "${found[@]}" dist/
+          done
+          ls -l dist
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
-          name: chesson-${{ runner.os }}
-          path: target/release/bundle/
+          name: installers-${{ runner.os }}
+          path: dist/
+          if-no-files-found: error
           retention-days: 7
