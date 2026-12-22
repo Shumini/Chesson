@@ -58,6 +58,7 @@ record decisions.
 | Check a pull request description | `pnpm req:check-pr --body-file <file>` |
 | npm advisories | `pnpm audit` |
 | Added dependency versions are 3 days old | `pnpm deps:age --base origin/main` |
+| No dependency far behind (monthly in CI) | `pnpm deps:health` |
 | Licences of everything that ships | `pnpm licences:check` |
 | Version fields agree (and match a tag) | `pnpm release:version [--tag v0.2.0]` |
 | Rust only | `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` |
@@ -93,8 +94,8 @@ While fixing failures, re-run only the failing crate or test file; run the full 
 - `apps/ui` SvelteKit SPA; `src/lib` components, `src/routes` screens, `messages` every text
 - `docs/requirements` the requirements baseline and its change log; `docs/specs` one spec per slice
 - `tools/requirements` the requirement ID checker and traceability report (`pnpm req:*`)
-- `tools/supply-chain` the release-age check (`pnpm deps:age`), the licence check (`pnpm licences:check`) and the
-  release version check (`pnpm release:version`)
+- `tools/supply-chain` the release-age check (`pnpm deps:age`), the dependency health check (`pnpm deps:health`), the
+  licence check (`pnpm licences:check`) and the release version check (`pnpm release:version`)
 
 ## Conventions
 
