@@ -230,7 +230,11 @@
 				{/if}
 
 				<h2 class="text-sm font-medium">Moves</h2>
-				<ScrollArea class="min-h-moves flex-1" viewportLabel="Moves" bind:viewportRef={moveListViewport}>
+				<ScrollArea
+					class="min-h-moves flex-1 contain-size"
+					viewportLabel="Moves"
+					bind:viewportRef={moveListViewport}
+				>
 					{#if movePairs.length === 0}
 						<p class="text-sm text-muted-foreground">No moves yet.</p>
 					{:else}

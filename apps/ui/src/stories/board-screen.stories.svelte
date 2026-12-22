@@ -4,13 +4,17 @@
 	import { defineMeta } from '@storybook/sveltekit';
 	import { expect, waitFor } from 'storybook/test';
 	import Chessboard from '#lib/board/Chessboard.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
+	import { ScrollArea } from '#lib/components/ui/scroll-area/index.ts';
 	import BoardScreen from '#lib/layout/BoardScreen.svelte';
 	import { START } from './chessboard-positions.ts';
 
 	interface Window {
 		width: number;
 		height: number;
+		/** Move pairs in the panel's list, as on the analysis board. */
+		moves?: number;
 	}
 
 	const { Story } = defineMeta({
@@ -55,11 +59,25 @@
 				<Chessboard fen={START.fen} viewOnly />
 			{/snippet}
 			{#snippet panel()}
-				<Card.Root size="sm" class="flex-1">
+				<!-- The analysis board's panel: the move list scrolls inside the card, which never shrinks below
+				     its fixed parts and three rows of moves. -->
+				<Card.Root size="sm" class="min-h-min flex-1">
 					<Card.Header>
 						<Card.Title>Analysis board</Card.Title>
 						<Card.Description>The panel: 320 to 560 px beside the board.</Card.Description>
 					</Card.Header>
+					<Card.Content class="min-h-min flex-1">
+						<ScrollArea class="min-h-moves flex-1 contain-size" viewportLabel="Moves">
+							<ol class="grid gap-y-1 text-sm tabular-nums">
+								{#each Array.from({ length: args.moves ?? 0 }, (_, i) => i + 1) as n (n)}
+									<li>{n}. e4 e5</li>
+								{/each}
+							</ol>
+						</ScrollArea>
+					</Card.Content>
+					<Card.Footer>
+						<Button variant="outline" size="sm">Flip</Button>
+					</Card.Footer>
 				</Card.Root>
 			{/snippet}
 		</BoardScreen>
@@ -130,5 +148,37 @@
 		// Short windows: 16 px margins and a panel of at least 240 px beside the board.
 		await expectLayout(canvasElement, { board: 360, beside: true, left: 16 });
 		await expect(measure(canvasElement).panel).toBeGreaterThanOrEqual(240);
+	}}
+/>
+
+<!-- A long game: the move list scrolls inside the panel, and the panel stays as tall as the board. -->
+<!-- Verifies: NFR-USE-06 -->
+<Story
+	name="Long game in the smallest window"
+	args={{ width: 960, height: 640, moves: 60 }}
+	template={screen}
+	play={async ({ canvasElement }) => {
+		await expectLayout(canvasElement, { board: 568, panelHeight: 568 });
+		const viewport = canvasElement.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')!;
+		await expect(viewport.scrollHeight).toBeGreaterThan(viewport.clientHeight);
+		const footer = canvasElement.querySelector('[data-slot="card-footer"]')!.getBoundingClientRect();
+		const screen = canvasElement.querySelector('[data-slot="board-screen"]')!.getBoundingClientRect();
+		await expect(footer.bottom).toBeLessThanOrEqual(screen.bottom);
+	}}
+/>
+
+<!-- A short window: the panel keeps three rows of moves and its footer, and the screen scrolls. -->
+<!-- Verifies: NFR-USE-06 -->
+<Story
+	name="Long game in a phone held sideways"
+	args={{ width: 852, height: 393, moves: 60 }}
+	template={screen}
+	play={async ({ canvasElement }) => {
+		await expectLayout(canvasElement, { board: 360, beside: true });
+		const viewport = canvasElement.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')!;
+		await expect(viewport.clientHeight).toBeGreaterThanOrEqual(72);
+		const content = viewport.closest('[data-slot="card-content"]')!.getBoundingClientRect();
+		const footer = canvasElement.querySelector('[data-slot="card-footer"]')!.getBoundingClientRect();
+		await expect(footer.top).toBeGreaterThanOrEqual(content.bottom);
 	}}
 />
