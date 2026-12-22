@@ -11,7 +11,7 @@ from a phone to a large monitor. The first pull request brings the navigation. T
 
 | ID | Acceptance criteria this slice meets | Test that proves it |
 | --- | --- | --- |
-| FR-APP-01 | Four primary items and Settings in one order; bar, rail or sidebar by the window rule; Ctrl or Cmd and 1 to 4 | `navigation.test.ts`, `app-shell.stories.svelte`, `action-center.stories.svelte` |
+| FR-APP-01 | Four primary items and Settings in one order; bar, rail or sidebar by the window rule; Mod and 1 to 4 | `navigation.test.ts`, `app-shell.stories.svelte`, `action-center.stories.svelte` |
 | C-9 | The labelled sidebar never makes the board smaller | `app-shell.stories.svelte` |
 | FR-APP-09 | Text size and density, at once and after a restart. The other settings come with their slices | `display-settings.stories.svelte`, `appearance.test.ts` |
 | FR-ACC-06 | The text starts at the system's size | `appearance.test.ts`, `text_scale.rs` |
@@ -75,20 +75,29 @@ Every text that a player reads or hears is in `apps/ui/messages/en.json` ([ADR 0
 shortcut works. A screen offers the actions it can do while it is open, with `offerActions`. One listener in the root
 layout runs them.
 
-- **Command palette**, Ctrl or Cmd+K: the actions on offer now, by group, with their shortcuts. An action that can't be
+- **Command palette**, Mod+K: the actions on offer now, by group, with their shortcuts. An action that can't be
   done now is greyed out. The palette opens on the first one every time.
 - **Shortcuts sheet**, `?`: every shortcut of the app, also those of other screens, and the keys of the board.
 - A single letter works only while the board has the focus (WCAG 2.1.4). `?` works outside text fields. A window or a
   menu on top keeps all keys to itself.
 
+Mod is Cmd on a Mac and Ctrl on Windows and Linux. The other key does nothing, because on a Mac Ctrl belongs to the
+system and to text fields. The app writes the keys as the system's own menus do: ⇧⌘C on a Mac, Ctrl Shift C elsewhere.
+
 | Action | Shortcut |
 | --- | --- |
-| Today, Review, Train, Analyze | Ctrl or Cmd and 1 to 4 |
-| Settings | Ctrl or Cmd and , |
-| Import games | Ctrl or Cmd+O |
-| Take back the last move | Ctrl or Cmd+Z |
-| Copy the position as FEN | Ctrl or Cmd+Shift+C |
+| Today, Review, Train, Analyze | Mod and 1 to 4 |
+| Settings | Mod and , |
+| Import games | Mod+O |
+| Take back the last move | Mod+Z |
+| Copy the position as FEN | Mod+Shift+C |
 | Flip the board | F |
+
+### Right click
+
+In the released app a right click shows the browser's menu only in text fields and on selected text, where it has Cut,
+Copy and Paste. Anywhere else it would offer commands such as Reload, which don't belong in an app. The app's own menus
+open there too. `pnpm dev` keeps the browser's menu everywhere, for Inspect Element.
 
 ### Sizes of controls
 

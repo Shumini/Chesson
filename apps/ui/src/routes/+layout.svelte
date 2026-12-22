@@ -19,6 +19,7 @@
 	import { network } from '#lib/network/network.svelte.ts';
 	import { getTextDirection } from '#lib/paraglide/runtime.js';
 	import AppShell from '#lib/shell/AppShell.svelte';
+	import { limitContextMenu } from '#lib/shell/context-menu.ts';
 	import { destinationOf } from '#lib/shell/navigation.ts';
 	import type { LayoutProps } from './$types';
 
@@ -28,6 +29,8 @@
 	followContrastPreference();
 
 	onMount(() => void network.load());
+	// In development the menu has Inspect Element.
+	onMount(() => (import.meta.env.DEV ? undefined : limitContextMenu()));
 
 	afterNavigate(({ to }) => {
 		const destination = to && destinationOf(to.url.pathname);

@@ -125,7 +125,7 @@
 			await userEvent.keyboard(keys);
 			await expect(run.mock.calls.flat()).toEqual(ids);
 		};
-		await ran('{Control>}1{/Control}{Meta>}2{/Meta}{Control>}3{/Control}{Control>}4{/Control}', [
+		await ran('{Control>}1{/Control}{Control>}2{/Control}{Control>}3{/Control}{Control>}4{/Control}', [
 			'go-today',
 			'go-review',
 			'go-train',
