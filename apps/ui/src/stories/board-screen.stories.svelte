@@ -2,12 +2,13 @@
      Each story draws the screen in a box of that window's size, because the layout follows its own box. -->
 <script module lang="ts">
 	import { defineMeta } from '@storybook/sveltekit';
-	import { expect, waitFor } from 'storybook/test';
+	import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test';
 	import Chessboard from '#lib/board/Chessboard.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import { ScrollArea } from '#lib/components/ui/scroll-area/index.ts';
 	import BoardScreen from '#lib/layout/BoardScreen.svelte';
+	import { remembered } from '#lib/layout/remembered.svelte.ts';
 	import { START } from './chessboard-positions.ts';
 
 	interface Window {
@@ -43,12 +44,15 @@
 	/** Waits for chessground to size itself, then checks the layout against the window rules. */
 	async function expectLayout(canvasElement: HTMLElement, expected: Partial<ReturnType<typeof measure>>) {
 		await waitFor(() => expect(canvasElement.querySelectorAll('cg-board piece')).toHaveLength(32));
+		await waitFor(() => {
+			const { board, surface } = measure(canvasElement);
+			return expect(board - surface).toBe(8);
+		});
 		const layout = measure(canvasElement);
 		await expect(layout).toMatchObject(expected);
 		await expect(layout.square).toBe(true);
 		// The playing surface is a multiple of 8 px, so every square is a whole pixel.
 		await expect(layout.surface % 8).toBe(0);
-		await expect(layout.board - layout.surface).toBe(8);
 	}
 </script>
 
@@ -112,7 +116,7 @@
 	args={{ width: 1470, height: 920 }}
 	template={screen}
 	play={async ({ canvasElement }) => {
-		await expectLayout(canvasElement, { board: 864, surface: 856, beside: true });
+		await expectLayout(canvasElement, { board: 872, surface: 864, beside: true });
 	}}
 />
 
@@ -180,5 +184,98 @@
 		const content = viewport.closest('[data-slot="card-content"]')!.getBoundingClientRect();
 		const footer = canvasElement.querySelector('[data-slot="card-footer"]')!.getBoundingClientRect();
 		await expect(footer.top).toBeGreaterThanOrEqual(content.bottom);
+	}}
+/>
+
+<!-- Verifies: FR-APP-11 -->
+<Story
+	name="Dragged divider"
+	args={{ width: 1280, height: 820 }}
+	template={screen}
+	play={async ({ canvasElement }) => {
+		await expectLayout(canvasElement, { board: 768, panel: 440 });
+		const divider = within(canvasElement).getByRole('separator');
+		const centre = () => {
+			const { left, width } = divider.getBoundingClientRect();
+			return left + width / 2;
+		};
+		// The pointer capture needs a real pointer, which a test has not.
+		divider.setPointerCapture = () => {};
+		const pointer = (type: 'pointerDown' | 'pointerMove' | 'pointerUp', clientX: number) =>
+			fireEvent[type](divider, { clientX, pointerId: 1, button: 0 });
+
+		// A click changes nothing.
+		await pointer('pointerDown', centre());
+		await pointer('pointerUp', centre());
+		await expect(remembered.panel).toBeNull();
+
+		const start = centre();
+		await pointer('pointerDown', start);
+		await pointer('pointerMove', start - 60);
+		await waitFor(() => expect(Math.abs(centre() - (start - 60))).toBeLessThanOrEqual(4));
+		// As far as it goes: the panel has its largest width.
+		await pointer('pointerMove', 0);
+		await waitFor(() => expect(measure(canvasElement).panel).toBe(560));
+		await pointer('pointerMove', start - 60);
+		await pointer('pointerUp', start - 60);
+		const { panel, board } = measure(canvasElement);
+		await expect(remembered.panel).toBe(panel);
+		await expectLayout(canvasElement, { board, panel, beside: true });
+		await expect(board).toBeLessThan(768);
+
+		// Double-clicking makes the board as big as it can be again.
+		await userEvent.dblClick(divider);
+		await waitFor(() => expect(measure(canvasElement).board).toBe(768));
+		await expect(remembered.panel).toBeNull();
+	}}
+/>
+
+<!-- Verifies: FR-APP-11, NFR-A11Y-02 -->
+<Story
+	name="Divider by keyboard"
+	args={{ width: 1280, height: 820 }}
+	template={screen}
+	play={async ({ canvasElement }) => {
+		await expectLayout(canvasElement, { board: 768, panel: 440 });
+		const divider = within(canvasElement).getByRole('separator', { name: 'Divider between board and panel' });
+		const press = async (keys: string, panel: number) => {
+			await userEvent.keyboard(keys);
+			await waitFor(() => expect(measure(canvasElement).panel).toBe(panel));
+			await waitFor(() => expect(divider).toHaveAttribute('aria-valuenow', String(panel)));
+		};
+		divider.focus();
+		await press('{ArrowLeft}', 456);
+		await press('{ArrowLeft}', 472);
+		await press('{ArrowRight}', 456);
+		await press('{Home}', 560);
+		await press('{ArrowLeft}', 560);
+		await press('{End}', 320);
+		await press('{Enter}', 440);
+		await press('{ArrowLeft}', 456);
+	}}
+/>
+
+<!-- The board stays playable in the smallest window, whatever was chosen in a bigger one. -->
+<!-- Verifies: FR-APP-11 -->
+<Story
+	name="Remembered divider in the smallest window"
+	args={{ width: 960, height: 640 }}
+	template={screen}
+	play={async ({ canvasElement }) => {
+		remembered.panel = 500;
+		await waitFor(() => expect(measure(canvasElement).panel).toBe(500));
+		await expectLayout(canvasElement, { board: 384, beside: true });
+	}}
+/>
+
+<!-- Verifies: FR-APP-11 -->
+<Story
+	name="Remembered divider in portrait"
+	args={{ width: 820, height: 1180 }}
+	template={screen}
+	play={async ({ canvasElement }) => {
+		remembered.panel = 500;
+		await expectLayout(canvasElement, { board: 768, beside: false, top: 24 });
+		await expect(within(canvasElement).queryByRole('separator')).toBeNull();
 	}}
 />

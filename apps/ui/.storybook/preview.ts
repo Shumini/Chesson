@@ -1,5 +1,6 @@
 import type { Decorator, Preview } from '@storybook/sveltekit';
 import '../src/app.css';
+import { remembered } from '../src/lib/layout/remembered.svelte.ts';
 import ThemeDecorator from './ThemeDecorator.svelte';
 
 const themes = {
@@ -40,6 +41,10 @@ const preview: Preview = {
 	},
 	initialGlobals: { theme: initialTheme },
 	decorators: [withTheme],
+	// Each story starts like a new app. Stories that run side by side share the browser's storage.
+	beforeEach: () => {
+		remembered.panel = null;
+	},
 	parameters: {
 		layout: 'centered',
 		controls: { expanded: true },

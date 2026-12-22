@@ -17,7 +17,8 @@ from a phone to a large monitor. The first pull request brings the navigation. T
 | FR-APP-06 | Screens without content say what will be there | `app-shell.stories.svelte`, "Screen without content" |
 | FR-APP-04 | The palette lists every action on offer, finds it by some of its letters, and does what its button does | `action-center.stories.svelte` |
 | FR-APP-05 | The sheet lists every shortcut. Rebinding comes with the settings slice | `action-center.stories.svelte`, `keys.test.ts`, `catalogue.test.ts` |
-| FR-APP-07, FR-APP-11 | Later pull requests of this slice and the online import slice | |
+| FR-APP-11 | After a restart the window, the divider and the screen are as they were, within 1 px | `board-screen.stories.svelte`, `board-size.test.ts`, `remembered.test.ts`; the restart itself by hand in the real app |
+| FR-APP-07 | The online import slice | |
 
 ## Flow, screens and states
 
@@ -63,6 +64,17 @@ layout runs them.
 | Take back the last move | Ctrl or Cmd+Z |
 | Copy the position as FEN | Ctrl or Cmd+Shift+C |
 | Flip the board | F |
+
+### What the app remembers
+
+- **The window**: size, place, maximized and full screen, by `tauri-plugin-window-state` when the window closes. A
+  window whose monitor is gone is placed by the system.
+- **The screen** that was open last, and **the panel's width** beside the board
+  ([board-screen-layout.md](board-screen-layout.md)). The webview's local storage keeps both, so they are there before
+  the first screen is drawn. They belong to this computer, so they are not part of the library or a backup.
+
+The divider is our own, not Paneforge: Paneforge shares out percentages of two panes that fill the window, while the
+board is a square that grows in steps of 8 px and is centred together with its panel.
 
 ## Edge cases
 

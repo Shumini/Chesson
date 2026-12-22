@@ -6,11 +6,14 @@
 	past the panel's maximum goes to the margins. The board snaps down to a multiple of 8 px, so inside its
 	4 px frame every square is a whole pixel. Margins are 16 px in windows under 600 px wide or 480 px tall,
 	32 px from 1600 px wide and 24 px otherwise; windows under 480 px tall (phones held sideways) let the
-	panel shrink to 240 px. The layout follows its own box, not the device, so it works in any window,
+	panel shrink to 240 px. In landscape windows the player can drag the divider between the two, and the app
+	remembers it (FR-APP-11). The layout follows its own box, not the device, so it works in any window,
 	split screen or story.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { panelWidthAt } from './board-size.ts';
+	import { remembered } from './remembered.svelte.ts';
 
 	interface Props {
 		/** The board, sized to fill its square cell. */
@@ -24,14 +27,106 @@
 	}
 
 	let { board, panel, boardLabel = 'Board', panelLabel = 'Panel' }: Props = $props();
+
+	/** How far an arrow key moves the divider. The board changes in steps of 8 px. */
+	const STEP = 16;
+
+	const panelId = $props.id();
+
+	let screen = $state<HTMLElement>();
+	let width = $state(0);
+	let height = $state(0);
+	/** The width that the panel has, whoever chose it. */
+	let panelWidth = $state(0);
+	// These elements have the widths that the stylesheet gives, so that they follow the text size and the window.
+	let rem = $state(0);
+	let least = $state(0);
+	let most = $state(0);
+
+	let drag = $state.raw<{ grab: number; width: number; moved: boolean } | null>(null);
+	const chosen = $derived(drag?.moved ? drag.width : remembered.panel);
+
+	const within = (width: number) => Math.min(Math.max(width, least), most);
+
+	function startDrag(event: PointerEvent & { currentTarget: HTMLElement }) {
+		if (event.button !== 0) return;
+		const { left, width } = event.currentTarget.getBoundingClientRect();
+		event.currentTarget.setPointerCapture(event.pointerId);
+		drag = { grab: event.clientX - (left + width / 2), width: panelWidth, moved: false };
+	}
+
+	/** WebKit selects the panel's text while the divider is dragged, whatever `user-select` says. */
+	function keepSelection(event: MouseEvent & { currentTarget: HTMLElement }) {
+		event.preventDefault();
+		event.currentTarget.focus({ preventScroll: true });
+	}
+
+	function moveDrag(event: PointerEvent) {
+		if (!drag || !screen) return;
+		const x = event.clientX - drag.grab - screen.getBoundingClientRect().left;
+		const panel = panelWidthAt(x, { width, height }, rem, { min: least, max: most });
+		if (drag.moved || Math.abs(panel - panelWidth) >= 1) drag = { ...drag, width: panel, moved: true };
+	}
+
+	function endDrag() {
+		// A click that moves nothing leaves the panel as it is.
+		if (drag?.moved) remembered.panel = drag.width;
+		drag = null;
+	}
+
+	const reset = () => (remembered.panel = null);
+
+	function onKeydown(event: KeyboardEvent) {
+		if (event.key === 'ArrowLeft') remembered.panel = within(panelWidth + STEP);
+		else if (event.key === 'ArrowRight') remembered.panel = within(panelWidth - STEP);
+		else if (event.key === 'Home') remembered.panel = most;
+		else if (event.key === 'End') remembered.panel = least;
+		else if (event.key === 'Enter') reset();
+		else return;
+		event.preventDefault();
+	}
 </script>
 
-<div data-slot="board-screen">
-	<main data-slot="board-screen-grid">
+<div data-slot="board-screen" bind:this={screen} bind:clientWidth={width} bind:clientHeight={height}>
+	<main
+		data-slot="board-screen-grid"
+		data-chosen={chosen !== null || undefined}
+		style:--chosen={chosen === null ? undefined : `${chosen}px`}
+	>
+		<div class="invisible absolute w-4" bind:clientWidth={rem}></div>
+		<div class="invisible absolute" style:inline-size="var(--panel-least)" bind:clientWidth={least}></div>
+		<div class="invisible absolute" style:inline-size="var(--panel-most)" bind:clientWidth={most}></div>
 		<section aria-label={boardLabel} data-slot="board-screen-board">
 			{@render board()}
 		</section>
-		<aside aria-label={panelLabel} data-slot="board-screen-panel">
+		<!-- A separator that can have the focus is a control: https://www.w3.org/WAI/ARIA/apg/patterns/windowsplitter/ -->
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+		<div
+			role="separator"
+			tabindex="0"
+			aria-orientation="vertical"
+			aria-label="Divider between board and panel"
+			aria-controls={panelId}
+			aria-valuenow={Math.round(panelWidth)}
+			aria-valuemin={least}
+			aria-valuemax={most}
+			aria-valuetext="Panel {Math.round(panelWidth)} pixels wide"
+			title="Drag to resize. Double-click for the largest board."
+			data-slot="board-screen-divider"
+			class="group place-items-center outline-none"
+			onmousedown={keepSelection}
+			onpointerdown={startDrag}
+			onpointermove={moveDrag}
+			onpointerup={endDrag}
+			onpointercancel={() => (drag = null)}
+			ondblclick={reset}
+			onkeydown={onKeydown}
+		>
+			<div
+				class="h-6 w-1 rounded-full bg-border group-hover:bg-input group-focus-visible:ring-3 group-focus-visible:ring-ring"
+			></div>
+		</div>
+		<aside id={panelId} aria-label={panelLabel} data-slot="board-screen-panel" bind:clientWidth={panelWidth}>
 			{@render panel()}
 		</aside>
 	</main>
@@ -49,14 +144,25 @@
 	[data-slot='board-screen-grid'] {
 		--margin: var(--spacing-6);
 		--gap: var(--spacing-6);
-		--panel-min: var(--width-panel-min);
+		--panel-least: var(--width-panel-min);
+		/* The player can't make the board narrower than the narrowest panel. */
+		--panel-most: max(
+			var(--panel-least),
+			min(var(--width-panel-max), 100cqw - 2 * var(--margin) - var(--gap) - var(--width-panel-min-short))
+		);
+		--panel-min: var(--panel-least);
 		--panel-max: var(--width-panel-max);
 		--frame: var(--spacing-2); /* the board's 4 px frame on both sides */
+		--slack: 0.02px; /* Chrome's lengths can be a hair too small, which would round the board down by 8 px */
 		--inner-w: calc(100cqw - 2 * var(--margin));
 		--inner-h: calc(100cqh - 2 * var(--margin));
 		/* Landscape: the board beside the panel, as tall as the window allows. */
 		--board: calc(
-			round(down, min(var(--inner-h), var(--inner-w) - var(--gap) - var(--panel-min)) - var(--frame), 8px) +
+			round(
+					down,
+					min(var(--inner-h), var(--inner-w) - var(--gap) - var(--panel-min)) - var(--frame) + var(--slack),
+					8px
+				) +
 				var(--frame)
 		);
 
@@ -70,12 +176,35 @@
 		padding: var(--margin);
 	}
 
+	/* The width that the player gave the panel, as far as the window has room for it. */
+	@container not (orientation: portrait) {
+		[data-chosen] {
+			--panel-min: clamp(var(--panel-least), var(--chosen), var(--panel-most));
+			--panel-max: var(--panel-min);
+		}
+	}
+
 	[data-slot='board-screen-board'] {
 		inline-size: var(--board);
 		block-size: var(--board);
 	}
 
+	/* It lies in the gap, as wide as that, so that it is easy to grab. */
+	[data-slot='board-screen-divider'] {
+		display: grid;
+		grid-area: 1 / 2;
+		inline-size: var(--gap);
+		margin-inline-start: calc(-1 * var(--gap));
+		cursor: col-resize;
+		touch-action: none;
+
+		@media (pointer: coarse) {
+			display: none;
+		}
+	}
+
 	[data-slot='board-screen-panel'] {
+		grid-area: 1 / 2;
 		display: flex;
 		flex-direction: column;
 		min-block-size: 0;
@@ -86,7 +215,11 @@
 	@container (orientation: portrait) {
 		[data-slot='board-screen-grid'] {
 			--board: calc(
-				round(down, min(var(--inner-w), var(--inner-h) - var(--gap) - var(--panel-min)) - var(--frame), 8px) +
+				round(
+						down,
+						min(var(--inner-w), var(--inner-h) - var(--gap) - var(--panel-min)) - var(--frame) + var(--slack),
+						8px
+					) +
 					var(--frame)
 			);
 
@@ -94,12 +227,20 @@
 			grid-template-rows: var(--board) minmax(var(--panel-min), 1fr);
 			align-content: start;
 		}
+
+		[data-slot='board-screen-divider'] {
+			display: none;
+		}
+
+		[data-slot='board-screen-panel'] {
+			grid-area: 2 / 1;
+		}
 	}
 
 	/* Short windows (phones held sideways, split screens): a narrower panel, smaller margins. */
 	@container (height < 480px) {
 		[data-slot='board-screen-grid'] {
-			--panel-min: var(--width-panel-min-short);
+			--panel-least: var(--width-panel-min-short);
 		}
 	}
 
