@@ -91,13 +91,7 @@ impl Task for Work {
                     on_progress: &mut |so_far| on_progress(&WorkReport::Sync(so_far.clone())),
                 };
                 let end = sync.run(*account);
-                let changed = matches!(end, Err(OnlineError::Cancelled)) && !cancel.is_cancelled();
-                // The account got other filters, so its next run starts afresh.
-                *report = if changed {
-                    WorkReport::Nothing
-                } else {
-                    WorkReport::Sync(sync_report)
-                };
+                *report = WorkReport::Sync(sync_report);
                 match end {
                     Ok(()) | Err(OnlineError::NoAccount) => Finish::Done,
                     Err(OnlineError::Cancelled) => Finish::Stopped,

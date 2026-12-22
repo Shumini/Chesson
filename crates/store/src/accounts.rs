@@ -23,6 +23,11 @@ pub struct Account {
 }
 
 impl Account {
+    /// Whether nothing was fetched yet with these filters.
+    pub fn is_unread(&self) -> bool {
+        self.progress == "{}"
+    }
+
     fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
         Ok(Self {
             id: row.get(0)?,

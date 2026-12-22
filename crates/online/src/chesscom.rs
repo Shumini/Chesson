@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use time::{Date, Duration, Month, OffsetDateTime};
 
-use crate::{Fetched, Filters, OnlineError, Sync, filters::Facts, progress_of};
+use crate::{Fetched, Filters, OnlineError, Run, ask::ask_once, filters::Facts, progress_of};
 
 const SITE: Site = Site::ChessCom;
 const JSON: &str = "application/json";
@@ -127,9 +127,7 @@ pub(crate) fn find_player(
     cancel: &Cancel,
 ) -> Result<Option<String>, OnlineError> {
     let path = format!("/pub/player/{}", name.to_ascii_lowercase());
-    let answer = client
-        .get(Request::new(SITE, &path, JSON), &|| cancel.is_cancelled())
-        .map_err(|e| OnlineError::from_net(SITE, e))?;
+    let answer = ask_once(client, Request::new(SITE, &path, JSON), cancel)?;
     match answer.status {
         200 => {}
         404 | 410 => return Ok(None),
@@ -150,7 +148,7 @@ pub(crate) fn find_player(
     Ok(Some(shown.unwrap_or(player.username)))
 }
 
-impl Sync<'_> {
+impl Run<'_> {
     pub(crate) fn chesscom(
         &mut self,
         account: &Account,

@@ -50,14 +50,27 @@ impl Store {
         )?)
     }
 
-    /// Saves how far a job has come. Does nothing if it was removed.
+    /// Saves how far a job has come. Returns whether it was there.
     ///
     /// # Errors
     /// Fails on database errors.
-    pub fn update_job(&mut self, id: i64, state: &str, report: &str) -> Result<(), StoreError> {
-        self.conn
+    pub fn update_job(&mut self, id: i64, state: &str, report: &str) -> Result<bool, StoreError> {
+        let changed = self
+            .conn
             .prepare_cached("UPDATE jobs SET state = ?2, report = ?3 WHERE id = ?1")?
             .execute(params![id, state, report])?;
+        Ok(changed > 0)
+    }
+
+    /// Saves a job again that was removed.
+    ///
+    /// # Errors
+    /// Fails on database errors.
+    pub fn restore_job(&mut self, job: &SavedJob) -> Result<(), StoreError> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO jobs (id, task, state, report) VALUES (?1, ?2, ?3, ?4)",
+            params![job.id, job.task, job.state, job.report],
+        )?;
         Ok(())
     }
 
@@ -81,15 +94,18 @@ mod tests {
         let mut store = Store::open_in_memory().unwrap();
         let first = store.add_job("1", "2", "3").unwrap();
         let second = store.add_job("4", "5", "6").unwrap();
-        store.update_job(first, "7", "8").unwrap();
+        assert!(store.update_job(first, "7", "8").unwrap());
         store.remove_job(second).unwrap();
-        store.update_job(second, "9", "9").unwrap();
+        assert!(!store.update_job(second, "9", "9").unwrap());
         let saved = SavedJob {
             id: first,
             task: "1".into(),
             state: "7".into(),
             report: "8".into(),
         };
+        assert_eq!(store.saved_jobs().unwrap(), std::slice::from_ref(&saved));
+        store.remove_job(first).unwrap();
+        store.restore_job(&saved).unwrap();
         assert_eq!(store.saved_jobs().unwrap(), [saved]);
         assert!(store.add_job("4", "5", "6").unwrap() > second);
     }

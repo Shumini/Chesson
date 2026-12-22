@@ -7,13 +7,17 @@ use chesson_store::GameQuery;
 
 use super::*;
 
-/// A clock that doesn't wait.
+/// A clock that jumps ahead instead of waiting.
 #[derive(Default)]
 pub(crate) struct NoWait(pub(crate) RefCell<Vec<u64>>);
 
 impl Clock for NoWait {
     fn now(&self) -> OffsetDateTime {
         OffsetDateTime::UNIX_EPOCH + Duration::from_secs(1000)
+    }
+
+    fn instant(&self) -> Instant {
+        Instant::now() + Duration::from_secs(self.0.borrow().iter().sum())
     }
 
     fn wait(&self, time: Duration, _: &dyn Fn() -> bool) {
@@ -119,6 +123,90 @@ fn offline_and_cancelled_syncs_say_so() {
         setup.store.remove_account(setup.account).unwrap();
         assert!(matches!(setup.sync().1, Some(OnlineError::NoAccount)));
     }
+}
+
+// Verifies: FR-IMP-11, NFR-LEG-05
+#[test]
+fn a_busy_site_is_left_alone_by_whoever_asks_next() {
+    let server = Server::start(|request| match &*request.path {
+        "/api/user/Bob" => Reply::new(429, "").with("retry-after", "120"),
+        "/api/user/Ann" => Reply::new(200, r#"{"username": "Ann"}"#),
+        _ => Reply::new(200, ""),
+    });
+    let mut setup = Setup::new(Site::Lichess, server);
+    for name in ["Bob", "Ann"] {
+        let found = find_player(&setup.client, Site::Lichess, name, &setup.cancel);
+        let Err(OnlineError::Site { reason, .. }) = found else {
+            panic!("{found:?}")
+        };
+        assert!(reason.contains("busy"), "{reason}");
+    }
+    assert_eq!(setup.server.received().len(), 1);
+    assert!(setup.sync().1.is_none());
+    assert_eq!(*setup.clock.0.borrow(), [120]);
+}
+
+// Verifies: FR-IMP-13, NFR-REL-06
+#[test]
+fn a_page_that_was_interrupted_counts_once() {
+    let mut setup = Setup::new(Site::Lichess, Server::start(|_| Reply::new(200, "")));
+    let filters = Filters::default();
+    let game = |pgn: &str| Fetched {
+        link: String::new(),
+        pgn: Some(pgn.to_owned()),
+        variant: false,
+        facts: Facts::default(),
+    };
+    let mut told = SyncReport::default();
+    let mut run = Run {
+        client: &setup.client,
+        store: &mut setup.store,
+        cancel: &setup.cancel,
+        clock: &setup.clock,
+        report: SyncReport::default(),
+        told: &mut told,
+        on_progress: &mut |_| {},
+    };
+    run.store(Site::Lichess, &filters, vec![game("1. e4 *")])
+        .unwrap();
+    run.tell();
+    // The sync ends here, before the page is remembered as fetched.
+    run.store(Site::Lichess, &filters, vec![game("1. d4 *")])
+        .unwrap();
+    assert_eq!((told.totals.read, setup.games()), (1, 2));
+}
+
+// Verifies: FR-IMP-05
+#[test]
+fn an_account_with_new_filters_counts_from_zero() {
+    let mut setup = Setup::new(
+        Site::Lichess,
+        Server::start(|request| {
+            let user = request.path.starts_with("/api/user/");
+            Reply::new(200, if user { r#"{"username": "Ann"}"# } else { "" })
+        }),
+    );
+    let filtered = |setup: &mut Setup| {
+        // As an interrupted sync left it.
+        let mut report = SyncReport {
+            filtered: 7,
+            ..SyncReport::default()
+        };
+        let sync = Sync {
+            client: &setup.client,
+            store: &mut setup.store,
+            cancel: &setup.cancel,
+            clock: &setup.clock,
+            report: &mut report,
+            on_progress: &mut |_| {},
+        };
+        sync.run(setup.account).unwrap();
+        report.filtered
+    };
+    filtered(&mut setup);
+    assert_eq!(filtered(&mut setup), 7);
+    set_filters(&mut setup.store, setup.account, &Filters::default()).unwrap();
+    assert_eq!(filtered(&mut setup), 0);
 }
 
 // Verifies: FR-IMP-05

@@ -82,7 +82,9 @@ because the data can be a day old. A finished month is never requested again. Th
 
 **Waiting.** After a 429 the sync waits as long as `Retry-After` says, and at least a minute. Without that header, and
 after a 5xx or a lost connection, it waits a minute, then twice as long each time, up to 30 minutes. After ten
-failures in a row it gives up with the reason, until Retry or the next automatic sync.
+failures in a row it gives up with the reason, until Retry or the next automatic sync. How long a site wants to be
+left alone holds for everything the app asks it: the other accounts there, a sync that was paused and goes on, and
+looking up a name, which then says that the site is busy. After a restart the first answer tells it again.
 
 Games go through the same steps as those of a file (`crates/import`): the same checks, the same rule for duplicates,
 and the same report.

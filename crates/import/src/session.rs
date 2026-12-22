@@ -18,6 +18,8 @@ pub enum State {
     Counting,
     /// Waits for the player to start the import.
     Ready(Offer),
+    /// Is becoming an import.
+    Starting(Offer),
 }
 
 /// What there is to import.
@@ -130,9 +132,32 @@ impl Session {
         self.change(&mut current, State::Idle);
     }
 
-    /// The offer became an import, whose own state is the one to show now. Doesn't tell of the change.
-    pub fn taken(&self) {
-        self.lock().state = State::Idle;
+    /// Takes the offer that waits, to make an import of it. Only the first caller gets it. Ends with
+    /// [`started`](Self::started).
+    pub fn start(&self) -> Option<Offer> {
+        let mut current = self.lock();
+        let State::Ready(offer) = &current.state else {
+            return None;
+        };
+        let offer = offer.clone();
+        self.change(&mut current, State::Starting(offer.clone()));
+        Some(offer)
+    }
+
+    /// The offer became an import, or else it waits again. Returns whether it was still wanted: not if it was dropped
+    /// since [`start`](Self::start).
+    pub fn started(&self, is_import: bool) -> bool {
+        let mut current = self.lock();
+        let State::Starting(offer) = &current.state else {
+            return false;
+        };
+        let next = if is_import {
+            State::Idle
+        } else {
+            State::Ready(offer.clone())
+        };
+        self.change(&mut current, next);
+        true
     }
 
     /// Called with the lock held, so that changes are told in the order they happen.
@@ -211,6 +236,26 @@ mod tests {
         let offer = next_offer(&states);
         assert_eq!((offer.games, offer.unreadable.len()), (1, 1));
         assert_eq!(offer.unreadable[0].path, unreadable);
+    }
+
+    #[test]
+    fn an_offer_becomes_an_import_once() {
+        let (session, states) = session();
+        assert!(session.start().is_none());
+        session.offer_text("1. e4 *".to_owned());
+        let offer = next_offer(&states);
+        assert_eq!(session.start().as_ref(), Some(&offer));
+        assert!(session.start().is_none());
+        assert!(session.started(false));
+        assert!(session.start().is_some(), "it can be tried again");
+        assert!(session.started(true));
+        assert!(matches!(session.state(), State::Idle));
+
+        session.offer_text("1. e4 *".to_owned());
+        next_offer(&states);
+        session.start();
+        session.clear();
+        assert!(!session.started(true));
     }
 
     #[test]

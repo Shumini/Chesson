@@ -1,5 +1,6 @@
 use std::{
     fs,
+    io::Write,
     time::{Duration, Instant},
 };
 
@@ -242,7 +243,7 @@ fn games_from_a_site_are_numbered_one_by_one() {
     let cancel = Cancel::default();
     let mut import = |report: &mut Report| {
         let games = ["1. e4 *", "1. e5 *", "1. d4 *"].map(str::to_owned);
-        import_games(&mut store, "lichess", games.into(), report, &cancel, |_| {})
+        import_games(&mut store, "lichess", games.into(), report, &cancel)
     };
     let mut report = Report::default();
     assert!(matches!(import(&mut report), End::Finished));
@@ -283,12 +284,18 @@ fn an_interrupted_import_goes_on_without_reading_a_game_twice() {
         report = serde_json::from_str(&json).unwrap();
     }
     let mut changed = report.clone();
-    let read = report.totals.read;
     assert!(matches!(stop_after(&mut report, u64::MAX), End::Finished));
     assert_eq!(report, whole, "as if it had not been interrupted");
 
-    // The file is another one now, so its games are read from the start.
-    fs::write(&path, many_games(2, 100)).unwrap();
+    // The file is another one now, so its games are read and counted from the start.
+    assert_eq!(changed.broken.len(), 1);
+    let file = fs::File::create(&path).unwrap();
+    (&file).write_all(many_games(2, 100).as_bytes()).unwrap();
+    file.set_modified(UNIX_EPOCH - Duration::from_secs(5))
+        .unwrap();
     stop_after(&mut changed, u64::MAX);
-    assert_eq!(changed.totals.read, read + 2);
+    assert_eq!((changed.totals.read, changed.totals.broken), (1 + 2, 0));
+    assert_eq!(changed.broken, []);
+    let json = serde_json::to_string(&changed).unwrap();
+    assert_eq!(serde_json::from_str::<Report>(&json).unwrap(), changed);
 }

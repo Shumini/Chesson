@@ -12,12 +12,12 @@ pub mod testing;
 use std::{
     io::{self, Read},
     sync::{
-        Arc, Mutex, PoisonError,
+        Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, Ordering},
         mpsc::{RecvTimeoutError, sync_channel},
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use time::{OffsetDateTime, format_description::well_known::Rfc2822};
@@ -178,6 +178,8 @@ struct Inner {
     origins: [String; Site::ALL.len()],
     /// Held by the request to each site that is under way.
     turns: [Mutex<()>; Site::ALL.len()],
+    /// Until when each site asked to be left alone.
+    rests: [Mutex<Option<Instant>>; Site::ALL.len()],
 }
 
 impl Default for Client {
@@ -223,6 +225,7 @@ impl Client {
             offline: AtomicBool::new(false),
             origins,
             turns: Default::default(),
+            rests: Default::default(),
         }))
     }
 
@@ -234,6 +237,17 @@ impl Client {
     /// Whether the player has the app offline.
     pub fn is_offline(&self) -> bool {
         self.0.offline.load(Ordering::Relaxed)
+    }
+
+    /// Notes that a site asked to be left alone until then. [`get`](Self::get) doesn't look at it: whoever asks the
+    /// site can wait, or say that it is busy.
+    pub fn rest(&self, site: Site, until: Instant) {
+        *self.0.rest_of(site) = Some(until);
+    }
+
+    /// Until when a site asked to be left alone, whoever it told. May have passed.
+    pub fn rests_until(&self, site: Site) -> Option<Instant> {
+        *self.0.rest_of(site)
     }
 
     /// Sends a request once the site's earlier ones are answered, and waits for the whole answer. `stop` is asked ten
@@ -292,6 +306,11 @@ impl Client {
 }
 
 impl Inner {
+    fn rest_of(&self, site: Site) -> MutexGuard<'_, Option<Instant>> {
+        let rest = &self.rests[site.index()];
+        rest.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// Sends the request when it is its turn, and reads the answer. Ends early when nobody waits for it any more.
     fn fetch(&self, request: &Request, abandoned: &AtomicBool) -> Result<Answer, ureq::Error> {
         let turn = &self.turns[request.site.index()];

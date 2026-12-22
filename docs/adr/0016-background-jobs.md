@@ -20,7 +20,9 @@ what was done so far. Both are plain data.
 - **Restart.** A job that isn't done is a row in the library: its task, its state and its report as JSON. The report is
   saved every two seconds while the job runs. After a restart the task gets the last report and goes on from there. What
   it stored after that is found again and not doubled.
-- **Stopping.** Pausing and cancelling send the same signal. A paused job keeps its row, a cancelled one doesn't.
+- **Stopping.** Pausing and cancelling send the same signal. A paused job keeps its row, a cancelled one doesn't. The
+  row changes at once, not when the job has stopped, so that closing the app in between doesn't undo what the player
+  asked for.
 - **Failing.** An error or a panic ends that job only. It stays in the list with the reason until it is retried or
   removed.
 - **Adding twice.** A task that is already in the list isn't added again, so the sync that starts every six hours

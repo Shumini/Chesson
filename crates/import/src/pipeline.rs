@@ -3,7 +3,12 @@
 //! Reading a file and storing games each go in order. Only checking the moves is spread over the processor's cores.
 //! Games are stored in the order of the files, so that of two copies the first is kept, whatever the machine.
 
-use std::{fs, io, num::NonZero, thread};
+use std::{
+    fs, io,
+    num::NonZero,
+    thread,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 use chesson_core::{CoreError, ParsedGame, PgnGames, RawGame};
 use chesson_store::{BY_HAND, Inserted, NewGame, Store, StoreError};
@@ -62,7 +67,6 @@ pub fn import_games(
     games: Vec<String>,
     report: &mut Report,
     cancel: &Cancel,
-    mut on_progress: impl FnMut(&Report),
 ) -> End {
     let mut games = (1..).zip(games).map(|(number, text)| {
         Ok(RawGame {
@@ -71,7 +75,7 @@ pub fn import_games(
             text: Ok(text),
         })
     });
-    match import_all(store, site, &mut games, report, cancel, &mut on_progress) {
+    match import_all(store, site, &mut games, report, cancel, &mut |_| {}) {
         Ok(Some(end)) => end,
         // Reading from memory can't fail.
         Ok(None) | Err(_) => End::Finished,
@@ -107,7 +111,10 @@ pub fn import(
         }
         report.next = Position {
             source: report.next.source + 1,
-            ..Position::default()
+            games: 0,
+            version: None,
+            totals_before: report.totals,
+            broken_before: report.broken.len(),
         };
     }
     End::Finished
@@ -126,6 +133,8 @@ fn import_source(
     if report.next.version != version {
         report.next.games = 0;
         report.next.version = version;
+        report.totals = report.next.totals_before;
+        report.broken.truncate(report.next.broken_before);
     }
     let mut games = PgnGames::new(SourceReader::open(source, cancel)?);
     // Finding a game's end is many times faster than checking and storing it.
@@ -144,8 +153,16 @@ fn version(source: &Source) -> io::Result<Option<Version>> {
     let metadata = fs::metadata(path)?;
     Ok(Some(Version {
         bytes: metadata.len(),
-        changed: metadata.modified().ok(),
+        changed: metadata.modified().ok().and_then(unix_nanoseconds),
     }))
+}
+
+/// The time as a number, also before 1970, which some archive programs write.
+fn unix_nanoseconds(time: SystemTime) -> Option<i64> {
+    match time.duration_since(UNIX_EPOCH) {
+        Ok(after) => i64::try_from(after.as_nanos()).ok(),
+        Err(before) => i64::try_from(before.duration().as_nanos()).ok().map(|n| -n),
+    }
 }
 
 /// Imports all of these games. Returns the same as [`import_source`].

@@ -19,7 +19,6 @@ use std::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
-    time::SystemTime,
 };
 
 use chesson_store::StoreError;
@@ -160,13 +159,17 @@ pub struct Position {
     games: u64,
     /// What the file was like. A file that has changed is read from its start.
     version: Option<Version>,
+    /// What the report had when its source was begun, to go back to then.
+    totals_before: Totals,
+    broken_before: usize,
 }
 
 /// Tells one version of a file from another.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 struct Version {
     bytes: u64,
-    changed: Option<SystemTime>,
+    /// In nanoseconds of Unix time.
+    changed: Option<i64>,
 }
 
 /// How many broken games a report lists, so that a file that isn't PGN at all doesn't fill the memory.

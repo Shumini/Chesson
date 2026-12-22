@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use time::{Date, OffsetDateTime};
 
-use crate::{Fetched, Filters, OnlineError, Sync, filters::Facts, progress_of};
+use crate::{Fetched, Filters, OnlineError, Run, ask::ask_once, filters::Facts, progress_of};
 
 const SITE: Site = Site::Lichess;
 const JSON: &str = "application/json";
@@ -127,13 +127,11 @@ pub(crate) fn find_player(
     cancel: &Cancel,
 ) -> Result<Option<String>, OnlineError> {
     let request = Request::new(SITE, &format!("/api/user/{name}"), JSON);
-    let answer = client
-        .get(request, &|| cancel.is_cancelled())
-        .map_err(|e| OnlineError::from_net(SITE, e))?;
+    let answer = ask_once(client, request, cancel)?;
     Ok(read_user(answer.status, &answer.body)?.map(|user| user.username))
 }
 
-impl Sync<'_> {
+impl Run<'_> {
     pub(crate) fn lichess(
         &mut self,
         account: &Account,
@@ -212,13 +210,14 @@ impl Sync<'_> {
             let newest = last_start(&page);
             let page = without(&mut seen, page);
             let fresh = !page.is_empty();
-            self.report.done += page.len() as u64;
+            let read = page.len() as u64;
             self.take(filters, page, fetches)?;
 
             // As above. After the last page, later games are later.
             let past = i64::from(!full || !fresh);
             fetches.after = newest.map(|start| start + past).or(fetches.after);
             self.save(account, &*fetches)?;
+            self.report.done += read;
             self.tell();
             if !full {
                 return Ok(());
@@ -262,12 +261,14 @@ impl Sync<'_> {
                     Err(e) => {
                         let reason = OnlineError::unreadable(SITE, &e).to_string();
                         self.problem(link(&id), reason);
+                        self.tell();
                         continue;
                     }
                 }
             }
             fetches.open.remove(&id);
             self.save(account, &*fetches)?;
+            self.tell();
         }
         Ok(())
     }

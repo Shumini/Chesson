@@ -202,6 +202,8 @@ export type ImportEvent_Deserialize =
 { kind: "state"; data: ImportStateDto_Deserialize } | 
 /**  The player drags files over the window, or stopped doing so. */
 { kind: "dragging"; data: boolean } | 
+/**  The player dropped files, which are offered for import now. */
+{ kind: "dropped" } | 
 /**  Dropped files were refused, for this reason. */
 { kind: "refused"; data: string };
 
@@ -211,6 +213,8 @@ export type ImportEvent_Serialize =
 { kind: "state"; data: ImportStateDto_Serialize } | 
 /**  The player drags files over the window, or stopped doing so. */
 { kind: "dragging"; data: boolean } | 
+/**  The player dropped files, which are offered for import now. */
+{ kind: "dropped" } | 
 /**  Dropped files were refused, for this reason. */
 { kind: "refused"; data: string };
 

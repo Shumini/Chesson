@@ -82,6 +82,8 @@ impl OnlineError {
 pub trait Clock {
     /// The time now.
     fn now(&self) -> OffsetDateTime;
+    /// A point in time that a change of the computer's clock doesn't move.
+    fn instant(&self) -> Instant;
     /// Waits, but no longer than until `stop` says so.
     fn wait(&self, time: Duration, stop: &dyn Fn() -> bool);
 }
@@ -95,6 +97,10 @@ impl Clock for SystemClock {
         OffsetDateTime::now_utc()
     }
 
+    fn instant(&self) -> Instant {
+        Instant::now()
+    }
+
     fn wait(&self, time: Duration, stop: &dyn Fn() -> bool) {
         let started = Instant::now();
         while let Some(left) = time.checked_sub(started.elapsed())
@@ -105,7 +111,7 @@ impl Clock for SystemClock {
     }
 }
 
-/// What a sync did so far. A sync that was interrupted can go on with it, so that the counts are those of both.
+/// What a sync did so far. Counts only what is remembered as fetched, a month or a page of games at a time. A sync that was interrupted can go on with it, so that the counts are those of both.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncReport {
@@ -197,9 +203,10 @@ pub struct Sync<'a> {
     pub cancel: &'a Cancel,
     /// Tells the time.
     pub clock: &'a dyn Clock,
-    /// What the sync did before it was interrupted, or an empty report.
+    /// What the sync did before it was interrupted, or an empty report. An account that is read from the start, such as
+    /// one with new filters, counts from zero in any case.
     pub report: &'a mut SyncReport,
-    /// Is told how far the sync has come, every few hundred games and whenever it waits.
+    /// Is told how far the sync has come, after every month or page of games and whenever it waits.
     pub on_progress: &'a mut dyn FnMut(&SyncReport),
 }
 
@@ -208,30 +215,59 @@ impl Sync<'_> {
     ///
     /// # Errors
     /// Fails if a site or the library does. The games that the report counts are in the library all the same.
-    pub fn run(mut self, account: i64) -> Result<(), OnlineError> {
-        self.account(account)
-    }
-
-    fn account(&mut self, id: i64) -> Result<(), OnlineError> {
-        let account = self.store.account(id)?;
+    pub fn run(self, account: i64) -> Result<(), OnlineError> {
+        let account = self.store.account(account)?;
         let account = account.ok_or(OnlineError::NoAccount)?;
+        if account.is_unread() {
+            *self.report = SyncReport::default();
+        }
+        let mut run = Run {
+            client: self.client,
+            store: self.store,
+            cancel: self.cancel,
+            clock: self.clock,
+            report: self.report.clone(),
+            told: self.report,
+            on_progress: self.on_progress,
+        };
+        run.account(&account)
+    }
+}
+
+/// A sync under way.
+struct Run<'a> {
+    client: &'a Client,
+    store: &'a mut Store,
+    cancel: &'a Cancel,
+    clock: &'a dyn Clock,
+    /// Runs ahead of `told` while a month or a page is being stored. If that is interrupted, it is read again, and
+    /// must not count twice.
+    report: SyncReport,
+    told: &'a mut SyncReport,
+    on_progress: &'a mut dyn FnMut(&SyncReport),
+}
+
+impl Run<'_> {
+    fn account(&mut self, account: &Account) -> Result<(), OnlineError> {
         let filters = Filters::from_json(&account.filters);
         match Site::from_id(&account.site) {
             Some(site) if !is_name(&account.name) => {
-                let name = account.name;
+                let name = account.name.clone();
                 return Err(OnlineError::NoSuchPlayer { site, name });
             }
-            Some(Site::ChessCom) => self.chesscom(&account, &filters)?,
-            Some(Site::Lichess) => self.lichess(&account, &filters)?,
+            Some(Site::ChessCom) => self.chesscom(account, &filters)?,
+            Some(Site::Lichess) => self.lichess(account, &filters)?,
             // A site that a newer version of the app knows.
             None => return Ok(()),
         }
         let now = self.clock.now().unix_timestamp();
-        still(self.store.set_account_synced(&account, now)?)
+        still(self.store.set_account_synced(account, now)?)
     }
 
+    /// Tells how far the sync has come. What the report counts must be remembered by now.
     fn tell(&mut self) {
-        (self.on_progress)(self.report);
+        self.told.clone_from(&self.report);
+        (self.on_progress)(self.told);
     }
 
     fn problem(&mut self, what: String, reason: String) {
@@ -300,20 +336,9 @@ impl Sync<'_> {
                 self.problem(game.link, format!("{} sent no moves for it", site.name()));
             }
         }
-        let before = self.report.totals;
         let mut stored = chesson_import::Report::default();
-        let Self {
-            store,
-            cancel,
-            report,
-            on_progress,
-            ..
-        } = self;
-        let end = import_games(store, site.id(), texts, &mut stored, cancel, |stored| {
-            report.totals = before;
-            report.totals += stored.totals;
-            on_progress(report);
-        });
+        let end = import_games(self.store, site.id(), texts, &mut stored, self.cancel);
+        self.report.totals += stored.totals;
         for broken in stored.broken {
             let index = usize::try_from(broken.number - 1).unwrap_or(usize::MAX);
             if let Some(link) = links.get(index) {

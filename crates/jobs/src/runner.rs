@@ -128,6 +128,8 @@ struct Inner<T: Task> {
     open: Box<Open>,
     tools: T::Tools,
     on_change: Box<OnChange<T>>,
+    /// Held while the library is opened, which can take long. The list is not locked meanwhile.
+    loading: Mutex<()>,
     list: Mutex<List<T>>,
 }
 
@@ -173,6 +175,7 @@ impl<T: Task> Jobs<T> {
             open: Box::new(open),
             tools,
             on_change: Box::new(on_change),
+            loading: Mutex::default(),
             list: Mutex::new(List {
                 store: None,
                 entries: Vec::new(),
@@ -199,9 +202,12 @@ impl<T: Task> Jobs<T> {
             let id = entry.job.id;
             match entry.job.state {
                 State::Queued | State::Paused => return Ok(id),
+                // One that is being removed makes way for the new one.
+                State::Running if entry.then == Then::Remove => {}
                 State::Running => {
-                    if entry.then != Then::Pause {
+                    if entry.then == Then::Cancel {
                         entry.then = Then::Queue;
+                        list.save(id);
                     }
                     return Ok(id);
                 }
@@ -217,7 +223,10 @@ impl<T: Task> Jobs<T> {
         let state = State::Queued;
         let store = list.store.as_mut();
         let id = store.map_or(Ok(0), |store| {
-            store.add_job(&json(&task), &json(&state), &json(&report))
+            // Tasks, states and reports are plain data, which can always be written as JSON.
+            let [task, state, report] =
+                [json(&task), json(&state), json(&report)].map(Option::unwrap_or_default);
+            store.add_job(&task, &state, &report)
         })?;
         let job = Job {
             id,
@@ -243,25 +252,14 @@ impl<T: Task> Jobs<T> {
             return;
         };
         match entry.job.state {
-            State::Running => entry.then = Then::Queue,
-            State::Paused | State::Failed(_) => self.set(&mut list, id, State::Queued),
-            State::Cancelled => {
-                // It was no longer saved.
-                let job = entry.job.clone();
-                let saved = list.store.as_mut().map(|store| {
-                    store.add_job(&json(&*job.task), &json(&State::Queued), &json(&job.report))
-                });
-                let Some(Ok(new)) = saved else { return };
-                self.forget(&mut list, id);
-                let job = Job {
-                    id: new,
-                    state: State::Queued,
-                    ..job
-                };
-                (self.0.on_change)(Change::Updated(&job));
-                list.entries.push(Entry::new(job));
+            State::Running if entry.then != Then::Remove => {
+                entry.then = Then::Queue;
+                list.save(id);
             }
-            State::Queued | State::Done => return,
+            State::Paused | State::Failed(_) | State::Cancelled => {
+                self.set(&mut list, id, State::Queued);
+            }
+            State::Running | State::Queued | State::Done => return,
         }
         self.start_next(&mut list);
     }
@@ -276,16 +274,22 @@ impl<T: Task> Jobs<T> {
         self.stop(id, Then::Remove);
     }
 
+    /// Takes the jobs with such a task off the list that have ended, however they did.
+    pub fn remove_ended(&self, which: impl Fn(&T) -> bool) {
+        let mut list = self.lock();
+        let ended = list.entries.iter().filter(|e| {
+            let state = &e.job.state;
+            (state.is_over() || matches!(state, State::Failed(_))) && which(&e.job.task)
+        });
+        let ids: Vec<i64> = ended.map(|e| e.job.id).collect();
+        for id in ids {
+            self.forget(&mut list, id);
+        }
+    }
+
     /// All jobs, in the order they were added.
     pub fn list(&self) -> Vec<Job<T>> {
         self.lock().entries.iter().map(|e| e.job.clone()).collect()
-    }
-
-    /// Tells of every job again, in order with the changes, for a listener that has just come.
-    pub fn repeat(&self) {
-        for entry in &self.lock().entries {
-            (self.0.on_change)(Change::Updated(&entry.job));
-        }
     }
 
     fn stop(&self, id: i64, then: Then) {
@@ -294,11 +298,14 @@ impl<T: Task> Jobs<T> {
             return;
         };
         if entry.job.state == State::Running {
-            // Its thread does the rest.
-            if entry.then != Then::Remove {
-                entry.then = then;
-            }
+            entry.then = match entry.then {
+                Then::Remove => Then::Remove,
+                Then::Cancel if then == Then::Pause => Then::Cancel,
+                _ => then,
+            };
+            // Its thread does the rest. The app may be closed before that, so what the player wants is saved now.
             entry.cancel.cancel();
+            list.save(id);
             return;
         }
         let paused = entry.job.state == State::Paused;
@@ -320,10 +327,10 @@ impl<T: Task> Jobs<T> {
             return;
         };
         entry.job.state = state;
-        if let Some(store) = &mut list.store {
-            entry.save(store);
+        list.save(id);
+        if let Some(entry) = list.entries.iter().find(|e| e.job.id == id) {
+            (self.0.on_change)(Change::Updated(&entry.job));
         }
-        (self.0.on_change)(Change::Updated(&entry.job));
     }
 
     fn forget(&self, list: &mut List<T>, id: i64) {
@@ -365,16 +372,13 @@ impl<T: Task> Jobs<T> {
         let mut saved = Instant::now();
         let mut on_progress = |report: &T::Report| {
             let mut list = self.lock();
-            let List { store, entries } = &mut *list;
-            if let Some(entry) = entries.iter_mut().find(|e| e.job.id == id) {
+            if let Some(entry) = list.entries.iter_mut().find(|e| e.job.id == id) {
                 entry.job.report.clone_from(report);
-                if saved.elapsed() >= SAVE_EVERY
-                    && let Some(store) = store
-                {
-                    entry.save(store);
-                    saved = Instant::now();
-                }
                 (self.0.on_change)(Change::Updated(&entry.job));
+            }
+            if saved.elapsed() >= SAVE_EVERY {
+                list.save(id);
+                saved = Instant::now();
             }
         };
         let run = || match (self.0.open)() {
@@ -387,17 +391,24 @@ impl<T: Task> Jobs<T> {
             ),
             Err(e) => Finish::Failed(e.to_string()),
         };
-        let finish = catch_unwind(AssertUnwindSafe(run))
-            .unwrap_or_else(|panic| Finish::Failed(format!("a bug in Chesson: {}", said(&*panic))));
-        self.end(id, report, finish);
+        match catch_unwind(AssertUnwindSafe(run)) {
+            Ok(finish) => self.end(id, Some(report), finish),
+            Err(panic) => {
+                let reason = format!("a bug in Chesson: {}", said(&*panic));
+                // Its report may be half written. The last progress isn't.
+                self.end(id, None, Finish::Failed(reason));
+            }
+        }
     }
 
-    fn end(&self, id: i64, report: T::Report, finish: Finish) {
+    fn end(&self, id: i64, report: Option<T::Report>, finish: Finish) {
         let mut list = self.lock();
         let Some(entry) = list.entries.iter_mut().find(|e| e.job.id == id) else {
             return;
         };
-        entry.job.report = report;
+        if let Some(report) = report {
+            entry.job.report = report;
+        }
         let state = match (finish, entry.then) {
             (_, Then::Remove) => None,
             (Finish::Done, _) => Some(State::Done),
@@ -415,10 +426,17 @@ impl<T: Task> Jobs<T> {
 
     /// The list with the saved jobs in it.
     fn loaded(&self) -> Result<MutexGuard<'_, List<T>>, StoreError> {
+        let _loading = self
+            .0
+            .loading
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         let mut list = self.lock();
         if list.store.is_none() {
+            drop(list);
             let store = (self.0.open)()?;
             let saved = store.saved_jobs()?;
+            list = self.lock();
             list.store = Some(store);
             // A task that this version can't read was saved by a newer one, which will want it back.
             for job in saved.iter().filter_map(read) {
@@ -444,23 +462,41 @@ impl<T: Task> Entry<T> {
             then: Then::Queue,
         }
     }
+}
 
-    /// Saves the job, or removes the saved one once it is over. If that fails, such as on a full disk, the job goes on
-    /// all the same. After a restart it then repeats some of its work, which does no harm.
-    fn save(&self, store: &mut Store) {
-        let Job {
-            id, state, report, ..
-        } = &self.job;
-        let _ = if state.is_over() {
-            store.remove_job(*id)
-        } else {
-            let state = match state {
-                State::Running if self.then == Then::Pause => &State::Paused,
-                State::Running => &State::Queued,
-                other => other,
-            };
-            store.update_job(*id, &json(state), &json(report))
+impl<T: Task> List<T> {
+    /// Saves a job as it should be after a restart, or removes the saved one if nothing is left to do. If that fails,
+    /// such as on a full disk, the job goes on all the same. After a restart it then repeats some of its work, which
+    /// does no harm.
+    fn save(&mut self, id: i64) {
+        let entry = self.entries.iter().find(|e| e.job.id == id);
+        let (Some(store), Some(entry)) = (&mut self.store, entry) else {
+            return;
         };
+        let state = match (&entry.job.state, entry.then) {
+            (State::Running, Then::Pause) => &State::Paused,
+            (State::Running, Then::Queue) => &State::Queued,
+            (State::Running, Then::Cancel | Then::Remove) => &State::Cancelled,
+            (other, _) => other,
+        };
+        if state.is_over() {
+            let _ = store.remove_job(id);
+            return;
+        }
+        let (Some(state), Some(report)) = (json(state), json(&entry.job.report)) else {
+            return;
+        };
+        if let Ok(false) = store.update_job(id, &state, &report)
+            && let Some(task) = json(&*entry.job.task)
+        {
+            // It was cancelled before, and the player changed their mind.
+            let _ = store.restore_job(&SavedJob {
+                id,
+                task,
+                state,
+                report,
+            });
+        }
     }
 }
 
@@ -474,9 +510,8 @@ fn read<T: Task>(saved: &SavedJob) -> Option<Job<T>> {
     })
 }
 
-fn json(value: &impl Serialize) -> String {
-    // Tasks, states and reports are plain data, which can always be written as JSON.
-    serde_json::to_string(value).unwrap_or_default()
+fn json(value: &impl Serialize) -> Option<String> {
+    serde_json::to_string(value).ok()
 }
 
 /// The words of a panic.

@@ -1,23 +1,51 @@
 //! Asks a site, and waits when it is busy (FR-IMP-11).
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use chesson_net::{Answer, NetError, Request};
+use chesson_import::Cancel;
+use chesson_net::{Answer, Client, NetError, Request, Site};
 
-use crate::{OnlineError, Sync};
+use crate::{OnlineError, Run};
 
 const MINUTE: Duration = Duration::from_mins(1);
 const LONGEST: Duration = Duration::from_mins(30);
 /// After this many failures in a row the sync gives up.
 const TRIES: u32 = 10;
 
-impl Sync<'_> {
+/// Sends a request for someone who waits for the answer, so once only, and not while the site wants to be left alone.
+pub(crate) fn ask_once(
+    client: &Client,
+    request: Request,
+    cancel: &Cancel,
+) -> Result<Answer, OnlineError> {
+    let site = request.site();
+    let busy = OnlineError::Site {
+        site,
+        reason: "it is busy. Try again in a few minutes".to_owned(),
+    };
+    let rests = client.rests_until(site);
+    if rests.is_some_and(|until| until > Instant::now()) {
+        return Err(busy);
+    }
+    let answer = client
+        .get(request, &|| cancel.is_cancelled())
+        .map_err(|e| OnlineError::from_net(site, e))?;
+    if let Some(rest) = rest(&answer, 1) {
+        client.rest(site, Instant::now() + rest);
+        return Err(busy);
+    }
+    Ok(answer)
+}
+
+impl Run<'_> {
     /// Sends a request, again and again while the site is busy or can't be reached. The answer has what was asked for,
     /// says that it hasn't changed (304), or that there is no such thing (404 and 410).
     pub(crate) fn ask(&mut self, request: &Request) -> Result<Answer, OnlineError> {
         let site = request.site();
         let mut failures = 0;
         loop {
+            // It may have told another sync, or this one before it was paused.
+            self.wait_for_rest(site);
             let cancel = self.cancel;
             let (error, asked) = match self.client.get(request.clone(), &|| cancel.is_cancelled()) {
                 Ok(answer) if matches!(answer.status, 200 | 304 | 404 | 410) => return Ok(answer),
@@ -27,7 +55,7 @@ impl Sync<'_> {
                     if !is_passing(answer.status) {
                         return Err(error);
                     }
-                    (error, answer.retry_after)
+                    (error, rest(&answer, failures + 1))
                 }
                 Err(e @ NetError::Unreachable { .. }) => (OnlineError::from_net(site, e), None),
                 Err(e) => return Err(OnlineError::from_net(site, e)),
@@ -36,7 +64,21 @@ impl Sync<'_> {
             if failures == TRIES {
                 return Err(error);
             }
-            self.wait(pause(failures, asked));
+            match asked {
+                Some(rest) => self.client.rest(site, self.clock.instant() + rest),
+                None => self.wait(pause(failures, None)),
+            }
+        }
+    }
+
+    fn wait_for_rest(&mut self, site: Site) {
+        let until = self.client.rests_until(site);
+        let left = until.map(|until| until.saturating_duration_since(self.clock.instant()));
+        if let Some(left) = left.filter(|left| !left.is_zero()) {
+            // The player sees whole seconds.
+            self.wait(Duration::from_secs(
+                left.as_secs() + u64::from(left.subsec_nanos() > 0),
+            ));
         }
     }
 
@@ -55,6 +97,12 @@ impl Sync<'_> {
 /// Whether the same request can work later.
 fn is_passing(status: u16) -> bool {
     status == 429 || status >= 500
+}
+
+/// How long the site wants to be left alone, if it says so. `failures` counts this answer and those right before it.
+fn rest(answer: &Answer, failures: u32) -> Option<Duration> {
+    let asks = answer.status == 429 || (is_passing(answer.status) && answer.retry_after.is_some());
+    asks.then(|| pause(failures, answer.retry_after))
 }
 
 /// How long to wait after so many failures in a row. Both sites ask for at least a minute.

@@ -177,9 +177,9 @@ fn a_job_is_paused_resumed_cancelled_and_retried_where_it_was() {
     assert_eq!(setup.saved(), 0);
 
     setup.jobs.resume(id);
-    let again = setup.jobs.list().last().unwrap().id;
+    assert_eq!(setup.saved(), 1);
     setup.allow(2);
-    assert_eq!(setup.wait(again, &State::Done), 5);
+    assert_eq!(setup.wait(id, &State::Done), 5);
 }
 
 // Verifies: FR-APP-07
@@ -221,10 +221,15 @@ fn a_failed_job_says_why_and_goes_on_when_retried() {
 
     // Adding it again is the same as a retry. This time it meets a bug.
     assert_eq!(setup.add(0, 18), id);
-    setup.wait_for(
+    let steps = setup.wait_for(
         id,
         |state, _| matches!(state, State::Failed(reason) if reason.contains("seventeen")),
     );
+    assert_eq!(steps, 17, "what was done is kept");
+    setup.jobs.remove_ended(|task| task.lane == 1);
+    assert_eq!(setup.states().len(), 1);
+    setup.jobs.remove_ended(|task| task.lane == 0);
+    assert_eq!((setup.states().len(), setup.saved()), (0, 0));
 }
 
 #[test]
@@ -272,6 +277,39 @@ fn unfinished_jobs_go_on_after_a_restart() {
     assert_eq!(restarted.saved(), 2);
 }
 
+// Verifies: NFR-REL-06
+#[test]
+fn what_the_player_asked_for_holds_when_the_app_is_closed_at_once() {
+    let setup = Setup::new();
+    let saved_state = |id| {
+        let saved = Store::open(&setup.path).unwrap().saved_jobs().unwrap();
+        let job = saved.into_iter().find(|job| job.id == id);
+        job.map(|job| job.state)
+    };
+    // The lock keeps the threads of the jobs from ending meanwhile.
+    let permits = setup.permits.lock().unwrap();
+    let paused = setup.add(0, 1);
+    setup.jobs.pause(paused);
+    let cancelled = setup.add(1, 1);
+    setup.jobs.cancel(cancelled);
+    assert_eq!(saved_state(cancelled), None);
+    assert_eq!(saved_state(paused).unwrap(), "\"paused\"");
+
+    // A pause doesn't bring back a cancelled job, but going on with it does. A removed one is gone for good.
+    setup.jobs.pause(cancelled);
+    assert_eq!(saved_state(cancelled), None);
+    setup.jobs.resume(cancelled);
+    assert!(saved_state(cancelled).is_some());
+    setup.jobs.remove(paused);
+    setup.jobs.resume(paused);
+    assert_eq!(saved_state(paused), None);
+    let again = setup.add(0, 1);
+    assert_ne!(again, paused);
+    drop(permits);
+    setup.allow(2);
+    setup.wait(again, &State::Done);
+}
+
 #[test]
 fn a_running_job_can_be_removed() {
     let setup = Setup::new();
@@ -286,15 +324,6 @@ fn a_running_job_can_be_removed() {
     {}
     assert_eq!(setup.states(), []);
     assert_eq!(setup.saved(), 0);
-}
-
-#[test]
-fn a_listener_that_comes_later_hears_of_every_job() {
-    let setup = Setup::new();
-    let id = setup.add(0, 1);
-    setup.wait(id, &State::Running);
-    setup.jobs.repeat();
-    setup.wait(id, &State::Running);
 }
 
 #[test]
