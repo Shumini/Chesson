@@ -43,7 +43,9 @@ const CORE_COMMANDS: &[&str] = &[
 fn app() -> App<MockRuntime> {
     mock_builder()
         .invoke_handler(crate::specta_builder().invoke_handler())
-        .build(tauri::generate_context!())
+        // `test = true` leaves out the Info.plist that `run()`'s context already embeds on
+        // macOS; a second copy would define the same symbol twice in the test binary.
+        .build(tauri::generate_context!(test = true))
         .expect("the app builds on the mock runtime")
 }
 
