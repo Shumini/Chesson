@@ -31,6 +31,7 @@ check:
     pnpm crates:check
     pnpm audit
     pnpm deps:age --base origin/main
+    pnpm licences:check
 
 # Traceability report: which tests verify each requirement, and the Must requirements up to a phase without one
 req-report phase="1":

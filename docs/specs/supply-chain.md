@@ -63,4 +63,5 @@ An exception names one version or advisory, says why in a comment beside it, and
 ## Out of scope
 
 - Attaching the SBOMs to releases, and SBOMs for the Android and iOS builds: the release workflow, #6.
-- Checking that every package in the built UI bundle is a production dependency: the licence check, #22.
+- Checking that every package in the built UI bundle is a production dependency: the licence check
+  (`docs/specs/licences.md`).
