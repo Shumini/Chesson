@@ -656,13 +656,17 @@ export type StudyAnswerDto = StudyAnswerDto_Serialize | StudyAnswerDto_Deseriali
 
 export type StudyAnswerDto_Deserialize = { kind: "changed"; study: StudyDto_Deserialize; 
 /**  Where the player is now. */
-at: number } | 
+at: number; 
+/**  Whether a side line of what was loaded ends early, because of a move that can't be played. */
+hasCutLines: boolean } | 
 /**  The text can't be loaded, so nothing has changed. */
 { kind: "refused"; reason: RefusalDto };
 
 export type StudyAnswerDto_Serialize = { kind: "changed"; study: StudyDto_Serialize; 
 /**  Where the player is now. */
-at: number } | 
+at: number; 
+/**  Whether a side line of what was loaded ends early, because of a move that can't be played. */
+hasCutLines: boolean } | 
 /**  The text can't be loaded, so nothing has changed. */
 { kind: "refused"; reason: RefusalDto };
 

@@ -2,7 +2,7 @@
 //! An engine is gone when the app is, however that ends.
 use std::{
     io::{BufRead, BufReader, Read},
-    net::TcpListener,
+    net::{TcpListener, TcpStream},
     process::{Command, Stdio},
     time::Duration,
 };
@@ -59,14 +59,33 @@ fn an_engine_that_ignores_everything_is_gone_when_the_app_is_killed() {
         app.kill().unwrap();
         app.wait().unwrap();
 
-        // The connection of the engine ends with its process. Windows calls that a reset.
-        engine
-            .set_read_timeout(Some(Duration::from_secs(10)))
-            .unwrap();
-        match engine.read(&mut [0]) {
-            Ok(0) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::ConnectionReset => {}
-            other => panic!("the engine is still there: {other:?}"),
-        }
+        assert_gone(&mut engine);
+    }
+}
+
+// Verifies: NFR-COMP-01
+#[tokio::test]
+async fn an_engine_that_ignores_everything_is_gone_after_a_shutdown() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap().to_string();
+    let program = Program::new(FAKE)
+        .arg("--deaf")
+        .arg(address)
+        .guarded_by(FAKE);
+    let engine = Engine::start(&program).await.unwrap();
+    let (mut connection, _) = listener.accept().unwrap();
+    engine.shutdown().await.unwrap();
+    assert_gone(&mut connection);
+}
+
+/// The connection of the engine ends with its process. Windows calls that a reset.
+fn assert_gone(engine: &mut TcpStream) {
+    engine
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .unwrap();
+    match engine.read(&mut [0]) {
+        Ok(0) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::ConnectionReset => {}
+        other => panic!("the engine is still there: {other:?}"),
     }
 }

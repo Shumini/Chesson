@@ -49,6 +49,8 @@ struct Desk {
     page: Arc<Page<AnalysisDto>>,
     engine: Mutex<EngineDesk>,
     work: Mutex<Work>,
+    /// Held while the analysis is saved, so that a second save finds the game of the first.
+    saving: Mutex<()>,
 }
 
 #[derive(Default)]
@@ -70,6 +72,8 @@ struct Work {
 struct Saved {
     key: AnalysisKey,
     tree: GameTree,
+    /// Whether the library still had it when the page asked last.
+    is_there: bool,
 }
 
 impl Analyze {
@@ -81,6 +85,7 @@ impl Analyze {
             page: Arc::default(),
             engine: Mutex::default(),
             work: Mutex::default(),
+            saving: Mutex::default(),
         }))
     }
 }
@@ -165,6 +170,7 @@ impl Desk {
         };
         let mut work = self.work();
         let study = &mut work.study;
+        let mut has_cut_lines = false;
         let at = match change {
             StudyChangeDto::Play { uci_or_san } => {
                 study.change(at, |tree| tree.play(at, &uci_or_san))?
@@ -189,8 +195,9 @@ impl Desk {
                 MoveId::START
             }
             StudyChangeDto::Load { text } => match GameTree::from_text(&text) {
-                Ok(tree) => {
-                    study.load(at, tree);
+                Ok(loaded) => {
+                    has_cut_lines = loaded.has_cut_lines;
+                    study.load(at, loaded.tree);
                     MoveId::START
                 }
                 Err(error) => {
@@ -200,22 +207,60 @@ impl Desk {
             },
             StudyChangeDto::Open { .. } => {
                 if let Some(game) = game {
-                    let tree = GameTree::from_pgn(&game.pgn)?;
+                    let loaded = GameTree::from_pgn(&game.pgn)?;
+                    has_cut_lines = loaded.has_cut_lines;
+                    let tree = loaded.tree;
                     study.load(at, tree.clone());
                     let analysis = study.analysis();
                     if let Some(key) = game.analysis {
-                        work.saved.insert(analysis, Saved { key, tree });
+                        let is_there = true;
+                        let saved = Saved {
+                            key,
+                            tree,
+                            is_there,
+                        };
+                        work.saved.insert(analysis, saved);
                     }
                 }
                 MoveId::START
             }
         };
         let study = work.answer();
-        Ok(StudyAnswerDto::Changed { study, at: at.0 })
+        Ok(StudyAnswerDto::Changed {
+            study,
+            at: at.0,
+            has_cut_lines,
+        })
+    }
+
+    /// The analysis as it is. Looks up which of the saved ones the player has deleted from the library since.
+    fn study(&self) -> Result<StudyDto, AppError> {
+        let keys: Vec<(u32, AnalysisKey)> = {
+            let work = self.work();
+            work.saved.iter().map(|(id, s)| (*id, s.key)).collect()
+        };
+        let mut there = Vec::with_capacity(keys.len());
+        if !keys.is_empty() {
+            self.store.with(|store| {
+                for (id, key) in &keys {
+                    there.push((*id, *key, store.has_analysis(*key)?));
+                }
+                Ok(())
+            })?;
+        }
+        let mut work = self.work();
+        for (id, key, is_there) in there {
+            // It may have been saved again meanwhile.
+            if let Some(saved) = work.saved.get_mut(&id).filter(|saved| saved.key == key) {
+                saved.is_there = is_there;
+            }
+        }
+        Ok(work.answer())
     }
 
     /// Keeps the analysis in the library, in the place of what was saved of it before.
     fn save(&self) -> Result<StudyDto, AppError> {
+        let _saving = lock(&self.saving);
         let (analysis, tree, key) = {
             let work = self.work();
             let analysis = work.study.analysis();
@@ -224,7 +269,13 @@ impl Desk {
         };
         let (_, key) = self.store.with(|store| store.save_analysis(key, &tree))?;
         let mut work = self.work();
-        work.saved.insert(analysis, Saved { key, tree });
+        let is_there = true;
+        let saved = Saved {
+            key,
+            tree,
+            is_there,
+        };
+        work.saved.insert(analysis, saved);
         Ok(work.answer())
     }
 }
@@ -259,7 +310,7 @@ impl Work {
             is_saved: self
                 .saved
                 .get(&self.study.analysis())
-                .is_some_and(|saved| saved.tree == *tree),
+                .is_some_and(|saved| saved.is_there && saved.tree == *tree),
         }
     }
 }
@@ -359,12 +410,18 @@ pub(crate) enum StudyChangeDto {
 }
 
 #[derive(Debug, Clone, Serialize, Type)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub(crate) enum StudyAnswerDto {
     Changed {
         study: StudyDto,
         /// Where the player is now.
         at: u32,
+        /// Whether a side line of what was loaded ends early, because of a move that can't be played.
+        has_cut_lines: bool,
     },
     /// The text can't be loaded, so nothing has changed.
     Refused { reason: RefusalDto },
@@ -697,8 +754,9 @@ pub(crate) fn stop_analysis(analyze: State<'_, Analyze>, id: u32) {
 
 /// The analysis as it is.
 #[tauri::command]
-pub(crate) fn study(analyze: State<'_, Analyze>) -> StudyDto {
-    analyze.0.work().answer()
+pub(crate) async fn study(analyze: State<'_, Analyze>) -> Result<StudyDto, AppError> {
+    let desk = Arc::clone(&analyze.0);
+    run_blocking(move || desk.study()).await?
 }
 
 /// Changes the analysis. `at` is the move the player is at, where an undo leads back to.
@@ -830,7 +888,7 @@ mod tests {
 
     fn change(app: &App<MockRuntime>, at: u32, change: StudyChangeDto) -> (StudyDto, u32) {
         match block_on(change_study(app.state(), at, change)).unwrap() {
-            StudyAnswerDto::Changed { study, at } => (study, at),
+            StudyAnswerDto::Changed { study, at, .. } => (study, at),
             StudyAnswerDto::Refused { reason } => panic!("{reason:?}"),
         }
     }
@@ -883,7 +941,7 @@ mod tests {
             StudyAnswerDto::Refused { reason } => reason,
             StudyAnswerDto::Changed { study, .. } => panic!("{study:?}"),
         };
-        let StudyAnswerDto::Changed { study, at } =
+        let StudyAnswerDto::Changed { study, at, .. } =
             load("[White \"Ann\"]\n[Black \"?\"]\n\n1. e4 (1. d4) e5 1-0")
         else {
             panic!("refused");
@@ -905,7 +963,7 @@ mod tests {
         ));
         assert!(matches!(refusal("Hello"), RefusalDto::Unreadable { .. }));
         // What was there stays.
-        assert_eq!(block_on(async { super::study(app.state()) }).moves.len(), 4);
+        assert_eq!(block_on(super::study(app.state())).unwrap().moves.len(), 4);
     }
 
     // Verifies: FR-ANA-08
@@ -928,7 +986,7 @@ mod tests {
         let first = ids();
         assert_eq!(first.len(), 1);
         let e5 = play(&app, e4, "e5");
-        assert!(!super::study(app.state()).is_saved);
+        assert!(!block_on(super::study(app.state())).unwrap().is_saved);
         assert!(block_on(save_study(app.state())).unwrap().is_saved);
         assert_eq!(ids(), first);
 
@@ -945,6 +1003,12 @@ mod tests {
         change(&app, 0, StudyChangeDto::Clear);
         block_on(save_study(app.state())).unwrap();
         assert_eq!(ids().len(), 2);
+        let newest = *ids().iter().max().unwrap();
+        let store = &app.state::<Analyze>().0.store;
+        store.with(|store| store.delete_game(newest)).unwrap();
+        assert!(!block_on(super::study(app.state())).unwrap().is_saved);
+        store.with(|store| store.restore_game(newest)).unwrap();
+        assert!(block_on(super::study(app.state())).unwrap().is_saved);
         let gone = StudyChangeDto::Open { game: GameId(99) };
         assert!(block_on(change_study(app.state(), 0, gone)).is_err());
     }

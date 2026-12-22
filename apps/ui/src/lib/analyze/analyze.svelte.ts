@@ -6,16 +6,18 @@ import {
 	type AnalysisDto_Serialize as Analysis,
 	type EngineSettingsDto_Serialize as EngineSettings,
 	type RefusalDto as Refusal,
+	type StudyAnswerDto_Serialize as Answer,
 	type StudyChangeDto as Change
 } from '#lib/bindings.ts';
 import type { Color } from '#lib/chess/fen.ts';
 import { messageOf } from '#lib/errors.ts';
 import { remembered } from '#lib/layout/remembered.svelte.ts';
+import { gameList } from '#lib/library/games.svelte.ts';
 import { alternative, lastOf, movesById, type Study, type StudyMove } from './move-rows.ts';
 import { START } from './setup.svelte.ts';
 import { evaluationOf, outcomeOf, type Evaluation } from './score.ts';
 
-export type { Analysis, Change, EngineSettings, Refusal };
+export type { Analysis, Answer, Change, EngineSettings, Refusal };
 
 const start: StudyMove = {
 	id: 0,
@@ -50,6 +52,8 @@ export class Analyze {
 	orientation = $state<Color>('w');
 	/** Show what the other side threatens, not the best moves. */
 	threat = $state(false);
+	/** The move whose comment is being written. */
+	commentOn = $state<number | null>(null);
 	/** Why the engine could not be asked. */
 	engineError = $state<string | null>(null);
 
@@ -57,8 +61,10 @@ export class Analyze {
 	/** Goes up with each wish, so that late news about an earlier position is told apart. */
 	#wish = $state(0);
 	#nothingToFind = $state(false);
-	/** The last evaluation, until there is one of the position on the board. */
-	#evaluation = $state.raw<Evaluation | null>(null);
+	/** The last evaluation, and the position it is of. */
+	#evaluated = $state.raw<{ fen: string; evaluation: Evaluation } | null>(null);
+	/** The position that the engine was asked about last. */
+	#askedAbout = '';
 
 	readonly moves = $derived(movesById(this.study));
 	readonly current: StudyMove = $derived(this.moves.get(this.at) ?? this.study.moves[0]!);
@@ -67,8 +73,16 @@ export class Analyze {
 	/** In check there is no threat to look for. */
 	readonly nothingToFind = $derived(this.threat && this.#nothingToFind);
 
+	/** Nothing was played, written or set up yet. */
+	readonly isBlank = $derived(
+		this.study.moves.length === 1 && this.study.moves[0]!.fen === START && !this.study.moves[0]!.comment
+	);
+
+	/** Who is better. The last evaluation stays until the one of a new position is there, if it is on its way. */
 	get evaluation(): Evaluation | null {
-		return outcomeOf(this.current) ?? this.#evaluation;
+		const isComing = !this.threat && !this.engineError && this.news?.state.kind !== 'failed';
+		const isShown = isComing || this.#evaluated?.fen === this.current.fen;
+		return outcomeOf(this.current) ?? (isShown ? (this.#evaluated?.evaluation ?? null) : null);
 	}
 
 	/** Reads the analysis, and listens to the engine from now on. */
@@ -84,14 +98,15 @@ export class Analyze {
 	#hear(news: Analysis): void {
 		this.#news = news;
 		// The side to move isn't the one that threatens, so a threat says nothing about who is better.
-		if (news.id === this.#wish && !this.threat)
-			this.#evaluation = evaluationOf(news.lines) ?? this.#evaluation;
+		const evaluation = news.id === this.#wish && !this.threat ? evaluationOf(news.lines) : null;
+		if (evaluation) this.#evaluated = { fen: this.#askedAbout, evaluation };
 	}
 
 	/** Lets the engine think about the position on the board. */
 	think = async (): Promise<void> => {
 		const id = (this.#wish += 1);
 		this.engineError = null;
+		this.#askedAbout = this.current.fen;
 		this.#nothingToFind = false;
 		try {
 			const order = { id, at: this.at, lines: remembered.engine.lines, isThreat: this.threat };
@@ -106,19 +121,24 @@ export class Analyze {
 
 	stop = async (): Promise<void> => {
 		this.#wish += 1;
-		this.#evaluation = null;
+		this.#evaluated = null;
 		await commands.stopAnalysis(this.#wish).catch(() => {});
 	};
 
-	/** Changes the analysis. Returns why a text could not be loaded, and throws what else went wrong. */
-	change = async (change: Change): Promise<Refusal | null> => {
+	/** Changes the analysis. A text that can't be loaded is refused, and what else goes wrong is thrown. */
+	change = async (change: Change): Promise<Answer> => {
 		const answer = await commands.changeStudy(this.current.id, change);
-		if (answer.kind === 'refused') return answer.reason;
+		if (answer.kind === 'refused') return answer;
+		// The same number can mean another move now.
+		if (['load', 'open', 'clear', 'undo'].includes(change.kind)) this.commentOn = null;
 		if (this.#show(answer.study)) this.at = answer.at;
-		return null;
+		return answer;
 	};
 
-	save = async (): Promise<void> => void this.#show(await commands.saveStudy());
+	save = async (): Promise<void> => {
+		this.#show(await commands.saveStudy());
+		gameList.reload();
+	};
 
 	/** Shows this answer, unless a newer one was faster. */
 	#show(study: Study): boolean {

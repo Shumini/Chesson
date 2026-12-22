@@ -90,6 +90,8 @@ allow more than a quarter of the memory.
 - A checkmate, a stalemate or a position with too little material isn't searched.
 - An engine that doesn't answer is ended and started again once.
 - Answers about a position that is no longer on the board are dropped.
+- A side line with a move that can't be played, such as a pass, ends before it, and the player is told. The main line
+  has to be fine.
 
 ## Out of scope
 

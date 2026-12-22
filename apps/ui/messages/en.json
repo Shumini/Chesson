@@ -180,6 +180,7 @@
 	"analysis_deleted": "Deleted from {move} on.",
 	"analysis_refused": "This can't be loaded.",
 	"analysis_refused_several": "The text has more than one game. Import it to add them all to your games.",
+	"analysis_lines_cut": "Some side lines are cut short, because they have moves that can't be played.",
 	"analysis_not_a_move": "{text} is not a legal move here.",
 	"analysis_several_moves": [
 		{

@@ -46,7 +46,6 @@
 
 	const current = $derived(analyze.current);
 	const view = $derived(remembered.engine);
-	const isEmpty = $derived(analyze.study.moves.length === 1);
 	const isOver = $derived(current.status !== 'ongoing');
 	const title = $derived(
 		analyze.study.white && analyze.study.black
@@ -55,8 +54,6 @@
 	);
 
 	let setup = $state.raw<Setup | null>(null);
-	/** The move whose comment is being written. */
-	let commentOn = $state<number | null>(null);
 	/** The move whose actions are open, and where. */
 	let menu = $state.raw<{ id: number; anchor: HTMLElement } | null>(null);
 	let menuOpen = $state(false);
@@ -110,7 +107,10 @@
 		const isAsked = question !== null;
 		untrack(() => void (isAsked ? analyze.think() : analyze.stop()));
 	});
-	$effect(() => () => void analyze.stop());
+	$effect(() => () => {
+		void analyze.stop();
+		analyze.commentOn = null;
+	});
 
 	/** The position that a screen reader was told about last. */
 	let told = untrack(() => current.fen);
@@ -219,10 +219,13 @@
 			disabled: () => isEditing() || !view.on
 		},
 		'set-up': { run: openSetup, disabled: isEditing },
-		'reset-board': { run: () => void change({ kind: 'clear' }), disabled: () => isEditing() },
+		'reset-board': {
+			run: () => void change({ kind: 'clear' }),
+			disabled: () => isEditing() || analyze.isBlank
+		},
 		'save-analysis': {
 			run: () => void save(),
-			disabled: () => isEditing() || isEmpty || analyze.study.isSaved
+			disabled: () => isEditing() || analyze.isBlank || analyze.study.isSaved
 		},
 		'copy-fen': { run: () => void copyFen(), disabled: isEditing },
 		'copy-pgn': { run: () => void copyPgn(), disabled: isEditing }
@@ -297,7 +300,7 @@
 		<Separator />
 
 		<Card.Content class="min-h-min flex-1">
-			{#if isEmpty && !current.comment}
+			{#if analyze.study.moves.length === 1 && !current.comment}
 				<p class="text-muted-foreground">
 					{#each m.analysis_how_to_start.parts() as part, i (i)}
 						{#if part.type === 'text'}{part.value}{:else if part.type === 'markup-standalone'}<Keys
@@ -323,24 +326,20 @@
 		<Separator />
 
 		<Card.Content>
-			{#if commentOn !== null && analyze.moves.has(commentOn)}
-				{@const move = analyze.moves.get(commentOn)!}
-				{#key commentOn}
+			{#if analyze.commentOn !== null && analyze.moves.has(analyze.commentOn)}
+				{@const move = analyze.moves.get(analyze.commentOn)!}
+				{#key analyze.commentOn}
 					<CommentEditor
 						about={numbered(analyze.moves, move)}
 						comment={move.comment}
 						onsave={async (text) => {
-							if (await change({ kind: 'comment', id: move.id, text })) commentOn = null;
+							if (await change({ kind: 'comment', id: move.id, text })) analyze.commentOn = null;
 						}}
-						oncancel={() => (commentOn = null)}
+						oncancel={() => (analyze.commentOn = null)}
 					/>
 				{/key}
 			{:else}
-				<MoveInput
-					suggest={(text) => commands.suggestMoves(current.fen, text)}
-					onplay={play}
-					disabled={isOver}
-				/>
+				<MoveInput fen={current.fen} suggest={commands.suggestMoves} onplay={play} disabled={isOver} />
 			{/if}
 		</Card.Content>
 
@@ -403,7 +402,7 @@
 				<Button variant="outline" onclick={openSetup}>{m.analysis_set_up()}</Button>
 				<Button
 					variant="outline"
-					disabled={isEmpty || analyze.study.isSaved}
+					disabled={analyze.isBlank || analyze.study.isSaved}
 					aria-keyshortcuts={shortcutOf('save-analysis')}
 					onclick={() => void save()}
 				>
@@ -426,7 +425,7 @@
 			onCloseAutoFocus={(event) => {
 				event.preventDefault();
 				// The comment's field has the focus already.
-				if (commentOn === null) anchor.focus();
+				if (analyze.commentOn === null) anchor.focus();
 			}}
 		>
 			{#if move.id !== 0}
@@ -442,7 +441,7 @@
 					</DropdownMenu.Item>
 				{/if}
 			{/if}
-			<DropdownMenu.Item onSelect={() => (commentOn = move.id)}>
+			<DropdownMenu.Item onSelect={() => (analyze.commentOn = move.id)}>
 				{move.comment ? m.analysis_edit_comment() : m.analysis_add_comment()}
 			</DropdownMenu.Item>
 			{#if move.id !== 0}
@@ -456,7 +455,7 @@
 			<DropdownMenu.Separator />
 			<DropdownMenu.Item onSelect={() => void copyFen()}>{m.analysis_copy_fen()}</DropdownMenu.Item>
 			<DropdownMenu.Item onSelect={() => void copyPgn()}>{m.analysis_copy_pgn()}</DropdownMenu.Item>
-			<DropdownMenu.Item disabled={isEmpty} onSelect={() => void change({ kind: 'clear' })}>
+			<DropdownMenu.Item disabled={analyze.isBlank} onSelect={() => void change({ kind: 'clear' })}>
 				{m.analysis_new()}
 			</DropdownMenu.Item>
 		</DropdownMenu.Content>

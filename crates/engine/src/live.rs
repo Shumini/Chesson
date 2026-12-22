@@ -252,6 +252,19 @@ impl Desk {
         self.wishes.recv().await
     }
 
+    /// Ends the search that is still running after its future was dropped, so that the engine rests until the next order.
+    async fn halt(&mut self) {
+        let Some(running) = &mut self.engine else {
+            return;
+        };
+        if let Err(error) = running.engine.stop().await {
+            warn!("the engine did not stop, so it is closed: {error}");
+            if let Some(running) = self.engine.take() {
+                let _ = running.engine.shutdown().await;
+            }
+        }
+    }
+
     /// Analyses until there is another wish, which it returns, or there is nothing left to do.
     async fn answer(&mut self, order: &Order) -> Option<Wish> {
         let standing = match order.question.standing() {
@@ -264,6 +277,7 @@ impl Desk {
                     last_words: Vec::new(),
                 };
                 (self.tell)(news);
+                self.halt().await;
                 return None;
             }
         };
@@ -271,6 +285,7 @@ impl Desk {
         if standing.status != GameStatus::Ongoing {
             news.state = State::GameOver(standing.status);
             (self.tell)(news);
+            self.halt().await;
             return None;
         }
         let mut has_failed = false;
@@ -279,7 +294,10 @@ impl Desk {
                 Ok(wish) => {
                     match &wish {
                         None => news.state = State::Finished,
-                        Some(Wish::Stop) => news.state = State::Stopped,
+                        Some(Wish::Stop) => {
+                            self.halt().await;
+                            news.state = State::Stopped;
+                        }
                         Some(Wish::Analyse(_) | Wish::Use(_)) => return wish,
                     }
                     (self.tell)(news);
@@ -288,7 +306,11 @@ impl Desk {
                 Err(error) => error,
             };
             let last_words = match self.engine.take() {
-                Some(mut running) => running.engine.last_words().await,
+                Some(mut running) => {
+                    let last_words = running.engine.last_words().await;
+                    let _ = running.engine.shutdown().await;
+                    last_words
+                }
                 None => Vec::new(),
             };
             warn!("the engine failed: {error}; it wrote: {last_words:?}");

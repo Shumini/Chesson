@@ -4,6 +4,7 @@
 	that the text can mean, in SAN ("Nf3") or UCI ("g1f3"). Enter plays the only one, or asks to choose.
 -->
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import type { MoveDto_Serialize as Move } from '#lib/bindings.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
@@ -11,14 +12,16 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	interface Props {
+		/** The position on the board. */
+		fen: string;
 		/** The moves that a text can mean, the likeliest first. */
-		suggest: (text: string) => Promise<Move[]>;
+		suggest: (fen: string, text: string) => Promise<Move[]>;
 		/** Plays a move, in UCI. */
 		onplay: (uci: string) => Promise<void>;
 		disabled?: boolean;
 	}
 
-	let { suggest, onplay, disabled = false }: Props = $props();
+	let { fen, suggest, onplay, disabled = false }: Props = $props();
 
 	/** The rest is found by typing on. */
 	const MOST = 8;
@@ -39,16 +42,15 @@
 	/** The moves for the text as it is now, or `null` if it has changed meanwhile. */
 	async function look(): Promise<Move[] | null> {
 		const question = (asked += 1);
-		const found = value.trim() === '' ? [] : await suggest(value);
+		const found = value.trim() === '' ? [] : await suggest(fen, value);
 		if (question !== asked) return null;
 		moves = found;
 		active = -1;
 		return found;
 	}
 
-	async function onInput() {
-		error = null;
-		open = true;
+	/** Looks the moves up while the player types. */
+	async function refresh() {
 		try {
 			await look();
 		} catch {
@@ -57,10 +59,28 @@
 		}
 	}
 
+	// On another position the same text means other moves.
+	$effect(() => {
+		void fen;
+		untrack(() => {
+			moves = [];
+			active = -1;
+			void refresh();
+		});
+	});
+
+	function onInput() {
+		error = null;
+		open = true;
+		void refresh();
+	}
+
 	async function play(move: Move) {
 		await onplay(move.uci);
 		value = '';
 		moves = [];
+		// The position has changed, which asked about the text once more.
+		asked += 1;
 		open = false;
 		error = null;
 	}
@@ -72,7 +92,6 @@
 		error = null;
 		try {
 			const chosen = open ? shown[active] : undefined;
-			// The position may be another one since the text was typed.
 			const found = chosen ? [chosen] : await look();
 			if (!found) return;
 			if (found.length === 1) await play(found[0]!);
@@ -127,7 +146,10 @@
 			onkeydown={onKeydown}
 			onblur={() => (open = false)}
 		/>
-		<Button type="submit" size="lg" {disabled} loading={busy}>{m.board_play()}</Button>
+		<!-- The field keeps the focus, and with it the move that was chosen in the list. -->
+		<Button type="submit" size="lg" {disabled} loading={busy} onmousedown={(event) => event.preventDefault()}>
+			{m.board_play()}
+		</Button>
 		<!-- Above the field, over the list of moves, so that it never covers the board. -->
 		<ul
 			id="{uid}-moves"
@@ -145,7 +167,7 @@
 					role="option"
 					aria-selected={i === active}
 					class="grid min-h-7 min-w-12 cursor-default place-items-center rounded-sm px-2 font-mono text-sm hover:bg-muted pointer-coarse:min-h-12 aria-selected:bg-accent aria-selected:text-accent-foreground"
-					onpointerdown={(event) => event.preventDefault()}
+					onmousedown={(event) => event.preventDefault()}
 					onclick={() => void play(move).catch((e: unknown) => (error = messageOf(e)))}
 				>
 					{move.san}

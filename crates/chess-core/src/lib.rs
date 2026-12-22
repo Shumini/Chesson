@@ -39,4 +39,4 @@ pub use speed::Speed;
 pub use study::Study;
 pub use suggest::suggest_moves;
 pub use time_spent::time_spent;
-pub use tree::{GameTree, MoveId, TreeMove};
+pub use tree::{GameTree, Loaded, MoveId, TreeMove};

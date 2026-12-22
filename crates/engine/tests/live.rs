@@ -70,6 +70,30 @@ fn analyses_the_newest_position_with_the_lines_asked_for() {
     assert!(news.recv_timeout(Duration::from_millis(300)).is_err());
 }
 
+// Verifies: FR-ANA-01
+#[test]
+fn the_engine_rests_when_it_is_told_to_and_when_there_is_nothing_to_search() {
+    let folder = tempfile::tempdir().unwrap();
+    let diary = folder.path().join("diary");
+    let (live, news) = live(Program::new(FAKE).arg("--think-aloud").arg(&diary));
+    live.analyse(order(1, &[], 1));
+    until(&news, |news| !news.lines.is_empty());
+    live.stop();
+    until(&news, |news| news.state == State::Stopped);
+    let read = || std::fs::read_to_string(&diary).unwrap();
+    assert_eq!(read(), "go infinite\nstop\n");
+
+    live.analyse(order(2, &["e2e4"], 1));
+    until(&news, |news| news.id == 2 && !news.lines.is_empty());
+    live.analyse(order(3, &["f2f3", "e7e5", "g2g4", "d8h4"], 1));
+    until(&news, |news| matches!(news.state, State::GameOver(_)));
+    let end = Instant::now() + Duration::from_secs(10);
+    while read() != "go infinite\nstop\ngo infinite\nstop\n" {
+        assert!(Instant::now() < end, "{}", read());
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 #[test]
 fn a_position_where_the_game_is_over_is_not_searched() {
     let (live, news) = live(Program::new("/no/engine/is/needed"));

@@ -108,6 +108,16 @@ pub struct GameTree {
     moves: Vec<Option<TreeMove>>,
 }
 
+/// A game or a position that was read from a text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Loaded {
+    /// The game.
+    pub tree: GameTree,
+    /// Whether a side line ends early or is missing, because of a move that can't be read or isn't legal. Other
+    /// programs write some there that no rule knows, such as passing.
+    pub has_cut_lines: bool,
+}
+
 impl Default for GameTree {
     fn default() -> Self {
         Self::at(&Chess::default())
@@ -139,9 +149,9 @@ impl GameTree {
     /// Reads one game in PGN, with its side lines and comments.
     ///
     /// # Errors
-    /// Fails if the text holds no game or more than one, isn't standard chess, or has a move that can't be read or
-    /// isn't legal.
-    pub fn from_pgn(text: &str) -> Result<Self, CoreError> {
+    /// Fails if the text holds no game or more than one, isn't standard chess, or has a move in its main line that can't
+    /// be read or isn't legal.
+    pub fn from_pgn(text: &str) -> Result<Loaded, CoreError> {
         let game = only_game(text)?;
         // The same checks as for an import, so that what opens here can also be stored.
         game.parse()?;
@@ -152,10 +162,13 @@ impl GameTree {
     ///
     /// # Errors
     /// Fails if it is neither, and as [`Self::from_fen`] and [`Self::from_pgn`] do.
-    pub fn from_text(text: &str) -> Result<Self, CoreError> {
+    pub fn from_text(text: &str) -> Result<Loaded, CoreError> {
         let text = text.trim();
         if is_like_fen(text) {
-            Self::from_fen(text)
+            Ok(Loaded {
+                tree: Self::from_fen(text)?,
+                has_cut_lines: false,
+            })
         } else {
             Self::from_pgn(text)
         }
@@ -538,11 +551,16 @@ struct Reader {
     pos: Chess,
     /// Where the lines around the current side line go on.
     outer: Vec<(MoveId, Chess)>,
+    /// What a side line says before its first move. It is about that move.
+    ahead: Vec<String>,
+    /// While the rest of a side line is left out: how many side lines are open in it.
+    skipping: Option<usize>,
+    has_cut_lines: bool,
 }
 
 impl Reader {
     /// `text` is a game that [`crate::ParsedGame`] was read from, so its main line is known to be fine.
-    fn read(text: &str) -> Result<GameTree, CoreError> {
+    fn read(text: &str) -> Result<Loaded, CoreError> {
         let mut tags = Vec::new();
         let mut reader: Option<Self> = None;
         for token in Lexer::new(text.as_bytes()) {
@@ -560,7 +578,11 @@ impl Reader {
             Some(reader) => reader,
             None => Self::start(&tags)?,
         };
-        let mut tree = reader.tree;
+        let Self {
+            mut tree,
+            has_cut_lines,
+            ..
+        } = reader;
         if tree.result.is_none()
             && let Some(result) = find_header(&tags, "Result")
             && let Word::Result(result) = Word::read(result.trim().as_bytes())
@@ -574,7 +596,10 @@ impl Reader {
                 .any(|own| own.eq_ignore_ascii_case(name))
         });
         tree.tags = tags;
-        Ok(tree)
+        Ok(Loaded {
+            tree,
+            has_cut_lines,
+        })
     }
 
     fn start(tags: &[(String, String)]) -> Result<Self, CoreError> {
@@ -589,13 +614,44 @@ impl Reader {
             at: MoveId::START,
             pos,
             outer: Vec::new(),
+            ahead: Vec::new(),
+            skipping: None,
+            has_cut_lines: false,
         })
     }
 
+    /// Whether nothing was played yet in the side line that is being read.
+    fn is_before_side_line(&self) -> bool {
+        self.outer.last().is_some_and(|(replaced, _)| {
+            self.tree
+                .get(*replaced)
+                .is_ok_and(|replaced| replaced.parent == Some(self.at))
+        })
+    }
+
+    /// Leaves out the rest of the side line.
+    fn cut(&mut self) {
+        self.skipping = Some(0);
+        self.has_cut_lines = true;
+    }
+
     fn token(&mut self, token: Token<'_>) -> Result<(), CoreError> {
+        if let Some(open) = self.skipping {
+            self.skipping = match token {
+                Token::VariationStart => Some(open + 1),
+                Token::VariationEnd => open.checked_sub(1),
+                Token::Word(_) | Token::Comment(_) | Token::Glyph(_) => Some(open),
+                Token::OpenComment | Token::StrayClose | Token::Tag { .. } => None,
+            };
+            if self.skipping.is_some() {
+                return Ok(());
+            }
+        }
         match token {
             Token::Word(word) => self.word(word)?,
+            Token::Comment(text) if self.is_before_side_line() => self.ahead.push(text_of(text)),
             Token::Comment(text) => self.tree.get_mut(self.at)?.add_comment(&text_of(text)),
+            Token::Glyph(_) if self.is_before_side_line() => {}
             Token::Glyph(code) => {
                 let glyphs = &mut self.tree.get_mut(self.at)?.glyphs;
                 // `$0` says nothing.
@@ -605,15 +661,19 @@ impl Reader {
             }
             // A side line replaces the last move, so it starts before it.
             Token::VariationStart => {
-                let Some(before) = self.tree.get(self.at)?.parent else {
-                    return Err(damaged("a side line comes before the first move"));
-                };
-                let pos = parse_position(&self.tree.get(before)?.fen)?;
-                self.outer
-                    .push((self.at, std::mem::replace(&mut self.pos, pos)));
-                self.at = before;
+                let replaced = (self.at, self.pos.clone());
+                // Before the first move there is nothing to replace.
+                match self.tree.get(self.at)?.parent {
+                    Some(before) if !self.is_before_side_line() => {
+                        self.pos = parse_position(&self.tree.get(before)?.fen)?;
+                        self.at = before;
+                    }
+                    _ => self.cut(),
+                }
+                self.outer.push(replaced);
             }
             Token::VariationEnd => {
+                self.ahead.clear();
                 if let Some((at, pos)) = self.outer.pop() {
                     (self.at, self.pos) = (at, pos);
                 }
@@ -627,28 +687,40 @@ impl Reader {
 
     fn word(&mut self, word: &[u8]) -> Result<(), CoreError> {
         match Word::read(word) {
-            Word::Move(san) => {
-                let m = san
-                    .san
-                    .to_move(&self.pos)
-                    .map_err(|_| CoreError::IllegalMove {
-                        mv: san.to_string(),
-                        fen: to_fen(&self.pos),
-                    })?;
-                self.at = self.tree.add(self.at, &mut self.pos, m)?;
-            }
+            Word::Move(san) => match san.san.to_move(&self.pos) {
+                Ok(m) => {
+                    self.at = self.tree.add(self.at, &mut self.pos, m)?;
+                    let about = self.tree.get_mut(self.at)?;
+                    for text in self.ahead.drain(..) {
+                        about.add_comment(&text);
+                    }
+                }
+                Err(_) => self.misread(CoreError::IllegalMove {
+                    mv: san.to_string(),
+                    fen: to_fen(&self.pos),
+                })?,
+            },
+            // How chess programs write that a side passes. What follows isn't about this position.
+            Word::Nothing if word.ends_with(b"--") && !self.outer.is_empty() => self.cut(),
             Word::Result("*") | Word::Nothing => {}
             Word::Result(result) => {
                 if self.outer.is_empty() {
                     self.tree.result = Some(result);
                 }
             }
-            Word::Unreadable => {
-                return Err(CoreError::InvalidMove(
-                    text_of(word).chars().take(20).collect(),
-                ));
-            }
+            Word::Unreadable => self.misread(CoreError::InvalidMove(
+                text_of(word).chars().take(20).collect(),
+            ))?,
         }
+        Ok(())
+    }
+
+    /// A side line that goes wrong is left out from there on. Without its main line, a game is nothing.
+    fn misread(&mut self, error: CoreError) -> Result<(), CoreError> {
+        if self.outer.is_empty() {
+            return Err(error);
+        }
+        self.cut();
         Ok(())
     }
 }
@@ -676,7 +748,7 @@ mod tests {
     // Verifies: FR-ANA-03
     #[test]
     fn a_game_comes_with_its_side_lines_and_comments() {
-        let tree = GameTree::from_pgn(ANNOTATED).unwrap();
+        let tree = GameTree::from_pgn(ANNOTATED).unwrap().tree;
         let start = tree.get(MoveId::START).unwrap();
         assert_eq!(start.comment, "Before the game");
         let e4 = tree.get(start.children[0]).unwrap();
@@ -698,7 +770,7 @@ mod tests {
         assert_eq!(tree.result(), "1-0");
 
         let pgn = tree.to_pgn();
-        assert_eq!(GameTree::from_pgn(&pgn).unwrap().to_pgn(), pgn);
+        assert_eq!(GameTree::from_pgn(&pgn).unwrap().tree.to_pgn(), pgn);
         assert!(pgn.contains("[Event \"Club \\\"A\\\"\"]"));
         let moves = "{ Before the game } 1. e4 { [%clk 0:05:00] Best by test } 1... e5 $6 (1... c5\n\
             2. Nf3 (2. Nc3 $1) 2... d6) (1... e6) 2. Qh5 $6 Nc6 3. Bc4 Nf6 $4 4. Qxf7# 1-0\n";
@@ -742,7 +814,7 @@ mod tests {
         let pgn = tree.to_pgn();
         assert!(pgn.contains(&format!("[SetUp \"1\"]\n[FEN \"{fen}\"]\n")));
         assert!(pgn.ends_with("\n\n40... Kd7 41. e4 *\n"), "{pgn}");
-        assert_eq!(GameTree::from_pgn(&pgn).unwrap().start_fen(), fen);
+        assert_eq!(GameTree::from_pgn(&pgn).unwrap().tree.start_fen(), fen);
     }
 
     #[test]
@@ -750,13 +822,43 @@ mod tests {
         for text in [
             "",
             "hello",
-            "1. e4 e5 (1... e9) *",
-            "1. e4 e5 (1... Ke7) *",
+            "1. e4 e9 *",
+            "1. e4 e5 (1... c5 *",
+            "1. e4 e5 (1... e9 } ) *",
             "[White \"A\"]\n\n1. e4 *\n\n[White \"B\"]\n\n1. d4 *\n",
             "[Variant \"Atomic\"]\n\n1. e4 *\n",
         ] {
             assert!(GameTree::from_pgn(text).is_err(), "{text}");
         }
+    }
+
+    #[test]
+    fn a_side_line_that_cannot_be_read_ends_there() {
+        for (text, moves) in [
+            ("1. e4 e5 (1... -- 2. d4 (2. f4) d5) 2. Nf3 *", "e4 e5 Nf3"),
+            ("1. e4 e5 (1... c5 2. Z0 { ( } d6) 2. Nf3 *", "e4 e5 Nf3 c5"),
+            (
+                "1. e4 e5 (1... c5 2. Nf6 (2. d4 d5) (2. f4)) (1... e6) 2. Nf3 *",
+                "e4 e5 Nf3 c5 e6",
+            ),
+            ("1. e4 (1. d4 e9) (1. c4) e5 *", "e4 e5 d4 c4"),
+            ("(1. d4) 1. e4 *", "e4"),
+        ] {
+            let loaded = GameTree::from_pgn(text).unwrap();
+            assert_eq!(sans(&loaded.tree).join(" "), moves, "{text}");
+            assert!(loaded.has_cut_lines, "{text}");
+        }
+        assert!(!GameTree::from_pgn(ANNOTATED).unwrap().has_cut_lines);
+    }
+
+    // Verifies: FR-ANA-03
+    #[test]
+    fn a_comment_before_a_side_line_is_about_its_first_move() {
+        let text =
+            "1. e4 { Best } 1... e5 ({ Sharper } { [%cal Gc7c5] } 1... c5 { Yes }) ({ Nothing }) *";
+        let tree = GameTree::from_pgn(text).unwrap().tree;
+        let comments: Vec<_> = tree.moves().map(|(_, m)| m.comment.as_str()).collect();
+        assert_eq!(comments, ["", "Best", "", "Sharper Yes"]);
     }
 
     #[test]
@@ -767,7 +869,7 @@ mod tests {
         }
         text.push_str(&")".repeat(20_000));
         text.push_str(" *");
-        let tree = GameTree::from_pgn(&text).unwrap();
+        let tree = GameTree::from_pgn(&text).unwrap().tree;
         assert_eq!(sans(&tree), ["e4", "d4"]);
     }
 
@@ -812,11 +914,18 @@ mod tests {
     #[test]
     fn a_text_is_a_position_or_a_game() {
         let fen = "4k3/8/8/8/8/8/4P3/4K3 b - - 0 9";
-        let tree = GameTree::from_text(&format!("\n {fen}\n")).unwrap();
+        let tree = GameTree::from_text(&format!("\n {fen}\n")).unwrap().tree;
         assert_eq!(tree.start_fen(), fen);
         // Some programs leave the counters out.
         assert!(GameTree::from_text("4k3/8/8/8/8/8/4P3/4K3 b - -").is_ok());
-        assert_eq!(GameTree::from_text("1. e4 e5").unwrap().moves().count(), 3);
+        assert_eq!(
+            GameTree::from_text("1. e4 e5")
+                .unwrap()
+                .tree
+                .moves()
+                .count(),
+            3
+        );
         assert!(matches!(
             GameTree::from_text("4k3/8/8/8/8/8/4P3/4KK2 w - - 0 1"),
             Err(CoreError::IllegalPosition(_))
@@ -856,7 +965,7 @@ mod tests {
                     Change::Comment(at, text) => tree.comment(pick(at), &text).unwrap(),
                 }
             }
-            let read = GameTree::from_pgn(&tree.to_pgn()).unwrap();
+            let read = GameTree::from_pgn(&tree.to_pgn()).unwrap().tree;
             prop_assert_eq!(content(&read), content(&tree));
             prop_assert_eq!(&read.tags.last(), &tree.tags.last());
         }

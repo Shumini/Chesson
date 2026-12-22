@@ -183,10 +183,12 @@
 	globals={desktop}
 	template={app}
 	beforeEach={given({
+		study: SIDE_LINES,
 		news: { lines: [{ ...LINES[0]!, score: { kind: 'mate', value: -1 }, first: 'd8h4', sans: ['Qh4#'] }] }
 	})}
 	play={async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
+		await waitFor(() => expect(canvas.getByRole('meter')).toHaveAttribute('aria-valuetext', '-M1'));
 		const threat = canvas.getByRole('button', { name: 'Show the threat' });
 		await userEvent.click(threat);
 		await expect(threat).toHaveAttribute('aria-pressed', 'true');
@@ -199,6 +201,13 @@
 				'var(--board-arrow-threat)'
 			)
 		);
+		// A threat doesn't say who is better, so a new position has no evaluation.
+		const bar = canvas.getByRole('meter');
+		await expect(bar).toHaveAttribute('aria-valuetext', '-M1');
+		await userEvent.keyboard('{ArrowRight}');
+		await waitFor(() => expect(bar).toHaveAttribute('aria-valuetext', 'Not evaluated yet'));
+		await userEvent.keyboard('{ArrowLeft}');
+		await waitFor(() => expect(bar).toHaveAttribute('aria-valuetext', '-M1'));
 	}}
 />
 
@@ -268,7 +277,7 @@
 		study: SIDE_LINES,
 		change: (change) => {
 			if (change.kind !== 'load') return undefined;
-			if (change.text === GAME) return { kind: 'changed', study: EMPTY, at: 0 };
+			if (change.text === GAME) return { kind: 'changed', study: EMPTY, at: 0, hasCutLines: true };
 			return { kind: 'refused', reason: { kind: 'illegal', problems: ['tooManyWhiteKings'] } };
 		}
 	})}
@@ -284,6 +293,46 @@
 		await expect(paste(field, 'Nf3').defaultPrevented).toBe(false);
 		await expect(paste(field, GAME).defaultPrevented).toBe(true);
 		await expect(changes().at(-1)).toEqual({ kind: 'load', text: GAME });
+		await seen('Analysis replaced.');
+		await seen(/^Some side lines are cut short/);
+		await withoutMessages();
+	}}
+/>
+
+<!-- A comment that is being written belongs to the analysis before, whose moves had the same numbers. -->
+<Story
+	name="Pasted while a comment is open"
+	globals={desktop}
+	template={app}
+	beforeEach={given({
+		study: SIDE_LINES,
+		change: () => ({ kind: 'changed', study: SIDE_LINES, at: 0, hasCutLines: false })
+	})}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await userEvent.pointer({
+			target: await canvas.findByRole('button', { name: '1... c5' }),
+			keys: '[MouseRight]'
+		});
+		await userEvent.click(await screen.findByRole('menuitem', { name: 'Add a comment' }));
+		await animationsSettled(document.body);
+		await userEvent.type(await canvas.findByRole('textbox', { name: 'Comment on 1... c5' }), 'Sharper');
+		paste(document.body, GAME);
+		await waitFor(() => expect(canvas.queryByRole('textbox', { name: /^Comment/ })).toBeNull());
+		await withoutMessages();
+	}}
+/>
+
+<!-- A position without moves is an analysis too. Verifies: FR-ANA-08, FR-APP-14 -->
+<Story
+	name="Position without moves"
+	globals={small}
+	template={app}
+	beforeEach={given({ study: study('4k3/8/8/8/8/8/4P3/4K3 w - - 0 1', []) })}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await waitFor(() => expect(canvas.getByRole('button', { name: 'Save' })).toBeEnabled());
+		paste(document.body, GAME);
 		await seen('Analysis replaced.');
 		await withoutMessages();
 	}}

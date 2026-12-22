@@ -41,6 +41,7 @@
 	const moves = $derived(setup.tool === 'move');
 
 	const chessground: Attachment<HTMLElement> = (element) => {
+		let isMoved = false;
 		const ground = untrack(() =>
 			Chessground(element, {
 				fen: setup.draft.board,
@@ -49,11 +50,24 @@
 				disableContextMenu: true,
 				animation: { enabled: false },
 				highlight: { lastMove: false, check: false },
+				// A king takes no rook along here, and a pawn no other pawn.
+				autoCastle: false,
 				movable: { free: true, color: 'both', showDests: false },
 				premovable: { enabled: false },
 				draggable: { deleteOnDropOff: true },
 				drawable: { enabled: false },
-				events: { change: () => void setup.change({ board: ground.getFen() }) }
+				events: {
+					move: (from, to) => {
+						isMoved = true;
+						if (isSquare(from) && isSquare(to)) setup.move(from, to);
+						carried = null;
+					},
+					// Follows each move too, and otherwise means that a piece was dropped beside the board.
+					change: () => {
+						if (!isMoved) void setup.change({ board: ground.getFen() });
+						isMoved = false;
+					}
+				}
 			})
 		);
 		api = ground;
@@ -112,6 +126,8 @@
 			announce(describe(square));
 		} else if (piece) {
 			carried = square;
+			// Lets go of a piece that was clicked. It would be moved here.
+			api?.selectSquare(null);
 			api?.selectSquare(square);
 			announce(m.setup_carrying({ piece: pieceName(piece), square }));
 		}

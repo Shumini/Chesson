@@ -8,6 +8,7 @@
 //!
 //! Arguments script the rest, because [`chesson_engine::Live`] sets no options but its own:
 //! - `--think`: every search writes one block of lines and then goes on until `stop`, as `Stall` does.
+//! - `--think-aloud <file>`: the same, and writes each `go` and `stop` to the file.
 //! - `--crash`: `go` writes to the error output and ends the process.
 //! - `--crash-once <file>`: the same, but only if the file isn't there yet. It is there afterwards.
 //! - `--odd-author`: the author's name is not UTF-8.
@@ -87,12 +88,21 @@ fn engine(args: &[&str]) -> io::Result<()> {
     let mut out = io::stdout().lock();
     let mut multipv = 1u32;
     let mut stall = false;
-    let thinks = args == ["--think"];
+    let (thinks, mut diary) = match args {
+        ["--think"] => (true, None),
+        ["--think-aloud", file] => (true, Some(fs::File::create(file)?)),
+        _ => (false, None),
+    };
     let mut ignore_stop = false;
     let mut searching = false;
     for line in stdin.lock().lines() {
         let line = line?;
         let cmd = line.trim();
+        if let Some(diary) = &mut diary
+            && (cmd == "stop" || cmd.starts_with("go"))
+        {
+            writeln!(diary, "{cmd}")?;
+        }
         if cmd == "uci" {
             writeln!(out, "id name FakeFish 1")?;
             if args == ["--odd-author"] {

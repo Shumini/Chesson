@@ -434,8 +434,12 @@ impl Engine {
     /// Fails only if killing the process fails.
     pub async fn shutdown(mut self) -> Result<(), EngineError> {
         let _ = self.send("quit").await;
-        // A guard ends the engine when this pipe closes, and then itself.
-        let Self { mut child, .. } = self;
+        let Self {
+            mut child, stdin, ..
+        } = self;
+        // A guard ends the engine when this pipe closes, and then itself. Killed before that, it would leave the engine
+        // behind.
+        drop(stdin);
         if timeout(Duration::from_secs(3), child.wait()).await.is_err() {
             child.kill().await?;
         }

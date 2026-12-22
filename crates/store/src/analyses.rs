@@ -79,6 +79,19 @@ impl Store {
         Ok((id, key))
     }
 
+    /// Whether this analysis is still in the library.
+    ///
+    /// # Errors
+    /// Fails on database errors.
+    pub fn has_analysis(&self, key: AnalysisKey) -> Result<bool, StoreError> {
+        Ok(self
+            .conn
+            .prepare_cached(
+                "SELECT 1 FROM games WHERE source = ?1 AND content_key = ?2 AND deleted_at IS NULL",
+            )?
+            .exists((ANALYSIS, key.0))?)
+    }
+
     /// The text of a game, or `None` if it isn't in the library.
     ///
     /// # Errors
@@ -137,11 +150,11 @@ mod tests {
         let played = NewGame {
             source: "lichess",
             pgn: GAME,
-            parsed: &GameTree::from_pgn(GAME).unwrap().to_game().unwrap().1,
+            parsed: &GameTree::from_pgn(GAME).unwrap().tree.to_game().unwrap().1,
         };
         store.insert_games(std::slice::from_ref(&played)).unwrap();
 
-        let mut tree = GameTree::from_pgn(GAME).unwrap();
+        let mut tree = GameTree::from_pgn(GAME).unwrap().tree;
         let (id, key) = store.save_analysis(None, &tree).unwrap();
         let list = games(&store);
         assert_eq!(list.len(), 2, "the game it is about stays as it was");
@@ -159,7 +172,7 @@ mod tests {
         assert!(!list.iter().any(|game| game.excluded));
         let stored = store.game(id).unwrap().unwrap();
         assert_eq!(stored.analysis, Some(key));
-        assert_eq!(GameTree::from_pgn(&stored.pgn).unwrap(), tree);
+        assert_eq!(GameTree::from_pgn(&stored.pgn).unwrap().tree, tree);
 
         // Importing the real game again finds the real one.
         assert!(matches!(
@@ -171,12 +184,14 @@ mod tests {
     #[test]
     fn an_analysis_that_was_deleted_meanwhile_is_saved_as_a_new_one() {
         let mut store = Store::open_in_memory().unwrap();
-        let tree = GameTree::from_text("1. d4").unwrap();
+        let tree = GameTree::from_text("1. d4").unwrap().tree;
         let (id, key) = store.save_analysis(None, &tree).unwrap();
         let today = games(&store)[0].played_on.clone();
         assert!(today.is_some_and(|date| date.as_str() > "2026-12-01"));
+        assert!(store.has_analysis(key).unwrap());
         store.delete_game(id).unwrap();
         assert_eq!(store.game(id).unwrap(), None);
+        assert!(!store.has_analysis(key).unwrap());
         let (other, new_key) = store.save_analysis(Some(key), &tree).unwrap();
         assert_ne!(new_key, key);
         // Undoing the deletion then brings the old one back beside it.

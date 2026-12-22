@@ -109,7 +109,7 @@ mod tests {
     fn an_undo_brings_the_analysis_before_back() {
         let mut study = Study::default();
         let first = study.analysis();
-        study.load(MoveId::START, GameTree::from_text("1. e4 *").unwrap());
+        study.load(MoveId::START, GameTree::from_text("1. e4 *").unwrap().tree);
         let second = study.analysis();
         assert_ne!(second, first);
         let e4 = MoveId(1);
