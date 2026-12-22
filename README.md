@@ -4,7 +4,7 @@ A local-first chess improvement app for players rated 800 and up, for Windows,
 macOS, Linux, iOS and Android. Your games, analysis and training stay on your
 devices. Open source under the GPL-3.0.
 
-> Status: Phase 0 (foundations). Not ready for users yet.
+> Status: Phase 1. The desktop version is being built and is not ready for users yet.
 > "Chesson" and the bundle identifier `app.chesson.desktop` are placeholders until the final name is chosen
 > ([#28](https://github.com/Shumini/Chesson/issues/28)).
 
@@ -17,6 +17,11 @@ devices. Open source under the GPL-3.0.
 | `crates/analysis` | Scoring model: win probability, move accuracy, labels, game accuracy. |
 | `crates/store` | SQLite storage with forward-only migrations; keeps each game once. |
 | `crates/import` | Imports PGN files, folders and pasted text into the store. |
+| `crates/online` | Fetches games from Chess.com and Lichess and stores them. |
+| `crates/net` | The only way to the network: allowed sites, waiting times, offline mode. |
+| `crates/jobs` | Runs long work, such as imports, in the background: queue, pause, retry, restart. |
+| `crates/secrets` | Keeps tokens in the system's keychain. |
+| `crates/logs` | Writes the app's log to small files on this computer, without tokens or keys. |
 | `apps/desktop` | Tauri 2 shell. Thin commands that call the crates; exports typed TS bindings. |
 | `apps/ui` | Svelte 5 + SvelteKit 3 single-page UI with an accessible board. |
 | `docs/adr` | Architecture decision records. |
