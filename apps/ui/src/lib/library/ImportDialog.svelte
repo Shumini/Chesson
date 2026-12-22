@@ -177,6 +177,7 @@
 				<label for="import-text" class="font-medium">{m.import_or_paste()}</label>
 				<Textarea
 					id="import-text"
+					dir="ltr"
 					class="max-h-72 resize-none"
 					placeholder={m.import_paste_example()}
 					spellcheck={false}
@@ -201,7 +202,7 @@
 						<label class="flex min-h-7 items-center gap-2 pointer-coarse:mt-2 pointer-coarse:min-h-12">
 							<Checkbox bind:checked={() => mine.includes(name), (checked) => onmark?.(name, checked)} />
 							<span class="wrap-anywhere">{name}</span>
-							<span class="ml-auto shrink-0 text-muted-foreground tabular-nums">{games(played)}</span>
+							<span class="ms-auto shrink-0 text-muted-foreground tabular-nums">{games(played)}</span>
 						</label>
 					{/each}
 				</fieldset>

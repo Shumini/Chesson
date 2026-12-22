@@ -31,7 +31,7 @@
 	</Card.Header>
 	<Card.Content class="grid gap-4 compact:gap-3">
 		<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-			<div class="mr-auto">
+			<div class="me-auto">
 				<p class="font-medium">{m.jobs_card_work()}</p>
 				<p class={activity === 'failed' ? 'text-destructive' : 'text-muted-foreground'}>
 					{activity ? words[activity] : m.jobs_card_none()}

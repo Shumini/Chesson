@@ -95,7 +95,8 @@
 </script>
 
 {#snippet player(name: string, elo: number | null, won: boolean, me: boolean)}
-	<span class={['truncate', won && 'font-semibold']} title={name}>
+	<!-- A long name keeps its beginning, whichever way it is written. -->
+	<span dir="auto" class={['truncate', won && 'font-semibold']} title={name}>
 		{me ? m.common_you() : name === '?' ? m.games_unknown_player() : name}
 	</span>
 	{#if elo !== null}
@@ -115,7 +116,8 @@
 	</span>
 	<span role="cell" class="tabular-nums">
 		{#if RESULTS[game.result]}
-			{RESULTS[game.result]}
+			<!-- White's half stays on the left. -->
+			<span dir="ltr">{RESULTS[game.result]}</span>
 		{:else}
 			<span class="sr-only">{m.games_no_result()}</span>
 		{/if}
@@ -126,7 +128,7 @@
 			{game.timeControl ? formatTimeControl(game.timeControl) : ''}
 		</span>
 	</span>
-	<span role="cell" class="hidden text-right tabular-nums @3xl:block">{game.moves}</span>
+	<span role="cell" class="hidden text-end tabular-nums @3xl:block">{game.moves}</span>
 	<span role="cell" class="hidden truncate text-muted-foreground @3xl:block">
 		{formatSource(game.source)}
 	</span>

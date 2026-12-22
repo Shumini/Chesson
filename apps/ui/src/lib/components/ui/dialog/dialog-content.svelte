@@ -38,7 +38,7 @@
 		{#if showCloseButton}
 			<DialogPrimitive.Close data-slot="dialog-close">
 				{#snippet child({ props })}
-					<Button variant="ghost" class="absolute top-4 right-4" size="icon-xs" {...props}>
+					<Button variant="ghost" class="absolute top-4 inset-e-4" size="icon-xs" {...props}>
 						<XIcon />
 						<span class="sr-only">{m.common_close()}</span>
 					</Button>

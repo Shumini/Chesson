@@ -360,13 +360,15 @@
 	>
 		<!--
 		Chessground's own DOM is visual only; the grid below is what assistive technology reads.
+		In every language White has a1 on the left (NFR-I18N-04), so neither follows the direction of the text.
 		Chessground adds the `cg-wrap` class to this element itself.
 	-->
-		<div aria-hidden="true" {@attach chessground}></div>
+		<div aria-hidden="true" dir="ltr" {@attach chessground}></div>
 
 		<div
 			bind:this={gridEl}
 			role="grid"
+			dir="ltr"
 			aria-label={turn === 'w' ? m.board_label_white() : m.board_label_black()}
 			aria-describedby="{uid}-help"
 			class="pointer-events-none absolute inset-0 z-10 flex flex-col"

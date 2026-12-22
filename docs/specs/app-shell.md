@@ -20,6 +20,7 @@ from a phone to a large monitor. The first pull request brings the navigation. T
 | NFR-A11Y-06 | Every control is at least 28 × 28 px with a pointer and 48 × 48 px where the main pointer is a finger | `.storybook/target-size.ts`, after every story |
 | NFR-I18N-01 | No text for the player outside the message files | the lint rule `chesson/no-hard-coded-text` and its test, `messages.test.ts` |
 | NFR-I18N-04 | Every screen and window has room for texts that are 40% longer | `large-text.stories.svelte` in the test run `storybook:long-texts` |
+| NFR-I18N-04 | Every screen is mirrored for text from right to left, and the board and its notation are not | `.storybook/mirrored.ts`, after every story in the light theme and on a touch screen; `board-screen.stories.svelte`, "Divider with text from right to left"; `toast.stories.svelte` |
 | FR-APP-06 | Screens without content say what will be there | `app-shell.stories.svelte`, "Screen without content" |
 | FR-APP-04 | The palette lists every action on offer, finds it by some of its letters, and does what its button does | `action-center.stories.svelte` |
 | FR-APP-05 | The sheet lists every shortcut. Rebinding comes with the settings slice | `action-center.stories.svelte`, `keys.test.ts`, `catalogue.test.ts` |
@@ -61,6 +62,11 @@ Every text that a player reads or hears is in `apps/ui/messages/en.json` ([ADR 0
   a person. `messages.test.ts` finds messages that nothing uses any more.
 - The test run `storybook:long-texts` shows every screen and window with words that are 40% longer and checks that
   nothing is cut off.
+- The page's `dir` mirrors the layout, and the app sets it from its language. Class names therefore say start and end
+  instead of left and right, which lint checks. After each story the tests turn it around and compare where every box
+  is. The direction in Storybook's toolbar shows the same by hand.
+- The board, lists of moves, results, shortcuts and PGN have `dir="ltr"`: they read from left to right in every
+  language.
 - Texts that Rust writes, such as errors, are still English: [#88](https://github.com/Shumini/Chesson/issues/88).
 
 ### Commands and shortcuts

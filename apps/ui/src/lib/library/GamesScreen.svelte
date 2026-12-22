@@ -89,7 +89,7 @@
 	<!-- With large text in a small window the filters take most of it, so the screen scrolls as well. -->
 	<main class="flex size-full flex-col gap-4 overflow-y-auto pt-6 compact:gap-3">
 		<header class="flex flex-wrap items-center gap-2 px-4">
-			<div class="mr-auto">
+			<div class="me-auto">
 				<h1 class="text-2xl font-semibold">{m.screen_review()}</h1>
 				<p class="text-sm text-muted-foreground tabular-nums" role="status">
 					{list.total === null ? m.games_loading() : games(list.total)}

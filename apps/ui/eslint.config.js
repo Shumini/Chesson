@@ -89,6 +89,18 @@ export default [
 			'better-tailwindcss/no-duplicate-classes': 'error',
 			'better-tailwindcss/no-deprecated-classes': 'error',
 			'better-tailwindcss/no-unnecessary-whitespace': 'error',
+			// Left and right change places in Arabic (NFR-I18N-04), so classes name the start and the end of a line.
+			'better-tailwindcss/enforce-logical-properties': [
+				'error',
+				{
+					ignore: [
+						// Up and down, and sizes, stay as they are.
+						'(?:^|:)-?(?:p[tb]|m[tb]|scroll-[mp][tb]|top|bottom|border-[tb]|[hw]|(?:min|max)-[hw]|size)(?:-|$)',
+						// The middle, together with a translation that doesn't mirror.
+						'(?:^|:)left-1/2$'
+					]
+				}
+			],
 			'better-tailwindcss/no-restricted-classes': restrictedClasses
 		}
 	}

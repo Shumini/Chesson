@@ -46,6 +46,7 @@
 			autocomplete="off"
 			autocapitalize="off"
 			spellcheck={false}
+			dir="ltr"
 			aria-invalid={error ? true : undefined}
 			aria-describedby={error ? `${uid}-hint ${uid}-error` : `${uid}-hint`}
 			class="h-10 font-mono"

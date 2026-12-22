@@ -29,7 +29,8 @@ record decisions.
   Spacing, type, colour, radius and motion come from `apps/ui/src/app.css` `@theme`.
 - **No text for the player in the code** (NFR-I18N-01). Labels, sentences, spoken text and toasts are messages in
   `apps/ui/messages/en.json`, used as `m.<key>()`; a message is a whole sentence with its numbers in it. Lint refuses
-  the rest.
+  the rest. Classes say `start` and `end`, not left and right, so that screens mirror for right-to-left languages;
+  the board and notation keep `dir="ltr"` (NFR-I18N-04).
 - **Accessibility is not optional.** Every interactive element is keyboard-reachable with a visible focus ring;
   the board stays playable by keyboard and announces moves to screen readers.
 - **Third-party assets** (pieces, sounds, fonts, icons) must be CC0, CC BY 4.0, CC BY-SA 4.0, OFL or

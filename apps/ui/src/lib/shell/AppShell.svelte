@@ -217,7 +217,7 @@
 						<span
 							data-slot="app-shell-dot"
 							class={[
-								'absolute top-0 right-2 size-2 rounded-full',
+								'absolute top-0 inset-e-2 size-2 rounded-full',
 								activity === 'failed' ? 'bg-destructive' : 'bg-primary'
 							]}
 						></span>
@@ -283,6 +283,13 @@
 		}
 	}
 
+	/* `env()` and shadows only know left and right. */
+	[data-slot='app-shell'] {
+		--safe-start: env(safe-area-inset-left);
+		--safe-end: env(safe-area-inset-right);
+		--rail-line: -1px;
+	}
+
 	/* Edge to edge on phones: the backgrounds reach the screen's edges, the content stays inside the safe area. */
 	nav[data-form='bar'] {
 		padding-block-end: env(safe-area-inset-bottom);
@@ -292,22 +299,28 @@
 		box-sizing: content-box;
 		padding-block: calc(var(--spacing-3) + env(safe-area-inset-top))
 			calc(var(--spacing-3) + env(safe-area-inset-bottom));
-		padding-inline-start: env(safe-area-inset-left);
+		padding-inline-start: var(--safe-start);
 	}
 
 	[data-slot='app-shell-screen'] {
 		padding-block-start: env(safe-area-inset-top);
-		padding-inline-end: env(safe-area-inset-right);
+		padding-inline-end: var(--safe-end);
 	}
 
 	nav:not([data-form='bar']) + [data-slot='app-shell-screen'] {
 		padding-block-end: env(safe-area-inset-bottom);
 	}
 
+	:global([dir='rtl']) [data-slot='app-shell'] {
+		--safe-start: env(safe-area-inset-right);
+		--safe-end: env(safe-area-inset-left);
+		--rail-line: 1px;
+	}
+
 	/* In high contrast everything is on white or black, so lines take the place of the tints. */
 	:global([data-contrast='more']) nav {
 		&:not([data-form='bar']) {
-			box-shadow: inset -1px 0 0 var(--sidebar-border);
+			box-shadow: inset var(--rail-line) 0 0 var(--sidebar-border);
 		}
 
 		&:not([data-form='sidebar']) a[aria-current] > span:first-child,

@@ -20,7 +20,7 @@
 </script>
 
 <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-	<div class="mr-auto">
+	<div class="me-auto">
 		<p class="font-medium">{name}</p>
 		<p class="text-muted-foreground">{help}</p>
 	</div>

@@ -47,6 +47,9 @@
 	let drag = $state.raw<{ grab: number; width: number; moved: boolean } | null>(null);
 	const chosen = $derived(drag?.moved ? drag.width : remembered.panel);
 
+	/** The panel is on the left in a language that is written from right to left. */
+	const mirrored = () => getComputedStyle(screen!).direction === 'rtl';
+
 	const within = (width: number) => Math.min(Math.max(width, least), most);
 
 	function startDrag(event: PointerEvent & { currentTarget: HTMLElement }) {
@@ -64,8 +67,10 @@
 
 	function moveDrag(event: PointerEvent) {
 		if (!drag || !screen) return;
-		const x = event.clientX - drag.grab - screen.getBoundingClientRect().left;
-		const panel = panelWidthAt(x, { width, height }, rem, { min: least, max: most });
+		const { left, right } = screen.getBoundingClientRect();
+		const x = event.clientX - drag.grab;
+		const fromStart = mirrored() ? right - x : x - left;
+		const panel = panelWidthAt(fromStart, { width, height }, rem, { min: least, max: most });
 		if (drag.moved || Math.abs(panel - panelWidth) >= 1) drag = { ...drag, width: panel, moved: true };
 	}
 
@@ -78,8 +83,9 @@
 	const reset = () => (remembered.panel = null);
 
 	function onKeydown(event: KeyboardEvent) {
-		if (event.key === 'ArrowLeft') remembered.panel = within(panelWidth + STEP);
-		else if (event.key === 'ArrowRight') remembered.panel = within(panelWidth - STEP);
+		if (event.key === (mirrored() ? 'ArrowRight' : 'ArrowLeft')) remembered.panel = within(panelWidth + STEP);
+		else if (event.key === (mirrored() ? 'ArrowLeft' : 'ArrowRight'))
+			remembered.panel = within(panelWidth - STEP);
 		else if (event.key === 'Home') remembered.panel = most;
 		else if (event.key === 'End') remembered.panel = least;
 		else if (event.key === 'Enter') reset();

@@ -237,7 +237,11 @@
 					{#if movePairs.length === 0}
 						<p class="text-sm text-muted-foreground">{m.analysis_no_moves()}</p>
 					{:else}
-						<ol class="grid max-w-xs grid-cols-move-pairs gap-x-4 gap-y-1 pr-3 text-sm tabular-nums">
+						<!-- Moves are written from left to right in every language. -->
+						<ol
+							dir="ltr"
+							class="grid max-w-xs grid-cols-move-pairs gap-x-4 gap-y-1 pe-3 text-sm tabular-nums"
+						>
 							{#each movePairs as pair (pair.n)}
 								<li class="contents">
 									<span class="text-muted-foreground tabular-nums">{pair.n}.</span>
@@ -265,7 +269,7 @@
 					disabled={history.length < 2}
 					aria-keyshortcuts={ariaShortcut('Mod+Z')}
 				>
-					<Undo2Icon data-icon="inline-start" />{m.common_undo()}
+					<Undo2Icon data-icon="inline-start" class="rtl:-scale-x-100" />{m.common_undo()}
 				</Button>
 				<Button variant="outline" onclick={flip}>
 					<FlipVerticalIcon data-icon="inline-start" />{m.analysis_flip()}

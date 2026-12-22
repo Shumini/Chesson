@@ -51,6 +51,17 @@
 		}
 	}
 
+	/* It only knows left and right. Messages are at the end of the lines, in the corner of the panel (NFR-I18N-04). */
+	:global([dir='rtl'] [data-sonner-toaster][data-x-position='right']) {
+		right: auto;
+		left: var(--offset-right);
+
+		@media (max-width: 600px) {
+			right: var(--mobile-offset-left);
+			left: var(--mobile-offset-right);
+		}
+	}
+
 	/* Its own sizes are in px, which don't follow the text size. */
 	:global([data-sonner-toast][data-styled='true']) {
 		font-size: var(--text-sm) !important;

@@ -142,7 +142,7 @@
 					class="flex min-h-9 cursor-pointer items-center rounded-sm px-3 outline-none focus-visible:ring-3 focus-visible:ring-ring pointer-coarse:min-h-12"
 				>
 					<span class="font-medium">{m.accounts_which_games()}</span>
-					<span class="mr-2 ml-auto text-right text-muted-foreground">
+					<span class="me-2 ms-auto text-end text-muted-foreground">
 						{filtersText(filters) || m.accounts_all_games()}
 					</span>
 					<ChevronDownIcon class="size-4 shrink-0 group-open:rotate-180" aria-hidden="true" />

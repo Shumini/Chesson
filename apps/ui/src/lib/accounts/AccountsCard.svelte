@@ -68,7 +68,7 @@
 					{@const filters = filtersText(account.filters)}
 					{@const label = m.accounts_name_at({ name: account.name, site: formatSource(account.site) })}
 					<!-- With large text in a small window, the buttons go below. -->
-					<li class="flex flex-wrap items-start justify-end gap-2 py-2 pr-1 pl-3 compact:py-1">
+					<li class="flex flex-wrap items-start justify-end gap-2 py-2 pe-1 ps-3 compact:py-1">
 						<div class="grid min-w-0 flex-1 basis-1/2 gap-1">
 							<p class="wrap-anywhere">
 								<span class="font-medium">{account.name}</span>

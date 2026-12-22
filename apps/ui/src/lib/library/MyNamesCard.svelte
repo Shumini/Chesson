@@ -35,8 +35,8 @@
 		{#if names && names.length > 0}
 			<ul class="divide-y rounded-sm border">
 				{#each names as mine (mine)}
-					<li class="flex items-center gap-2 py-1 pr-1 pl-3 compact:py-0">
-						<span class="mr-auto wrap-anywhere">{mine}</span>
+					<li class="flex items-center gap-2 py-1 pe-1 ps-3 compact:py-0">
+						<span class="me-auto wrap-anywhere">{mine}</span>
 						<Button
 							variant="ghost"
 							size="icon-xs"
