@@ -63,6 +63,9 @@ FR-REV-15). The words Brilliant and Great may still change; their symbols stay.
 
 Each move's accuracy is weighted by the standard deviation of win probability in a
 sliding window (size `plies / 10`, clamped to 2..8; weights clamped to 0.5..12).
+The window starts `size / 2` positions before the position the move was played in, and
+moves so that it stays inside the game. Divisions round down, and the deviation is that
+of the whole window, not of a sample.
 Game accuracy per side is the average of that weighted mean and the harmonic mean
 of move accuracies.
 
