@@ -6,6 +6,7 @@
 	import { tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import Chessboard from '#lib/board/Chessboard.svelte';
+	import BoardScreen from '#lib/layout/BoardScreen.svelte';
 	import MoveInput from '#lib/board/MoveInput.svelte';
 	import { toUci, type PromotionRole } from '#lib/board/moves.ts';
 	import { pageShortcut } from '#lib/board/keyboard.ts';
@@ -194,30 +195,22 @@
 
 <svelte:window onkeydown={onKeydown} />
 
-<!--
-	The board is the hero: on wide windows it takes 3/5 of the width (as large as the height allows),
-	the panel the rest. On narrow screens the panel follows the board. Phone landscape and tablet
-	layouts come with the mobile apps: https://github.com/Shumini/Chesson/issues/16
--->
-<main
-	class="grid min-h-full grid-cols-1 gap-4 p-4 md:h-full md:grid-cols-board-panel md:grid-rows-1 md:gap-6 md:p-6"
->
-	<section aria-label="Board" class="aspect-square @container-size md:aspect-auto">
-		<div class="mx-auto size-board">
-			<Chessboard
-				fen={current.fen}
-				{orientation}
-				{dests}
-				{lastMove}
-				check={lastPlayed?.isCheck ?? false}
-				viewOnly={gameOver}
-				onmove={onBoardMove}
-			/>
-		</div>
-	</section>
+<!-- The board is the largest square that fits beside (or above) the panel: lib/layout/BoardScreen.svelte. -->
+<BoardScreen panelLabel="Game">
+	{#snippet board()}
+		<Chessboard
+			fen={current.fen}
+			{orientation}
+			{dests}
+			{lastMove}
+			check={lastPlayed?.isCheck ?? false}
+			viewOnly={gameOver}
+			onmove={onBoardMove}
+		/>
+	{/snippet}
 
-	<aside aria-label="Game" class="min-h-0">
-		<Card.Root size="sm" class="h-full">
+	{#snippet panel()}
+		<Card.Root size="sm" class="min-h-min flex-1">
 			<Card.Header>
 				<h1 class="text-xl font-semibold">Analysis board</h1>
 				<Card.Description>
@@ -226,7 +219,7 @@
 				</Card.Description>
 			</Card.Header>
 
-			<Card.Content class="min-h-0 flex-1">
+			<Card.Content class="min-h-min flex-1">
 				<!-- One live region: the spoken move (screen readers only) and the visible game status. -->
 				<p class="font-medium" role="status" aria-live="polite">
 					<span class="sr-only">{announcement}</span>
@@ -237,7 +230,7 @@
 				{/if}
 
 				<h2 class="text-sm font-medium">Moves</h2>
-				<ScrollArea class="min-h-0 flex-1" viewportLabel="Moves" bind:viewportRef={moveListViewport}>
+				<ScrollArea class="min-h-moves flex-1" viewportLabel="Moves" bind:viewportRef={moveListViewport}>
 					{#if movePairs.length === 0}
 						<p class="text-sm text-muted-foreground">No moves yet.</p>
 					{:else}
@@ -283,5 +276,5 @@
 				</Button>
 			</Card.Footer>
 		</Card.Root>
-	</aside>
-</main>
+	{/snippet}
+</BoardScreen>
