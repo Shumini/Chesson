@@ -34,7 +34,7 @@ storage that online import, review and Today build on.
 | FR-IMP-08 | The same 500 games by API and as PGN leave 500 games | The same games in Lichess, Chess.com and stripped headers |
 | FR-IMP-10 | Games under a second name show the player's side | Two names marked "me", checked in the games list |
 | FR-IMP-12 | Clock comments give the time spent on each move | Stored clocks compared with the PGN |
-| FR-DB-01 | 50,000 rows scroll within the frame budget, sorted and filtered | Store query test on TD-1; frame timing in the real app |
+| FR-DB-01 | 50,000 rows scroll within the frame budget, sorted and filtered | `crates/store/tests/games_list.rs`: rows and order on every pull request, and 1.5 s at most for a page of 50,000 games in the `Import soak` workflow; frame timing in the real app |
 | FR-DB-06 | An excluded game still opens and is left out of statistics | Store test on the query that statistics use |
 | FR-DAT-07 | A forced migration failure leaves the database untouched | Failing migration on a copy of a version 1 file |
 | FR-DAT-09 | One SQLite file holds the profile | Files in the app-data folder after an import |
@@ -138,3 +138,7 @@ Building the index afterwards took 4 seconds. So positions are stored without an
 
 `cargo run --release -p chesson-import --example import_benchmark` measures a whole import. On the build container it
 imports 7,600 games a second and uses 19 MB. The reference machine for NFR-PERF-12 is still to be chosen (Q-11).
+
+A page of 100 rows from 50,000 annotated games takes 0.12 to 0.2 s on the same container. SQLite sorts all games for each
+page, because an index for every column that sorts would slow the import. The limit of 1.5 s in the test is an alarm
+for a query that becomes much slower, on CI's noisy computers. It is not the frame budget of FR-DB-01.
