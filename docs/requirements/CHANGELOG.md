@@ -14,7 +14,7 @@ Section 3.6 of the requirements sets the rules:
 
 The project owner approved the recommended answers of the
 [Phase 1 plan](https://claude.ai/artifact/AsMC93N33zYJJaTpsbdwiA) on 22 December 2026 ("Yes let's go with the
-recommended plan start", in the project thread). Pull request: PRLINK.
+recommended plan start", in the project thread). Pull request: [#68](https://github.com/Shumini/Chesson/pull/68).
 
 - Must changes:
   - NFR-I18N-02, FR-APP-02 and FR-APP-09: the beta ships in English. French, Spanish and Arabic, and the choice of
