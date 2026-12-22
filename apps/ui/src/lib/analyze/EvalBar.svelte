@@ -6,7 +6,7 @@
 <script lang="ts">
 	import type { Color } from '#lib/chess/fen.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { formatScore, shortScore, type Evaluation } from './score.ts';
+	import type { Evaluation } from './score.ts';
 
 	interface Props {
 		/** `null` until the engine has said something. */
@@ -17,7 +17,7 @@
 	let { evaluation, orientation }: Props = $props();
 
 	const percent = $derived(evaluation?.whitePercent ?? 50);
-	const isWhiteAhead = $derived((evaluation?.score.value ?? 0) >= 0);
+	const isWhiteAhead = $derived(percent >= 50);
 </script>
 
 <!-- White is at the bottom, or on the left where the bar lies above the board. The board isn't mirrored, so neither is
@@ -29,14 +29,14 @@
 	aria-valuemin={0}
 	aria-valuemax={100}
 	aria-valuenow={Math.round(percent)}
-	aria-valuetext={evaluation ? formatScore(evaluation.score) : m.engine_not_evaluated()}
+	aria-valuetext={evaluation?.text ?? m.engine_not_evaluated()}
 	data-slot="eval-bar"
 	data-flipped={orientation === 'b' || undefined}
 	data-ahead={isWhiteAhead ? 'white' : 'black'}
 >
 	<div data-slot="eval-bar-white" style:--share="{percent}%"></div>
 	{#if evaluation}
-		<span aria-hidden="true" class="text-xs font-semibold tabular-nums">{shortScore(evaluation.score)}</span>
+		<span aria-hidden="true" class="text-xs font-semibold tabular-nums">{evaluation.short}</span>
 	{/if}
 </div>
 
@@ -49,9 +49,15 @@
 		inline-size: 100%;
 		border-radius: var(--radius-sm);
 		background: var(--eval-black);
+
 		/* Black's part would melt into a dark page, and White's into a light one. */
-		outline: 1px solid var(--input);
-		outline-offset: -1px;
+		&::after {
+			position: absolute;
+			inset: 0;
+			border: 1px solid var(--input);
+			border-radius: inherit;
+			content: '';
+		}
 	}
 
 	[data-slot='eval-bar-white'] {

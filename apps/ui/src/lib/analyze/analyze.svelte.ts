@@ -13,7 +13,7 @@ import { messageOf } from '#lib/errors.ts';
 import { remembered } from '#lib/layout/remembered.svelte.ts';
 import { alternative, lastOf, movesById, type Study, type StudyMove } from './move-rows.ts';
 import { START } from './setup.svelte.ts';
-import { evaluationOf, type Evaluation } from './score.ts';
+import { evaluationOf, outcomeOf, type Evaluation } from './score.ts';
 
 export type { Analysis, Change, EngineSettings, Refusal };
 
@@ -68,7 +68,7 @@ export class Analyze {
 	readonly nothingToFind = $derived(this.threat && this.#nothingToFind);
 
 	get evaluation(): Evaluation | null {
-		return this.#evaluation;
+		return outcomeOf(this.current) ?? this.#evaluation;
 	}
 
 	/** Reads the analysis, and listens to the engine from now on. */

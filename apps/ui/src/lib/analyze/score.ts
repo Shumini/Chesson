@@ -1,6 +1,8 @@
 /** How evaluations and speeds are written. */
 
-import type { LineDto, ScoreDto as Score } from '#lib/bindings.ts';
+import type { LineDto, ScoreDto as Score, StudyMoveDto } from '#lib/bindings.ts';
+import { sideToMove } from '#lib/chess/fen.ts';
+import { RESULTS } from '#lib/library/format.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { m } from '#lib/paraglide/messages.js';
 
@@ -32,9 +34,27 @@ export const formatSpeed = (perSecond: number): string => compact.format(perSeco
 
 /** What the evaluation bar shows. */
 export interface Evaluation {
-	score: Score;
 	/** How likely White wins, from 0 to 100. */
 	whitePercent: number;
+	/** In words for a screen reader, and short for the bar. */
+	text: string;
+	short: string;
 }
 
-export const evaluationOf = (lines: readonly LineDto[]): Evaluation | null => lines[0] ?? null;
+/** What the best line says. */
+export function evaluationOf([best]: readonly LineDto[]): Evaluation | null {
+	if (!best) return null;
+	return {
+		whitePercent: best.whitePercent,
+		text: formatScore(best.score),
+		short: shortScore(best.score)
+	};
+}
+
+/** What the end of the game says, or `null` while it goes on. */
+export function outcomeOf({ status, fen }: Pick<StudyMoveDto, 'status' | 'fen'>): Evaluation | null {
+	if (status === 'ongoing') return null;
+	const result = status !== 'checkmate' ? '1/2-1/2' : sideToMove(fen) === 'b' ? '1-0' : '0-1';
+	const whitePercent = { '1-0': 100, '0-1': 0, '1/2-1/2': 50 }[result];
+	return { whitePercent, text: RESULTS[result], short: whitePercent === 50 ? '½' : RESULTS[result] };
+}

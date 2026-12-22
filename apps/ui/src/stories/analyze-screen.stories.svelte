@@ -170,7 +170,7 @@
 		// What is deleted can come back.
 		await choose('Delete from here');
 		await waitFor(() => expect(changes().at(-1)).toEqual({ kind: 'delete', id: 5 }));
-		const message = await screen.findByText('1... c5 and what followed was deleted.');
+		const message = await screen.findByText('Deleted from 1... c5 on.');
 		await userEvent.click(within(message.closest('li')!).getByRole('button', { name: 'Undo' }));
 		await waitFor(() => expect(changes().at(-1)).toEqual({ kind: 'undo' }));
 		await withoutMessages();
@@ -226,6 +226,8 @@
 		await userEvent.keyboard('{End}');
 		await expect(await canvas.findByText('Checkmate. Black wins.')).toBeVisible();
 		await expect(await canvas.findByText('The game is over in this position.')).toBeVisible();
+		await expect(canvas.getByRole('meter')).toHaveAttribute('aria-valuenow', '0');
+		await expect(canvas.getByRole('meter')).toHaveAttribute('aria-valuetext', '0–1');
 		await expect(canvas.getByRole('combobox', { name: 'Type a move' })).toBeDisabled();
 	}}
 />
@@ -282,7 +284,7 @@
 		await expect(paste(field, 'Nf3').defaultPrevented).toBe(false);
 		await expect(paste(field, GAME).defaultPrevented).toBe(true);
 		await expect(changes().at(-1)).toEqual({ kind: 'load', text: GAME });
-		await seen('The analysis on the board was replaced.');
+		await seen('Analysis replaced.');
 		await withoutMessages();
 	}}
 />
@@ -297,7 +299,7 @@
 		const canvas = within(canvasElement);
 		await expect(await canvas.findByRole('heading', { name: 'Anna Lindqvist – Marek Dvorak' })).toBeVisible();
 		await userEvent.click(canvas.getByRole('button', { name: 'Save' }));
-		await seen(/^Analysis saved/);
+		await seen('Saved among your games.');
 		await expect(canvas.getByRole('button', { name: 'Saved' })).toBeDisabled();
 		await withoutMessages();
 	}}
