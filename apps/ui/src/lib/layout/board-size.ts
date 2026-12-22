@@ -21,7 +21,6 @@ export function boardSize(
 ): number {
 	const margin = rem * (width < 600 || height < 480 ? 1 : width >= 1600 ? 2 : 1.5);
 	const gap = gapOf(rem);
-	const frame = rem / 2;
 	const isAbove = height >= width && width < 600;
 	const innerWidth = width - 2 * margin - (hasBar && !isAbove ? 2 * rem : 0);
 	const innerHeight = height - 2 * margin - (hasBar && isAbove ? rem : 0);
@@ -30,7 +29,7 @@ export function boardSize(
 			? // The screen scrolls, so the panel's part doesn't grow with the text.
 				Math.min(innerWidth, innerHeight - gap - Math.min(panelMin, 320))
 			: Math.min(innerHeight, innerWidth - gap - (chosen ?? panelMin));
-	return Math.floor((available - frame) / 8) * 8 + frame;
+	return Math.floor(available / 8) * 8;
 }
 
 export interface PanelLimits {

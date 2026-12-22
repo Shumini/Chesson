@@ -174,12 +174,12 @@
 		aria-rowcount={total + 1}
 		aria-colcount={COLUMNS.length}
 	>
-		<div role="rowgroup" class="sticky top-0 z-10 bg-background">
+		<div role="rowgroup" class="sticky top-0 z-10 bg-card">
 			<div
 				role="row"
 				aria-rowindex={1}
 				bind:offsetHeight={rowHeight}
-				class="grid h-9 pointer-coarse:h-12 grid-cols-games-narrow items-center gap-2 border-b px-4 @3xl:gap-4 @3xl:grid-cols-games"
+				class="grid h-9 pointer-coarse:h-12 grid-cols-games-narrow items-center gap-2 border-b px-4 @3xl:gap-3 @3xl:grid-cols-games"
 			>
 				{#each COLUMNS as { name, sort, wide, class: className } (name)}
 					{@const sorted = sort !== undefined && sort === list.filters.sort}
@@ -215,7 +215,7 @@
 						role="row"
 						aria-rowindex={index + 2}
 						class={[
-							'grid h-9 pointer-coarse:h-12 grid-cols-games-narrow items-center gap-2 border-b px-4 @3xl:gap-4 @3xl:grid-cols-games',
+							'grid h-9 pointer-coarse:h-12 grid-cols-games-narrow items-center gap-2 border-b px-4 @3xl:gap-3 @3xl:grid-cols-games',
 							game?.excluded && 'text-muted-foreground'
 						]}
 					>

@@ -35,7 +35,7 @@
 		await waitFor(() => expect(canvasElement.querySelectorAll('cg-board piece')).toHaveLength(32));
 		const nav = within(canvasElement).getByRole('navigation', { name: 'Main' });
 		await waitFor(() => expect(nav).toHaveAttribute('data-form', form));
-		if (form !== 'bar') await expect(nav.offsetWidth).toBe(form === 'rail' ? 64 : 256);
+		if (form !== 'bar') await expect(nav.offsetWidth).toBe(form === 'rail' ? 64 : 224);
 		const links = within(nav).getAllByRole('link');
 		await expect(links.map((link) => link.textContent.trim())).toEqual([
 			'Today',

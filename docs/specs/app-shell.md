@@ -31,10 +31,11 @@ from a phone to a large monitor. The first pull request brings the navigation. T
 
 - **Bottom bar** in windows under 600 px wide.
 - **Rail**, 64 px, or wider in a language with long words, in other windows: icons with labels, Settings at the bottom.
-- **Sidebar**, 256 px, instead of the rail where the board beside it stays as big as beside the rail, and the panel
+- **Sidebar**, 224 px, instead of the rail where the board beside it stays as big as beside the rail, and the panel
   keeps at least 320 px, or the width that the player gave it. Short windows, under 480 px tall, always have the rail.
 
 The form depends on the window only, not on the screen that is open, so it doesn't jump between screens.
+It is worked out for a board with an evaluation bar beside it, as on Analyze, which needs the most width.
 `navigation.ts` works out the board size with the same rule as `BoardScreen.svelte`. The stories compare the two.
 
 Each destination has a colour for its icon, from the art direction. Text stays ink. In high contrast, lines mark the

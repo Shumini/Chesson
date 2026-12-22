@@ -27,8 +27,8 @@ Today the analysis board uses it. Review and Train will use the same component.
 The layout follows its own box, not the device. So it works the same in any window, split screen or story.
 
 - **Landscape box: board beside the panel.**
-  - The board is `min(height, width − 24 − panel minimum)`, after margins, rounded down so the playing surface inside
-    the 4 px frame is a multiple of 8.
+  - The board is `min(height, width − 24 − panel minimum)`, after margins, rounded down to a multiple of 8. The board
+    has no frame, so the squares fill all of it.
   - The panel takes 320 to 560 px.
   - Width past that goes to the margins, so the pair stays centred.
 - **Portrait box: board on top, the panel under it.**

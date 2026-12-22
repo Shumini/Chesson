@@ -90,8 +90,8 @@
 	<EmptyScreen title={m.screen_review()} text={m.screen_review_empty()} actions={importButton} />
 {:else}
 	<!-- With large text in a small window the filters take most of it, so the screen scrolls as well. -->
-	<main class="flex size-full flex-col gap-4 overflow-y-auto pt-6 compact:gap-3">
-		<header class="flex flex-wrap items-center gap-2 px-4">
+	<main class="@container flex size-full flex-col gap-4 overflow-y-auto pt-6 compact:gap-3">
+		<header class="flex flex-wrap items-center gap-2 px-4 @xl:px-6">
 			<div class="me-auto">
 				<h1 class="text-2xl font-semibold">{m.screen_review()}</h1>
 				<p class="text-sm text-muted-foreground tabular-nums" role="status">
@@ -114,7 +114,7 @@
 			{@render importButton()}
 		</header>
 		{#if list.total === null}
-			<div class="grid gap-4 px-4" aria-hidden="true">
+			<div class="grid gap-4 px-4 @xl:px-6" aria-hidden="true">
 				{#each { length: 8 }, i (i)}
 					<Skeleton class="h-6 w-full" />
 				{/each}
@@ -125,7 +125,13 @@
 				<Button variant="outline" onclick={() => list.clearFilters()}>{m.games_clear_filters()}</Button>
 			</div>
 		{:else}
-			<GamesTable {list} {onanalyse} {onexclude} {ondelete} />
+			<!-- A card with the page's margins around it. On phones the list goes from edge to edge.
+			     It cuts off the focus ring of the list, so it shows the ring itself. -->
+			<div
+				class="flex min-h-list flex-1 flex-col overflow-hidden bg-card has-[[data-slot=scroll-area-viewport]:focus-visible]:ring-3 has-[[data-slot=scroll-area-viewport]:focus-visible]:ring-ring @xl:mx-6 @xl:mb-6 @xl:rounded-lg @xl:shadow-2"
+			>
+				<GamesTable {list} {onanalyse} {onexclude} {ondelete} />
+			</div>
 		{/if}
 	</main>
 {/if}

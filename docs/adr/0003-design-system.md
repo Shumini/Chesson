@@ -1,7 +1,7 @@
 # ADR 0003: shadcn-svelte on Bits UI, Tailwind tokens, class lint and Storybook
 
-Date: 2026-12-17. Status: accepted. Amended 2026-12-20: the token values follow the approved art direction
-(see Amendment below).
+Date: 2026-12-17. Status: accepted. Amended 2026-12-20: the token values follow the approved art direction. Amended
+2026-12-22: the board has no frame (see the amendments below).
 
 ## Context
 
@@ -78,3 +78,13 @@ tokens now follow it. The structure above is unchanged; the scales change as fol
 
 Not added yet: Source Serif 4 (decision 2), the move-quality badge colours (decision 5) and the tab colours. Their
 art decisions were settled on 22 December 2026; each arrives with the screens that use it.
+
+## Amendment, 2026-12-22: a board without a frame
+
+The board had a 4 px frame in a deep tone of its squares, with 10 px corners around square ones, on elevation 3. The
+corners didn't match, and the dark line drew more attention than the position. Now:
+
+- The squares go right to the edge. The board has 6 px corners (`rounded-sm`), a hairline in the border colour, and
+  elevation 2, the same as the panel beside it. `--board-edge` is gone.
+- Screens share one margin: 24 px, or 16 px on phones. The games list stands on a card inside it.
+- The sidebar is 224 px wide instead of 256 px, so that more windows have room for it beside the largest board.

@@ -345,13 +345,13 @@
 
 		<Separator />
 
-		<Card.Footer class="flex-wrap gap-2">
+		<Card.Footer class="flex-col items-stretch gap-3">
 			<!-- The game goes to the right in every language, as in the move list. -->
-			<div dir="ltr" class="flex flex-wrap">
+			<div dir="ltr" class="flex flex-wrap gap-1">
 				{#each STEPS as [step, action, label, Icon] (step)}
 					<Button
-						variant="ghost"
-						size="icon"
+						variant="outline"
+						class="flex-1 px-0"
 						aria-label={label}
 						title={label}
 						aria-keyshortcuts={shortcutOf(action)}
@@ -362,43 +362,7 @@
 					</Button>
 				{/each}
 			</div>
-			<div class="ms-auto flex flex-wrap">
-				<Button
-					variant="ghost"
-					size="icon"
-					aria-label={m.common_undo()}
-					title={m.common_undo()}
-					aria-keyshortcuts={shortcutOf('undo-move')}
-					disabled={!analyze.study.canUndo}
-					onclick={() => void undo()}
-				>
-					<Undo2Icon class="rtl:-scale-x-100" />
-				</Button>
-				<Button
-					variant="ghost"
-					size="icon"
-					aria-label={m.analysis_flip()}
-					title={m.analysis_flip()}
-					onclick={flip}
-				>
-					<FlipVerticalIcon />
-				</Button>
-				<Button
-					variant="ghost"
-					size="icon"
-					aria-label={m.analysis_more()}
-					title={m.analysis_more()}
-					aria-haspopup="menu"
-					aria-expanded={menuOpen}
-					onclick={(event) => {
-						menu = { id: current.id, anchor: event.currentTarget };
-						menuOpen = true;
-					}}
-				>
-					<EllipsisIcon />
-				</Button>
-			</div>
-			<div class="flex w-full flex-wrap gap-2">
+			<div class="flex flex-wrap items-center gap-2">
 				<Button variant="outline" onclick={openSetup}>{m.analysis_set_up()}</Button>
 				<Button
 					variant="outline"
@@ -408,6 +372,42 @@
 				>
 					{analyze.study.isSaved ? m.analysis_saved() : m.analysis_save()}
 				</Button>
+				<div class="ms-auto flex flex-wrap">
+					<Button
+						variant="ghost"
+						size="icon"
+						aria-label={m.common_undo()}
+						title={m.common_undo()}
+						aria-keyshortcuts={shortcutOf('undo-move')}
+						disabled={!analyze.study.canUndo}
+						onclick={() => void undo()}
+					>
+						<Undo2Icon class="rtl:-scale-x-100" />
+					</Button>
+					<Button
+						variant="ghost"
+						size="icon"
+						aria-label={m.analysis_flip()}
+						title={m.analysis_flip()}
+						onclick={flip}
+					>
+						<FlipVerticalIcon />
+					</Button>
+					<Button
+						variant="ghost"
+						size="icon"
+						aria-label={m.analysis_more()}
+						title={m.analysis_more()}
+						aria-haspopup="menu"
+						aria-expanded={menuOpen}
+						onclick={(event) => {
+							menu = { id: current.id, anchor: event.currentTarget };
+							menuOpen = true;
+						}}
+					>
+						<EllipsisIcon />
+					</Button>
+				</div>
 			</div>
 		</Card.Footer>
 	</Card.Root>
