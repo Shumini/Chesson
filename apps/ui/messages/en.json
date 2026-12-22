@@ -281,6 +281,7 @@
 	"accounts_token_refused": "Lichess no longer takes your token. Your games still come, only slower.",
 	"accounts_token_add": "Add a token",
 	"accounts_token_replace": "Replace the token",
+	"accounts_token_retry": "Try again",
 	"accounts_token_remove": "Remove the token",
 	"accounts_token_about": "Make a personal token at lichess.org/account/oauth/token, and leave all of its permissions off. Chesson keeps it in the keychain of your computer and nowhere else.",
 	"accounts_token_field": "Personal token",

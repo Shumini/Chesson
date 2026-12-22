@@ -23,6 +23,7 @@
 		"allow-remove-account",
 		"allow-remove-lichess-token",
 		"allow-restore-game",
+		"allow-retry-lichess-token",
 		"allow-set-lichess-token",
 		"allow-set-notifications",
 		"allow-set-offline",

@@ -137,7 +137,8 @@ none of Lichess's permissions, and the window says so.
   token to Rust, but never gets one back.
 - `crates/net` sends it to Lichess only. When Lichess refuses it, the request is repeated without it, and so are all
   later ones. The games still come, and the Accounts card says that the token no longer works.
-- If the keychain is locked, missing or can't be read, the card gives the reason. Syncs go on without the token.
+- If the keychain is locked, missing or can't be read, the card gives the reason, with Try again and Remove. Syncs go on
+  without the token.
 - A backup of the library has no token in it. Erasing all data (FR-DAT-06) has to delete the entry in the keychain as
   well, which is part of the slice that builds it.
 

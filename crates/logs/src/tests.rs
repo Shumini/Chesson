@@ -46,6 +46,23 @@ fn keeps_five_files_under_the_limit() {
 }
 
 #[test]
+fn a_full_file_that_is_held_is_emptied_and_the_others_stay() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut file = LogFile::open(folder.path(), 10).unwrap();
+    for line in [b"first....\n", b"second...\n"] {
+        file.write_all(line).unwrap();
+    }
+    // Nothing can be renamed to a folder that isn't empty.
+    let taken = folder.path().join("chesson.full.log");
+    fs::create_dir_all(taken.join("full")).unwrap();
+    for line in [b"third....\n", b"fourth...\n"] {
+        file.write_all(line).unwrap();
+    }
+    fs::remove_dir_all(taken).unwrap();
+    assert_eq!(all_of(folder.path()), ["first....\n", "fourth...\n"]);
+}
+
+#[test]
 fn goes_on_with_the_file_of_the_last_start() {
     let folder = tempfile::tempdir().unwrap();
     for _ in 0..3 {

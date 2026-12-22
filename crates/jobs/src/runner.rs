@@ -416,7 +416,8 @@ impl<T: Task> Jobs<T> {
             return;
         };
         match &state {
-            State::Failed(reason) => warn!(job = id, "failed: {reason}"),
+            // The reason is for the player, and may have a name in it. Whoever gives it logs it.
+            State::Failed(_) => warn!(job = id, "failed"),
             state => info!(job = id, "is {state:?}"),
         }
         if state.is_over() || matches!(state, State::Failed(_)) {
@@ -494,7 +495,10 @@ impl<T: Task> Jobs<T> {
                 cancel,
                 &mut on_progress,
             ),
-            Err(e) => Finish::Failed(e.to_string()),
+            Err(e) => {
+                warn!(job = id, "no library: {e}");
+                Finish::Failed(e.to_string())
+            }
         };
         match catch_unwind(AssertUnwindSafe(run)) {
             Ok(finish) => self.end(id, Some(report), finish),

@@ -4,7 +4,7 @@
 //! only notes that there is one, because the system may ask to unlock the keychain, and nobody should see that who
 //! never gave a token.
 
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use chesson_import::Cancel;
 use chesson_net::{Client, Request, Site, Token, TokenUse};
@@ -32,15 +32,18 @@ pub enum TokenState {
     Unreadable(String),
 }
 
-/// Why a token was not kept.
+/// Why a token was not taken.
 #[derive(Debug, thiserror::Error)]
 pub enum TokenError {
     /// Lichess doesn't take it.
     #[error("Lichess doesn't know this token. Copy the whole token, or make a new one.")]
     Unknown,
-    /// Lichess could not be asked.
+    /// Lichess could not be asked, or the player no longer wants to add it.
     #[error(transparent)]
     Online(#[from] OnlineError),
+    /// The keychain didn't take it.
+    #[error(transparent)]
+    Keychain(#[from] KeychainError),
 }
 
 /// Keeps the token for Lichess, and lets the client send it.
@@ -51,6 +54,8 @@ pub enum TokenError {
 pub struct LichessToken {
     client: Client,
     keychain: Keychain,
+    /// Held while the token changes, so that the client and the keychain have the same one in the end.
+    turn: Mutex<()>,
     /// Why the keychain could not be read.
     unreadable: Mutex<Option<String>>,
 }
@@ -61,6 +66,7 @@ impl LichessToken {
         Self {
             client,
             keychain,
+            turn: Mutex::default(),
             unreadable: Mutex::default(),
         }
     }
@@ -73,8 +79,8 @@ impl LichessToken {
         Ok(store.setting(SETTING)?.as_deref() == Some("1"))
     }
 
-    /// Notes in the library whether there is a token. Do this before [`keep`](Self::keep), and after
-    /// [`remove`](Self::remove), so that one in the keychain is never forgotten.
+    /// Notes in the library whether there is a token. Do this before [`keep`](Self::keep), so that one in the keychain is
+    /// never forgotten.
     ///
     /// # Errors
     /// Fails if the library can't be written.
@@ -82,21 +88,22 @@ impl LichessToken {
         store.set_setting(SETTING, if is_there { "1" } else { "0" })
     }
 
-    /// Gets the token from the keychain. This waits while the system asks the player to unlock it. Call it only if one
-    /// [is noted](Self::is_noted).
+    /// Gets the token from the keychain, if the client has none. This waits while the system asks the player to unlock
+    /// it. Call it only if a token [is noted](Self::is_noted).
     pub fn load(&self) {
+        let _turn = lock(&self.turn);
+        if self.client.token_use(SITE) != TokenUse::None {
+            return;
+        }
         let unreadable = match self.keychain.get(NAME) {
             Ok(token) => {
-                // The player may have given another one while the system asked.
-                if self.client.token_use(SITE) == TokenUse::None {
-                    self.client
-                        .set_token(SITE, token.as_deref().and_then(Token::new));
-                }
+                self.client
+                    .set_token(SITE, token.as_deref().and_then(Token::new));
                 None
             }
             Err(e) => Some(e.to_string()),
         };
-        self.set_unreadable(unreadable);
+        *lock(&self.unreadable) = unreadable;
     }
 
     /// How it is going with the token.
@@ -105,11 +112,8 @@ impl LichessToken {
             TokenUse::Sent => TokenState::Sent,
             TokenUse::Refused => TokenState::Refused,
             TokenUse::None => {
-                let unreadable = self.unreadable.lock();
-                let unreadable = unreadable.unwrap_or_else(PoisonError::into_inner);
-                unreadable
-                    .clone()
-                    .map_or(TokenState::None, TokenState::Unreadable)
+                let unreadable = lock(&self.unreadable).clone();
+                unreadable.map_or(TokenState::None, TokenState::Unreadable)
             }
         }
     }
@@ -136,32 +140,40 @@ impl LichessToken {
     /// Puts a token in the keychain, in place of the one before, and uses it from now on.
     ///
     /// # Errors
-    /// Fails if the keychain can't be written, and then uses the one before.
-    pub fn keep(&self, token: Token) -> Result<(), KeychainError> {
-        self.keychain.set(NAME, token.secret())?;
+    /// Fails if the keychain can't be written, or if the player cancelled while the system asked them to unlock it. Then
+    /// everything is as before.
+    pub fn keep(&self, token: Token, cancel: &Cancel) -> Result<(), TokenError> {
+        let _turn = lock(&self.turn);
+        let before = self.keychain.get(NAME)?;
+        if !cancel.is_cancelled() {
+            self.keychain.set(NAME, token.secret())?;
+        }
+        if cancel.is_cancelled() {
+            match before {
+                Some(before) => self.keychain.set(NAME, &before),
+                None => self.keychain.remove(NAME),
+            }?;
+            return Err(OnlineError::Cancelled.into());
+        }
         self.client.set_token(SITE, Some(token));
-        self.set_unreadable(None);
+        *lock(&self.unreadable) = None;
         Ok(())
     }
 
     /// Deletes the token from the keychain, and no longer uses it.
     ///
     /// # Errors
-    /// Fails if the keychain can't be written. The token is no longer used then either.
+    /// Fails if the keychain can't be written. The token is no longer used then either, but may still be there.
     pub fn remove(&self) -> Result<(), KeychainError> {
+        let _turn = lock(&self.turn);
         self.client.set_token(SITE, None);
-        let removed = self.keychain.remove(NAME);
-        self.set_unreadable(removed.as_ref().err().map(ToString::to_string));
-        removed
+        *lock(&self.unreadable) = None;
+        self.keychain.remove(NAME)
     }
+}
 
-    fn set_unreadable(&self, reason: Option<String>) {
-        let mut unreadable = self
-            .unreadable
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        *unreadable = reason;
-    }
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 #[cfg(test)]
@@ -176,6 +188,10 @@ mod tests {
             Some("Bearer lip_broken") => Reply::new(500, ""),
             Some(_) => Reply::new(401, r#"{"error": "No such token"}"#),
         })
+    }
+
+    fn keep(token: &LichessToken, text: &str) -> Result<(), TokenError> {
+        token.keep(Token::new(text).unwrap(), &Cancel::default())
     }
 
     // Verifies: FR-IMP-03
@@ -209,7 +225,7 @@ mod tests {
         };
         let first = start();
         assert_eq!(first.state(), TokenState::None);
-        first.keep(Token::new("lip_good").unwrap()).unwrap();
+        keep(&first, "lip_good").unwrap();
         assert_eq!(first.state(), TokenState::Sent);
 
         assert_eq!(start().state(), TokenState::Sent);
@@ -219,20 +235,45 @@ mod tests {
     }
 
     #[test]
-    fn a_keychain_that_is_locked_says_so() {
+    fn a_keychain_that_is_locked_says_so_and_can_be_tried_again() {
         let keychain = Keychain::in_memory();
-        let token = LichessToken::new(lichess().client(SITE), keychain.clone());
+        let client = lichess().client(SITE);
+        let start = || LichessToken::new(client.clone(), keychain.clone());
         keychain.set_broken(true);
-        token.keep(Token::new("lip_good").unwrap()).unwrap_err();
+        let token = start();
+        let failed = keep(&token, "lip_good");
+        assert!(matches!(failed, Err(TokenError::Keychain(_))));
         assert_eq!(token.state(), TokenState::None);
-        token.load();
-        assert!(matches!(token.state(), TokenState::Unreadable(_)));
 
         keychain.set_broken(false);
-        token.keep(Token::new("lip_good").unwrap()).unwrap();
+        keep(&token, "lip_good").unwrap();
+        client.set_token(SITE, None);
+        keychain.set_broken(true);
+        let token = start();
+        token.load();
+        assert!(matches!(token.state(), TokenState::Unreadable(_)));
+        keychain.set_broken(false);
+        token.load();
+        assert_eq!(token.state(), TokenState::Sent);
+
         keychain.set_broken(true);
         token.remove().unwrap_err();
-        assert!(matches!(token.state(), TokenState::Unreadable(_)));
+        assert_eq!(token.state(), TokenState::None);
+    }
+
+    #[test]
+    fn a_token_that_is_cancelled_is_not_kept() {
+        let keychain = Keychain::in_memory();
+        let token = LichessToken::new(lichess().client(SITE), keychain.clone());
+        let cancelled = Cancel::default();
+        cancelled.cancel();
+        let keep_cancelled = || token.keep(Token::new("lip_good").unwrap(), &cancelled);
+        keep_cancelled().unwrap_err();
+        assert_eq!(keychain.get(NAME), Ok(None));
+        keep(&token, "lip_first").unwrap();
+        keep_cancelled().unwrap_err();
+        assert_eq!(keychain.get(NAME).unwrap().as_deref(), Some("lip_first"));
+        assert_eq!(token.state(), TokenState::Sent);
     }
 
     #[test]

@@ -30,6 +30,7 @@
 		ondetails: (account: Account) => void;
 		oninterval: (hours: number | null) => void;
 		ontoken: () => void;
+		ontokenretry: () => void;
 		ontokenremove: () => void;
 	}
 
@@ -46,6 +47,7 @@
 		ondetails,
 		oninterval,
 		ontoken,
+		ontokenretry,
 		ontokenremove
 	}: Props = $props();
 
@@ -155,7 +157,7 @@
 		{/if}
 		<!-- Nobody else needs to know that there are tokens. -->
 		{#if token.kind !== 'none' || accounts?.some(({ site }) => site === 'lichess')}
-			<TokenSetting {token} onset={ontoken} onremove={ontokenremove} />
+			<TokenSetting {token} onset={ontoken} onretry={ontokenretry} onremove={ontokenremove} />
 		{/if}
 	</Card.Content>
 </Card.Root>

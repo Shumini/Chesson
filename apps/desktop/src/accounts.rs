@@ -16,7 +16,6 @@ use chesson_jobs::{
 };
 use chesson_net::{Client, Site};
 use chesson_online::{Filters, LichessToken, OnlineError, SyncReport, TokenError, TokenState};
-use chesson_secrets::KeychainError;
 use chesson_store::Account;
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -107,14 +106,26 @@ impl Accounts {
     }
 
     fn set_token(&self, text: &str) -> Result<(), AppError> {
-        let token = self.look_up(|cancel| self.token.check(text, cancel))?;
-        self.store.with(|store| LichessToken::note(store, true))?;
-        Ok(self.token.keep(token)?)
+        self.look_up(|cancel| {
+            let token = self.token.check(text, cancel)?;
+            let note = |is_there| self.store.with(|store| LichessToken::note(store, is_there));
+            let had_one = self.store.with(|store| LichessToken::is_noted(store))?;
+            note(true)?;
+            let kept = self.token.keep(token, cancel);
+            if kept.is_err() {
+                note(had_one)?;
+            }
+            Ok::<_, AppError>(kept?)
+        })
     }
 
     fn remove_token(&self) -> Result<(), AppError> {
-        self.token.remove()?;
-        Ok(self.store.with(|store| LichessToken::note(store, false))?)
+        let removed = self.token.remove();
+        self.store.with(|store| LichessToken::note(store, false))?;
+        removed.map_err(|e| {
+            let reason = format!("Chesson no longer uses the token, but could not delete it. {e}");
+            AppError::Keychain(reason)
+        })
     }
 
     fn add(&self, site: Site, name: &str, filters: &Filters) -> Result<AccountId, AppError> {
@@ -210,13 +221,8 @@ impl From<TokenError> for AppError {
         match e {
             TokenError::Unknown => Self::InvalidInput(e.to_string()),
             TokenError::Online(e) => e.into(),
+            TokenError::Keychain(e) => Self::Keychain(e.to_string()),
         }
-    }
-}
-
-impl From<KeychainError> for AppError {
-    fn from(e: KeychainError) -> Self {
-        Self::Keychain(e.to_string())
     }
 }
 
@@ -555,6 +561,16 @@ pub(crate) async fn set_lichess_token(
     with_accounts(&library, move |accounts| accounts.set_token(&token)).await
 }
 
+/// Tries again to read the token from the system's keychain.
+#[tauri::command]
+pub(crate) async fn retry_lichess_token(library: State<'_, Library>) -> Result<(), AppError> {
+    with_accounts(&library, |accounts| {
+        accounts.token.load();
+        Ok(())
+    })
+    .await
+}
+
 /// Deletes the token from the system's keychain.
 #[tauri::command]
 pub(crate) async fn remove_lichess_token(library: State<'_, Library>) -> Result<(), AppError> {
@@ -802,5 +818,28 @@ mod tests {
         block_on(remove_lichess_token(app.state())).unwrap();
         assert_eq!(state(&app), TokenState::None);
         assert_eq!(keychain.get("lichess-token"), Ok(None));
+
+        // Without a keychain, nothing is noted that would need one at the next start.
+        *lock(&is_revoked) = false;
+        keychain.set_broken(true);
+        let failed = block_on(set_lichess_token(app.state(), TOKEN.into()));
+        assert!(matches!(failed, Err(AppError::Keychain(_))));
+        let accounts = Arc::clone(&app.state::<Library>().accounts);
+        let is_noted = || {
+            accounts
+                .store
+                .with(|store| LichessToken::is_noted(store))
+                .unwrap()
+        };
+        assert!(!is_noted());
+        accounts
+            .store
+            .with(|store| LichessToken::note(store, true))
+            .unwrap();
+        block_on(retry_lichess_token(app.state())).unwrap();
+        assert!(matches!(state(&app), TokenState::Unreadable(_)));
+        assert!(block_on(remove_lichess_token(app.state())).is_err());
+        assert!(!is_noted());
+        assert_eq!(state(&app), TokenState::None);
     }
 }

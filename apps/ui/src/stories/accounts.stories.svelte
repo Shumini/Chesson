@@ -20,6 +20,7 @@
 		ondetails: fn(),
 		oninterval: fn(),
 		ontoken: fn(),
+		ontokenretry: fn(),
 		ontokenremove: fn()
 	};
 	const oncancel = fn();
@@ -299,6 +300,10 @@
 		token: { kind: 'unreadable', reason: 'The system’s keychain can’t be used: the collection is locked' }
 	}}
 	template={card}
+	play={async ({ canvasElement }) => {
+		await userEvent.click(within(canvasElement).getByRole('button', { name: 'Try again' }));
+		await expect(actions.ontokenretry).toHaveBeenCalled();
+	}}
 />
 
 <!-- Verifies: FR-IMP-03 -->

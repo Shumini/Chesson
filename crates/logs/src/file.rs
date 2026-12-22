@@ -33,11 +33,16 @@ impl LogFile {
 
     /// Begins a new file. The oldest one goes.
     fn rotate(&mut self) -> io::Result<()> {
+        // If something else holds the full file, which only happens on Windows, the others stay where they are.
+        let full = self.folder.join("chesson.full.log");
+        fs::rename(path(&self.folder, 0), &full)?;
         for number in (1..FILES).rev() {
-            match fs::rename(path(&self.folder, number - 1), path(&self.folder, number)) {
-                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
-                _ => {}
-            }
+            let before = match number {
+                1 => full.clone(),
+                number => path(&self.folder, number - 1),
+            };
+            // There may be fewer files yet. One that is held is replaced by a newer one later.
+            let _ = fs::rename(before, path(&self.folder, number));
         }
         self.file = append(&self.folder)?;
         self.size = self.file.metadata()?.len();
@@ -50,8 +55,9 @@ impl Write for LogFile {
     fn write(&mut self, line: &[u8]) -> io::Result<usize> {
         let length = line.len() as u64;
         if self.size > 0 && self.size + length > self.limit && self.rotate().is_err() {
-            // Something else holds a file, which only happens on Windows. The limit counts more than the old lines.
-            self.file.set_len(0)?;
+            // The limit counts more than the old lines. A file that is open for appending can't be emptied on Windows.
+            let full = path(&self.folder, 0);
+            OpenOptions::new().write(true).truncate(true).open(full)?;
             self.size = 0;
         }
         self.file.write_all(line)?;

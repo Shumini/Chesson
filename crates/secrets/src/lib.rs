@@ -124,15 +124,20 @@ impl Keychain {
 
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 mod system {
-    use keyring::{Error, v1::Entry};
+    #[cfg(target_os = "macos")]
+    use apple_native_keyring_store::keychain::Store;
+    use keyring_core::{Entry, Error, api::CredentialStoreApi};
+    #[cfg(target_os = "windows")]
+    use windows_native_keyring_store::Store;
+    #[cfg(target_os = "linux")]
+    use zbus_secret_service_keyring_store::Store;
 
     use super::{KeychainError, SERVICE};
 
+    /// Connects anew each time, so that a keychain that wasn't ready can be tried again.
     fn entry(name: &str) -> Result<Entry, KeychainError> {
-        if let Err(e) = Entry::store_status() {
-            return Err(reason(e));
-        }
-        Entry::new(SERVICE, name).map_err(|e| reason(&e))
+        let entry = Store::new().and_then(|store| store.build(SERVICE, name, None));
+        entry.map_err(|e| reason(&e))
     }
 
     fn reason(error: &Error) -> KeychainError {

@@ -40,6 +40,7 @@
 			onsync={accounts.sync}
 			oninterval={accounts.setInterval}
 			ontoken={() => (accounts.window = { kind: 'token' })}
+			ontokenretry={accounts.retryToken}
 			ontokenremove={accounts.removeToken}
 		/>
 		<DisplayCard />

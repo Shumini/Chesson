@@ -55,6 +55,7 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         accounts::sync_account,
         accounts::set_sync_interval,
         accounts::set_lichess_token,
+        accounts::retry_lichess_token,
         accounts::remove_lichess_token,
         background::watch_jobs,
         background::change_job,

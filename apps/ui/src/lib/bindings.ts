@@ -60,6 +60,8 @@ export const commands = {
 	setSyncInterval: (hours: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_sync_interval", { hours }, options),
 	/** Keeps the player's personal token for Lichess in the system's keychain, if Lichess knows it. */
 	setLichessToken: (token: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_lichess_token", { token }, options),
+	/** Tries again to read the token from the system's keychain. */
+	retryLichessToken: (options?: InvokeOptions) => __TAURI_INVOKE<null>("retry_lichess_token", undefined, options),
 	/** Deletes the token from the system's keychain. */
 	removeLichessToken: (options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_lichess_token", undefined, options),
 	/** Sends the jobs to the page, now and whenever one changes. Replaces the page that listened before. */

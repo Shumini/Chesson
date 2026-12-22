@@ -1,4 +1,4 @@
-# ADR 0020: Secrets in the system's keychain, with `keyring`
+# ADR 0020: Secrets in the system's keychain, with `keyring-core`
 
 Date: 2026-12-22. Status: accepted.
 
@@ -9,8 +9,8 @@ for sync. They may only be in the system's keychain (NFR-SEC-03, D-12).
 
 ## Decision
 
-- `crates/secrets` (`chesson-secrets`) is the only way to a secret that is kept. It uses **`keyring`** 4, which talks to
-  the login keychain on macOS, the Credential Manager on Windows and the Secret Service on Linux.
+- `crates/secrets` (`chesson-secrets`) is the only way to a secret that is kept. It uses **`keyring-core`** and
+  its stores for the login keychain on macOS, the Credential Manager on Windows and the Secret Service on Linux.
 - Without a keychain, nothing is kept and the player reads why. There is no fallback to a file.
 - The library notes only that a token exists. The keychain is opened only then, because the system may ask the player to
   unlock it.
@@ -20,11 +20,13 @@ for sync. They may only be in the system's keychain (NFR-SEC-03, D-12).
 
 - `tauri-plugin-stronghold`: an encrypted file with a password of its own, so one more password for the player.
 - An encrypted column in the library: its key would have to be kept somewhere, which is the same question again.
-- Calling each system's API ourselves: unsafe code, which the workspace forbids, for what `keyring` does already.
+- Calling each system's API ourselves: unsafe code, which the workspace forbids, for what these crates do already.
+- The `keyring` crate, which chooses the store by itself: it connects once, and if that fails, no secret can be read
+  until the app is started again. That happens when the app starts before the desktop's keychain does.
 
 ## Consequences
 
-- On Linux `keyring` brings a second version of `zbus`, because its store uses version 5 and `notify-rust` version 6.
+- The store for Linux brings a second version of `zbus`, because it uses version 5 and `notify-rust` version 6.
   That costs build time and some size, until the store moves to version 6 as well.
 - The test with the real keychain runs on Windows and macOS in CI. CI's Linux has no desktop, so there it is run by
   hand: `cargo test -p chesson-secrets -- --ignored`.

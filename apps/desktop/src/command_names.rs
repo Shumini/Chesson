@@ -33,6 +33,7 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "sync_account",
     "set_sync_interval",
     "set_lichess_token",
+    "retry_lichess_token",
     "remove_lichess_token",
     "watch_jobs",
     "change_job",

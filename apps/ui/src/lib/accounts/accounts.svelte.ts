@@ -85,6 +85,8 @@ class Accounts {
 		}
 	};
 
+	retryToken = () => this.#run(() => commands.retryLichessToken());
+
 	removeToken = () => this.#run(() => commands.removeLichessToken());
 
 	/** Gives up on a name or a token that is still being looked up. */

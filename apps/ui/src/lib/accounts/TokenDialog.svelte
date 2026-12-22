@@ -34,7 +34,7 @@
 		if (!isSaving) return;
 		isSaving = false;
 		error = problem;
-		if (problem === null) onclose();
+		if (problem === null) close();
 	}
 
 	function close() {
@@ -42,6 +42,8 @@
 			isSaving = false;
 			oncancel();
 		}
+		// The window stays in memory while it is closed, and the token shouldn't.
+		token = '';
 		onclose();
 	}
 </script>

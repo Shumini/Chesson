@@ -206,6 +206,7 @@
 			ondetails={fn()}
 			oninterval={fn()}
 			ontoken={fn()}
+			ontokenretry={fn()}
 			ontokenremove={fn()}
 		/>
 		<DisplayCard />

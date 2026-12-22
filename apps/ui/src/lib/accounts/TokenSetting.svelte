@@ -11,10 +11,12 @@
 	interface Props {
 		token: Token;
 		onset: () => void;
+		/** Reads the keychain again. */
+		onretry: () => void;
 		onremove: () => void;
 	}
 
-	let { token, onset, onremove }: Props = $props();
+	let { token, onset, onretry, onremove }: Props = $props();
 
 	const works = $derived(token.kind === 'none' || token.kind === 'sent');
 	const help = $derived.by(() => {
@@ -41,10 +43,12 @@
 		{#if token.kind !== 'none'}
 			<Button variant="outline" onclick={onremove}>{m.accounts_token_remove()}</Button>
 		{/if}
-		{#if token.kind !== 'sent'}
-			<Button variant="outline" onclick={onset}>
-				{token.kind === 'none' ? m.accounts_token_add() : m.accounts_token_replace()}
-			</Button>
+		{#if token.kind === 'none'}
+			<Button variant="outline" onclick={onset}>{m.accounts_token_add()}</Button>
+		{:else if token.kind === 'refused'}
+			<Button variant="outline" onclick={onset}>{m.accounts_token_replace()}</Button>
+		{:else if token.kind === 'unreadable'}
+			<Button variant="outline" onclick={onretry}>{m.accounts_token_retry()}</Button>
 		{/if}
 	</div>
 </div>

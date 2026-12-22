@@ -24,7 +24,7 @@ io = [
     "rustls",
     "native-tls",
     "notify",
-    "keyring",
+    "keyring-core",
 ]
 
 [workspace.metadata.crate-rules.crates]
