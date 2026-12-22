@@ -19,9 +19,9 @@ CREATE TABLE games (
     eco          TEXT,
     excluded     INTEGER NOT NULL DEFAULT 0,  -- 1: left out of statistics
     deleted_at   INTEGER,                     -- Unix time of a deletion that can still be undone
-    start_fen    TEXT    NOT NULL,
-    pgn          TEXT    NOT NULL,
     ply_count    INTEGER NOT NULL,
+    start_fen    TEXT    NOT NULL,
+    pgn          TEXT    NOT NULL,            -- long: SQLite reads all of it to get at what comes after
     imported_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 ) STRICT;
 

@@ -60,7 +60,8 @@ at once, whether the import follows or not. Settings has the same names, to add 
 own name is "You". Names are compared as in "When two games are the same".
 
 Each row has a menu: "Leave out of statistics" (or "Count in statistics") and "Delete". A deleted game leaves the list
-at once, and a message offers Undo for 10 seconds.
+at once, and a message offers Undo for 10 seconds. Deletions in quick succession share one message, which undoes all
+of them.
 
 The import window can be closed while an import runs. The button on Review then shows the progress and opens it again.
 When the import ends, the window shows the result if it is open. Otherwise a message shows it on whatever screen the
@@ -94,7 +95,8 @@ What happens to a copy of a stored game:
 ## Deleted and excluded games
 
 A deleted game is only marked, so that Undo brings back everything that belongs to it. It is removed for good when the
-next game is deleted or the app starts, but not within a minute. Importing it again in that minute brings it back.
+app starts, but not within a minute. Importing it again in that minute brings it back, and later starts afresh. A
+deleted copy never comes back while another copy of the same game is in the library.
 Statistics read the view `counted_games`, which has neither deleted nor excluded games.
 
 ## Edge cases

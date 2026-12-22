@@ -13,6 +13,7 @@
 	import { ScrollArea } from '#lib/components/ui/scroll-area/index.ts';
 	import { RESULTS, SPEEDS, formatDate, formatSource, formatTimeControl } from './format.ts';
 	import type { Game, GameList, GameSort } from './games.svelte.ts';
+	import { tick } from 'svelte';
 
 	interface Props {
 		list: GameList;
@@ -45,7 +46,7 @@
 
 	/** One menu serves every row, so that a row costs no more than its text and a button. */
 	let menuOpen = $state(false);
-	let menu = $state.raw<{ game: Game; button: HTMLElement } | null>(null);
+	let menu = $state.raw<{ game: Game; index: number; button: HTMLElement } | null>(null);
 
 	const total = $derived(list.total ?? 0);
 	const first = $derived(rowHeight > 0 ? Math.max(0, Math.floor(scrollTop / rowHeight) - MARGIN) : 0);
@@ -74,6 +75,21 @@
 		void list.filters;
 		if (viewport) viewport.scrollTop = 0;
 	});
+
+	/** Moves the keyboard to the button of this row, or of the last row if there are fewer now. */
+	function focusRow(index: number) {
+		viewport
+			?.querySelector<HTMLElement>(`[aria-rowindex="${Math.min(index, total - 1) + 2}"] button`)
+			?.focus();
+	}
+
+	$effect.pre(() => {
+		// The row with the focus goes when a game is deleted and the list gets shorter.
+		const row = document.activeElement?.closest<HTMLElement>('[aria-rowindex]');
+		if (!row || !viewport?.contains(row) || total === 0) return;
+		const index = Number(row.getAttribute('aria-rowindex')) - 2;
+		if (index >= total) void tick().then(() => focusRow(index));
+	});
 </script>
 
 {#snippet player(name: string, elo: number | null, won: boolean, me: boolean)}
@@ -85,7 +101,7 @@
 	{/if}
 {/snippet}
 
-{#snippet cells(game: Game)}
+{#snippet cells(game: Game, index: number)}
 	<span role="cell" class="truncate text-muted-foreground tabular-nums">
 		{game.playedOn ? formatDate(game.playedOn) : ''}
 	</span>
@@ -126,7 +142,7 @@
 			aria-haspopup="menu"
 			aria-expanded={menuOpen && menu?.game.id === game.id}
 			onclick={(event) => {
-				menu = { game, button: event.currentTarget };
+				menu = { game, index, button: event.currentTarget };
 				menuOpen = true;
 			}}
 		>
@@ -188,7 +204,7 @@
 						]}
 					>
 						{#if game}
-							{@render cells(game)}
+							{@render cells(game, index)}
 						{:else}
 							<span role="cell" aria-colspan={COLUMNS.length} class="col-span-full h-2 rounded-sm bg-muted">
 								<span class="sr-only">Loading</span>
@@ -203,14 +219,14 @@
 
 <DropdownMenu.Root bind:open={menuOpen}>
 	{#if menu}
-		{@const { game, button } = menu}
+		{@const { game, index, button } = menu}
 		<DropdownMenu.Content
 			class="w-auto"
 			align="end"
 			customAnchor={button}
 			onCloseAutoFocus={(event) => {
 				event.preventDefault();
-				button.focus();
+				focusRow(index);
 			}}
 		>
 			<DropdownMenu.Item onSelect={() => onexclude(game, !game.excluded)}>

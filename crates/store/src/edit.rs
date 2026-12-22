@@ -2,19 +2,19 @@
 
 use rusqlite::{Transaction, params};
 
-use crate::{Store, StoreError};
+use crate::{Store, StoreError, identity::Identity};
 
-/// How many seconds a deleted game can be brought back. The app offers that for 10 seconds (FR-APP-14). The rest is
-/// a margin for a machine that sleeps or stalls.
+/// How many seconds a deleted game is kept at least. The app offers to bring it back for 10 seconds (FR-APP-14), but
+/// the offer stays longer while the pointer rests on it or the computer sleeps.
 const KEPT_SECONDS: i64 = 60;
 
 impl Store {
-    /// Deletes a game. [`Store::restore_game`] brings it back for a short while. Returns whether there was such a game.
+    /// Deletes a game. [`Store::restore_game`] brings it back until [`Store::purge_deleted`] removes it for good.
+    /// Returns whether there was such a game.
     ///
     /// # Errors
     /// Fails on database errors.
     pub fn delete_game(&mut self, id: i64) -> Result<bool, StoreError> {
-        self.purge_deleted()?;
         let changed = self.conn.execute(
             "UPDATE games SET deleted_at = unixepoch() WHERE id = ?1 AND deleted_at IS NULL",
             [id],
@@ -33,15 +33,23 @@ impl Store {
         Ok(restored)
     }
 
-    /// Removes for good the games that were deleted too long ago to be brought back.
+    /// Removes for good the games that were deleted more than a minute ago. For when the app starts, because until it
+    /// closes it may still offer to bring one back.
     ///
     /// # Errors
     /// Fails on database errors.
     pub fn purge_deleted(&mut self) -> Result<(), StoreError> {
-        self.conn.execute(
-            "DELETE FROM games WHERE deleted_at < unixepoch() - ?1",
-            [KEPT_SECONDS],
-        )?;
+        // Deleting waits for other connections that write, even if there is nothing to delete.
+        let any = self
+            .conn
+            .prepare("SELECT 1 FROM games WHERE deleted_at < unixepoch() - ?1")?
+            .exists([KEPT_SECONDS])?;
+        if any {
+            self.conn.execute(
+                "DELETE FROM games WHERE deleted_at < unixepoch() - ?1",
+                [KEPT_SECONDS],
+            )?;
+        }
         Ok(())
     }
 
@@ -57,6 +65,24 @@ impl Store {
         )?;
         Ok(changed > 0)
     }
+}
+
+/// Removes for good the copies of a game that were deleted a while ago, so that importing it again starts afresh.
+pub(crate) fn forget_same(tx: &Transaction<'_>, game: &Identity) -> Result<(), StoreError> {
+    // Few games are deleted, but many can have the same content.
+    tx.prepare_cached(
+        "DELETE FROM games INDEXED BY games_deleted_at
+         WHERE deleted_at < unixepoch() - ?1 AND (site_id = ?2 OR content_key = ?3)",
+    )?
+    .execute(params![KEPT_SECONDS, game.site_id, game.content_key])?;
+    Ok(())
+}
+
+/// Whether a stored game is deleted and can still be brought back.
+pub(crate) fn is_deleted(tx: &Transaction<'_>, id: i64) -> Result<bool, StoreError> {
+    Ok(tx
+        .prepare_cached("SELECT 1 FROM games WHERE id = ?1 AND deleted_at IS NOT NULL")?
+        .exists([id])?)
 }
 
 /// Undoes the deletion of a game, if it was deleted.

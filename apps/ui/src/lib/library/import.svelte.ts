@@ -3,18 +3,13 @@
 import { Channel } from '@tauri-apps/api/core';
 import {
 	commands,
-	type AppError,
 	type ImportEvent_Serialize as ImportEvent,
 	type ImportStateDto_Serialize as ImportState,
 	type RegularDto as Regular
 } from '#lib/bindings.ts';
+import { messageOf } from './errors.ts';
+import { gameList } from './games.svelte.ts';
 import { hasProblems } from './report.ts';
-
-/** The message of an error that a command threw. */
-export function messageOf(e: unknown): string {
-	const appError = e as Partial<AppError>;
-	return typeof appError?.message === 'string' ? appError.message : String(e);
-}
 
 /** One for the whole app: Rust runs one import at a time and tells one page about it. */
 class Imports {
@@ -74,6 +69,7 @@ class Imports {
 	mark = (name: string, mine: boolean) =>
 		this.#run(async () => {
 			await commands.markMyName(name, mine);
+			gameList.reload();
 			if (this.state.kind === 'ready') await this.#findMine(this.state.offer.regulars);
 		});
 

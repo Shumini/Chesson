@@ -9,7 +9,7 @@ import {
 	type GameQueryDto_Serialize as GameQuery,
 	type GameSortDto as GameSort
 } from '#lib/bindings.ts';
-import { messageOf } from './import.svelte.ts';
+import { messageOf } from './errors.ts';
 
 export type { Game, GameSort };
 export type Filters = Omit<GameQuery, 'offset' | 'limit'>;
@@ -30,9 +30,12 @@ export class GameList {
 
 	#read: (query: GameQuery) => Promise<GamePage>;
 	#pages = new SvelteMap<number, Game[]>();
+	/** The pages read since the last change. The others are shown until their turn comes. */
+	#fresh = new Set<number>();
+	/** The pages are of other filters or another order. */
+	#outdated = false;
 	/** Goes up when the pages read so far no longer hold. */
 	#revision = 0;
-	#pagesRevision = 0;
 	/** The first and last row in view. */
 	#wanted: [number, number] = [0, 0];
 	#reading = false;
@@ -61,6 +64,7 @@ export class GameList {
 	change(filters: Partial<Filters>): void {
 		this.filters = { ...this.filters, ...filters };
 		this.#wanted = [0, 0];
+		this.#outdated = true;
 		this.reload();
 	}
 
@@ -76,9 +80,10 @@ export class GameList {
 		this.change({ player, speed, result });
 	}
 
-	/** Reads the games in view again, such as after an import. */
+	/** Reads the games in view again, such as after an import. They stay on screen meanwhile. */
 	reload(): void {
 		this.#revision += 1;
+		this.#fresh.clear();
 		void this.#fill();
 	}
 
@@ -95,11 +100,10 @@ export class GameList {
 					limit: PAGE_SIZE
 				});
 				if (revision !== this.#revision) continue;
-				if (this.#pagesRevision !== revision) {
-					this.#pages.clear();
-					this.#pagesRevision = revision;
-				}
+				if (this.#outdated) this.#pages.clear();
+				this.#outdated = false;
 				this.#pages.set(page, games);
+				this.#fresh.add(page);
 				this.total = total;
 				this.empty = total === 0 && !this.#filtered;
 				this.error = null;
@@ -115,9 +119,9 @@ export class GameList {
 	/** The first page in view that has to be read. */
 	#missing(): number | null {
 		const [first, last] = this.#wanted.map((row) => Math.floor(row / PAGE_SIZE)) as [number, number];
-		if (this.total === null || this.#pagesRevision !== this.#revision) return first;
+		if (this.total === null || this.#fresh.size === 0) return first;
 		for (let page = first; page <= last && page * PAGE_SIZE < this.total; page += 1) {
-			if (!this.#pages.has(page)) return page;
+			if (!this.#fresh.has(page)) return page;
 		}
 		return null;
 	}

@@ -468,7 +468,8 @@ async fn with_store<T: Send + 'static>(
             Some(store) => store,
             none => {
                 let mut opened = Store::open(path)?;
-                opened.purge_deleted()?;
+                // Whatever this can't remove now, it removes at the next start.
+                let _ = opened.purge_deleted();
                 none.insert(opened)
             }
         };

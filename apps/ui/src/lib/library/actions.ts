@@ -2,8 +2,8 @@
 
 import { toast } from 'svelte-sonner';
 import { commands } from '#lib/bindings.ts';
+import { messageOf } from './errors.ts';
 import { gameList, type Game } from './games.svelte.ts';
-import { messageOf } from './import.svelte.ts';
 
 /** How long a deletion can be undone (FR-APP-14). */
 const UNDO_MS = 10_000;
@@ -21,12 +21,29 @@ async function change(run: () => Promise<unknown>): Promise<boolean> {
 	}
 }
 
-export async function deleteGame({ id, white, black }: Game): Promise<void> {
-	if (!(await change(() => commands.deleteGame(id)))) return;
-	toast('Game deleted', {
-		description: `${white} – ${black}`,
+/** The deletions that the message on screen can undo, the latest first. */
+let deleted: Game[] = [];
+
+/** One message for all deletions, because the page shows only the latest few messages. */
+export async function deleteGame(game: Game): Promise<void> {
+	if (!(await change(() => commands.deleteGame(game.id)))) return;
+	deleted = [game, ...deleted];
+	const games = deleted;
+	const forget = () => (deleted = []);
+	const more = games.length - 1;
+	toast(more === 0 ? 'Game deleted' : `${games.length} games deleted`, {
+		id: 'deleted',
+		description: `${game.white} – ${game.black}${more === 0 ? '' : ` and ${more} more`}`,
 		duration: UNDO_MS,
-		action: { label: 'Undo', onClick: () => void change(() => commands.restoreGame(id)) }
+		onAutoClose: forget,
+		onDismiss: forget,
+		action: {
+			label: more === 0 ? 'Undo' : 'Undo all',
+			onClick: () => {
+				forget();
+				void change(() => Promise.all(games.map(({ id }) => commands.restoreGame(id))));
+			}
+		}
 	});
 }
 
