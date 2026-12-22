@@ -1,5 +1,5 @@
 ---
-requirements: [FR-APP-01, FR-APP-04, FR-APP-05, FR-APP-06, FR-APP-07, FR-APP-11, NFR-A11Y-02, NFR-A11Y-05, NFR-A11Y-06, C-9]
+requirements: [FR-APP-01, FR-APP-04, FR-APP-05, FR-APP-06, FR-APP-07, FR-APP-09, FR-APP-11, FR-ACC-06, NFR-A11Y-02, NFR-A11Y-05, NFR-A11Y-06, C-9]
 ---
 
 # App shell
@@ -13,7 +13,10 @@ from a phone to a large monitor. The first pull request brings the navigation. T
 | --- | --- | --- |
 | FR-APP-01 | Four primary items and Settings in one order; bar, rail or sidebar by the window rule; Ctrl or Cmd and 1 to 4 | `navigation.test.ts`, `app-shell.stories.svelte`, `action-center.stories.svelte` |
 | C-9 | The labelled sidebar never makes the board smaller | `app-shell.stories.svelte` |
-| NFR-A11Y-05 | Labels in the bar and the rail stop growing at 1.3 times | `app-shell.stories.svelte`, "Bottom bar, text at 200%" |
+| FR-APP-09 | Text size and density, at once and after a restart. The other settings come with their slices | `display-settings.stories.svelte`, `appearance.test.ts` |
+| FR-ACC-06 | The text starts at the system's size | `appearance.test.ts`, `text_scale.rs` |
+| FR-ACC-06, NFR-A11Y-05 | With text at 200% nothing is cut off, on any screen | `large-text.stories.svelte` with `.storybook/cut-off.ts` |
+| FR-ACC-06, NFR-A11Y-05 | Labels in the bar and the rail stop growing at 1.3 times and show large while held down | `app-shell.stories.svelte`, the two stories with text at 200% |
 | NFR-A11Y-06 | Every control is at least 28 × 28 px with a pointer and 48 × 48 px where the main pointer is a finger | `.storybook/target-size.ts`, after every story |
 | FR-APP-06 | Screens without content say what will be there | `app-shell.stories.svelte`, "Screen without content" |
 | FR-APP-04 | The palette lists every action on offer, finds it by some of its letters, and does what its button does | `action-center.stories.svelte` |
@@ -84,6 +87,23 @@ layout runs them.
 - The test measures the visible targets after every story, so a new control can't be too small without failing it. The
   stories run once more as on a touch screen. Stories tagged `pointer`, such as the divider's, don't.
 
+### Text size and density
+
+Settings has a Display card with both. They change the app at once and belong to this computer, so the webview keeps
+them, like the layout below.
+
+- **Text size**: 100, 110, 125, 150, 175 or 200%, or the same as the system. It sets the root's font size. Every size
+  of a control or a gap is in rem, so they grow with the text.
+- **The system's text size** comes from Windows' "Text size" setting and from GNOME's on Linux. The webviews enlarge the whole page by it, so the app turns that off (`text_scale.rs`) and applies the
+  size itself: otherwise both would add up. macOS has no text size for all apps, so there it is 100%. The app reads
+  it when it starts and when its window gets the focus.
+- **Density**, with a pointer only: compact makes buttons, inputs and rows of the games list 28 px, and menus and
+  cards tighter, with gaps of 12 px.
+- With large text, buttons and rows of keys wrap, windows scroll, and the list of games scrolls sideways instead of
+  squeezing the names.
+- A label of the bar or the rail that is held down for half a second shows large, once the text is more than 1.3 times
+  the normal size.
+
 ### What the app remembers
 
 - **The window**: size, place, maximized and full screen, by `tauri-plugin-window-state` when the window closes. A
@@ -108,7 +128,8 @@ board is a square that grows in steps of 8 px and is centred together with its p
   [#76](https://github.com/Shumini/Chesson/issues/76).
 - On a Mac the navigation starts below the standard title bar. Drawing it up to the window's top edge:
   [#72](https://github.com/Shumini/Chesson/issues/72).
-- A large label on a long press, and the Text size setting: [#63](https://github.com/Shumini/Chesson/issues/63).
+- Trying the system's text size on a real Windows desktop: [#79](https://github.com/Shumini/Chesson/issues/79).
+- Changing the shortcuts (FR-APP-05): [#77](https://github.com/Shumini/Chesson/issues/77).
 
 ## Plan
 

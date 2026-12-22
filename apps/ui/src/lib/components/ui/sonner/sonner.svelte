@@ -49,8 +49,14 @@
 		}
 	}
 
+	/* Its own sizes are in px, which don't follow the text size. */
+	:global([data-sonner-toast][data-styled='true']) {
+		font-size: var(--text-sm) !important;
+	}
+
 	/* Its own buttons are 24 px tall. */
 	:global([data-sonner-toast] [data-button]) {
+		font-size: var(--text-xs) !important;
 		block-size: var(--height-7) !important;
 
 		@media (pointer: coarse) {

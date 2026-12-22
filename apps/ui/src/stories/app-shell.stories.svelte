@@ -2,7 +2,7 @@
      it. Each story draws the app in a box of that window's size. -->
 <script module lang="ts">
 	import { defineMeta } from '@storybook/sveltekit';
-	import { expect, waitFor, within } from 'storybook/test';
+	import { expect, fireEvent, waitFor, within } from 'storybook/test';
 	import Chessboard from '#lib/board/Chessboard.svelte';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import BoardScreen from '#lib/layout/BoardScreen.svelte';
@@ -138,6 +138,36 @@
 		} finally {
 			document.documentElement.style.fontSize = '';
 		}
+	}}
+/>
+
+<!-- Verifies: NFR-A11Y-05, FR-ACC-06 -->
+<Story
+	name="Label held down, text at 200%"
+	args={{ width: 393, height: 852 } as Window}
+	template={app}
+	parameters={{ textSize: 200 }}
+	play={async ({ canvasElement }) => {
+		const link = within(canvasElement).getByRole('link', { name: 'Train' });
+		const large = () => canvasElement.querySelector('[data-slot="app-shell-held"]');
+		await fireEvent.pointerDown(link);
+		await waitFor(() => expect(large()).toHaveTextContent('Train'), { timeout: 2000 });
+		await expect(getComputedStyle(large()!.firstElementChild!).fontSize).toBe('64px');
+		await fireEvent.pointerUp(link);
+		await waitFor(() => expect(large()).toBeNull());
+		// A short press only follows the link.
+		await fireEvent.pointerDown(link);
+		await fireEvent.pointerUp(link);
+		await new Promise((done) => setTimeout(done, 700));
+		await expect(large()).toBeNull();
+		// Nor does the right mouse button show it, whose menu can take the event for its release.
+		await fireEvent.pointerDown(link, { button: 2 });
+		await new Promise((done) => setTimeout(done, 700));
+		await expect(large()).toBeNull();
+		// The menu of a long press on Android doesn't get in the way.
+		await fireEvent.pointerDown(link);
+		await expect(await fireEvent.contextMenu(link)).toBe(false);
+		await waitFor(() => expect(large()).not.toBeNull(), { timeout: 2000 });
 	}}
 />
 

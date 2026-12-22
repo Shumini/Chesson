@@ -412,6 +412,7 @@ dependencies = [
  "chesson-core",
  "chesson-import",
  "chesson-store",
+ "gtk",
  "serde",
  "serde_json",
  "specta",
@@ -423,6 +424,7 @@ dependencies = [
  "tauri-plugin-window-state",
  "tauri-specta",
  "tempfile",
+ "windows",
 ]
 
 [[package]]

@@ -36,6 +36,13 @@ pub(crate) struct AppInfo {
     pub(crate) starting_fen: String,
 }
 
+/// How much bigger than normal the system draws text, or nothing where it doesn't say. From then on the page applies
+/// it, not the webview. Sync, because GTK answers on the main thread only.
+#[tauri::command]
+pub(crate) fn take_over_text_scale<R: tauri::Runtime>(webview: tauri::Webview<R>) -> Option<f64> {
+    crate::text_scale::take_over(&webview)
+}
+
 #[derive(Debug, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct MoveDto {

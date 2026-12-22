@@ -396,7 +396,7 @@
 		>
 			{#if promotion}
 				<h2 id="{uid}-promotion" class="mb-3 text-sm font-semibold">Promote pawn to</h2>
-				<div class="flex gap-2">
+				<div class="flex flex-wrap gap-2">
 					{#each promotion.choices as role (role)}
 						<Button
 							variant="outline"

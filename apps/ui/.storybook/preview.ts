@@ -1,6 +1,7 @@
 import type { Decorator, Preview } from '@storybook/sveltekit';
 import '../src/app.css';
 import { remembered } from '../src/lib/layout/remembered.svelte.ts';
+import { expectNothingCutOff } from './cut-off.ts';
 import { expectTargetSizes } from './target-size.ts';
 import ThemeDecorator from './ThemeDecorator.svelte';
 
@@ -43,11 +44,16 @@ const preview: Preview = {
 	initialGlobals: { theme: initialTheme },
 	decorators: [withTheme],
 	// Each story starts like a new app. Stories that run side by side share the browser's storage.
-	beforeEach: () => {
+	beforeEach: ({ parameters }) => {
 		remembered.panel = null;
+		// `parameters: { textSize: 200 }` draws a story as with that text size in Settings, in percent.
+		document.documentElement.style.fontSize = `${(parameters.textSize as number | undefined) ?? 100}%`;
 	},
-	// Verifies: NFR-A11Y-06
-	afterEach: expectTargetSizes,
+	// Verifies: NFR-A11Y-05, NFR-A11Y-06
+	afterEach: async ({ parameters }) => {
+		await expectTargetSizes();
+		if (parameters.textSize !== undefined) await expectNothingCutOff();
+	},
 	parameters: {
 		layout: 'centered',
 		controls: { expanded: true },

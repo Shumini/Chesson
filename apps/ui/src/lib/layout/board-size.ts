@@ -20,7 +20,8 @@ export function boardSize(width: number, height: number, { rem, panelMin, chosen
 	const innerHeight = height - 2 * margin;
 	const available =
 		height >= width
-			? Math.min(innerWidth, innerHeight - gap - panelMin)
+			? // The screen scrolls, so the panel's part doesn't grow with the text.
+				Math.min(innerWidth, innerHeight - gap - Math.min(panelMin, 320))
 			: Math.min(innerHeight, innerWidth - gap - (chosen ?? panelMin));
 	return Math.floor((available - frame) / 8) * 8 + frame;
 }

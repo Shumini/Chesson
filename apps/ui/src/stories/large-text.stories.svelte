@@ -1,0 +1,259 @@
+<!-- Every screen and window with text at 200%, on the smallest phone and in the smallest desktop window. After each
+     story, `.storybook/cut-off.ts` checks that nothing is cut off. -->
+<script module lang="ts">
+	import { defineMeta } from '@storybook/sveltekit';
+	import { toast } from 'svelte-sonner';
+	import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
+	import type { GamePageDto_Serialize as GamePage } from '#lib/bindings.ts';
+	import Chessboard from '#lib/board/Chessboard.svelte';
+	import MoveInput from '#lib/board/MoveInput.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Card from '#lib/components/ui/card/index.ts';
+	import { Toaster } from '#lib/components/ui/sonner/index.ts';
+	import DisplayCard from '#lib/design/DisplayCard.svelte';
+	import BoardScreen from '#lib/layout/BoardScreen.svelte';
+	import { GameList } from '#lib/library/games.svelte.ts';
+	import GamesScreen from '#lib/library/GamesScreen.svelte';
+	import ImportDialog from '#lib/library/ImportDialog.svelte';
+	import MyNamesCard from '#lib/library/MyNamesCard.svelte';
+	import AppShell from '#lib/shell/AppShell.svelte';
+	import EmptyScreen from '#lib/shell/EmptyScreen.svelte';
+	import ActionCenterDemo from './ActionCenterDemo.svelte';
+	import { PROMOTION, START } from './chessboard-positions.ts';
+	import { animationsSettled } from './helpers.ts';
+
+	const phone = { viewport: { value: 'phone' } };
+	const tablet = { viewport: { value: 'tablet' } };
+	const desktop = { viewport: { value: 'desktop' } };
+
+	const { Story } = defineMeta({
+		title: 'Layout/Large text',
+		parameters: {
+			layout: 'fullscreen',
+			textSize: 200,
+			viewport: {
+				options: {
+					phone: { name: 'Smallest phone', styles: { width: '360px', height: '640px' } },
+					tablet: { name: 'Tablet', styles: { width: '768px', height: '1024px' } },
+					desktop: { name: 'Smallest desktop window', styles: { width: '960px', height: '640px' } }
+				}
+			}
+		}
+	});
+
+	const games = Array.from({ length: 30 }, (_, i): GamePage['games'][number] => ({
+		id: i,
+		source: 'pgn',
+		white: 'van der Berg, Willem-Alexander Johannes',
+		black: 'Anna Lindqvist',
+		whiteElo: 1500,
+		blackElo: 1480,
+		result: '1/2-1/2',
+		speed: 'classical',
+		timeControl: '40/7200:3600',
+		playedOn: '2026-12-20',
+		moves: 112,
+		mySide: 'black',
+		excluded: i === 2
+	}));
+	const read = ({ offset, limit }: { offset: number; limit: number }) =>
+		Promise.resolve({ total: games.length, games: games.slice(offset, offset + limit) });
+
+	const offer = {
+		names: ['club-2025.pgn'],
+		fileCount: 1,
+		games: 12_000,
+		regulars: [
+			{ name: 'van der Berg, Willem-Alexander Johannes', games: 7400 },
+			{ name: 'anna_l77', games: 4600 }
+		],
+		unreadable: []
+	};
+
+	async function opened(name: string) {
+		const dialog = await screen.findByRole('dialog', { name });
+		await animationsSettled(document.body);
+		return within(dialog);
+	}
+
+	async function playList({ canvasElement }: { canvasElement: HTMLElement }) {
+		// The story is in a window of that size, not only in a box.
+		await expect([360, 960]).toContain(window.innerWidth);
+		await waitFor(() => expect(canvasElement.querySelectorAll('[role="row"]').length).toBeGreaterThan(3));
+	}
+
+	async function playPalette() {
+		await userEvent.keyboard('{Control>}k{/Control}');
+		const palette = await opened('Commands');
+		// The last command can be reached.
+		await userEvent.keyboard('{End}');
+		await expect(palette.getAllByRole('option').at(-1)).toBeVisible();
+	}
+
+	async function playShortcuts() {
+		await userEvent.keyboard('?');
+		await opened('Keyboard shortcuts');
+	}
+
+	async function playPromotion({ canvasElement }: { canvasElement: HTMLElement }) {
+		const canvas = within(canvasElement);
+		canvas.getByRole('gridcell', { name: /^e7\b/ }).focus();
+		await userEvent.keyboard('{Enter}{ArrowUp}{Enter}');
+		const dialog = await canvas.findByRole('dialog', { name: 'Promote pawn to' });
+		await expect(dialog.scrollWidth).toBe(dialog.clientWidth);
+		for (const piece of within(dialog).getAllByRole('button')) {
+			await expect(piece.getBoundingClientRect().right).toBeLessThan(window.innerWidth);
+		}
+	}
+
+	async function playMessage() {
+		toast('Game deleted: van der Berg, Willem-Alexander Johannes against Anna Lindqvist', {
+			description: '1 analysis goes with it.',
+			action: { label: 'Undo', onClick: fn() }
+		});
+		const title = await screen.findByText(/^Game deleted/);
+		await animationsSettled(document.body);
+		await expect(getComputedStyle(title).fontSize).toBe('28px');
+		await expect(getComputedStyle(screen.getByRole('button', { name: 'Undo' })).fontSize).toBe('24px');
+	}
+
+	const actions = {
+		onchoose: fn(),
+		onpaste: fn(),
+		onmark: fn(),
+		onstart: fn(),
+		oncancel: fn(),
+		onclose: fn()
+	};
+</script>
+
+{#snippet empty()}
+	<div class="h-screen bg-background">
+		<AppShell path="/">
+			<EmptyScreen
+				title="Today"
+				text="Your plan for the day will be here once your own games are imported and reviewed."
+			>
+				{#snippet actions()}
+					<Button size="lg">Open the analysis board</Button>
+				{/snippet}
+			</EmptyScreen>
+		</AppShell>
+	</div>
+{/snippet}
+
+{#snippet list()}
+	<div class="h-screen bg-background">
+		<AppShell path="/review">
+			<GamesScreen
+				list={new GameList(read)}
+				importState={{ kind: 'idle' }}
+				onimport={fn()}
+				onexclude={fn()}
+				ondelete={fn()}
+			/>
+		</AppShell>
+	</div>
+{/snippet}
+
+{#snippet analysis()}
+	<div class="h-screen bg-background">
+		<AppShell path="/analyze">
+			<BoardScreen panelLabel="Game">
+				{#snippet board()}
+					<Chessboard fen={START.fen} viewOnly />
+				{/snippet}
+				{#snippet panel()}
+					<Card.Root size="sm" class="min-h-min flex-1">
+						<Card.Header><h1 class="text-xl font-semibold">Analysis board</h1></Card.Header>
+						<Card.Content><MoveInput onsubmit={() => Promise.resolve(true)} /></Card.Content>
+						<Card.Footer class="flex-wrap gap-2">
+							<Button variant="outline">Undo</Button>
+							<Button variant="outline">Copy FEN</Button>
+						</Card.Footer>
+					</Card.Root>
+				{/snippet}
+			</BoardScreen>
+		</AppShell>
+	</div>
+{/snippet}
+
+{#snippet settings()}
+	<div class="grid gap-6 bg-background p-6">
+		<DisplayCard />
+		<MyNamesCard names={['van der Berg, Willem-Alexander Johannes', 'anna_l77']} onmark={fn()} />
+	</div>
+{/snippet}
+
+{#snippet choose()}
+	<ImportDialog open state={{ kind: 'idle' }} mine={[]} {...actions} />
+{/snippet}
+
+{#snippet counted()}
+	<ImportDialog open state={{ kind: 'ready', offer }} mine={['anna_l77']} {...actions} />
+{/snippet}
+
+{#snippet importing()}
+	<ImportDialog
+		open
+		state={{
+			kind: 'importing',
+			offer,
+			totals: { read: 4500, stored: 4440, continued: 0, alreadyPresent: 45, variants: 3, broken: 12 }
+		}}
+		mine={[]}
+		{...actions}
+	/>
+{/snippet}
+
+{#snippet promotion()}
+	<Chessboard fen={PROMOTION.fen} dests={PROMOTION.dests} />
+{/snippet}
+
+{#snippet message()}
+	<Toaster duration={Number.POSITIVE_INFINITY} />
+{/snippet}
+
+{#snippet commands()}
+	<ActionCenterDemo run={fn()} />
+{/snippet}
+
+<!-- Verifies: NFR-A11Y-05, FR-ACC-06 -->
+<Story name="Empty screen, phone" globals={phone} template={empty} />
+<Story name="Empty screen, desktop" globals={desktop} template={empty} />
+<Story name="Games, phone" globals={phone} template={list} play={playList} />
+<Story name="Games, desktop" globals={desktop} template={list} play={playList} />
+<Story name="Analysis, phone" globals={phone} template={analysis} />
+<Story name="Analysis, desktop" globals={desktop} template={analysis} />
+<Story name="Settings, phone" globals={phone} template={settings} />
+<Story name="Settings, desktop" globals={desktop} template={settings} />
+<Story
+	name="Import, phone"
+	globals={phone}
+	template={choose}
+	play={async () => void (await opened('Import games'))}
+/>
+<Story
+	name="Import counted, phone"
+	globals={phone}
+	template={counted}
+	play={async () => void (await opened('Import games'))}
+/>
+<Story
+	name="Import counted, desktop"
+	globals={desktop}
+	template={counted}
+	play={async () => void (await opened('Import games'))}
+/>
+<Story
+	name="Importing, tablet"
+	globals={tablet}
+	template={importing}
+	play={async () => void (await opened('Importing games'))}
+/>
+<Story name="Promotion, phone" globals={phone} template={promotion} play={playPromotion} />
+<Story name="Message, phone" globals={phone} template={message} play={playMessage} />
+<Story name="Command palette, phone" globals={phone} template={commands} play={playPalette} />
+<Story name="Command palette, desktop" globals={desktop} template={commands} play={playPalette} />
+<Story name="Shortcuts, phone" globals={phone} template={commands} play={playShortcuts} />
+<Story name="Shortcuts, desktop" globals={desktop} template={commands} play={playShortcuts} />

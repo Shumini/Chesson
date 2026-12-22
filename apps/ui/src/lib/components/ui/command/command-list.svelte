@@ -13,7 +13,10 @@
 <CommandPrimitive.List
 	bind:ref
 	data-slot="command-list"
-	class={cn('no-scrollbar max-h-72 scroll-py-1 outline-none overflow-x-hidden overflow-y-auto', className)}
+	class={cn(
+		'no-scrollbar max-h-72 min-h-0 scroll-py-1 outline-none overflow-x-hidden overflow-y-auto',
+		className
+	)}
 	{...restProps}
 >
 	<!-- Bits UI points the input's aria-controls at the viewport; without it the combobox has none. -->

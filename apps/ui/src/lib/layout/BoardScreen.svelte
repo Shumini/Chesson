@@ -215,6 +215,8 @@
 	/* Portrait: the board on top, full width, and the panel under it. */
 	@container (orientation: portrait) {
 		[data-slot='board-screen-grid'] {
+			/* The screen scrolls, so large text doesn't have to take the board's place. */
+			--panel-min: min(var(--panel-least), 320px);
 			--board: calc(
 				round(
 						down,
@@ -224,7 +226,9 @@
 					var(--frame)
 			);
 
-			grid-template-columns: var(--board);
+			/* The panel is as wide as the board, or wider where the board is small. */
+			grid-template-columns: max(var(--board), min(var(--inner-w), var(--panel-least)));
+			justify-items: center;
 			grid-template-rows: var(--board) minmax(var(--panel-min), 1fr);
 			align-content: start;
 		}
@@ -235,6 +239,7 @@
 
 		[data-slot='board-screen-panel'] {
 			grid-area: 2 / 1;
+			inline-size: 100%;
 		}
 	}
 

@@ -1,4 +1,5 @@
 import { redirect } from '@sveltejs/kit';
+import { appearance } from '#lib/design/appearance.svelte.ts';
 import { remembered } from '#lib/layout/remembered.svelte.ts';
 import { destinationOf } from '#lib/shell/navigation.ts';
 import type { LayoutLoad } from './$types';
@@ -9,10 +10,11 @@ export const prerender = false;
 
 let started = false;
 
-/** The app starts on the screen that was open last (FR-APP-11). */
-export const load: LayoutLoad = ({ url }) => {
+/** The app starts with the player's text size, on the screen that was open last (FR-APP-09, FR-APP-11). */
+export const load: LayoutLoad = async ({ url }) => {
 	if (started) return;
 	started = true;
+	await appearance.start();
 	const last = remembered.screen ? destinationOf(remembered.screen) : undefined;
 	if (url.pathname === '/' && last && last.href !== '/') redirect(307, last.href);
 };

@@ -27,14 +27,14 @@
 			Your accounts, and the names you play under at a club or a tournament. In your games they show as “You”.
 		</Card.Description>
 	</Card.Header>
-	<Card.Content class="grid gap-4">
+	<Card.Content class="grid gap-4 compact:gap-3">
 		{#if error}
 			<p class="text-destructive" role="alert">{error}</p>
 		{/if}
 		{#if names && names.length > 0}
 			<ul class="divide-y rounded-sm border">
 				{#each names as mine (mine)}
-					<li class="flex items-center gap-2 py-1 pr-1 pl-3">
+					<li class="flex items-center gap-2 py-1 pr-1 pl-3 compact:py-0">
 						<span class="mr-auto wrap-anywhere">{mine}</span>
 						<Button
 							variant="ghost"

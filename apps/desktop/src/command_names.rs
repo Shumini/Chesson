@@ -24,4 +24,5 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "my_names",
     "which_are_mine",
     "mark_my_name",
+    "take_over_text_scale",
 ];

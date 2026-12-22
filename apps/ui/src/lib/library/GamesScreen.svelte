@@ -89,7 +89,8 @@
 		actions={importButton}
 	/>
 {:else}
-	<main class="flex size-full min-h-0 flex-col gap-4 pt-6">
+	<!-- With large text in a small window the filters take most of it, so the screen scrolls as well. -->
+	<main class="flex size-full flex-col gap-4 overflow-y-auto pt-6 compact:gap-3">
 		<header class="flex flex-wrap items-center gap-2 px-4">
 			<div class="mr-auto">
 				<h1 class="text-2xl font-semibold">Review</h1>

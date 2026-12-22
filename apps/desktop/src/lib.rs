@@ -12,6 +12,7 @@ mod devtools;
 mod library;
 #[cfg(desktop)]
 mod main_window;
+mod text_scale;
 
 use tauri_specta::{Builder, collect_commands};
 
@@ -38,6 +39,7 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         library::my_names,
         library::which_are_mine,
         library::mark_my_name,
+        commands::take_over_text_scale::<R>,
     ])
 }
 

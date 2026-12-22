@@ -11,6 +11,14 @@
 @import '@fontsource-variable/inter';
 
 @custom-variant dark (&:is(.dark *));
+/* The compact density (FR-APP-09), for pointers only: a finger always gets the touch sizes. */
+@custom-variant compact {
+	@media not (pointer: coarse) {
+		[data-density='compact'] & {
+			@slot;
+		}
+	}
+}
 
 /* `static` emits every token as a CSS variable, so hand-written and third-party CSS can use them. */
 @theme static {
@@ -60,7 +68,7 @@
 	/* Games list: date, White, Black, result, where there is room time control, moves and source, and the
 	   button for the game's actions. */
 	--width-row-action: 1.75rem; /* 28 px button at the end of a row, 48 px on touch screens */
-	--grid-template-columns-games-narrow: 6rem minmax(0, 1fr) minmax(0, 1fr) 3rem var(--width-row-action);
+	--grid-template-columns-games-narrow: 6rem minmax(3rem, 1fr) minmax(3rem, 1fr) 3rem var(--width-row-action);
 	--grid-template-columns-games: 6rem minmax(0, 1fr) minmax(0, 1fr) 3rem 8rem 3rem 4.5rem
 		calc(var(--width-row-action) + 1.5rem);
 	/*
@@ -73,6 +81,8 @@
 	--width-panel-min-short: min(15rem, 360px);
 	/* The move list never shrinks below three rows of moves (20 px lines, 4 px apart). */
 	--min-height-moves: 4.5rem;
+	/* A list never shrinks below its header and three rows. */
+	--min-height-list: 12rem;
 
 	/* Navigation (lib/shell/AppShell.svelte): its labels stop growing at 1.3 times, and the rail and the bottom bar
 	   with them. */
@@ -584,6 +594,16 @@
 
 	body {
 		@apply bg-background font-sans text-foreground antialiased;
+	}
+}
+
+/* Compact density: every control is as tall as the smallest target. */
+@media not (pointer: coarse) {
+	:root[data-density='compact'] {
+		--height-9: var(--height-7);
+		--height-10: var(--height-7);
+		--size-9: var(--size-7);
+		--size-10: var(--size-7);
 	}
 }
 

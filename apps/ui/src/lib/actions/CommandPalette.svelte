@@ -53,6 +53,7 @@
 				{#each ids as id (id)}
 					{@const { label, shortcut, keywords } = catalogue[id]}
 					<Command.Item
+						class="flex-wrap"
 						value={label}
 						{keywords}
 						disabled={!registry.enabled(id)}
