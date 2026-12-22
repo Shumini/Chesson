@@ -41,7 +41,7 @@ The layout follows its own box, not the device. So it works the same in any wind
 - **Text size.** The panel limits are in rem, so they grow with the text, but only up to 1.5 times (480 to
   840 px).
 
-Reference boards, without navigation or an eval bar, which come in later slices:
+Reference boards, without navigation or an eval bar:
 
 | Window | Board | Panel |
 | --- | --- | --- |
@@ -62,8 +62,8 @@ Reference boards, without navigation or an eval bar, which come in later slices:
 
 - The phone portrait layout: a full-width board with no frame, a 48 px move strip and the action row. Tracked in
   [#16](https://github.com/Shumini/Chesson/issues/16), Phase 3.
-- Navigation (FR-APP-01): the rail, sidebar and bottom bar come with the app shell slice in Phase 1. Its width will be
-  taken out of the box this component lays out. Tracked in [#62](https://github.com/Shumini/Chesson/issues/62).
+- Navigation (FR-APP-01): see [app-shell.md](app-shell.md). It takes its width or height out of the box this
+  component lays out.
 - The eval bar on Review and Analyze: it comes with those slices and takes 32 px from the board column.
 - A draggable divider remembered across restarts (FR-APP-11): [#64](https://github.com/Shumini/Chesson/issues/64).
 - Text size and Density in Settings (FR-APP-09), and label limits at 1.3 times (NFR-A11Y-05):
@@ -78,4 +78,4 @@ Reference boards, without navigation or an eval bar, which come in later slices:
   landmarks.
 - `apps/ui/src/app.css`: panel tokens `--width-panel-min`, `--width-panel-max` and `--width-panel-min-short`. They
   replace the fixed 3/5 board column (`board-panel`) and `--size-board`.
-- `apps/ui/src/routes/+page.svelte`: the analysis board uses `BoardScreen`.
+- `apps/ui/src/routes/analyze/+page.svelte`: the analysis board uses `BoardScreen`.
