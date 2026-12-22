@@ -3,6 +3,9 @@
 # The crates that hold the rules of chess and the scoring. `training` joins them once it exists.
 examine_globs = ["crates/chess-core/src/**/*.rs", "crates/analysis/src/**/*.rs"]
 
+# A mutant often leaves something unused. CI turns warnings into errors, and a mutant that does not compile tests nothing.
+cap_lints = true
+
 # This test of memory use reads a file of 250 MB. It takes most of the time, and finds no mutant that others miss.
 additional_cargo_test_args = ["--", "--skip", "a_hundred_thousand_games_are_read_in_little_memory"]
 
