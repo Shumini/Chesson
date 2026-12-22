@@ -1,20 +1,20 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { accounts } from '#lib/accounts/accounts.svelte.ts';
-	import AccountsCard from '#lib/accounts/AccountsCard.svelte';
+	import AccountsSetting from '#lib/accounts/AccountsSetting.svelte';
 	import DisplayCard from '#lib/design/DisplayCard.svelte';
 	import BackgroundCard from '#lib/jobs/BackgroundCard.svelte';
 	import { jobs } from '#lib/jobs/jobs.svelte.ts';
-	import MyNamesCard from '#lib/library/MyNamesCard.svelte';
-	import { myNames } from '#lib/library/names.svelte.ts';
 	import { network } from '#lib/network/network.svelte.ts';
 	import NetworkCard from '#lib/network/NetworkCard.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { profile } from '#lib/profile/profile.svelte.ts';
+	import ProfileCard from '#lib/profile/ProfileCard.svelte';
 
 	let now = $state(Date.now());
 
 	onMount(() => {
-		void myNames.load();
+		void profile.load();
 		const clock = setInterval(() => (now = Date.now()), 1000);
 		return () => clearInterval(clock);
 	});
@@ -27,24 +27,30 @@
 <main class="size-full overflow-y-auto">
 	<div class="mx-auto flex w-full max-w-xl flex-col gap-6 p-6 compact:gap-3">
 		<h1 class="text-2xl font-semibold">{m.screen_settings()}</h1>
-		<AccountsCard
-			accounts={accounts.all}
-			syncEveryHours={accounts.syncEveryHours}
-			token={accounts.token}
-			error={accounts.error}
-			{now}
-			onadd={() => (accounts.window = { kind: 'add' })}
-			onedit={(account) => (accounts.window = { kind: 'edit', account })}
-			ondetails={accounts.showDetails}
-			onremove={accounts.remove}
-			onsync={accounts.sync}
-			oninterval={accounts.setInterval}
-			ontoken={() => (accounts.window = { kind: 'token' })}
-			ontokenretry={accounts.retryToken}
-			ontokenremove={accounts.removeToken}
-		/>
+		<ProfileCard
+			profile={profile.current}
+			error={profile.error}
+			onname={profile.setName}
+			onmark={profile.mark}
+		>
+			<AccountsSetting
+				accounts={accounts.all}
+				syncEveryHours={accounts.syncEveryHours}
+				token={accounts.token}
+				error={accounts.error}
+				{now}
+				onadd={() => (accounts.window = { kind: 'add' })}
+				onedit={(account) => (accounts.window = { kind: 'edit', account })}
+				ondetails={accounts.showDetails}
+				onremove={accounts.remove}
+				onsync={accounts.sync}
+				oninterval={accounts.setInterval}
+				ontoken={() => (accounts.window = { kind: 'token' })}
+				ontokenretry={accounts.retryToken}
+				ontokenremove={accounts.removeToken}
+			/>
+		</ProfileCard>
 		<DisplayCard />
-		<MyNamesCard names={myNames.all} error={myNames.error} onmark={myNames.mark} />
 		{#if network.error}
 			<p class="text-destructive" role="alert">{network.error}</p>
 		{/if}

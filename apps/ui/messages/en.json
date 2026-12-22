@@ -258,8 +258,8 @@
 			}
 		}
 	],
-	"accounts_title": "Accounts",
-	"accounts_about": "Chesson fetches your games from Chess.com and Lichess, and then only the new ones.",
+	"accounts_title": "Chess.com and Lichess accounts",
+	"accounts_about": "Your name there is enough. Chesson fetches your games, and then only the new ones.",
 	"accounts_name_at": "{name} at {site}",
 	"accounts_add": "Add an account",
 	"accounts_edit": "Edit",
@@ -382,8 +382,14 @@
 			}
 		}
 	],
-	"names_title": "Your names",
-	"names_about": "Your accounts, and the names you play under at a club or a tournament. In your games they show as “You”.",
+	"profile_title": "Your profile",
+	"profile_about": "In your games, each of these names shows as “You”.",
+	"profile_name": "Your name",
+	"profile_save": "Save",
+	"profile_name_saved": "Your name is saved.",
+	"profile_name_stays": "“{name}” is in your profile. You can change that in Settings.",
+	"names_title": "Names at clubs and tournaments",
+	"names_about": "For games from files, if you go by another name there. For Chess.com or Lichess, add an account instead.",
 	"names_name": "Name",
 	"names_add": "Add",
 	"names_remove": "Remove {name}",

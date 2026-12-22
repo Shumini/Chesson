@@ -35,7 +35,8 @@ CREATE INDEX games_deleted_at ON games (deleted_at) WHERE deleted_at IS NOT NULL
 -- The games that statistics are made of. Every report reads this, never the table.
 CREATE VIEW counted_games AS SELECT * FROM games WHERE deleted_at IS NULL AND excluded = 0;
 
--- The names the player uses, at sites and over the board.
+-- The names the player uses besides their own, which is in kv, and those of their accounts: over the board, and at
+-- sites whose account was removed or renamed.
 CREATE TABLE my_names (
     plain TEXT PRIMARY KEY,                   -- the name as it is compared (identity.rs)
     name  TEXT NOT NULL                       -- the name as it is shown

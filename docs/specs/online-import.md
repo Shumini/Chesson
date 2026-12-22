@@ -50,7 +50,7 @@ retry it. This is the online half of UF-02.
 
 ## Flow, screens and states
 
-1. **Settings > Accounts**, and the import window, have a field for a name at Chess.com and at Lichess. The name is
+1. **Settings > Your profile**, and the import window, have a field for a name at Chess.com and at Lichess. The name is
    checked with one request: found, not found, or the site can't be reached.
 2. Before the first import the player can choose filters: time controls, rated or casual, and a date range. Variants
    are always skipped.
@@ -128,25 +128,25 @@ that reason. Turning it off lets the failed syncs go on. While it is on, the rai
 ## The token for Lichess
 
 Lichess sends anyone's games at 25 a second, and 60 a second to their owner. So a player with a Lichess account can add
-a personal token on the Accounts card. It is optional, and the row is there only with such an account. The token needs
-none of Lichess's permissions, and the window says so.
+a personal token below their accounts in Settings. It is optional, and the row is there only with such an account. The
+token needs none of Lichess's permissions, and the window says so.
 
 - Lichess is asked first whether it knows the token. Only then is it kept.
 - The token is in the system's keychain and in the memory of the running app, and nowhere else (ADR 0020). The library
   notes only that there is one, so that players without one are never asked to unlock a keychain. The page can hand a
   token to Rust, but never gets one back.
 - `crates/net` sends it to Lichess only. When Lichess refuses it, the request is repeated without it, and so are all
-  later ones. The games still come, and the Accounts card says that the token no longer works.
-- If the keychain is locked, missing or can't be read, the card gives the reason, with Try again and Remove. Syncs go on
+  later ones. The games still come, and Settings says that the token no longer works.
+- If the keychain is locked, missing or can't be read, Settings gives the reason, with Try again and Remove. Syncs go on
   without the token.
 - A backup of the library has no token in it. Erasing all data (FR-DAT-06) has to delete the entry in the keychain as
   well, which is part of the slice that builds it.
 
 On phones there is no keychain yet: [#90](https://github.com/Shumini/Chesson/issues/90).
 
-| The token on the Accounts card | Adding a token |
+| The token in Settings | Adding a token |
 | --- | --- |
-| ![The token on the Accounts card](../screenshots/settings-token-light.png) | ![Adding a token](../screenshots/token-add-light.png) |
+| ![The token in Settings](../screenshots/settings-token-light.png) | ![Adding a token](../screenshots/token-add-light.png) |
 
 ## Logs
 

@@ -740,10 +740,34 @@ fn no_such_game() -> AppError {
     AppError::InvalidInput("This game is no longer in your library.".to_owned())
 }
 
-/// The names marked as the player's.
+/// The player, besides their accounts (FR-APP-18).
+#[derive(Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ProfileDto {
+    pub(crate) name: Option<String>,
+    /// The names they play under at clubs and tournaments, in order.
+    pub(crate) other_names: Vec<String>,
+}
+
+/// The player's name and the names they play under at clubs and tournaments.
 #[tauri::command]
-pub(crate) async fn my_names(library: State<'_, Library>) -> Result<Vec<String>, AppError> {
-    with_store(&library, |store| store.my_names()).await
+pub(crate) async fn profile(library: State<'_, Library>) -> Result<ProfileDto, AppError> {
+    with_store(&library, |store| {
+        Ok(ProfileDto {
+            name: store.profile_name()?,
+            other_names: store.my_names()?,
+        })
+    })
+    .await
+}
+
+/// Changes the player's name. An empty one removes it.
+#[tauri::command]
+pub(crate) async fn set_profile_name(
+    library: State<'_, Library>,
+    name: String,
+) -> Result<(), AppError> {
+    with_store(&library, move |store| store.set_profile_name(&name)).await
 }
 
 /// Which of these names are the player's, however they are written.
@@ -759,7 +783,7 @@ pub(crate) async fn which_are_mine(
         .collect())
 }
 
-/// Marks a name as the player's, or no longer.
+/// Marks a name as the player's, or no longer. Their own name and those of their accounts stay theirs.
 #[tauri::command]
 pub(crate) async fn mark_my_name(
     library: State<'_, Library>,
@@ -962,6 +986,37 @@ mod tests {
             block_on(start_import(app.state())),
             Err(AppError::InvalidInput(_))
         ));
+    }
+
+    // Verifies: FR-APP-18
+    #[test]
+    fn the_profile_survives_a_restart() {
+        let folder = tempfile::tempdir().unwrap();
+        let start = || {
+            let app = mock_app();
+            let library = Library::new(folder.path(), Client::new(), Keychain::in_memory(), drop);
+            app.manage(library);
+            app
+        };
+        let read = |app: &tauri::App<MockRuntime>| block_on(profile(app.state())).unwrap();
+        let app = start();
+        let nobody = ProfileDto {
+            name: None,
+            other_names: Vec::new(),
+        };
+        assert_eq!(read(&app), nobody);
+        block_on(set_profile_name(app.state(), "Anna Lindqvist".into())).unwrap();
+        block_on(mark_my_name(app.state(), "A. Lindqvist".into(), true)).unwrap();
+        drop(app);
+
+        let app = start();
+        let anna = ProfileDto {
+            name: Some("Anna Lindqvist".into()),
+            other_names: vec!["A. Lindqvist".into()],
+        };
+        assert_eq!(read(&app), anna);
+        block_on(set_profile_name(app.state(), String::new())).unwrap();
+        assert_eq!(read(&app).name, None);
     }
 
     // Verifies: FR-IMP-13, NFR-REL-06

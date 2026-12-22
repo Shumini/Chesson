@@ -67,7 +67,9 @@ fn a_new_name_or_new_filters_start_the_account_afresh() {
     assert!(store.change_account(id, "Anna", "{\"b\":2}").unwrap());
     let renamed = store.account(id).unwrap().unwrap();
     assert_eq!((&*renamed.name, &*renamed.progress), ("Anna", "{}"));
-    assert!(store.my_names_set().unwrap().contains("Anna"));
+    let mine = store.my_names_set().unwrap();
+    assert!(mine.contains("Anna") && mine.contains("Ann"));
+    assert_eq!(store.my_names().unwrap(), ["Ann"], "games under it stay");
     assert!(!store.set_account_progress(&account, "{\"a\":1}").unwrap());
 
     // The name of another account is taken.

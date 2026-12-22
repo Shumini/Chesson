@@ -1,17 +1,27 @@
-/** The names the player goes by (FR-IMP-10), kept in Rust. */
+/** The player's name and the names they play under at clubs and tournaments (FR-APP-18), kept in Rust. */
 
-import { commands } from '#lib/bindings.ts';
-import { gameList } from './games.svelte.ts';
+import { toast } from 'svelte-sonner';
+import { commands, type ProfileDto_Serialize as Profile } from '#lib/bindings.ts';
 import { messageOf } from '#lib/errors.ts';
+import { gameList } from '#lib/library/games.svelte.ts';
+import { m } from '#lib/paraglide/messages.js';
 
-class MyNames {
-	/** The names, in order. `null` until they are read. */
-	all = $state.raw<string[] | null>(null);
-	/** Why the names could not be read or changed. */
+class PlayerProfile {
+	/** `null` until it is read. */
+	current = $state.raw<Profile | null>(null);
+	/** Why it could not be read or changed. */
 	error = $state<string | null>(null);
 
 	load = () => this.#run(async () => {});
 
+	setName = (name: string) =>
+		this.#run(async () => {
+			await commands.setProfileName(name);
+			gameList.reload();
+			toast.success(m.profile_name_saved());
+		});
+
+	/** Adds a name that the player goes by at a club or a tournament, or removes it. */
 	mark = (name: string, mine: boolean) =>
 		this.#run(async () => {
 			await commands.markMyName(name, mine);
@@ -22,11 +32,11 @@ class MyNames {
 		this.error = null;
 		try {
 			await change();
-			this.all = await commands.myNames();
+			this.current = await commands.profile();
 		} catch (e) {
 			this.error = messageOf(e);
 		}
 	}
 }
 
-export const myNames = new MyNames();
+export const profile = new PlayerProfile();

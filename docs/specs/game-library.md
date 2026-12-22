@@ -56,8 +56,8 @@ storage that online import, review and Today build on.
 
 The window asks "Which of these is you?" when a player is in at least 5 of the games and in one of every 5. That
 finds the owner of an export under all their names, and nobody in a collection of other people's games. A tick is kept
-at once, whether the import follows or not. Settings has the same names, to add and remove. In the list, the player's
-own name is "You". Names are compared as in "When two games are the same".
+at once, whether the import follows or not. Settings has the same names in the player's profile, to add and remove
+(`your-profile.md`). In the list, the player's own name is "You". Names are compared as in "When two games are the same".
 
 Each row has a menu: "Leave out of statistics" (or "Count in statistics") and "Delete". A deleted game leaves the list
 at once, and a message offers Undo for 10 seconds. Deletions in quick succession share one message, which undoes all

@@ -32,11 +32,13 @@ export const commands = {
 	restoreGame: (id: GameId, options?: InvokeOptions) => __TAURI_INVOKE<null>("restore_game", { id }, options),
 	/** Leaves a game out of statistics, or counts it again. */
 	excludeGame: (id: GameId, excluded: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("exclude_game", { id, excluded }, options),
-	/** The names marked as the player's. */
-	myNames: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("my_names", undefined, options),
+	/** The player's name and the names they play under at clubs and tournaments. */
+	profile: (options?: InvokeOptions) => __TAURI_INVOKE<ProfileDto_Serialize>("profile", undefined, options),
+	/** Changes the player's name. An empty one removes it. */
+	setProfileName: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_profile_name", { name }, options),
 	/** Which of these names are the player's, however they are written. */
 	whichAreMine: (names: string[], options?: InvokeOptions) => __TAURI_INVOKE<string[]>("which_are_mine", { names }, options),
-	/** Marks a name as the player's, or no longer. */
+	/** Marks a name as the player's, or no longer. Their own name and those of their accounts stay theirs. */
 	markMyName: (name: string, mine: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("mark_my_name", { name, mine }, options),
 	/**
 	 * Sends the accounts to the page, now and whenever something about them changes. Replaces the page that listened
@@ -434,6 +436,23 @@ export type PlayedDto = {
 	fenAfter: string,
 	isCheck: boolean,
 	status: StatusDto,
+};
+
+/**  The player, besides their accounts (FR-APP-18). */
+export type ProfileDto = ProfileDto_Serialize | ProfileDto_Deserialize;
+
+/**  The player, besides their accounts (FR-APP-18). */
+export type ProfileDto_Deserialize = {
+	name?: string | null,
+	/**  The names they play under at clubs and tournaments, in order. */
+	otherNames: string[],
+};
+
+/**  The player, besides their accounts (FR-APP-18). */
+export type ProfileDto_Serialize = {
+	name: string | null,
+	/**  The names they play under at clubs and tournaments, in order. */
+	otherNames: string[],
 };
 
 export type ProgressDto = {

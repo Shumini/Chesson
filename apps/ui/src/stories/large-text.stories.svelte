@@ -10,7 +10,7 @@
 	import Chessboard from '#lib/board/Chessboard.svelte';
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
 	import AccountDialog from '#lib/accounts/AccountDialog.svelte';
-	import AccountsCard from '#lib/accounts/AccountsCard.svelte';
+	import AccountsSetting from '#lib/accounts/AccountsSetting.svelte';
 	import SyncDialog from '#lib/accounts/SyncDialog.svelte';
 	import DisplayCard from '#lib/design/DisplayCard.svelte';
 	import BackgroundCard from '#lib/jobs/BackgroundCard.svelte';
@@ -19,7 +19,7 @@
 	import { GameList } from '#lib/library/games.svelte.ts';
 	import GamesScreen from '#lib/library/GamesScreen.svelte';
 	import ImportDialog from '#lib/library/ImportDialog.svelte';
-	import MyNamesCard from '#lib/library/MyNamesCard.svelte';
+	import ProfileCard from '#lib/profile/ProfileCard.svelte';
 	import AppShell from '#lib/shell/AppShell.svelte';
 	import TodayPage from '../routes/+page.svelte';
 	import AnalyzePage from '../routes/analyze/+page.svelte';
@@ -180,37 +180,45 @@
 
 {#snippet settings()}
 	<div class="grid gap-6 bg-background p-6">
-		<AccountsCard
-			accounts={[
-				{
-					id: 1,
-					site: 'chesscom',
-					name: 'WillemAlexanderVanDerBerg',
-					filters: { speeds: ['rapid', 'classical'], rated: true, from: '2026-01-01', to: null },
-					syncedAt: null,
-					sync: {
-						kind: 'failed',
-						reason: 'Chess.com can’t be read right now: it answered with error 503.',
-						report: sync
-					},
-					ended: 1
-				}
-			]}
-			syncEveryHours={6}
-			token={{ kind: 'refused' }}
-			now={0}
-			onadd={fn()}
-			onedit={fn()}
-			onremove={fn()}
-			onsync={fn()}
-			ondetails={fn()}
-			oninterval={fn()}
-			ontoken={fn()}
-			ontokenretry={fn()}
-			ontokenremove={fn()}
-		/>
+		<ProfileCard
+			profile={{
+				name: 'Willem-Alexander Johannes van der Berg',
+				otherNames: ['van der Berg, Willem-Alexander Johannes', 'W. A. J. van der Berg']
+			}}
+			onname={fn()}
+			onmark={fn()}
+		>
+			<AccountsSetting
+				accounts={[
+					{
+						id: 1,
+						site: 'chesscom',
+						name: 'WillemAlexanderVanDerBerg',
+						filters: { speeds: ['rapid', 'classical'], rated: true, from: '2026-01-01', to: null },
+						syncedAt: null,
+						sync: {
+							kind: 'failed',
+							reason: 'Chess.com can’t be read right now: it answered with error 503.',
+							report: sync
+						},
+						ended: 1
+					}
+				]}
+				syncEveryHours={6}
+				token={{ kind: 'refused' }}
+				now={0}
+				onadd={fn()}
+				onedit={fn()}
+				onremove={fn()}
+				onsync={fn()}
+				ondetails={fn()}
+				oninterval={fn()}
+				ontoken={fn()}
+				ontokenretry={fn()}
+				ontokenremove={fn()}
+			/>
+		</ProfileCard>
 		<DisplayCard />
-		<MyNamesCard names={['van der Berg, Willem-Alexander Johannes', 'anna_l77']} onmark={fn()} />
 	</div>
 {/snippet}
 
