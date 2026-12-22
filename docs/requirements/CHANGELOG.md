@@ -13,7 +13,7 @@ Section 3.6 of the requirements sets the rules:
 ## 1.1 (2026-12-22)
 
 The project owner approved the layout rules of the art direction, with the nine requirement changes they propose,
-on 22 December 2026 ("Art direction approved", in the project chat). Pull request: PR_LINK.
+on 22 December 2026 ("Art direction approved", in the project chat). Pull request: [#65](https://github.com/Shumini/Chesson/pull/65).
 
 - Must changes:
   - FR-APP-01: navigation is a bottom bar under 600 px wide, otherwise a rail, and a labelled sidebar only when
