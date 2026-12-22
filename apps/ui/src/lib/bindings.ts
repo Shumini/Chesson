@@ -24,6 +24,18 @@ export const commands = {
 	cancelImport: (options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_import", undefined, options),
 	/** A window of the games list. */
 	listGames: (query: GameQueryDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<GamePageDto_Serialize>("list_games", { query }, options),
+	/** Deletes a game. `restore_game` brings it back while the page offers to undo. */
+	deleteGame: (id: GameId, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_game", { id }, options),
+	/** Undoes `delete_game`. */
+	restoreGame: (id: GameId, options?: InvokeOptions) => __TAURI_INVOKE<null>("restore_game", { id }, options),
+	/** Leaves a game out of statistics, or counts it again. */
+	excludeGame: (id: GameId, excluded: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("exclude_game", { id, excluded }, options),
+	/** The names marked as the player's. */
+	myNames: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("my_names", undefined, options),
+	/** Which of these names are the player's, however they are written. */
+	whichAreMine: (names: string[], options?: InvokeOptions) => __TAURI_INVOKE<string[]>("which_are_mine", { names }, options),
+	/** Marks a name as the player's, or no longer. */
+	markMyName: (name: string, mine: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("mark_my_name", { name, mine }, options),
 };
 
 /** Built-in Tauri events */
@@ -98,7 +110,7 @@ export type EndDto = { kind: "finished" } | { kind: "cancelled" } | { kind: "fai
 export type GameDto = GameDto_Serialize | GameDto_Deserialize;
 
 export type GameDto_Deserialize = {
-	id: number,
+	id: GameId,
 	source: string,
 	white: string,
 	black: string,
@@ -109,10 +121,14 @@ export type GameDto_Deserialize = {
 	speed?: SpeedDto | null,
 	playedOn?: string | null,
 	moves: number,
+	/**  The side the person using the app played, if they marked one of the names as theirs. */
+	mySide?: SideDto | null,
+	/**  Statistics leave the game out. */
+	excluded: boolean,
 };
 
 export type GameDto_Serialize = {
-	id: number,
+	id: GameId,
 	source: string,
 	white: string,
 	black: string,
@@ -123,7 +139,14 @@ export type GameDto_Serialize = {
 	speed: SpeedDto | null,
 	playedOn: string | null,
 	moves: number,
+	/**  The side the person using the app played, if they marked one of the names as theirs. */
+	mySide: SideDto | null,
+	/**  Statistics leave the game out. */
+	excluded: boolean,
 };
+
+/**  The number of a game in the library. */
+export type GameId = number;
 
 export type GamePageDto = GamePageDto_Serialize | GamePageDto_Deserialize;
 
@@ -215,6 +238,8 @@ export type OfferDto = {
 	names: string[],
 	fileCount: number,
 	games: number,
+	/**  The players who may be the person using the app, the most frequent first. */
+	regulars: RegularDto[],
 	unreadable: UnreadableDto[],
 };
 
@@ -238,6 +263,11 @@ export type PlayedDto = {
 	status: StatusDto,
 };
 
+export type RegularDto = {
+	name: string,
+	games: number,
+};
+
 export type ReportDto = ReportDto_Serialize | ReportDto_Deserialize;
 
 export type ReportDto_Deserialize = {
@@ -255,6 +285,8 @@ export type ReportDto_Serialize = {
 	broken: BrokenGameDto_Serialize[],
 	unreadable: UnreadableDto[],
 };
+
+export type SideDto = "white" | "black";
 
 export type SpeedDto = "bullet" | "blitz" | "rapid" | "classical" | "daily";
 

@@ -11,6 +11,7 @@
 	import { toast } from 'svelte-sonner';
 	import type { ImportStateDto_Serialize as ImportState } from '#lib/bindings.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import { ScrollArea } from '#lib/components/ui/scroll-area/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
@@ -19,17 +20,32 @@
 	interface Props {
 		state: ImportState;
 		open: boolean;
+		/** The players in the offer who are the person using the app. */
+		mine?: string[];
 		/** Why the last request was refused. */
 		error?: string | null;
 		onchoose: (folder: boolean) => void;
 		onpaste: (text: string) => void;
+		/** Marks a player as the person using the app, or no longer. */
+		onmark: (name: string, mine: boolean) => void;
 		onstart: () => void;
 		/** Stops the count or the import, or drops the offer. */
 		oncancel: () => void;
 		onclose: () => void;
 	}
 
-	let { state: latest, open, error = null, onchoose, onpaste, onstart, oncancel, onclose }: Props = $props();
+	let {
+		state: latest,
+		open,
+		mine = [],
+		error = null,
+		onchoose,
+		onpaste,
+		onmark,
+		onstart,
+		oncancel,
+		onclose
+	}: Props = $props();
 
 	/** More broken games than this are only in the copied report. */
 	const MAX_SHOWN = 100;
@@ -166,6 +182,18 @@
 			<p class="text-xl font-semibold tabular-nums" role="status">
 				{current.offer.games === 0 ? 'No games found' : games(current.offer.games)}
 			</p>
+			{#if current.offer.regulars.length > 0}
+				<fieldset>
+					<legend class="font-medium">Which of these is you?</legend>
+					{#each current.offer.regulars as { name, games: played } (name)}
+						<label class="mt-2 flex items-center gap-2">
+							<Checkbox bind:checked={() => mine.includes(name), (checked) => onmark(name, checked)} />
+							<span class="wrap-anywhere">{name}</span>
+							<span class="ml-auto shrink-0 text-muted-foreground tabular-nums">{games(played)}</span>
+						</label>
+					{/each}
+				</fieldset>
+			{/if}
 			{#if problems.length > 0}
 				<p>{problems.length === 1 ? 'This' : 'These'} could not be opened:</p>
 				{@render problemList()}

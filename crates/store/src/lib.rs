@@ -3,9 +3,11 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+mod edit;
 mod games;
 mod identity;
 mod migrate;
+mod names;
 
 use std::{
     path::{Path, PathBuf},
@@ -18,8 +20,10 @@ use rusqlite::{
 };
 use thiserror::Error;
 
-pub use games::{GamePage, GameQuery, GameSort, GameSummary};
+pub use games::{GamePage, GameQuery, GameSort, GameSummary, Side};
 use identity::Identity;
+pub use identity::plain_name;
+pub use names::MyNames;
 
 /// How long a connection waits for another one to finish writing.
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
@@ -159,19 +163,33 @@ impl Store {
         let p = game.parsed;
         let identity = Identity::of(p);
         if let Some(id) = Self::find_same(tx, &identity)? {
+            // The player deleted this game a moment ago and now imports it again.
+            let restored = edit::restore(tx, id)?;
             if Self::continues(tx, id, p)? {
                 if let Some(finished) = Self::find_same_content(tx, &identity, Some(id))? {
                     // The whole game was stored from another copy, before anything linked it to this one.
                     tx.prepare_cached("DELETE FROM games WHERE id = ?1")?
                         .execute([id])?;
                     Self::complete(tx, finished, p, &identity)?;
-                    return Ok(Inserted::AlreadyPresent(finished));
+                    return Ok(if edit::restore(tx, finished)? {
+                        Inserted::New(finished)
+                    } else {
+                        Inserted::AlreadyPresent(finished)
+                    });
                 }
                 Self::write_game(tx, Some(id), game, &identity)?;
-                return Ok(Inserted::Continued(id));
+                return Ok(if restored {
+                    Inserted::New(id)
+                } else {
+                    Inserted::Continued(id)
+                });
             }
             Self::complete(tx, id, p, &identity)?;
-            return Ok(Inserted::AlreadyPresent(id));
+            return Ok(if restored {
+                Inserted::New(id)
+            } else {
+                Inserted::AlreadyPresent(id)
+            });
         }
         Ok(Inserted::New(Self::write_game(tx, None, game, &identity)?))
     }

@@ -18,6 +18,7 @@
 	const actions = {
 		onchoose: fn(),
 		onpaste: fn(),
+		onmark: fn(),
 		onstart: fn(),
 		oncancel: fn(),
 		onclose: fn()
@@ -27,6 +28,10 @@
 		names: ['club-2025.pgn', 'league.pgn'],
 		fileCount: 2,
 		games: 12_000,
+		regulars: [
+			{ name: 'Lindqvist, Anna', games: 7400 },
+			{ name: 'anna_l77', games: 4600 }
+		],
 		unreadable: []
 	};
 	const totals = { read: 4500, stored: 4440, continued: 0, alreadyPresent: 45, variants: 3, broken: 12 };
@@ -58,7 +63,7 @@
 </script>
 
 {#snippet dialog({ state, error }: Args)}
-	<ImportDialog open {state} {error} {...actions} />
+	<ImportDialog open {state} {error} mine={['anna_l77']} {...actions} />
 {/snippet}
 
 <!-- Verifies: FR-IMP-06 -->
@@ -103,7 +108,7 @@
 	}}
 />
 
-<!-- Verifies: FR-IMP-06 -->
+<!-- Verifies: FR-IMP-06, FR-IMP-10 -->
 <Story
 	name="Counted"
 	args={{ state: { kind: 'ready', offer } } as Args}
@@ -112,7 +117,13 @@
 		const view = await openDialog('Import games');
 		await expect(view.getByRole('status')).toHaveTextContent('12,000 games');
 		await expect(actions.onstart).not.toHaveBeenCalled();
-		await expect(view.getByRole('button', { name: 'Import 12,000 games' })).toHaveFocus();
+		const start = view.getByRole('button', { name: 'Import 12,000 games' });
+		await expect(start).toHaveFocus();
+		const you = within(view.getByRole('group', { name: 'Which of these is you?' }));
+		await expect(you.getByRole('checkbox', { name: /anna_l77/ })).toBeChecked();
+		await userEvent.click(you.getByRole('checkbox', { name: /Lindqvist, Anna/ }));
+		await expect(actions.onmark).toHaveBeenCalledWith('Lindqvist, Anna', true);
+		start.focus();
 		await userEvent.keyboard('{Enter}');
 		await expect(actions.onstart).toHaveBeenCalledOnce();
 	}}
@@ -127,6 +138,7 @@
 				names: [],
 				fileCount: 0,
 				games: 0,
+				regulars: [],
 				unreadable: [{ path: '/games/old/locked.pgn', reason: 'Permission denied' }]
 			}
 		}

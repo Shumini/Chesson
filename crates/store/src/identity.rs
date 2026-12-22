@@ -91,8 +91,8 @@ fn has_shape(text: &str, shape: &str) -> bool {
         })
 }
 
-/// A name without differences in case and spacing, and with `Last, First` as `First Last`.
-fn plain_name(name: &str) -> String {
+/// How names are compared: without case and spacing, and with `Last, First` as `First Last`.
+pub fn plain_name(name: &str) -> String {
     let name = name.to_lowercase();
     let in_order = match name.split_once(',') {
         Some((last, first)) => format!("{first} {last}"),

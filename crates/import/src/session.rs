@@ -8,7 +8,9 @@ use std::{
 
 use chesson_store::{Store, StoreError};
 
-use crate::{Cancel, End, Report, Source, Totals, Unreadable, count_games, find_pgn_files, import};
+use crate::{
+    Cancel, End, Regular, Report, Source, Totals, Unreadable, count_games, find_pgn_files, import,
+};
 
 /// What the session is doing.
 #[derive(Debug, Clone, Default)]
@@ -33,6 +35,8 @@ pub struct Offer {
     pub files: Arc<[PathBuf]>,
     /// How many games they hold.
     pub games: u64,
+    /// The players who may be the one who imports, the most frequent first.
+    pub regulars: Arc<[Regular]>,
     /// Files and folders that could not be opened.
     pub unreadable: Arc<[Unreadable]>,
 }
@@ -140,6 +144,7 @@ impl Session {
                 let offer = Offer {
                     files: files.into(),
                     games: count.games,
+                    regulars: count.regulars.into(),
                     unreadable: unreadable.into(),
                 };
                 session.change(&mut current, State::Ready(offer));

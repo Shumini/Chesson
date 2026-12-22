@@ -6,11 +6,22 @@
 <script lang="ts">
 	import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
 	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
+	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
+	import EyeOffIcon from '@lucide/svelte/icons/eye-off';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import { ScrollArea } from '#lib/components/ui/scroll-area/index.ts';
 	import { RESULTS, SPEEDS, formatDate, formatSource, formatTimeControl } from './format.ts';
 	import type { Game, GameList, GameSort } from './games.svelte.ts';
 
-	let { list }: { list: GameList } = $props();
+	interface Props {
+		list: GameList;
+		/** Leaves the game out of statistics, or counts it again. */
+		onexclude: (game: Game, excluded: boolean) => void;
+		ondelete: (game: Game) => void;
+	}
+
+	let { list, onexclude, ondelete }: Props = $props();
 
 	/** Rows drawn above and below the ones in view, so that scrolling shows no gap. */
 	const MARGIN = 10;
@@ -22,7 +33,8 @@
 		{ name: 'Result', sort: 'result' },
 		{ name: 'Time', sort: 'speed', wide: true },
 		{ name: 'Moves', wide: true },
-		{ name: 'Source', wide: true }
+		{ name: 'Source', wide: true },
+		{ name: 'Actions' }
 	];
 
 	let viewport = $state<HTMLElement | null>(null);
@@ -30,6 +42,10 @@
 	let height = $state(0);
 	/** The header is as high as a row. Its height follows the text size. */
 	let rowHeight = $state(0);
+
+	/** One menu serves every row, so that a row costs no more than its text and a button. */
+	let menuOpen = $state(false);
+	let menu = $state.raw<{ game: Game; button: HTMLElement } | null>(null);
 
 	const total = $derived(list.total ?? 0);
 	const first = $derived(rowHeight > 0 ? Math.max(0, Math.floor(scrollTop / rowHeight) - MARGIN) : 0);
@@ -60,8 +76,10 @@
 	});
 </script>
 
-{#snippet player(name: string, elo: number | null, won: boolean)}
-	<span class={['truncate', won && 'font-semibold']} title={name}>{name === '?' ? 'Unknown' : name}</span>
+{#snippet player(name: string, elo: number | null, won: boolean, me: boolean)}
+	<span class={['truncate', won && 'font-semibold']} title={name}>
+		{me ? 'You' : name === '?' ? 'Unknown' : name}
+	</span>
 	{#if elo !== null}
 		<span class="hidden shrink-0 text-muted-foreground tabular-nums @2xl:inline">{elo}</span>
 	{/if}
@@ -72,10 +90,10 @@
 		{game.playedOn ? formatDate(game.playedOn) : ''}
 	</span>
 	<span role="cell" class="flex min-w-0 items-baseline gap-2">
-		{@render player(game.white, game.whiteElo, game.result === '1-0')}
+		{@render player(game.white, game.whiteElo, game.result === '1-0', game.mySide === 'white')}
 	</span>
 	<span role="cell" class="flex min-w-0 items-baseline gap-2">
-		{@render player(game.black, game.blackElo, game.result === '0-1')}
+		{@render player(game.black, game.blackElo, game.result === '0-1', game.mySide === 'black')}
 	</span>
 	<span role="cell" class="tabular-nums">
 		{#if RESULTS[game.result]}
@@ -94,6 +112,27 @@
 	<span role="cell" class="hidden truncate text-muted-foreground @2xl:block">
 		{formatSource(game.source)}
 	</span>
+	<span role="cell" class="flex items-center justify-end gap-1">
+		{#if game.excluded}
+			<span class="hidden @2xl:inline" title="Left out of statistics">
+				<EyeOffIcon class="size-3.5 text-muted-foreground" aria-hidden="true" />
+			</span>
+			<span class="sr-only">Left out of statistics</span>
+		{/if}
+		<Button
+			variant="ghost"
+			size="icon-sm"
+			aria-label="Actions for {game.white} – {game.black}"
+			aria-haspopup="menu"
+			aria-expanded={menuOpen && menu?.game.id === game.id}
+			onclick={(event) => {
+				menu = { game, button: event.currentTarget };
+				menuOpen = true;
+			}}
+		>
+			<EllipsisIcon />
+		</Button>
+	</span>
 {/snippet}
 
 <ScrollArea bind:viewportRef={viewport} viewportLabel="Games list" class="@container min-h-0 flex-1 text-sm">
@@ -110,7 +149,12 @@
 					<div
 						role="columnheader"
 						aria-sort={sorted ? (list.filters.ascending ? 'ascending' : 'descending') : undefined}
-						class={['min-w-0', wide && 'hidden @2xl:block', name === 'Moves' && 'text-right']}
+						class={[
+							'min-w-0',
+							wide && 'hidden @2xl:block',
+							name === 'Moves' && 'text-right',
+							name === 'Actions' && 'sr-only'
+						]}
 					>
 						{#if sort}
 							<button
@@ -138,7 +182,10 @@
 					<div
 						role="row"
 						aria-rowindex={index + 2}
-						class="grid h-10 grid-cols-games-narrow items-center gap-4 border-b px-4 @2xl:grid-cols-games"
+						class={[
+							'grid h-10 grid-cols-games-narrow items-center gap-4 border-b px-4 @2xl:grid-cols-games',
+							game?.excluded && 'text-muted-foreground'
+						]}
 					>
 						{#if game}
 							{@render cells(game)}
@@ -153,3 +200,23 @@
 		</div>
 	</div>
 </ScrollArea>
+
+<DropdownMenu.Root bind:open={menuOpen}>
+	{#if menu}
+		{@const { game, button } = menu}
+		<DropdownMenu.Content
+			class="w-auto"
+			align="end"
+			customAnchor={button}
+			onCloseAutoFocus={(event) => {
+				event.preventDefault();
+				button.focus();
+			}}
+		>
+			<DropdownMenu.Item onSelect={() => onexclude(game, !game.excluded)}>
+				{game.excluded ? 'Count in statistics' : 'Leave out of statistics'}
+			</DropdownMenu.Item>
+			<DropdownMenu.Item variant="destructive" onSelect={() => ondelete(game)}>Delete</DropdownMenu.Item>
+		</DropdownMenu.Content>
+	{/if}
+</DropdownMenu.Root>

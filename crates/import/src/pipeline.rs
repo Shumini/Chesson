@@ -10,7 +10,7 @@ use chesson_store::{Inserted, NewGame, Store, StoreError};
 
 use crate::{
     BrokenGame, Cancel, Count, End, MAX_LISTED, Report, Source, Totals, Unreadable,
-    source::SourceReader,
+    regulars::Players, source::SourceReader,
 };
 
 /// A chunk is full at this many games or bytes. It is stored in one transaction and followed by a progress report.
@@ -21,8 +21,9 @@ const CHUNK_BYTES: usize = 16 * 1024 * 1024;
 /// import itself. Files that can't be read count up to the problem. `None` when cancelled.
 pub fn count_games(sources: &[Source], cancel: &Cancel) -> Option<Count> {
     let mut count = Count::default();
+    let mut players = Players::default();
     for source in sources {
-        let read = count_source(source, cancel, &mut count.games);
+        let read = count_source(source, cancel, &mut count.games, &mut players);
         if cancel.is_cancelled() {
             return None;
         }
@@ -34,12 +35,20 @@ pub fn count_games(sources: &[Source], cancel: &Cancel) -> Option<Count> {
             });
         }
     }
+    count.regulars = players.regulars(count.games);
     Some(count)
 }
 
-fn count_source(source: &Source, cancel: &Cancel, games: &mut u64) -> io::Result<()> {
+fn count_source(
+    source: &Source,
+    cancel: &Cancel,
+    games: &mut u64,
+    players: &mut Players,
+) -> io::Result<()> {
     for game in PgnGames::new(SourceReader::open(source, cancel)?) {
-        game?;
+        for name in game?.players() {
+            players.add(name);
+        }
         *games += 1;
     }
     Ok(())

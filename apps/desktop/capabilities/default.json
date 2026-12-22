@@ -6,11 +6,17 @@
 	"permissions": [
 		"allow-cancel-import",
 		"allow-choose-import-files",
+		"allow-delete-game",
+		"allow-exclude-game",
 		"allow-legal-moves",
 		"allow-list-games",
+		"allow-mark-my-name",
+		"allow-my-names",
 		"allow-offer-import-text",
 		"allow-play-move",
+		"allow-restore-game",
 		"allow-start-import",
-		"allow-watch-import"
+		"allow-watch-import",
+		"allow-which-are-mine"
 	]
 }

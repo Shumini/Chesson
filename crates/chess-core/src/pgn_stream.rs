@@ -8,7 +8,7 @@ use std::{
 
 use crate::{
     CoreError, ParsedGame,
-    pgn::parse_game,
+    pgn::{parse_game, text_of, unescape},
     pgn_lexer::{BYTE_ORDER_MARK, Lexer, Token, Word, is_whole_tag},
 };
 
@@ -42,6 +42,20 @@ impl RawGame {
             Ok(text) => parse_game(text),
             Err(e) => Err(e.clone()),
         }
+    }
+
+    /// The names in the `White` and `Black` tags, without checking the game. Leaves out names that aren't known.
+    pub fn players(&self) -> Vec<String> {
+        let text = self.text.as_deref().unwrap_or_default();
+        Lexer::new(text.as_bytes())
+            .map_while(|token| match token {
+                Token::Tag { name, value } => Some((name, value)),
+                _ => None,
+            })
+            .filter(|(name, _)| matches!(*name, b"White" | b"Black"))
+            .map(|(_, value)| unescape(&text_of(value)).trim().to_owned())
+            .filter(|player| !player.is_empty() && player != "?")
+            .collect()
     }
 }
 
@@ -398,6 +412,20 @@ fn decode(bytes: Vec<u8>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn players_are_read_without_checking_the_game() {
+        let players = |text: &str| {
+            let game = PgnGames::new(text.as_bytes()).next().unwrap().unwrap();
+            game.players()
+        };
+        assert_eq!(
+            players("[White \"A \\\"Ace\\\" B\"]\n[Black \" Bob \"]\n\n1. e9 *"),
+            ["A \"Ace\" B", "Bob"]
+        );
+        assert_eq!(players("[White \"?\"]\n[Black \"\"]\n\n1. e4 *"), [""; 0]);
+        assert_eq!(players("1. e4 *"), [""; 0]);
+    }
     use proptest::prelude::*;
 
     fn split(text: &[u8]) -> Vec<RawGame> {

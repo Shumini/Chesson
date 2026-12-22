@@ -14,7 +14,7 @@ use std::{
 
 use chesson_core::Speed;
 use chesson_import::{End, Offer, Refused, Report, Session, State as ImportState, Totals};
-use chesson_store::{GameQuery, GameSort, Store, StoreError};
+use chesson_store::{GameQuery, GameSort, Side, Store, StoreError};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::{DragDropEvent, Manager, Runtime, State, Window, WindowEvent, ipc::Channel};
@@ -33,7 +33,7 @@ const MAX_PAGE: u32 = 500;
 pub(crate) struct Library {
     path: PathBuf,
     /// Opened when first needed. An import has a connection of its own, so the list can be read meanwhile.
-    reader: Arc<Mutex<Option<Store>>>,
+    store: Arc<Mutex<Option<Store>>>,
     import: Session,
     page: Arc<Mutex<Option<Channel<ImportEvent>>>>,
 }
@@ -44,7 +44,7 @@ impl Library {
         let listener = Arc::clone(&page);
         Self {
             path: folder.join(FILE_NAME),
-            reader: Arc::default(),
+            store: Arc::default(),
             import: Session::new(move |state| tell(&listener, ImportEvent::State(state.into()))),
             page,
         }
@@ -149,7 +149,16 @@ pub(crate) struct OfferDto {
     pub(crate) names: Vec<String>,
     pub(crate) file_count: u32,
     pub(crate) games: u32,
+    /// The players who may be the person using the app, the most frequent first.
+    pub(crate) regulars: Vec<RegularDto>,
     pub(crate) unreadable: Vec<UnreadableDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RegularDto {
+    pub(crate) name: String,
+    pub(crate) games: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Type)]
@@ -225,6 +234,14 @@ impl From<&Offer> for OfferDto {
             names: names.map(|path| file_name(path)).collect(),
             file_count: count(offer.files.len() as u64),
             games: count(offer.games),
+            regulars: offer
+                .regulars
+                .iter()
+                .map(|player| RegularDto {
+                    name: player.name.clone(),
+                    games: count(player.games),
+                })
+                .collect(),
             unreadable: offer.unreadable.iter().map(Into::into).collect(),
         }
     }
@@ -342,6 +359,17 @@ pub(crate) fn cancel_import(library: State<'_, Library>) {
     library.import.cancel();
 }
 
+/// The number of a game in the library.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub(crate) struct GameId(#[specta(type = specta_typescript::Number)] pub(crate) i64);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum SideDto {
+    White,
+    Black,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum SpeedDto {
@@ -402,8 +430,7 @@ pub(crate) struct GameQueryDto {
 #[derive(Debug, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct GameDto {
-    #[specta(type = specta_typescript::Number)]
-    pub(crate) id: i64,
+    pub(crate) id: GameId,
     pub(crate) source: String,
     pub(crate) white: String,
     pub(crate) black: String,
@@ -414,6 +441,10 @@ pub(crate) struct GameDto {
     pub(crate) speed: Option<SpeedDto>,
     pub(crate) played_on: Option<String>,
     pub(crate) moves: u32,
+    /// The side the person using the app played, if they marked one of the names as theirs.
+    pub(crate) my_side: Option<SideDto>,
+    /// Statistics leave the game out.
+    pub(crate) excluded: bool,
 }
 
 #[derive(Debug, Serialize, Type)]
@@ -422,6 +453,87 @@ pub(crate) struct GamePageDto {
     /// How many games match, in and outside this window.
     pub(crate) total: u32,
     pub(crate) games: Vec<GameDto>,
+}
+
+/// Runs `work` on the library, away from the thread that draws the window. Opens the library when it is first needed.
+async fn with_store<T: Send + 'static>(
+    library: &Library,
+    work: impl FnOnce(&mut Store) -> Result<T, StoreError> + Send + 'static,
+) -> Result<T, AppError> {
+    let store = Arc::clone(&library.store);
+    let path = library.path.clone();
+    let result = run_blocking(move || {
+        let mut store = lock(&store);
+        let store = match &mut *store {
+            Some(store) => store,
+            none => {
+                let mut opened = Store::open(path)?;
+                opened.purge_deleted()?;
+                none.insert(opened)
+            }
+        };
+        work(store)
+    })
+    .await?;
+    Ok(result?)
+}
+
+/// Deletes a game. `restore_game` brings it back while the page offers to undo.
+#[tauri::command]
+pub(crate) async fn delete_game(library: State<'_, Library>, id: GameId) -> Result<(), AppError> {
+    let found = with_store(&library, move |store| store.delete_game(id.0)).await?;
+    found.then_some(()).ok_or_else(no_such_game)
+}
+
+/// Undoes `delete_game`.
+#[tauri::command]
+pub(crate) async fn restore_game(library: State<'_, Library>, id: GameId) -> Result<(), AppError> {
+    let found = with_store(&library, move |store| store.restore_game(id.0)).await?;
+    found.then_some(()).ok_or_else(no_such_game)
+}
+
+/// Leaves a game out of statistics, or counts it again.
+#[tauri::command]
+pub(crate) async fn exclude_game(
+    library: State<'_, Library>,
+    id: GameId,
+    excluded: bool,
+) -> Result<(), AppError> {
+    let found = with_store(&library, move |store| store.exclude_game(id.0, excluded)).await?;
+    found.then_some(()).ok_or_else(no_such_game)
+}
+
+fn no_such_game() -> AppError {
+    AppError::InvalidInput("This game is no longer in your library.".to_owned())
+}
+
+/// The names marked as the player's.
+#[tauri::command]
+pub(crate) async fn my_names(library: State<'_, Library>) -> Result<Vec<String>, AppError> {
+    with_store(&library, |store| store.my_names()).await
+}
+
+/// Which of these names are the player's, however they are written.
+#[tauri::command]
+pub(crate) async fn which_are_mine(
+    library: State<'_, Library>,
+    names: Vec<String>,
+) -> Result<Vec<String>, AppError> {
+    let mine = with_store(&library, |store| store.my_names_set()).await?;
+    Ok(names
+        .into_iter()
+        .filter(|name| mine.contains(name))
+        .collect())
+}
+
+/// Marks a name as the player's, or no longer.
+#[tauri::command]
+pub(crate) async fn mark_my_name(
+    library: State<'_, Library>,
+    name: String,
+    mine: bool,
+) -> Result<(), AppError> {
+    with_store(&library, move |store| store.mark_my_name(&name, mine)).await
 }
 
 /// A window of the games list.
@@ -445,24 +557,14 @@ pub(crate) async fn list_games(
         offset: query.offset,
         limit: query.limit.min(MAX_PAGE),
     };
-    let reader = Arc::clone(&library.reader);
-    let path = library.path.clone();
-    let page = run_blocking(move || {
-        let mut reader = lock(&reader);
-        let store = match &*reader {
-            Some(store) => store,
-            None => reader.insert(Store::open(path)?),
-        };
-        store.games(&query)
-    })
-    .await??;
+    let page = with_store(&library, move |store| store.games(&query)).await?;
     Ok(GamePageDto {
         total: page.total,
         games: page
             .games
             .into_iter()
             .map(|game| GameDto {
-                id: game.id,
+                id: GameId(game.id),
                 source: game.source,
                 white: game.white,
                 black: game.black,
@@ -474,6 +576,11 @@ pub(crate) async fn list_games(
                 played_on: game.played_on,
                 // A move is both players' turns, as in the PGN.
                 moves: u32::try_from(game.ply_count).unwrap_or(0).div_ceil(2),
+                my_side: game.my_side.map(|side| match side {
+                    Side::White => SideDto::White,
+                    Side::Black => SideDto::Black,
+                }),
+                excluded: game.excluded,
             })
             .collect(),
     })
@@ -538,7 +645,7 @@ mod tests {
         .unwrap();
         app.state::<Library>().drop_files(vec![file]);
         let offer = json!({
-            "names": ["club.pgn"], "fileCount": 1, "games": 2, "unreadable": []
+            "names": ["club.pgn"], "fileCount": 1, "games": 2, "regulars": [], "unreadable": []
         });
         assert_eq!(wait_for(&events, "ready")["offer"], offer);
         start_import(app.state()).unwrap();
@@ -562,6 +669,37 @@ mod tests {
         };
         let page = block_on(list_games(app.state(), query)).unwrap();
         assert_eq!((page.total, page.games[0].moves), (1, 2));
+
+        block_on(mark_my_name(app.state(), "ANNA".into(), true)).unwrap();
+        let mine = block_on(which_are_mine(
+            app.state(),
+            vec!["Bob".into(), "Anna".into()],
+        ));
+        assert_eq!(mine.unwrap(), ["Anna"]);
+        let game = |app: &tauri::App<MockRuntime>| {
+            let mut page = block_on(list_games(app.state(), everything())).unwrap();
+            page.games.pop()
+        };
+        let listed = game(&app).unwrap();
+        assert_eq!(listed.my_side, Some(SideDto::White));
+        block_on(delete_game(app.state(), listed.id)).unwrap();
+        assert!(game(&app).is_none());
+        assert!(block_on(delete_game(app.state(), listed.id)).is_err());
+        block_on(restore_game(app.state(), listed.id)).unwrap();
+        block_on(exclude_game(app.state(), listed.id, true)).unwrap();
+        assert!(game(&app).unwrap().excluded);
+    }
+
+    fn everything() -> GameQueryDto {
+        GameQueryDto {
+            player: String::new(),
+            speed: None,
+            result: None,
+            sort: GameSortDto::Date,
+            ascending: false,
+            offset: 0,
+            limit: 10,
+        }
     }
 
     #[test]

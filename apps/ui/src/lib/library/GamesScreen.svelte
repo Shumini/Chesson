@@ -11,7 +11,7 @@
 	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
 	import EmptyScreen from '#lib/shell/EmptyScreen.svelte';
 	import { RESULTS, SPEEDS } from './format.ts';
-	import type { GameList } from './games.svelte.ts';
+	import type { Game, GameList } from './games.svelte.ts';
 	import GamesTable from './GamesTable.svelte';
 	import { games } from './report.ts';
 
@@ -20,9 +20,12 @@
 		importState: ImportState;
 		/** Opens the import window. */
 		onimport: () => void;
+		/** Leaves a game out of statistics, or counts it again. */
+		onexclude: (game: Game, excluded: boolean) => void;
+		ondelete: (game: Game) => void;
 	}
 
-	let { list, importState, onimport }: Props = $props();
+	let { list, importState, onimport, onexclude, ondelete }: Props = $props();
 
 	$effect(() => list.show(0, 0));
 
@@ -119,7 +122,7 @@
 				<Button variant="outline" onclick={() => list.clearFilters()}>Clear filters</Button>
 			</div>
 		{:else}
-			<GamesTable {list} />
+			<GamesTable {list} {onexclude} {ondelete} />
 		{/if}
 	</main>
 {/if}

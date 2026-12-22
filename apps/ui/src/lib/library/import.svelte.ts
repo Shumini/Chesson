@@ -5,7 +5,8 @@ import {
 	commands,
 	type AppError,
 	type ImportEvent_Serialize as ImportEvent,
-	type ImportStateDto_Serialize as ImportState
+	type ImportStateDto_Serialize as ImportState,
+	type RegularDto as Regular
 } from '#lib/bindings.ts';
 import { hasProblems } from './report.ts';
 
@@ -23,6 +24,8 @@ class Imports {
 	dragging = $state(false);
 	/** The import window is open. An import goes on when it is closed. */
 	open = $state(false);
+	/** The players in the offer who are the person using the app. */
+	mine = $state.raw<string[]>([]);
 	/** Why the last request was refused. */
 	error = $state<string | null>(null);
 
@@ -43,7 +46,11 @@ class Imports {
 							const before = this.state.kind;
 							this.state = event.data;
 							// Dropped files open the window by themselves.
-							if (event.data.kind === 'counting') this.open = true;
+							if (event.data.kind === 'counting') {
+								this.open = true;
+								this.mine = [];
+							}
+							if (event.data.kind === 'ready') void this.#findMine(event.data.offer.regulars);
 							if (event.data.kind === 'done' && before === 'importing' && !this.open) onFinished(event.data);
 						}
 					}
@@ -62,6 +69,20 @@ class Imports {
 	paste = (text: string) => this.#run(() => commands.offerImportText(text));
 	start = () => this.#run(() => commands.startImport());
 	cancel = () => this.#run(() => commands.cancelImport());
+
+	/** Marks a player in the offer as the person using the app, or no longer. */
+	mark = (name: string, mine: boolean) =>
+		this.#run(async () => {
+			await commands.markMyName(name, mine);
+			if (this.state.kind === 'ready') await this.#findMine(this.state.offer.regulars);
+		});
+
+	async #findMine(regulars: Regular[]): Promise<void> {
+		if (regulars.length === 0) return;
+		await this.#run(async () => {
+			this.mine = await commands.whichAreMine(regulars.map(({ name }) => name));
+		});
+	}
 
 	/** Closes the window. A running import goes on; anything else is dropped. */
 	close = () => {

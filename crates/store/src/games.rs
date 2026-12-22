@@ -6,6 +6,16 @@ use serde::Serialize;
 
 use crate::{Store, StoreError};
 
+/// A player's side.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Side {
+    /// The white pieces.
+    White,
+    /// The black pieces.
+    Black,
+}
+
 /// One row of the games list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -33,6 +43,10 @@ pub struct GameSummary {
     pub played_on: Option<String>,
     /// Half-moves in the main line.
     pub ply_count: i64,
+    /// The side the person using the app played, by the names they marked as theirs.
+    pub my_side: Option<Side>,
+    /// Whether statistics leave the game out.
+    pub excluded: bool,
 }
 
 /// What the games list is sorted by. Games that are equal in it, or lack it, go newest import first. Those that lack
@@ -86,7 +100,7 @@ impl Store {
     /// # Errors
     /// Fails on database errors.
     pub fn games(&self, query: &GameQuery) -> Result<GamePage, StoreError> {
-        let mut filters = vec!["1"];
+        let mut filters = vec!["deleted_at IS NULL"];
         let mut values: Vec<&dyn ToSql> = Vec::new();
         let player = query.player.trim();
         if !player.is_empty() {
@@ -122,17 +136,27 @@ impl Store {
             ),
         };
         values.extend([&query.limit as &dyn ToSql, &query.offset]);
+        let mine = self.my_names_set()?;
         let mut rows = self.conn.prepare_cached(&format!(
-            "SELECT id, source, white, black, white_elo, black_elo, result, time_control, speed, played_on, ply_count
+            "SELECT id, source, white, black, white_elo, black_elo, result, time_control, speed, played_on, ply_count, excluded
              FROM games WHERE {filter} ORDER BY {order}, id DESC LIMIT ? OFFSET ?"
         ))?;
         let games = rows
             .query_map(params_from_iter(&values), |row| {
+                let white: String = row.get(2)?;
+                let black: String = row.get(3)?;
                 Ok(GameSummary {
                     id: row.get(0)?,
                     source: row.get(1)?,
-                    white: row.get(2)?,
-                    black: row.get(3)?,
+                    my_side: if mine.contains(&white) {
+                        Some(Side::White)
+                    } else if mine.contains(&black) {
+                        Some(Side::Black)
+                    } else {
+                        None
+                    },
+                    white,
+                    black,
                     white_elo: row.get(4)?,
                     black_elo: row.get(5)?,
                     result: row.get(6)?,
@@ -142,6 +166,7 @@ impl Store {
                         .and_then(|speed| Speed::from_name(&speed)),
                     played_on: row.get(9)?,
                     ply_count: row.get(10)?,
+                    excluded: row.get(11)?,
                 })
             })?
             .collect::<Result<_, _>>()?;
