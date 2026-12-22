@@ -20,6 +20,7 @@ pub struct LegalMove {
     pub from: String,
     /// Destination square, e.g. `e4`. For castling this is the king's target square.
     pub to: String,
+    /// The piece a pawn promotes to, as a lower-case letter (`q`, `r`, `b`, `n`); `None` for other moves.
     pub promotion: Option<char>,
 }
 
@@ -29,9 +30,14 @@ pub struct LegalMove {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum GameStatus {
+    /// The side to move has a legal move and at least one side can still mate. Repetition and the
+    /// fifty-move rule are not checked.
     Ongoing,
+    /// The side to move is in check and has no legal move: it lost.
     Checkmate,
+    /// The side to move is not in check and has no legal move: a draw.
     Stalemate,
+    /// Neither side can mate (for example king against king and bishop): a draw.
     InsufficientMaterial,
 }
 
@@ -58,10 +64,15 @@ impl Variant {
 /// Result of playing one move.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PlayedMove {
+    /// The move in UCI notation, e.g. `g1f3`.
     pub uci: String,
+    /// The move in standard algebraic notation with check suffix, e.g. `Nf3` or `Qxf7#`.
     pub san: String,
+    /// The position after the move, as FEN.
     pub fen_after: String,
+    /// Whether the move gives check.
     pub is_check: bool,
+    /// The game's status after the move.
     pub status: GameStatus,
 }
 

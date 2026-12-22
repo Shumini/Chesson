@@ -12,8 +12,11 @@ use crate::{
 /// One half-move of a parsed game's main line.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Ply {
+    /// The move in standard algebraic notation with check suffix, e.g. `Nf3+`.
     pub san: String,
+    /// The move in UCI notation, e.g. `g1f3`; castling is the king's move, e.g. `e1g1`.
     pub uci: String,
+    /// The position after the move, as FEN.
     pub fen_after: String,
     /// Zobrist key of the position after the move.
     pub key_after: u64,
@@ -26,9 +29,11 @@ pub struct Ply {
 pub struct ParsedGame {
     /// Tag pairs in file order, e.g. `("White", "Carlsen")`.
     pub headers: Vec<(String, String)>,
+    /// The position the game starts from: the `FEN` tag, or the standard starting position.
     pub start_fen: String,
     /// Zobrist key of the start position, comparable with [`Ply::key_after`].
     pub start_key: u64,
+    /// The main line, one entry per half-move.
     pub moves: Vec<Ply>,
     /// `1-0`, `0-1`, `1/2-1/2` or `*`.
     pub result: String,
