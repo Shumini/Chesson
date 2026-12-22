@@ -10,6 +10,29 @@ Section 3.6 of the requirements sets the rules:
 - **IDs.** An ID is never reused or renumbered. A dropped requirement keeps its row, its statement starts with
   "Withdrawn:" and says why, and the entry here names it.
 
+## 1.4 (2026-12-22)
+
+The project owner decided two points that the review of the project had left open, on 22 December 2026 (decision cards
+in the project thread: "Keep all eight words" and "Small, on the pawn's column").
+
+- Must changes:
+  - C-8 and NFR-LEG-03: ordinary chess words for a move are allowed, so the eight labels keep their names. The ban on
+    the brands, texts, artwork and sounds of other sites stays.
+  - FR-UI-02: the promotion chooser may lie on the board, on the promotion file, over at most four squares. Nothing
+    else may.
+- Corrections after the same review, in which no Must asks for something new:
+  - Recorded decision: NFR-SEC-04 now says what Q-19 decided, an unsigned first Windows beta and signed Windows builds
+    before v1.0. The long-lead task for Windows signing moves to phase 2 with it. Q-19 pointed to D-14 and now points
+    to D-13, code signing.
+  - New acceptance criterion: a quick review (FR-REV-01) searches every position to one fixed node count, stored with
+    the analysis. The glossary's "Quick pass" follows. The number is still to be measured: DI-8,
+    [#91](https://github.com/Shumini/Chesson/issues/91).
+  - TD-7 gains skewers and discovered attacks, which FR-REV-21 is tested on.
+  - Wording: the glossary's "Sub-rating" lists the seven areas of FR-RPT-02. FR-RPT-02 names the report spec, as A-11
+    and DI-3 do. Q-15 points to FR-PLY-04 instead of FR-PLY-03. The banner and the risk about phase 1 no longer
+    repeat numbers that go stale.
+  - `docs/spec/scoring.md` lists the symbol of each label, which FR-UI-03 is inspected against.
+
 ## 1.3 (2026-12-22)
 
 The project owner approved two additions after a check of the app against
@@ -20,19 +43,6 @@ project thread). Pull request: [#86](https://github.com/Shumini/Chesson/pull/86)
   - FR-APP-17: a full menu bar on macOS ([#80](https://github.com/Shumini/Chesson/issues/80)).
   - FR-UI-11: an app icon in the approved style and in each system's format
     ([#81](https://github.com/Shumini/Chesson/issues/81)).
-
-- 2026-12-22, corrections after a review of the project (same version; no Must asks for something new):
-  - Recorded decision: NFR-SEC-04 now says what Q-19 decided, an unsigned first Windows beta and signed Windows builds
-    before v1.0. The long-lead task for Windows signing moves to phase 2 with it. Q-19 pointed to D-14 and now points
-    to D-13, code signing.
-  - New acceptance criterion: a quick review (FR-REV-01) searches every position to one fixed node count, stored with
-    the analysis. The glossary's "Quick pass" follows. The number is still to be measured: DI-8,
-    [#NEW-1](https://github.com/Shumini/Chesson/issues/NEW-1).
-  - TD-7 gains skewers and discovered attacks, which FR-REV-21 is tested on.
-  - Wording: the glossary's "Sub-rating" lists the seven areas of FR-RPT-02. FR-RPT-02 names the report spec, as A-11
-    and DI-3 do. Q-15 points to FR-PLY-04 instead of FR-PLY-03. The banner and the risk about phase 1 no longer
-    repeat numbers that go stale.
-  - `docs/spec/scoring.md` lists the symbol of each label, which FR-UI-03 is inspected against.
 
 ## 1.2 (2026-12-22)
 

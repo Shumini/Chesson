@@ -57,7 +57,7 @@ How a label is shown on the board and in the move list (FR-UI-03). The review su
 | Blunder | ?? |
 
 Scoring never gives !?. It appears only where a player, or an imported PGN, annotated a move with it (NAG `$5`,
-FR-REV-15). The words Brilliant and Great may still change; their symbols stay.
+FR-REV-15).
 
 ## Game accuracy
 

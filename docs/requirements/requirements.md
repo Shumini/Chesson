@@ -18,7 +18,7 @@ Chesson is specified here as 174 functional and 82 non-functional requirements, 
 
 **Standards followed.** Requirement wording and quality rules follow ISO/IEC/IEEE 29148:2018. Non-functional requirements are grouped by the ISO/IEC 25010:2023 product quality model (nine characteristics, including Safety, added in 2023). Accessibility targets WCAG 2.2 AA.
 
-**Version.** 1.3, 22 December 2026 (1.0 approved 18 December 2026). Changes go through the change process in section 3.6 and are listed in [CHANGELOG.md](CHANGELOG.md).
+**Version.** 1.4, 22 December 2026 (1.0 approved 18 December 2026). Changes go through the change process in section 3.6 and are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ### 1.1 Scope
 
@@ -142,7 +142,7 @@ A fourth group matters for accessibility: blind and low-vision players (any rati
 - **C-5** One builder (Claude) and one reviewer (Mush), who judges behaviour rather than reading every line. Process overhead must be near zero and automated verification is preferred for every requirement.
 - **C-6** Seller is the project owner as an individual in the EU: EU consumer, VAT and trader-disclosure rules apply; Windows signing is limited to SignPath Foundation or an individual certificate.
 - **C-7** Chess.com requests are strictly serial and carry a User-Agent that names the app.
-- **C-8** No brand assets, text, label names, mascots, course text, persona names, piece designs, sounds or move glyph artwork of Chessigma or Chess.com; no real people’s names in personas.
+- **C-8** No brand assets, text, label names, mascots, course text, persona names, piece designs, sounds or move glyph artwork of Chessigma or Chess.com; no real people’s names in personas. Ordinary chess words, such as Brilliant, Great or Blunder for a move, are not label names in this sense.
 - **C-9** Design rules from the plan and the art direction's layout rules: 4 px spacing scale, six type sizes and four weights (400, 500, 600, 700), tokens only, minimum window 960 × 640 px, the board the largest square that fits beside a panel of 320 to 560 px (or above one at least 320 px tall), one primary action per screen.
 - **C-10** A phase gate passes only when its gate flows pass end-to-end on all three desktop OSes, budgets hold and the accessibility pass is clean (section 3.3).
 - **C-11** The repository is public before the Phase 1 beta.
@@ -552,7 +552,7 @@ These bind the recommended Scoresheet art direction (https://claude.ai/artifact/
 | ID | Requirement | Pri | Ph | Ver | Acceptance criteria | Trace |
 | --- | --- | --- | --- | --- | --- | --- |
 | FR-UI-01 | The board shall offer the themes Tournament (default), Maple, Lagoon, Heather, Stone and High contrast, with flat squares. | S | 1 | T | Light and dark squares are 2.3:1 to 3.2:1 apart in WCAG contrast (High contrast 4.5:1 or more), with OKLCH chroma at most 0.11; coordinates reach 3:1 on both squares, plain or highlighted (4.5:1 in the high-contrast appearance); in High contrast every highlighted square also carries a 3 px ink ring at 3:1 or more against both squares. | Art direction decision 7, P-19 |
-| FR-UI-02 | Nothing shall cover the board during play or drills: no toast, banner, dialog or popover over its squares. | M | 1 | T | Screenshot tests of every board screen with notifications triggered show the board’s 64 squares unobstructed; messages go to the side panel or status line. | Art direction, FR-APP-14 |
+| FR-UI-02 | Nothing shall cover the board during play or drills: no toast, banner, dialog or popover over its squares. The one exception is the promotion chooser, which lies on the promotion file and covers at most four squares. | M | 1 | T | Screenshot tests of every board screen with notifications triggered show the board’s 64 squares unobstructed; with the promotion chooser open, at most four squares of the promotion file are covered; messages go to the side panel or status line. | Art direction, FR-APP-14 |
 | FR-UI-03 | Move quality shall be shown with the classical glyphs !!, !, !?, ?!, ? and ?? on the board and in the move list, with words only in the summary. | S | 1 | I | Glyph to label mapping matches scoring.md; each glyph has an accessible name (FR-ACC-03). | Art direction decision 5, FR-REV |
 | FR-UI-04 | Figurine notation shall use Chesson’s own piece silhouettes, never Unicode chess symbols. | S | 1 | I | No U+2654 to U+265F character appears in the rendered UI; the figurines follow the chosen piece set. | Art direction |
 | FR-UI-05 | Pieces shall default to Chesson Regular, Chesson’s own set, in three palettes (Ivory and walnut by default, Pearl and graphite, Cream and burgundy), with baked depth layers, a cast shadow tinted by the square under the piece, a lifted pose for dragging and two optical sizes; no CSS filter or box-shadow is applied to piece elements. cburnett stays as an alternative set. | S | 1 | T | The board animates at 60 fps on the reference machines (NFR-PERF-03) with the default set; every palette ships all twelve pieces; the cast shadow takes the board’s light-square tint on light squares and its dark-square tint on dark squares; a test fails on filter or box-shadow in piece styles. | Art direction decisions 3 and 7 |
@@ -711,7 +711,7 @@ Every non-functional requirement has a number and a way to measure it. They are 
 | NFR-SAFE-04 | Photosensitivity. | No element flashes more than 3 times in any 1 s period (WCAG 2.3.1); checked on every animation token and on screen recordings of UF-01 to UF-05. | M | 1 | T |
 | NFR-LEG-01 | GPL-3.0 compliance. | Source for every released build is public and tagged; licences ship in the app; Stockfish source is offered. | M | 1 | I |
 | NFR-LEG-02 | Asset licences. | Every font, piece set, sound and data file is CC0, CC BY 4.0, CC BY-SA 4.0, OFL or otherwise GPL-compatible (NonCommercial licences are banned; the piece-art licence follows art direction decision 4) and listed in `THIRD_PARTY.md`; CI checks the list. | M | 0 | T |
-| NFR-LEG-03 | No third-party brand material. | No Chessigma or Chess.com names, labels, text, pieces or sounds; content review before each release. | M | 1 | I |
+| NFR-LEG-03 | No third-party brand material. | No Chessigma or Chess.com names, labels, text, pieces or sounds, where ordinary chess words for a move are allowed (C-8); content review before each release. | M | 1 | I |
 | NFR-LEG-04 | Consumer sales rules. | Terms of sale, refund handling through the merchant of record, and trader contact details on store listings are in place before sales open. | M | 2 | I |
 | NFR-LEG-05 | API terms. | Chess.com and Lichess clients follow each API’s published rules, including serial requests and an identifying User-Agent. | M | 1 | I |
 
@@ -1085,7 +1085,7 @@ These need no decision from Mush; each closes with a spec change or an issue by 
 | DI-5 | Rating range Maia-2 supports and the size of the bot ladder | Phase 2 | FR-PLY |
 | DI-6 | Oldest iOS, Android and WebKitGTK versions tested in CI against the CSS the UI really uses | Phase 1 (Linux), 3 (phones) | NFR-FLEX-01 |
 | DI-7 | A master-games source whose licence allows redistribution | Phase 4 | FR-COA |
-| DI-8 | Node count of the quick review, measured once Stockfish is bundled ([#NEW-1](https://github.com/Shumini/Chesson/issues/NEW-1)) | Phase 1 | FR-REV-01, NFR-PERF-02, NFR-FUNC-02 |
+| DI-8 | Node count of the quick review, measured once Stockfish is bundled ([#91](https://github.com/Shumini/Chesson/issues/91)) | Phase 1 | FR-REV-01, NFR-PERF-02, NFR-FUNC-02 |
 
 #### Mapping from the earlier draft
 
