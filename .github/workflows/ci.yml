@@ -30,7 +30,6 @@ env:
   RUSTFLAGS: -D warnings
 
 jobs:
-  # Coverage and mutation testing for chess-core and analysis: https://github.com/Shumini/Chesson/issues/24
   rust:
     name: Rust (${{ matrix.os }})
     strategy:
@@ -104,6 +103,66 @@ jobs:
       - run: cargo test -p chesson-core --release --locked --test perft -- --nocapture
         env:
           CHESSON_PERFT: deep
+
+  # How well the tests hold the rules of chess and the scoring: docs/specs/test-strength.md
+  # Verifies: NFR-MNT-02
+  coverage:
+    name: Line coverage of chess-core and analysis
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: '1.100.0'
+          components: llvm-tools-preview
+      - name: Install cargo-llvm-cov
+        run: cargo install cargo-llvm-cov --version 0.9.4 --locked
+      # Each crate by itself, because a total can hide one that falls. `training` joins them once it exists.
+      - name: At least 90% of the lines of each crate
+        run: |
+          for crate in chesson-core chesson-analysis; do
+            cargo llvm-cov -p "$crate" --locked --summary-only --fail-under-lines 90
+          done
+
+  # Verifies: NFR-MNT-02
+  mutants:
+    name: No surviving mutants in changed code
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The merge of the pull request and main before it, which together tell what the pull request changes.
+          fetch-depth: 2
+      - name: What changes in the crates that .cargo/mutants.toml names
+        id: changes
+        run: |
+          git diff HEAD^1 HEAD -- crates/chess-core/src crates/analysis/src > mutants.diff
+          if [ -s mutants.diff ]; then
+            echo 'any=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'Nothing changes there, so there is nothing to test.'
+          fi
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        if: steps.changes.outputs.any
+        with:
+          toolchain: '1.100.0'
+      - name: Install cargo-mutants
+        if: steps.changes.outputs.any
+        run: cargo install cargo-mutants --version 27.1.0 --locked
+      - name: Every mutant of the changed lines makes a test fail
+        if: steps.changes.outputs.any
+        run: |
+          status=0
+          cargo mutants --in-diff mutants.diff --jobs 2 -- --locked || status=$?
+          # 3 means that a mutant ran forever, which the tests do notice. It hides that others survived.
+          if [ "$status" = 3 ] && [ ! -s mutants.out/missed.txt ]; then status=0; fi
+          exit "$status"
 
   ui:
     name: UI
