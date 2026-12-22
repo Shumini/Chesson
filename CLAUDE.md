@@ -41,6 +41,7 @@ record decisions.
 | Run the app | `pnpm dev` |
 | Everything CI checks | `just check` |
 | Cited requirement IDs exist | `pnpm req:check` |
+| Crate dependency rules (Cargo.toml `crate-rules`) | `pnpm crates:check` |
 | Traceability report (IDs to tests) | `pnpm req:report --phase 1` |
 | Check a pull request description | `pnpm req:check-pr --body-file <file>` |
 | Rust only | `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` |

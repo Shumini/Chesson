@@ -51,6 +51,10 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm --filter @chesson/ui build
       - run: cargo fmt --all -- --check
+      # Verifies: NFR-MNT-01
+      - name: Crate dependency rules (Cargo.toml, ADR 0001)
+        if: runner.os == 'Linux'
+        run: node tools/crate-rules/src/cli.ts
       # Verifies: NFR-MNT-03
       - run: cargo clippy --workspace --all-targets --locked
       - name: Clippy with the dev-only inspection bridge (devtools feature)
