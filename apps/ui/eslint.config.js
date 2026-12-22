@@ -19,8 +19,8 @@ const restrictedClasses = [
 				message: 'Arbitrary values are not allowed; use a design token from src/app.css.'
 			},
 			{
-				pattern: '(?:^|:)duration-(?!(?:120|200|300)$)',
-				message: 'Motion durations are 120, 200 or 300 ms (duration-120, duration-200, duration-300).'
+				pattern: '(?:^|:)duration-(?!(?:80|120|150|200|300)$)',
+				message: 'Motion durations are 80, 120, 150, 200 or 300 ms (duration-80 to duration-300).'
 			}
 		]
 	}

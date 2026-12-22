@@ -12,6 +12,11 @@ Section 3.6 of the requirements sets the rules:
 
 ## 1.0 (2026-12-18)
 
+- 2026-12-20, art direction applied (Should and Could changes, same version): FR-UI-01 lists the six boards of the
+  final art direction, Tournament by default, and measures squares and coordinates by WCAG contrast instead of OKLCH
+  lightness; its verification moves from I to T. FR-UI-05 makes Chesson Regular the default set in three palettes,
+  with a cast shadow tinted per square; its acceptance adds the palette and shadow checks. FR-UI-10 makes Diagram the
+  export and print theme only. Section 8.1 records which art decisions are still open.
 - Baseline imported from revision 41 of the
   [reviewed document](https://claude.ai/artifact/YbY3Aw9YFiopPTNtu2DGfQ), approved by the project owner:
   172 functional and 82 non-functional requirements and 16 user flows.

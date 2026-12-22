@@ -1,6 +1,7 @@
 # ADR 0003: shadcn-svelte on Bits UI, Tailwind tokens, class lint and Storybook
 
-Date: 2026-12-17. Status: accepted.
+Date: 2026-12-17. Status: accepted. Amended 2026-12-20: the token values follow the approved art direction
+(see Amendment below).
 
 ## Context
 
@@ -15,8 +16,8 @@ it. The UI runs offline in Tauri's webview under a strict content security polic
   ARIA. The copied files are our code: we adapt them to the tokens and fix them.
 - **Tokens:** `apps/ui/src/app.css` is the only source. Tailwind 4 `@theme` replaces the default
   scales: spacing in 4 px steps (1, 2, 3, 4, 6, 8, 12, 16), six type sizes (12 to 32 px) with
-  line heights, weights 400/500/600, Inter Variable bundled through Fontsource, radii 4/8/12 px,
-  two shadows, motion 120/200/300 ms ease-out with reduced motion respected. Colours are semantic
+  line heights, weights 400/500/600/700, Inter Variable bundled through Fontsource, radii 6/10/16 px
+  and full, four elevation levels, motion 80/120/150/200/300 ms ease-out with reduced motion respected. Colours are semantic
   OKLCH variables under shadcn's names plus chess tokens (`move-*`, `eval-*`, `board-*`), defined
   for light, dark (`.dark`) and high contrast (`[data-contrast='more']`, light and dark).
 - **Themes** follow the OS: mode-watcher sets `.dark`, a `prefers-contrast: more` hook sets
@@ -51,3 +52,29 @@ it. The UI runs offline in Tauri's webview under a strict content security polic
 - Storybook tests need Chromium: CI installs Playwright's, locally `CHROME_PATH` can point at an
   installed Chrome.
 - New runtime libraries are MIT, ISC or Apache-2.0 and Inter is OFL-1.1, all in `THIRD_PARTY.md`.
+
+## Amendment, 2026-12-20: the approved art direction
+
+The Phase 0 values were placeholders. The owner approved the art direction (the Scoresheet direction made brighter,
+[art direction page](https://claude.ai/artifact/YRbPf4R5CtASpJUF49vkWJ)) and the Chesson Regular piece set, and the
+tokens now follow it. The structure above is unchanged; the scales change as follows.
+
+- **Colour.** Warm paper surfaces and warm ink instead of blue-grey; one green primary (`#17843f` light, `#51bf68`
+  dark) with a darker lip for the pressed-key look. Dark mode is a warm dark ramp whose surfaces get lighter per level.
+  High contrast keeps its own light and dark sets.
+- **Radii.** 6 px for chips and inputs (`rounded-sm`), 10 px for buttons, tabs, menus and the board (`rounded-md`),
+  16 px for cards and dialogs (`rounded-lg`), full for badges and toggles. This replaces 4/8/12 px for a friendlier feel.
+- **Elevation.** Four levels (`shadow-1` to `shadow-4`) in layered shadows tinted with the paper's brown, never grey or
+  black, plus a faint top rim in dark mode: 1 for chips, inputs and small tiles, 2 for cards and panels, 3 for the board,
+  popovers and menus, 4 for dialogs. Cards have no border; hairlines stay for dividers inside a card. Two more shadows
+  draw the button lips (`shadow-lip-primary`, `shadow-lip-secondary`) and their pressed states.
+- **Weight.** 700 joins 400/500/600, for buttons and large numbers only.
+- **Motion.** 80 ms for a button press and 150 ms for piece moves join 120/200/300 ms; the lint allows only these.
+  The drag lift (90 ms, `--duration-lift`) is a CSS variable for the board's piece shadows only; it has no
+  utility class.
+- **Board.** Six board themes (`[data-board]`), each a set of square, coordinate, edge and cast-shadow tokens, and the
+  high-contrast appearance always uses the High contrast board. Piece palettes are baked into the piece SVGs, which
+  are generated from `design/pieces/chesson-regular/`.
+
+Not changed here, because their art decisions are still open: Source Serif 4 (decision 2), the move-quality badge
+colours (decision 5) and the tab colours, which arrive with the screens that use them.

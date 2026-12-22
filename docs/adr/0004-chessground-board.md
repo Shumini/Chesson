@@ -32,7 +32,8 @@ and announces moves to screen readers.
 - Theme through the board tokens of the design system (ADR 0003): `--board-light`, `--board-dark`,
   `--board-highlight`, `--board-hint`, `--board-check`, `--board-focus` and `--board-focus-ring`,
   defined in all four themes in `apps/ui/src/app.css`. The promotion dialog's scrim is the `overlay`
-  token. Pieces are our cburnett SVGs. Animation is off under `prefers-reduced-motion`.
+  token. Pieces are Chesson Regular (amended 2026-12-20, see ADR 0003 and `docs/specs/visual-identity.md`), with
+  cburnett as the alternative set. Animation is off under `prefers-reduced-motion`.
 
 ## Alternatives considered
 

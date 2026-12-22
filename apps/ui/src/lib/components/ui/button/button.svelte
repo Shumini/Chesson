@@ -5,19 +5,20 @@
 	import Loader2Icon from '@lucide/svelte/icons/loader-2';
 
 	export const buttonVariants = tv({
-		base: "focus-visible:border-ring focus-visible:ring-ring aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 rounded-md border border-transparent bg-clip-padding text-sm font-medium focus-visible:ring-3 aria-invalid:ring-3 aria-busy:cursor-progress active:not-aria-[haspopup]:not-aria-busy:translate-y-px [&_svg:not([class*='size-'])]:size-4 group/button inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all outline-none select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+		base: "focus-visible:border-ring focus-visible:ring-ring aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 rounded-md border border-transparent bg-clip-padding text-sm font-bold focus-visible:ring-3 aria-invalid:ring-3 aria-busy:cursor-progress [&_svg:not([class*='size-'])]:size-4 group/button inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all duration-80 outline-none select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
 		variants: {
 			variant: {
-				default: 'bg-primary text-primary-foreground hover:bg-primary/90',
+				default:
+					'relative bg-primary pb-1 text-primary-foreground shadow-lip-primary hover:bg-primary-hover active:not-aria-[haspopup]:not-aria-busy:press-sink active:not-aria-[haspopup]:not-aria-busy:shadow-lip-primary-pressed',
 				outline:
-					'border-border bg-background hover:bg-muted hover:text-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 aria-expanded:bg-muted aria-expanded:text-foreground shadow-sm',
+					'relative border-border bg-background hover:bg-muted hover:text-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 aria-expanded:bg-muted aria-expanded:text-foreground shadow-lip-secondary active:not-aria-[haspopup]:not-aria-busy:press-sink active:not-aria-[haspopup]:not-aria-busy:shadow-lip-secondary-pressed',
 				secondary:
-					'bg-secondary text-secondary-foreground hover:bg-secondary/80 aria-expanded:bg-secondary aria-expanded:text-secondary-foreground',
+					'relative bg-secondary text-secondary-foreground shadow-lip-secondary hover:bg-secondary/80 active:not-aria-[haspopup]:not-aria-busy:press-sink active:not-aria-[haspopup]:not-aria-busy:shadow-lip-secondary-pressed aria-expanded:bg-secondary aria-expanded:text-secondary-foreground',
 				ghost:
-					'hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground',
+					'hover:bg-muted hover:text-foreground active:not-aria-[haspopup]:not-aria-busy:translate-y-px dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground',
 				destructive:
-					'bg-destructive/10 hover:bg-destructive/20 focus-visible:ring-destructive text-destructive focus-visible:border-destructive/40',
-				link: 'text-primary underline-offset-4 hover:underline'
+					'bg-destructive/10 hover:bg-destructive/20 focus-visible:ring-destructive text-destructive focus-visible:border-destructive/40 active:not-aria-[haspopup]:not-aria-busy:translate-y-px',
+				link: 'text-primary-ink underline-offset-4 hover:underline'
 			},
 			size: {
 				default:

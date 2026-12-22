@@ -1,0 +1,11 @@
+.bt-tournament{--sqL:#f3eece;--sqD:#5a9b64;--coL:#3c7c48;--coD:#fdfbeb;--cast:rgba(0,71,17,0.60);--castL:rgba(165,152,76,0.60);--castD:rgba(0,71,17,0.60);--edge:#255e30;--hl:rgba(252,230,70,.55);--sel:rgba(252,230,70,.8);--ring:transparent}
+.bt-maple{--sqL:#f9e5c7;--sqD:#c57f53;--coL:#a46136;--coD:#fff9ea;--cast:rgba(109,41,0,0.60);--castL:rgba(183,138,66,0.60);--castD:rgba(109,41,0,0.60);--edge:#814720;--hl:rgba(252,230,70,.55);--sel:rgba(252,230,70,.8);--ring:transparent}
+.bt-lagoon{--sqL:#dbf2f7;--sqD:#5694b9;--coL:#377699;--coD:#f1fcff;--cast:rgba(0,64,100,0.60);--castL:rgba(99,163,179,0.60);--castD:rgba(0,64,100,0.60);--edge:#205977;--hl:rgba(252,230,70,.55);--sel:rgba(252,230,70,.8);--ring:transparent}
+.bt-heather{--sqL:#f3e3f6;--sqD:#9a76aa;--coL:#7b598b;--coD:#fff7ff;--cast:rgba(71,36,86,0.60);--castL:rgba(170,132,179,0.60);--castD:rgba(71,36,86,0.60);--edge:#5d406a;--hl:rgba(252,230,70,.55);--sel:rgba(252,230,70,.8);--ring:transparent}
+.bt-stone{--sqL:#e7e1d4;--sqD:#9f907b;--coL:#81725e;--coD:#fdfaf3;--cast:rgba(75,61,40,0.60);--castL:rgba(157,138,99,0.60);--castD:rgba(75,61,40,0.60);--edge:#635645;--hl:rgba(252,230,70,.55);--sel:rgba(252,230,70,.8);--ring:transparent}
+.bt-contrast{--sqL:#faf8f1;--sqD:#2d76a3;--coL:#025884;--coD:#fbfaf6;--cast:rgba(0,36,79,0.60);--castL:rgba(170,162,131,0.60);--castD:rgba(0,36,79,0.60);--edge:#003c61;--hl:rgba(252,230,70,.55);--sel:rgba(252,230,70,.8);--ring:#251e18}
+.pp-ivory{--w-hi:#ffffff;--w-base:#f8f3e6;--w-shade:#d8c8b2;--w-acc:#dccfbc;--w-acc2:#c6b4a0;--w-ol:#3a2a20;--k-hi:#ae927d;--k-base:#60463b;--k-shade:#4a332b;--k-acc:#45312a;--k-acc2:#35241f;--k-ol:#221612}
+.pp-pearl{--w-hi:#ffffff;--w-base:#f2f5f9;--w-shade:#c2cbd8;--w-acc:#cad2dc;--w-acc2:#afb8c4;--w-ol:#272e3b;--k-hi:#98a3ae;--k-base:#515965;--k-shade:#39404c;--k-acc:#373d48;--k-acc2:#282e38;--k-ol:#181d26}
+.pp-burgundy{--w-hi:#ffffff;--w-base:#fbf3e1;--w-shade:#e1c9af;--w-acc:#e5d1b8;--w-acc2:#d2b599;--w-ol:#492826;--k-hi:#cc8f8c;--k-base:#8b3b3b;--k-shade:#6e2829;--k-acc:#642627;--k-acc2:#4f1a1b;--k-ol:#331415}
+.w{--base:var(--w-base);--shade:var(--w-shade);--hi:var(--w-hi);--acc:var(--w-acc);--acc2:var(--w-acc2);--ol:var(--w-ol)}
+.k{--base:var(--k-base);--shade:var(--k-shade);--hi:var(--k-hi);--acc:var(--k-acc);--acc2:var(--k-acc2);--ol:var(--k-ol)}

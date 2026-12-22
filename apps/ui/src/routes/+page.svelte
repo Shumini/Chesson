@@ -241,7 +241,7 @@
 					{#if movePairs.length === 0}
 						<p class="text-sm text-muted-foreground">No moves yet.</p>
 					{:else}
-						<ol class="grid max-w-xs grid-cols-move-pairs gap-x-4 gap-y-1 pr-3 font-mono text-sm">
+						<ol class="grid max-w-xs grid-cols-move-pairs gap-x-4 gap-y-1 pr-3 text-sm tabular-nums">
 							{#each movePairs as pair (pair.n)}
 								<li class="contents">
 									<span class="text-muted-foreground tabular-nums">{pair.n}.</span>
