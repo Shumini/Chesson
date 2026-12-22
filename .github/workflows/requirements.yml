@@ -7,6 +7,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Run the checks on any branch without a new commit: Actions tab, Run workflow.
+  workflow_dispatch:
 
 concurrency:
   group: requirements-${{ github.ref }}
