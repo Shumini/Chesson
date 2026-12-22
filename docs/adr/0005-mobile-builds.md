@@ -20,6 +20,9 @@ and generated files are never written by hand.
 - **Android job.** Runs on `ubuntu-24.04` with Temurin JDK 17, the SDK from `android-actions/setup-android` and NDK
   27.3.13750724 (r27d) in `NDK_HOME`. Tauri 2 accepts NDK r19 or newer; r27d is the runner image's default NDK.
   `tauri android build --debug --apk --target aarch64` builds a debug APK, kept as a workflow artifact for 7 days.
+  Gradle's downloaded modules and its distribution are cached between runs with `actions/cache`, keyed on the
+  generated Gradle files, because Maven Central answers frequent requests from shared runner addresses with
+  HTTP 429.
 - **iOS job.** Runs on `macos-latest`. `tauri ios build --debug --no-sign --target aarch64-sim` builds for the Apple
   silicon simulator. The CLI's `--no-sign` passes `CODE_SIGNING_ALLOWED=NO` to `xcodebuild`, so no signing team is
   needed and the workflow does not call `xcodebuild` itself.
