@@ -7,6 +7,9 @@
 //! are our own and are measured in win-probability points, so a label means
 //! the same thing in quiet and sharp positions. See `docs/spec/scoring.md`.
 
+// A pure crate prints nothing: it returns what it has to say. The crate-rules check also bans
+// the console handles in `std::io` (docs/specs/crate-rules.md).
+#![deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 use serde::Serialize;

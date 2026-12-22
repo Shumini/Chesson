@@ -1,7 +1,37 @@
-# Which crate may depend on which (NFR-MNT-01) is not enforced in CI yet: https://github.com/Shumini/Chesson/issues/19
 [workspace]
 resolver = "3"
 members = ["crates/*", "apps/desktop"]
+
+# Which crate may depend on which (NFR-MNT-01, ADR 0001). `pnpm crates:check` reads this table through
+# `cargo metadata` and CI fails when a crate breaks it:
+# - each crate depends only on the Chesson crates in its `may-use` list (normal, build and dev dependencies);
+# - only the `shell` crate may compile a `shell-only` crate, as a normal, build or dev dependency;
+# - a `pure` crate has no `io` crate in its dependency tree and no std::fs, net, process, thread or env in `src/`.
+# Every workspace crate needs an entry.
+[workspace.metadata.crate-rules]
+shell = "chesson-desktop"
+shell-only = ["tauri", "tauri-build", "tauri-runtime", "wry", "tao", "specta", "tauri-specta"]
+io = [
+    "tokio",
+    "async-std",
+    "smol",
+    "mio",
+    "rusqlite",
+    "libsqlite3-sys",
+    "reqwest",
+    "hyper",
+    "ureq",
+    "rustls",
+    "native-tls",
+    "notify",
+]
+
+[workspace.metadata.crate-rules.crates]
+chesson-core = { may-use = [], pure = true }
+chesson-analysis = { may-use = ["chesson-core"], pure = true }
+chesson-engine = { may-use = ["chesson-core"] }
+chesson-store = { may-use = ["chesson-core", "chesson-analysis"] }
+chesson-desktop = { may-use = ["chesson-core", "chesson-analysis", "chesson-engine", "chesson-store"] }
 
 [workspace.package]
 version = "0.1.0"

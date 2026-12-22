@@ -28,6 +28,7 @@ check:
     pnpm test
     pnpm --filter @chesson/ui test:storybook
     pnpm req:check
+    pnpm crates:check
 
 # Traceability report: which tests verify each requirement, and the Must requirements up to a phase without one
 req-report phase="1":
