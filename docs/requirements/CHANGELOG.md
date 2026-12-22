@@ -14,7 +14,7 @@ Section 3.6 of the requirements sets the rules:
 
 The project owner approved two additions after a check of the app against
 [Apple's guidelines](https://claude.ai/artifact/B49xgVeE93TFopxLzKBZYA) on 22 December 2026 ("Add both", in the
-project thread). Pull request: PR_LINK.
+project thread). Pull request: [#86](https://github.com/Shumini/Chesson/pull/86).
 
 - New Must requirements, both for phase 1, which now has 162 requirements:
   - FR-APP-17: a full menu bar on macOS ([#80](https://github.com/Shumini/Chesson/issues/80)).
