@@ -159,7 +159,7 @@
 				role="row"
 				aria-rowindex={1}
 				bind:offsetHeight={rowHeight}
-				class="grid h-9 pointer-coarse:h-12 grid-cols-games-narrow items-center gap-4 border-b px-4 @2xl:grid-cols-games"
+				class="grid h-9 pointer-coarse:h-12 grid-cols-games-narrow items-center gap-2 border-b px-4 @2xl:gap-4 @2xl:grid-cols-games"
 			>
 				{#each COLUMNS as { name, sort, wide } (name)}
 					{@const sorted = sort !== undefined && sort === list.filters.sort}
@@ -200,7 +200,7 @@
 						role="row"
 						aria-rowindex={index + 2}
 						class={[
-							'grid h-9 pointer-coarse:h-12 grid-cols-games-narrow items-center gap-4 border-b px-4 @2xl:grid-cols-games',
+							'grid h-9 pointer-coarse:h-12 grid-cols-games-narrow items-center gap-2 border-b px-4 @2xl:gap-4 @2xl:grid-cols-games',
 							game?.excluded && 'text-muted-foreground'
 						]}
 					>

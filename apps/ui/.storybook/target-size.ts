@@ -13,21 +13,35 @@ const TARGETS = [
 	'[role="separator"][tabindex]'
 ].join();
 
-/** Whether a tap this far from the middle of the element still reaches it, for one that is drawn smaller. */
-function reaches(element: HTMLElement, distance: number): boolean {
+/** Whether taps in the middle of the element reach it, and taps this far from there on all four sides. */
+function reach(element: HTMLElement, distance: number): { middle: boolean; sides: boolean } {
 	const { left, top, width, height } = element.getBoundingClientRect();
 	const [x, y] = [left + width / 2, top + height / 2];
-	return [
-		[x - distance, y],
-		[x + distance, y],
-		[x, y - distance],
-		[x, y + distance]
-	].every(([x, y]) => {
-		const hit = document.elementFromPoint(x!, y!);
+	// A window that opens is still zooming in.
+	const by = element.offsetWidth > 0 ? (distance * width) / element.offsetWidth : distance;
+	const hits = (x: number, y: number) => {
+		const hit = document.elementFromPoint(x, y);
 		// Nobody can tap outside the window.
 		if (hit === null) return true;
 		return element.contains(hit) || hit.closest('label')?.control === element;
-	});
+	};
+	return {
+		middle: hits(x, y),
+		sides: hits(x - by, y) && hits(x + by, y) && hits(x, y - by) && hits(x, y + by)
+	};
+}
+
+function bigEnough(element: HTMLElement, least: number): boolean {
+	const drawn = element.offsetWidth >= least && element.offsetHeight >= least;
+	const test = () => {
+		const { middle, sides } = reach(element, least / 2 - 1);
+		// Something behind a window, or disabled, can't be tapped at all. What counts then is how it is drawn.
+		return middle ? sides : drawn;
+	};
+	if (test()) return true;
+	// The edge of a list may hide a part of it.
+	element.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+	return test();
 }
 
 /** Fails if a target on the page is smaller than 28 px, or 48 px where the main pointer is a finger (NFR-A11Y-06). */
@@ -38,9 +52,7 @@ export async function expectTargetSizes() {
 		if (element.closest('[aria-hidden="true"], .sr-only')) return false;
 		// A link in running text is as tall as its line.
 		if (getComputedStyle(element).display === 'inline') return false;
-		// These sizes leave out the zoom of an opening window.
-		if (element.offsetWidth >= least && element.offsetHeight >= least) return false;
-		return !reaches(element, least / 2 - 1);
+		return !bigEnough(element, least);
 	});
 	const found = small.map((element) => {
 		const name = element.getAttribute('aria-label') ?? element.textContent.trim();

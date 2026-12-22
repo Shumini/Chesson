@@ -44,6 +44,7 @@
 	--width-5: 1.25rem;
 	--width-board-thumbnail: 10rem; /* 160 px board in lists and previews */
 	--min-width-5: 1.25rem;
+	--min-width-7: 1.75rem; /* 28 px, the smallest target */
 	--min-width-32: 8rem; /* 128 px menu */
 	--size-3\.5: 0.875rem; /* 14 px icon */
 	--size-5: 1.25rem; /* 20 px icon */

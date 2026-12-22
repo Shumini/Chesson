@@ -193,6 +193,7 @@
 	[data-slot='board-screen-divider'] {
 		display: grid;
 		grid-area: 1 / 2;
+		z-index: 1;
 		inline-size: calc(var(--gap) + 4px);
 		margin-inline-start: calc(-1 * var(--gap) - 2px);
 		cursor: col-resize;
