@@ -11,6 +11,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import { ScrollArea } from '#lib/components/ui/scroll-area/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import { RESULTS, SPEEDS, formatDate, formatSource, formatTimeControl } from './format.ts';
 	import type { Game, GameList, GameSort } from './games.svelte.ts';
 	import { tick } from 'svelte';
@@ -27,15 +28,15 @@
 	/** Rows drawn above and below the ones in view, so that scrolling shows no gap. */
 	const MARGIN = 10;
 
-	const COLUMNS: { name: string; sort?: GameSort; wide?: boolean }[] = [
-		{ name: 'Date', sort: 'date' },
-		{ name: 'White', sort: 'white' },
-		{ name: 'Black', sort: 'black' },
-		{ name: 'Result', sort: 'result' },
-		{ name: 'Time', sort: 'speed', wide: true },
-		{ name: 'Moves', wide: true },
-		{ name: 'Source', wide: true },
-		{ name: 'Actions' }
+	const COLUMNS: { name: string; sort?: GameSort; wide?: boolean; class?: string }[] = [
+		{ name: m.games_date(), sort: 'date' },
+		{ name: m.games_white(), sort: 'white' },
+		{ name: m.games_black(), sort: 'black' },
+		{ name: m.games_result(), sort: 'result' },
+		{ name: m.games_time(), sort: 'speed', wide: true },
+		{ name: m.games_moves(), wide: true, class: 'text-end' },
+		{ name: m.games_source(), wide: true },
+		{ name: m.games_actions(), class: 'sr-only' }
 	];
 
 	let viewport = $state<HTMLElement | null>(null);
@@ -94,11 +95,12 @@
 </script>
 
 {#snippet player(name: string, elo: number | null, won: boolean, me: boolean)}
-	<span class={['truncate', won && 'font-semibold']} title={name}>
-		{me ? 'You' : name === '?' ? 'Unknown' : name}
+	<!-- A long name keeps its beginning, whichever way it is written. -->
+	<span dir="auto" class={['truncate', won && 'font-semibold']} title={name}>
+		{me ? m.common_you() : name === '?' ? m.games_unknown_player() : name}
 	</span>
 	{#if elo !== null}
-		<span class="hidden shrink-0 text-muted-foreground tabular-nums @2xl:inline">{elo}</span>
+		<span class="hidden shrink-0 text-muted-foreground tabular-nums @3xl:inline">{elo}</span>
 	{/if}
 {/snippet}
 
@@ -114,32 +116,36 @@
 	</span>
 	<span role="cell" class="tabular-nums">
 		{#if RESULTS[game.result]}
-			{RESULTS[game.result]}
+			<!-- White's half stays on the left. -->
+			<span dir="ltr">{RESULTS[game.result]}</span>
 		{:else}
-			<span class="sr-only">No result</span>
+			<span class="sr-only">{m.games_no_result()}</span>
 		{/if}
 	</span>
-	<span role="cell" class="hidden gap-2 truncate @2xl:flex">
+	<span role="cell" class="hidden gap-2 truncate @3xl:flex">
 		{game.speed ? SPEEDS[game.speed] : ''}
-		<span class="text-muted-foreground tabular-nums">
+		<!-- `3+2` is not text from right to left, even where `1 day` is. -->
+		<span dir="auto" class="text-muted-foreground tabular-nums">
 			{game.timeControl ? formatTimeControl(game.timeControl) : ''}
 		</span>
 	</span>
-	<span role="cell" class="hidden text-right tabular-nums @2xl:block">{game.moves}</span>
-	<span role="cell" class="hidden truncate text-muted-foreground @2xl:block">
+	<span role="cell" class="hidden text-end tabular-nums @3xl:block">{game.moves}</span>
+	<span role="cell" class="hidden truncate text-muted-foreground @3xl:block">
 		{formatSource(game.source)}
 	</span>
 	<span role="cell" class="flex items-center justify-end gap-1">
 		{#if game.excluded}
-			<span class="hidden @2xl:inline" title="Left out of statistics">
+			<span class="hidden @3xl:inline" title={m.games_excluded()}>
 				<EyeOffIcon class="size-3.5 text-muted-foreground" aria-hidden="true" />
 			</span>
-			<span class="sr-only">Left out of statistics</span>
+			<span class="sr-only">{m.games_excluded()}</span>
 		{/if}
 		<Button
 			variant="ghost"
-			size="icon-sm"
-			aria-label="Actions for {game.white} – {game.black}"
+			size="icon-xs"
+			aria-label={m.games_actions_for({
+				game: m.games_players({ white: game.white, black: game.black })
+			})}
 			aria-haspopup="menu"
 			aria-expanded={menuOpen && menu?.game.id === game.id}
 			onclick={(event) => {
@@ -152,31 +158,38 @@
 	</span>
 {/snippet}
 
-<ScrollArea bind:viewportRef={viewport} viewportLabel="Games list" class="@container min-h-0 flex-1 text-sm">
-	<div role="table" aria-label="Games" aria-rowcount={total + 1} aria-colcount={COLUMNS.length}>
+<ScrollArea
+	bind:viewportRef={viewport}
+	viewportLabel={m.games_list()}
+	orientation="both"
+	class="@container min-h-list flex-1 text-sm"
+>
+	<!-- With large text on a phone the list is wider than the screen and scrolls sideways. -->
+	<div
+		class="w-max min-w-full"
+		role="table"
+		aria-label={m.games_table()}
+		aria-rowcount={total + 1}
+		aria-colcount={COLUMNS.length}
+	>
 		<div role="rowgroup" class="sticky top-0 z-10 bg-background">
 			<div
 				role="row"
 				aria-rowindex={1}
 				bind:offsetHeight={rowHeight}
-				class="grid h-10 grid-cols-games-narrow items-center gap-4 border-b px-4 @2xl:grid-cols-games"
+				class="grid h-9 pointer-coarse:h-12 grid-cols-games-narrow items-center gap-2 border-b px-4 @3xl:gap-4 @3xl:grid-cols-games"
 			>
-				{#each COLUMNS as { name, sort, wide } (name)}
+				{#each COLUMNS as { name, sort, wide, class: className } (name)}
 					{@const sorted = sort !== undefined && sort === list.filters.sort}
 					<div
 						role="columnheader"
 						aria-sort={sorted ? (list.filters.ascending ? 'ascending' : 'descending') : undefined}
-						class={[
-							'min-w-0',
-							wide && 'hidden @2xl:block',
-							name === 'Moves' && 'text-right',
-							name === 'Actions' && 'sr-only'
-						]}
+						class={['min-w-0', wide && 'hidden @3xl:block', className]}
 					>
 						{#if sort}
 							<button
 								type="button"
-								class="flex h-7 max-w-full items-center gap-1 rounded-sm font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring"
+								class="flex h-7 max-w-full pointer-coarse:min-h-12 pointer-coarse:min-w-12 items-center gap-1 rounded-sm font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring"
 								onclick={() => list.sortBy(sort)}
 							>
 								{name}
@@ -200,7 +213,7 @@
 						role="row"
 						aria-rowindex={index + 2}
 						class={[
-							'grid h-10 grid-cols-games-narrow items-center gap-4 border-b px-4 @2xl:grid-cols-games',
+							'grid h-9 pointer-coarse:h-12 grid-cols-games-narrow items-center gap-2 border-b px-4 @3xl:gap-4 @3xl:grid-cols-games',
 							game?.excluded && 'text-muted-foreground'
 						]}
 					>
@@ -208,7 +221,7 @@
 							{@render cells(game, index)}
 						{:else}
 							<span role="cell" aria-colspan={COLUMNS.length} class="col-span-full h-2 rounded-sm bg-muted">
-								<span class="sr-only">Loading</span>
+								<span class="sr-only">{m.games_loading_row()}</span>
 							</span>
 						{/if}
 					</div>
@@ -231,9 +244,11 @@
 			}}
 		>
 			<DropdownMenu.Item onSelect={() => onexclude(game, !game.excluded)}>
-				{game.excluded ? 'Count in statistics' : 'Leave out of statistics'}
+				{game.excluded ? m.games_include() : m.games_exclude()}
 			</DropdownMenu.Item>
-			<DropdownMenu.Item variant="destructive" onSelect={() => ondelete(game)}>Delete</DropdownMenu.Item>
+			<DropdownMenu.Item variant="destructive" onSelect={() => ondelete(game)}>
+				{m.games_delete()}
+			</DropdownMenu.Item>
 		</DropdownMenu.Content>
 	{/if}
 </DropdownMenu.Root>

@@ -10,6 +10,7 @@
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
 	import EmptyScreen from '#lib/shell/EmptyScreen.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 	import { RESULTS, SPEEDS } from './format.ts';
 	import type { Game, GameList } from './games.svelte.ts';
 	import GamesTable from './GamesTable.svelte';
@@ -38,9 +39,11 @@
 
 {#snippet importButton()}
 	{#if progress === null}
-		<Button onclick={onimport}>Import games</Button>
+		<Button size="lg" onclick={onimport}>{m.games_import()}</Button>
 	{:else}
-		<Button variant="outline" class="tabular-nums" onclick={onimport}>Importing, {progress}%</Button>
+		<Button size="lg" variant="outline" class="tabular-nums" onclick={onimport}>
+			{m.games_importing({ percent: progress })}
+		</Button>
 	{/if}
 {/snippet}
 
@@ -54,9 +57,10 @@
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger>
 			{#snippet child({ props })}
-				<Button variant="outline" {...props}>
-					<span class="sr-only">{name}:</span>
-					{value === null ? all : options[value]}
+				<Button size="lg" variant="outline" {...props}>
+					<span class="sr-only">{m.common_name_of_setting({ name })}</span>
+					<!-- Results such as `1–0` read from left to right in every language. -->
+					<span dir="auto">{value === null ? all : options[value]}</span>
 					<ChevronDownIcon data-icon="inline-end" />
 				</Button>
 			{/snippet}
@@ -67,7 +71,7 @@
 			>
 				<DropdownMenu.RadioItem value="">{all}</DropdownMenu.RadioItem>
 				{#each Object.entries(options) as [option, label] (option)}
-					<DropdownMenu.RadioItem value={option}>{label}</DropdownMenu.RadioItem>
+					<DropdownMenu.RadioItem value={option}><span dir="auto">{label}</span></DropdownMenu.RadioItem>
 				{/each}
 			</DropdownMenu.RadioGroup>
 		</DropdownMenu.Content>
@@ -75,37 +79,34 @@
 {/snippet}
 
 {#if list.error !== null}
-	<EmptyScreen title="Your games could not be read" text={list.error}>
+	<EmptyScreen title={m.games_unreadable()} text={list.error}>
 		{#snippet actions()}
-			<Button onclick={() => list.reload()}>Try again</Button>
+			<Button size="lg" onclick={() => list.reload()}>{m.games_try_again()}</Button>
 		{/snippet}
 	</EmptyScreen>
 {:else if list.empty}
-	<EmptyScreen
-		title="Review"
-		text="Your games will be here. Import them from a PGN file, which every chess program and site can export."
-		actions={importButton}
-	/>
+	<EmptyScreen title={m.screen_review()} text={m.screen_review_empty()} actions={importButton} />
 {:else}
-	<main class="flex size-full min-h-0 flex-col gap-4 pt-6">
+	<!-- With large text in a small window the filters take most of it, so the screen scrolls as well. -->
+	<main class="flex size-full flex-col gap-4 overflow-y-auto pt-6 compact:gap-3">
 		<header class="flex flex-wrap items-center gap-2 px-4">
-			<div class="mr-auto">
-				<h1 class="text-2xl font-semibold">Review</h1>
+			<div class="me-auto">
+				<h1 class="text-2xl font-semibold">{m.screen_review()}</h1>
 				<p class="text-sm text-muted-foreground tabular-nums" role="status">
-					{list.total === null ? 'Loading your games' : games(list.total)}
+					{list.total === null ? m.games_loading() : games(list.total)}
 				</p>
 			</div>
 			<Input
 				type="search"
-				class="max-w-xs min-w-32 flex-1"
-				placeholder="Player"
-				aria-label="Player"
+				class="h-10 max-w-xs min-w-32 flex-1"
+				placeholder={m.games_player()}
+				aria-label={m.games_player()}
 				bind:value={() => list.filters.player, (player: string) => list.change({ player })}
 			/>
-			{@render filter('Time control', 'All speeds', SPEEDS, list.filters.speed, (speed) =>
+			{@render filter(m.games_speed(), m.games_all_speeds(), SPEEDS, list.filters.speed, (speed) =>
 				list.change({ speed: speed as Speed | null })
 			)}
-			{@render filter('Result', 'All results', RESULTS, list.filters.result, (result) =>
+			{@render filter(m.games_result(), m.games_all_results(), RESULTS, list.filters.result, (result) =>
 				list.change({ result })
 			)}
 			{@render importButton()}
@@ -118,8 +119,8 @@
 			</div>
 		{:else if list.total === 0}
 			<div class="flex flex-1 flex-col items-center justify-center gap-4 text-center">
-				<p class="text-muted-foreground">No games match these filters.</p>
-				<Button variant="outline" onclick={() => list.clearFilters()}>Clear filters</Button>
+				<p class="text-muted-foreground">{m.games_none_match()}</p>
+				<Button variant="outline" onclick={() => list.clearFilters()}>{m.games_clear_filters()}</Button>
 			</div>
 		{:else}
 			<GamesTable {list} {onexclude} {ondelete} />

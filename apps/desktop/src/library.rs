@@ -9,18 +9,33 @@
 
 use std::{
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+        mpsc::channel,
+    },
+    thread,
 };
 
 use chesson_core::Speed;
-use chesson_import::{End, Offer, Refused, Report, Session, State as ImportState, Totals};
+use chesson_import::{Offer, Report, Session, Source, State as OfferState, Totals};
+use chesson_jobs::{Change, Job, Jobs, Notice, State as JobState, Work, WorkReport, is_offline};
+use chesson_net::Client;
+use chesson_online::LichessToken;
+use chesson_secrets::Keychain;
 use chesson_store::{GameQuery, GameSort, Side, Store, StoreError};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::{DragDropEvent, Manager, Runtime, State, Window, WindowEvent, ipc::Channel};
 use tauri_plugin_dialog::DialogExt;
 
-use crate::commands::{AppError, run_blocking};
+use crate::{
+    accounts::{self, Accounts},
+    background::{Background, JobId},
+    commands::{AppError, run_blocking},
+    store::SharedStore,
+    watch::{Page, Waker, follow},
+};
 
 /// The library's file, in the app's data folder.
 const FILE_NAME: &str = "library.sqlite";
@@ -29,50 +44,230 @@ const MAX_NAMES: usize = 5;
 /// The most games one call returns.
 const MAX_PAGE: u32 = 500;
 
-/// The open library and the import that feeds it.
+/// The open library and the work in the background that feeds it.
 pub(crate) struct Library {
-    path: PathBuf,
-    /// Opened when first needed. An import has a connection of its own, so the list can be read meanwhile.
-    store: Arc<Mutex<Option<Store>>>,
-    import: Session,
-    page: Arc<Mutex<Option<Channel<ImportEvent>>>>,
+    store: SharedStore,
+    imports: Arc<Imports>,
+    pub(crate) accounts: Arc<Accounts>,
+    pub(crate) background: Arc<Background>,
+}
+
+/// What the import window shows.
+struct Imports {
+    /// What the player chose to import. Once they start it, it is a job.
+    offer: Session,
+    jobs: Jobs<Work>,
+    page: Page<ImportEvent>,
+    changed: Waker,
 }
 
 impl Library {
-    pub(crate) fn new(folder: &Path) -> Self {
-        let page: Arc<Mutex<Option<Channel<ImportEvent>>>> = Arc::default();
-        let listener = Arc::clone(&page);
+    /// `on_notice` gets what the player should know when long work ends.
+    pub(crate) fn new(
+        folder: &Path,
+        client: Client,
+        keychain: Keychain,
+        on_notice: impl Fn(Notice) + Send + Sync + 'static,
+    ) -> Self {
+        let path = folder.join(FILE_NAME);
+        let (import_changed, import_wakes) = Waker::new();
+        let (accounts_changed, account_wakes) = Waker::new();
+        let (jobs_changed, job_wakes) = Waker::new();
+        let library = path.clone();
+        let (imports, syncs, any) = (
+            import_changed.clone(),
+            accounts_changed.clone(),
+            jobs_changed.clone(),
+        );
+        // Until the library says otherwise, nothing is sent (FR-DAT-08).
+        client.set_offline(true);
+        let network = client.clone();
+        let is_known = AtomicBool::new(false);
+        let jobs = Jobs::new(
+            move || {
+                let store = Store::open(&library)?;
+                // The first one is opened before any job runs. Later the player may change the setting any time.
+                if !is_known.load(Ordering::Relaxed) {
+                    network.set_offline(is_offline(&store)?);
+                    is_known.store(true, Ordering::Relaxed);
+                }
+                Ok(store)
+            },
+            client.clone(),
+            move |change| {
+                any.wake();
+                match change {
+                    Change::Updated(job) => {
+                        if is_import(&job.task) {
+                            &imports
+                        } else {
+                            &syncs
+                        }
+                        .wake();
+                        if let Some(notice) = Notice::of(job) {
+                            on_notice(notice);
+                        }
+                    }
+                    Change::Removed(_) => {
+                        imports.wake();
+                        syncs.wake();
+                    }
+                }
+            },
+        );
+        let store = SharedStore::new(path, jobs.clone());
+        let offers = import_changed.clone();
+        let imports = Arc::new(Imports {
+            offer: Session::new(move |_| offers.wake()),
+            jobs: jobs.clone(),
+            page: Page::default(),
+            changed: import_changed,
+        });
+        follow(import_wakes, Arc::downgrade(&imports), |imports| {
+            imports.page.tell(ImportEvent::State(imports.state()));
+        });
+        let background = Arc::new(Background {
+            store: store.clone(),
+            jobs: jobs.clone(),
+            client: client.clone(),
+            page: Page::default(),
+            changed: jobs_changed,
+        });
+        follow(job_wakes, Arc::downgrade(&background), Background::tell);
+        let accounts = Arc::new(Accounts {
+            store: store.clone(),
+            jobs,
+            token: LichessToken::new(client.clone(), keychain),
+            client,
+            page: Page::default(),
+            changed: accounts_changed,
+            lookup: Mutex::default(),
+        });
+        follow(account_wakes, Arc::downgrade(&accounts), Accounts::tell);
         Self {
-            path: folder.join(FILE_NAME),
-            store: Arc::default(),
-            import: Session::new(move |state| tell(&listener, ImportEvent::State(state.into()))),
-            page,
-        }
-    }
-
-    fn drop_files(&self, paths: Vec<PathBuf>) {
-        if let Err(refused) = self.import.offer_files(paths) {
-            tell(&self.page, ImportEvent::Refused(refused.to_string()));
+            store,
+            imports,
+            accounts,
+            background,
         }
     }
 }
 
-/// Sends the event to the page, if one listens. A page that is gone doesn't matter: the next one asks for the state.
-fn tell(page: &Mutex<Option<Channel<ImportEvent>>>, event: ImportEvent) {
-    if let Some(channel) = &*lock(page) {
-        let _ = channel.send(event);
-    }
+fn is_import(work: &Work) -> bool {
+    matches!(work, Work::Import { .. })
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+impl Imports {
+    /// The import that the window is about: the one that is running or waits, or else the one that ended last. A paused
+    /// one is left to the jobs panel, so that the player can import something else meanwhile.
+    fn current(&self) -> Option<Job<Work>> {
+        let jobs = self.jobs.list().into_iter();
+        jobs.filter(|job| is_import(&job.task) && job.state != JobState::Paused)
+            .max_by_key(|job| (job.state.is_active(), job.ended))
+    }
+
+    /// The report of an import that has ended.
+    fn report(&self, id: JobId) -> Option<ImportStateDto> {
+        let job = self.jobs.list().into_iter().find(|job| job.id == id.0)?;
+        ImportStateDto::of(&job).filter(|state| matches!(state, ImportStateDto::Done { .. }))
+    }
+
+    fn state(&self) -> ImportStateDto {
+        match self.offer.state() {
+            OfferState::Idle => self
+                .current()
+                .and_then(|job| ImportStateDto::of(&job))
+                .unwrap_or(ImportStateDto::Idle),
+            OfferState::Counting => ImportStateDto::Counting,
+            OfferState::Ready(offer) => ImportStateDto::Ready {
+                offer: (&offer).into(),
+            },
+            OfferState::Starting(offer) => ImportStateDto::Importing {
+                offer: OfferDto::of(&offer.sources, offer.games),
+                totals: Totals::default().into(),
+            },
+        }
+    }
+
+    /// Offers games for import, unless one runs, because the window shows one at a time. The report of the last one
+    /// is closed.
+    fn offer(&self, offer: impl FnOnce(&Session)) -> Result<(), AppError> {
+        if matches!(self.offer.state(), OfferState::Starting(_))
+            || self.current().is_some_and(|job| job.state.is_active())
+        {
+            return Err(AppError::InvalidInput(
+                "An import is already running. Wait for it to finish, or cancel it first."
+                    .to_owned(),
+            ));
+        }
+        offer(&self.offer);
+        self.jobs.remove_ended(is_import);
+        Ok(())
+    }
+
+    /// Makes a job of the offer.
+    fn start(&self) -> Result<(), AppError> {
+        let Some(offer) = self.offer.start() else {
+            return Err(AppError::InvalidInput(
+                "Choose the games to import first.".to_owned(),
+            ));
+        };
+        let report = WorkReport::Import(offer.report());
+        let work = Work::Import {
+            sources: offer.sources.to_vec(),
+            games: offer.games,
+        };
+        let added = self.jobs.add(work, report);
+        let is_wanted = self.offer.started(added.is_ok());
+        let import = added?;
+        if is_wanted {
+            // The same one may be there already, paused.
+            self.jobs.resume(import);
+        } else {
+            // The player cancelled it meanwhile.
+            self.jobs.remove(import);
+        }
+        Ok(())
+    }
+
+    /// Stops a running import, or closes the offer or report.
+    fn cancel(&self) {
+        if !matches!(self.offer.state(), OfferState::Idle) {
+            self.offer.clear();
+        } else if let Some(import) = self.current() {
+            match import.state {
+                JobState::Queued | JobState::Running | JobState::Paused => {
+                    self.jobs.cancel(import.id);
+                }
+                JobState::Done | JobState::Failed(_) | JobState::Cancelled => {
+                    self.jobs.remove(import.id);
+                }
+            }
+        }
+    }
 }
 
 /// Makes the library available to the commands. Its folder is the app's data folder (FR-DAT-09).
 pub(crate) fn set_up<R: Runtime>(app: &tauri::App<R>) -> Result<(), Box<dyn std::error::Error>> {
     let folder = app.path().app_data_dir()?;
     std::fs::create_dir_all(&folder)?;
-    app.manage(Library::new(&folder));
+    let (sender, notices) = channel();
+    let library = Library::new(&folder, Client::new(), Keychain::new(), move |notice| {
+        // Phones have no one who listens yet (Phase 3).
+        let _ = sender.send(notice);
+    });
+    #[cfg(desktop)]
+    crate::notices::show_all(
+        app.handle().clone(),
+        Arc::downgrade(&library.background),
+        notices,
+    );
+    #[cfg(mobile)]
+    drop(notices);
+    // Opening the library goes on with the jobs that the last run left.
+    accounts::keep_current(Arc::clone(&library.accounts));
+    accounts::load_token(Arc::clone(&library.accounts));
+    app.manage(library);
     Ok(())
 }
 
@@ -87,35 +282,42 @@ pub(crate) fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEven
     match event {
         // On macOS, dragged text and links come without a path.
         DragDropEvent::Enter { paths, .. } if !paths.is_empty() => {
-            tell(&library.page, ImportEvent::Dragging(true));
+            library.imports.page.tell(ImportEvent::Dragging(true));
         }
-        DragDropEvent::Leave => tell(&library.page, ImportEvent::Dragging(false)),
+        DragDropEvent::Leave => library.imports.page.tell(ImportEvent::Dragging(false)),
         DragDropEvent::Drop { paths, .. } => {
-            tell(&library.page, ImportEvent::Dragging(false));
+            library.imports.page.tell(ImportEvent::Dragging(false));
             if !paths.is_empty() {
-                library.drop_files(paths.clone());
+                drop_files(&library, paths.clone());
             }
         }
         _ => {}
     }
 }
 
+/// Offers the files on a thread of its own, because this one draws the window and the library can be busy.
+fn drop_files(library: &Library, paths: Vec<PathBuf>) {
+    let imports = Arc::clone(&library.imports);
+    thread::spawn(
+        move || match imports.offer(|session| session.offer_files(paths)) {
+            Ok(()) => imports.page.tell(ImportEvent::Dropped),
+            Err(AppError::InvalidInput(reason)) => imports.page.tell(ImportEvent::Refused(reason)),
+            Err(_) => {}
+        },
+    );
+}
+
 /// An error as the player reads it: with a capital at the start.
-fn capitalized(error: &str) -> String {
+pub(crate) fn capitalized(error: &str) -> String {
     let mut chars = error.chars();
     chars
         .next()
         .map_or_default(|first| first.to_uppercase().chain(chars).collect())
 }
 
-impl From<Refused> for AppError {
-    fn from(refused: Refused) -> Self {
-        Self::InvalidInput(refused.to_string())
-    }
-}
-
 impl From<StoreError> for AppError {
     fn from(e: StoreError) -> Self {
+        tracing::warn!("library: {e}");
         Self::Library(capitalized(&e.to_string()))
     }
 }
@@ -128,6 +330,8 @@ pub(crate) enum ImportEvent {
     State(ImportStateDto),
     /// The player drags files over the window, or stopped doing so.
     Dragging(bool),
+    /// The player dropped files, which are offered for import now.
+    Dropped,
     /// Dropped files were refused, for this reason.
     Refused(String),
 }
@@ -207,7 +411,7 @@ pub(crate) struct BrokenGameDto {
     pub(crate) reason: String,
 }
 
-fn count(n: u64) -> u32 {
+pub(crate) fn count(n: u64) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
@@ -227,22 +431,51 @@ impl From<&chesson_import::Unreadable> for UnreadableDto {
     }
 }
 
+impl OfferDto {
+    pub(crate) fn of(sources: &[Source], games: u64) -> Self {
+        let files = sources.iter().filter_map(source_name);
+        Self {
+            names: files.clone().take(MAX_NAMES).collect(),
+            file_count: count(files.count() as u64),
+            games: count(games),
+            regulars: Vec::new(),
+            unreadable: Vec::new(),
+        }
+    }
+}
+
+fn report_of(report: &WorkReport) -> Option<&Report> {
+    match report {
+        WorkReport::Import(report) => Some(report),
+        _ => None,
+    }
+}
+
+/// What became of the games of an import so far.
+pub(crate) fn import_totals(report: &WorkReport) -> TotalsDto {
+    report_of(report)
+        .map_or_default(|report| report.totals)
+        .into()
+}
+
+/// The name of a file, or `None` for pasted text.
+fn source_name(source: &Source) -> Option<String> {
+    match source {
+        Source::File(path) => Some(file_name(path)),
+        Source::Text(_) => None,
+    }
+}
+
 impl From<&Offer> for OfferDto {
     fn from(offer: &Offer) -> Self {
-        let names = offer.files.iter().take(MAX_NAMES);
+        let regulars = offer.regulars.iter().map(|player| RegularDto {
+            name: player.name.clone(),
+            games: count(player.games),
+        });
         Self {
-            names: names.map(|path| file_name(path)).collect(),
-            file_count: count(offer.files.len() as u64),
-            games: count(offer.games),
-            regulars: offer
-                .regulars
-                .iter()
-                .map(|player| RegularDto {
-                    name: player.name.clone(),
-                    games: count(player.games),
-                })
-                .collect(),
+            regulars: regulars.collect(),
             unreadable: offer.unreadable.iter().map(Into::into).collect(),
+            ..Self::of(&offer.sources, offer.games)
         }
     }
 }
@@ -261,19 +494,15 @@ impl From<Totals> for TotalsDto {
 }
 
 impl ReportDto {
-    fn of(offer: &Offer, report: &Report) -> Self {
+    fn of(sources: &[Source], end: EndDto, report: &Report) -> Self {
         Self {
-            end: match &report.end {
-                End::Finished => EndDto::Finished,
-                End::Cancelled => EndDto::Cancelled,
-                End::Failed(e) => EndDto::Failed(capitalized(&e.to_string())),
-            },
+            end,
             totals: report.totals.into(),
             broken: report
                 .broken
                 .iter()
                 .map(|game| BrokenGameDto {
-                    file: offer.files.get(game.source).map(|path| file_name(path)),
+                    file: sources.get(game.source).and_then(source_name),
                     number: count(game.number),
                     line: count(game.line),
                     reason: capitalized(&game.reason),
@@ -284,32 +513,44 @@ impl ReportDto {
     }
 }
 
-impl From<&ImportState> for ImportStateDto {
-    fn from(state: &ImportState) -> Self {
-        match state {
-            ImportState::Idle => Self::Idle,
-            ImportState::Counting => Self::Counting,
-            ImportState::Ready(offer) => Self::Ready {
-                offer: offer.into(),
-            },
-            ImportState::Importing(offer, totals) => Self::Importing {
-                offer: offer.into(),
-                totals: (*totals).into(),
-            },
-            ImportState::Done(offer, report) => Self::Done {
-                offer: offer.into(),
-                report: ReportDto::of(offer, report),
-            },
-        }
+impl ImportStateDto {
+    /// The state of a job, if it is an import.
+    fn of(job: &Job<Work>) -> Option<Self> {
+        let Work::Import { sources, games } = &*job.task else {
+            return None;
+        };
+        let nothing = Report::default();
+        let report = report_of(&job.report).unwrap_or(&nothing);
+        let offer = OfferDto::of(sources, *games);
+        let end = match &job.state {
+            JobState::Queued | JobState::Running | JobState::Paused => {
+                let totals = report.totals.into();
+                return Some(Self::Importing { offer, totals });
+            }
+            JobState::Done => EndDto::Finished,
+            JobState::Cancelled => EndDto::Cancelled,
+            JobState::Failed(reason) => EndDto::Failed(capitalized(reason)),
+        };
+        let report = ReportDto::of(sources, end, report);
+        Some(Self::Done { offer, report })
     }
 }
 
 /// Sends the state of the import to the page, now and whenever it changes. Replaces the page that listened before.
 #[tauri::command]
 pub(crate) fn watch_import(library: State<'_, Library>, events: Channel<ImportEvent>) {
-    // Listens first, so that no change in between is lost.
-    *lock(&library.page) = Some(events);
-    library.import.repeat();
+    library.imports.page.listen(events);
+    library.imports.changed.wake();
+}
+
+/// The report of an import in the jobs panel. `None` if it is gone or runs again.
+#[tauri::command]
+pub(crate) async fn import_report(
+    library: State<'_, Library>,
+    id: JobId,
+) -> Result<Option<ImportStateDto>, AppError> {
+    let imports = Arc::clone(&library.imports);
+    run_blocking(move || imports.report(id)).await
 }
 
 /// Lets the player choose PGN files, or a folder with PGN files, and offers them for import.
@@ -336,27 +577,33 @@ pub(crate) async fn choose_import_files<R: Runtime>(
         .map(tauri_plugin_dialog::FilePath::into_path)
         .collect::<Result<_, _>>()
         .map_err(|e| AppError::InvalidInput(e.to_string()))?;
-    Ok(library.import.offer_files(paths)?)
+    let imports = Arc::clone(&library.imports);
+    run_blocking(move || imports.offer(|session| session.offer_files(paths))).await?
 }
 
 /// Offers pasted PGN text for import.
 #[tauri::command]
-pub(crate) fn offer_import_text(library: State<'_, Library>, text: String) -> Result<(), AppError> {
+pub(crate) async fn offer_import_text(
+    library: State<'_, Library>,
+    text: String,
+) -> Result<(), AppError> {
     crate::commands::check_pgn_size(&text)?;
-    Ok(library.import.offer_text(text)?)
+    let imports = Arc::clone(&library.imports);
+    run_blocking(move || imports.offer(|session| session.offer_text(text))).await?
 }
 
 /// Starts the import that was offered.
 #[tauri::command]
-pub(crate) fn start_import(library: State<'_, Library>) -> Result<(), AppError> {
-    let path = library.path.clone();
-    Ok(library.import.start(move || Store::open(path))?)
+pub(crate) async fn start_import(library: State<'_, Library>) -> Result<(), AppError> {
+    let imports = Arc::clone(&library.imports);
+    run_blocking(move || imports.start()).await?
 }
 
 /// Stops a running import, or closes the offer or report.
 #[tauri::command]
-pub(crate) fn cancel_import(library: State<'_, Library>) {
-    library.import.cancel();
+pub(crate) async fn cancel_import(library: State<'_, Library>) -> Result<(), AppError> {
+    let imports = Arc::clone(&library.imports);
+    run_blocking(move || imports.cancel()).await
 }
 
 /// The number of a game in the library.
@@ -455,28 +702,13 @@ pub(crate) struct GamePageDto {
     pub(crate) games: Vec<GameDto>,
 }
 
-/// Runs `work` on the library, away from the thread that draws the window. Opens the library when it is first needed.
+/// Runs `work` on the library, away from the thread that draws the window.
 async fn with_store<T: Send + 'static>(
     library: &Library,
     work: impl FnOnce(&mut Store) -> Result<T, StoreError> + Send + 'static,
 ) -> Result<T, AppError> {
-    let store = Arc::clone(&library.store);
-    let path = library.path.clone();
-    let result = run_blocking(move || {
-        let mut store = lock(&store);
-        let store = match &mut *store {
-            Some(store) => store,
-            none => {
-                let mut opened = Store::open(path)?;
-                // Whatever this can't remove now, it removes at the next start.
-                let _ = opened.purge_deleted();
-                none.insert(opened)
-            }
-        };
-        work(store)
-    })
-    .await?;
-    Ok(result?)
+    let store = library.store.clone();
+    Ok(run_blocking(move || store.with(work)).await??)
 }
 
 /// Deletes a game. `restore_game` brings it back while the page offers to undo.
@@ -608,7 +840,12 @@ mod tests {
     ) {
         let folder = tempfile::tempdir().unwrap();
         let app = mock_app();
-        app.manage(Library::new(folder.path()));
+        app.manage(Library::new(
+            folder.path(),
+            Client::new(),
+            Keychain::in_memory(),
+            drop,
+        ));
         let (sender, events) = mpsc::channel();
         watch_import(
             app.state(),
@@ -644,12 +881,12 @@ mod tests {
             "[White \"Anna\"]\n[TimeControl \"180+2\"]\n\n1. e4 e5 2. Nf3 1-0\n\n[White \"Bob\"]\n\n1. e5 *\n",
         )
         .unwrap();
-        app.state::<Library>().drop_files(vec![file]);
+        drop_files(&app.state::<Library>(), vec![file]);
         let offer = json!({
             "names": ["club.pgn"], "fileCount": 1, "games": 2, "regulars": [], "unreadable": []
         });
         assert_eq!(wait_for(&events, "ready")["offer"], offer);
-        start_import(app.state()).unwrap();
+        block_on(start_import(app.state())).unwrap();
         let done = wait_for(&events, "done");
         let report = &done["report"];
         assert_eq!(report["end"], json!({ "kind": "finished" }));
@@ -706,7 +943,7 @@ mod tests {
     #[test]
     fn a_page_that_comes_later_gets_the_state() {
         let (_folder, app, events) = app();
-        offer_import_text(app.state(), "1. e4 *".into()).unwrap();
+        block_on(offer_import_text(app.state(), "1. e4 *".into())).unwrap();
         wait_for(&events, "ready");
         let (sender, later) = mpsc::channel();
         watch_import(
@@ -719,11 +956,117 @@ mod tests {
             }),
         );
         assert_eq!(wait_for(&later, "ready")["offer"]["games"], 1);
-        cancel_import(app.state());
+        block_on(cancel_import(app.state())).unwrap();
         wait_for(&later, "idle");
         assert!(matches!(
-            start_import(app.state()),
+            block_on(start_import(app.state())),
             Err(AppError::InvalidInput(_))
         ));
+    }
+
+    // Verifies: FR-IMP-13, NFR-REL-06
+    #[test]
+    fn an_import_that_a_restart_interrupted_goes_on() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut store = Store::open(folder.path().join(FILE_NAME)).unwrap();
+        let work = Work::Import {
+            sources: vec![Source::Text("1. e4 *".into())],
+            games: 1,
+        };
+        let task = serde_json::to_string(&work).unwrap();
+        store.add_job(&task, "\"queued\"", "\"nothing\"").unwrap();
+
+        let library = Library::new(folder.path(), Client::new(), Keychain::in_memory(), drop);
+        // Asking for anything in the library starts its jobs, should that have failed before.
+        block_on(with_store(&library, |_| Ok(()))).unwrap();
+        while library.imports.current().unwrap().state.is_active() {
+            thread::sleep(Duration::from_millis(5));
+        }
+        let state = serde_json::to_value(library.imports.state()).unwrap();
+        assert_eq!(state["report"]["totals"]["stored"], 1);
+    }
+
+    #[test]
+    fn a_finished_import_is_closed() {
+        let (_folder, app, events) = app();
+        block_on(offer_import_text(app.state(), "1. e4 *".into())).unwrap();
+        wait_for(&events, "ready");
+        block_on(start_import(app.state())).unwrap();
+        wait_for(&events, "done");
+        block_on(cancel_import(app.state())).unwrap();
+        wait_for(&events, "idle");
+        assert!(app.state::<Library>().imports.current().is_none());
+    }
+
+    #[test]
+    fn a_paused_import_makes_way_and_goes_on_when_it_is_started_again() {
+        let (_folder, app, events) = app();
+        let imports = Arc::clone(&app.state::<Library>().imports);
+        let work = |text: &str| Work::Import {
+            sources: vec![Source::Text(text.into())],
+            games: 1,
+        };
+        // The first keeps the second waiting, however fast it is.
+        let library = app.state::<Library>();
+        library.store.with(|_| Ok(())).unwrap();
+        let many = "1. e4 *\n\n".repeat(20_000);
+        let long = imports.jobs.add(work(&many), WorkReport::Nothing).unwrap();
+        let paused = imports.jobs.add(work("1. d4 *"), WorkReport::Nothing);
+        let paused = paused.unwrap();
+        imports.jobs.pause(paused);
+        imports.jobs.remove(long);
+        while imports.current().is_some() {
+            thread::sleep(Duration::from_millis(5));
+        }
+
+        block_on(offer_import_text(app.state(), "1. d4 *".into())).unwrap();
+        wait_for(&events, "ready");
+        assert!(
+            block_on(import_report(app.state(), JobId(paused)))
+                .unwrap()
+                .is_none()
+        );
+        block_on(start_import(app.state())).unwrap();
+        wait_for(&events, "done");
+        let report = block_on(import_report(app.state(), JobId(paused))).unwrap();
+        let report = serde_json::to_value(report).unwrap();
+        assert_eq!(report["report"]["totals"]["stored"], 1);
+    }
+
+    #[test]
+    fn a_new_offer_closes_the_report_before_it() {
+        let (_folder, app, events) = app();
+        let offer = || {
+            block_on(offer_import_text(app.state(), "1. e4 *".into())).unwrap();
+            wait_for(&events, "ready");
+        };
+        offer();
+        block_on(start_import(app.state())).unwrap();
+        wait_for(&events, "done");
+        offer();
+        block_on(cancel_import(app.state())).unwrap();
+        wait_for(&events, "idle");
+    }
+
+    // Verifies: FR-IMP-06
+    #[test]
+    fn dropped_files_open_the_window() {
+        let (folder, app, events) = app();
+        drop_files(&app.state::<Library>(), vec![folder.path().to_owned()]);
+        while events.recv_timeout(Duration::from_secs(20)).unwrap()["kind"] != "dropped" {}
+    }
+
+    #[test]
+    fn an_import_is_started_once_and_one_at_a_time() {
+        let (_folder, app, events) = app();
+        block_on(offer_import_text(app.state(), "1. e4 *".into())).unwrap();
+        wait_for(&events, "ready");
+        let imports = Arc::clone(&app.state::<Library>().imports);
+        imports.offer.start().unwrap();
+        wait_for(&events, "importing");
+        assert!(block_on(start_import(app.state())).is_err());
+        assert!(block_on(offer_import_text(app.state(), "1. d4 *".into())).is_err());
+        drop_files(&app.state::<Library>(), vec![PathBuf::from("a.pgn")]);
+        while events.recv_timeout(Duration::from_secs(20)).unwrap()["kind"] != "refused" {}
     }
 }

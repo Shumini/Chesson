@@ -43,7 +43,12 @@ const CORE_COMMANDS: &[&str] = &[
 fn app() -> App<MockRuntime> {
     mock_builder()
         // No command opens it here: each call either fails on its missing arguments or only touches the memory.
-        .manage(crate::library::Library::new(Path::new("not-used")))
+        .manage(crate::library::Library::new(
+            Path::new("not-used"),
+            chesson_net::Client::new(),
+            chesson_secrets::Keychain::in_memory(),
+            drop,
+        ))
         .invoke_handler(crate::specta_builder().invoke_handler())
         // `test = true` leaves out the Info.plist that `run()`'s context already embeds on
         // macOS; a second copy would define the same symbol twice in the test binary.

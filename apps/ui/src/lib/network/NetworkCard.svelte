@@ -1,0 +1,47 @@
+<!--
+	@component
+	The Network page on the Settings screen (FR-DAT-08): the Offline switch, and every host that the app can contact.
+-->
+<script lang="ts">
+	import * as Card from '#lib/components/ui/card/index.ts';
+	import SettingSwitch from '#lib/design/SettingSwitch.svelte';
+	import { formatSource } from '#lib/library/format.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { Host } from './network.svelte.ts';
+
+	interface Props {
+		offline: boolean;
+		hosts: Host[];
+		onoffline: (offline: boolean) => void;
+	}
+
+	let { offline, hosts, onoffline }: Props = $props();
+</script>
+
+<Card.Root>
+	<Card.Header>
+		<Card.Title>{m.network_title()}</Card.Title>
+		<Card.Description>
+			{m.network_about()}
+		</Card.Description>
+	</Card.Header>
+	<Card.Content class="grid gap-4 compact:gap-3">
+		<ul class="divide-y rounded-sm border" aria-label={m.network_sites()}>
+			{#each hosts as { host, site, purpose } (host)}
+				<li class="px-3 py-2 compact:py-1">
+					<p class="wrap-anywhere">
+						<span class="font-medium">{formatSource(site)}</span>
+						<span class="text-muted-foreground">{host}</span>
+					</p>
+					<p class="text-muted-foreground">{purpose}</p>
+				</li>
+			{/each}
+		</ul>
+		<SettingSwitch
+			name={m.network_offline()}
+			help={m.network_offline_help()}
+			checked={offline}
+			onchange={onoffline}
+		/>
+	</Card.Content>
+</Card.Root>

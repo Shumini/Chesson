@@ -1,13 +1,15 @@
 /** How the games list writes the values of a game. */
 
 import type { SpeedDto as Speed } from '#lib/bindings.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { getLocale } from '#lib/paraglide/runtime.js';
 
 export const SPEEDS: Record<Speed, string> = {
-	bullet: 'Bullet',
-	blitz: 'Blitz',
-	rapid: 'Rapid',
-	classical: 'Classical',
-	daily: 'Daily'
+	bullet: m.speed_bullet(),
+	blitz: m.speed_blitz(),
+	rapid: m.speed_rapid(),
+	classical: m.speed_classical(),
+	daily: m.speed_daily()
 };
 
 /** The results of a finished game, as in the PGN, and how they are shown. */
@@ -22,7 +24,11 @@ const SOURCES: Record<string, string> = { pgn: 'PGN', lichess: 'Lichess', chessc
 /** Where the game came from. */
 export const formatSource = (source: string): string => SOURCES[source] ?? source;
 
-const dates = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
+// `1 Dec 2026` reads the same everywhere, unlike the American `Dec 1, 2026`.
+const dates = new Intl.DateTimeFormat(getLocale() === 'en' ? 'en-GB' : getLocale(), {
+	dateStyle: 'medium',
+	timeZone: 'UTC'
+});
 
 /** `2026-12-01` as `1 Dec 2026`. A day that doesn't exist, such as 31 February, stays as it is written. */
 export function formatDate(day: string): string {
@@ -35,7 +41,7 @@ export function formatTimeControl(timeControl: string): string {
 	const daily = /^1\/(\d+)$/.exec(timeControl);
 	if (daily) {
 		const days = Number(daily[1]) / 86_400;
-		return Number.isInteger(days) && days > 0 ? `${days} ${days === 1 ? 'day' : 'days'}` : '';
+		return Number.isInteger(days) && days > 0 ? m.games_days({ days }) : '';
 	}
 	const clock = /^(\d+)(?:\+(\d+))?$/.exec(timeControl);
 	if (!clock) return '';

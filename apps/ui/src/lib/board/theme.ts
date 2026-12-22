@@ -2,6 +2,7 @@
 // piece stands on, which picks the tint of its cast shadow. Colours live in src/app.css and the piece CSS.
 import type { Color } from '#lib/chess/fen.ts';
 import type { PromotionRole } from '#lib/board/moves.ts';
+import { m } from '#lib/paraglide/messages.js';
 
 /** Board themes, in the order a settings screen lists them. Diagram is for exports only (FR-UI-10). */
 export const BOARD_THEMES = ['tournament', 'maple', 'lagoon', 'heather', 'stone', 'contrast'] as const;
@@ -18,18 +19,18 @@ export type PiecePalette = (typeof PIECE_PALETTES)[number];
 export const DEFAULT_PALETTE: PiecePalette = 'ivory-walnut';
 
 export const BOARD_THEME_NAMES: Record<BoardTheme, string> = {
-	tournament: 'Tournament',
-	maple: 'Maple',
-	lagoon: 'Lagoon',
-	heather: 'Heather',
-	stone: 'Stone',
-	contrast: 'High contrast'
+	tournament: m.board_theme_tournament(),
+	maple: m.board_theme_maple(),
+	lagoon: m.board_theme_lagoon(),
+	heather: m.board_theme_heather(),
+	stone: m.board_theme_stone(),
+	contrast: m.board_theme_contrast()
 };
 
 export const PALETTE_NAMES: Record<PiecePalette, string> = {
-	'ivory-walnut': 'Ivory and walnut',
-	'pearl-graphite': 'Pearl and graphite',
-	'cream-burgundy': 'Cream and burgundy'
+	'ivory-walnut': m.board_palette_ivory_walnut(),
+	'pearl-graphite': m.board_palette_pearl_graphite(),
+	'cream-burgundy': m.board_palette_cream_burgundy()
 };
 
 export type PieceRole = PromotionRole | 'p' | 'k';
@@ -62,7 +63,7 @@ interface PieceElement extends HTMLElement {
 }
 
 /** The selector for the pieces on chessground's board (not its drag ghost's twin in `cg-auto-pieces`). */
-export const BOARD_PIECES = 'cg-board piece';
+export const BOARD_PIECES = 'cg-board > piece';
 
 function markPiece(piece: PieceElement) {
 	const tone = piece.cgKey ? squareTone(piece.cgKey) : undefined;

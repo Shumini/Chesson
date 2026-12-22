@@ -1,0 +1,409 @@
+<!-- Every screen and window with text at 200%, on the smallest phone and in the smallest desktop window. After each
+     story, `.storybook/cut-off.ts` checks that nothing is cut off. The tests run them once more with the normal text
+     size and texts that are 40% longer (`.storybook/long-texts.ts`), so they must not look for the app's own texts. -->
+<script module lang="ts">
+	import { defineMeta } from '@storybook/sveltekit';
+	import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
+	import { toast } from 'svelte-sonner';
+	import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
+	import type { GamePageDto_Serialize as GamePage } from '#lib/bindings.ts';
+	import Chessboard from '#lib/board/Chessboard.svelte';
+	import { Toaster } from '#lib/components/ui/sonner/index.ts';
+	import AccountDialog from '#lib/accounts/AccountDialog.svelte';
+	import AccountsCard from '#lib/accounts/AccountsCard.svelte';
+	import SyncDialog from '#lib/accounts/SyncDialog.svelte';
+	import DisplayCard from '#lib/design/DisplayCard.svelte';
+	import BackgroundCard from '#lib/jobs/BackgroundCard.svelte';
+	import JobsSheet from '#lib/jobs/JobsSheet.svelte';
+	import NetworkCard from '#lib/network/NetworkCard.svelte';
+	import { GameList } from '#lib/library/games.svelte.ts';
+	import GamesScreen from '#lib/library/GamesScreen.svelte';
+	import ImportDialog from '#lib/library/ImportDialog.svelte';
+	import MyNamesCard from '#lib/library/MyNamesCard.svelte';
+	import AppShell from '#lib/shell/AppShell.svelte';
+	import TodayPage from '../routes/+page.svelte';
+	import AnalyzePage from '../routes/analyze/+page.svelte';
+	import ActionCenterDemo from './ActionCenterDemo.svelte';
+	import { PROMOTION } from './chessboard-positions.ts';
+	import { animationsSettled } from './helpers.ts';
+
+	const phone = { viewport: { value: 'phone' } };
+	const tablet = { viewport: { value: 'tablet' } };
+	const desktop = { viewport: { value: 'desktop' } };
+
+	const { Story } = defineMeta({
+		title: 'Layout/Large text',
+		tags: ['screen'],
+		parameters: {
+			layout: 'fullscreen',
+			textSize: 200,
+			viewport: {
+				options: {
+					phone: { name: 'Smallest phone', styles: { width: '360px', height: '640px' } },
+					tablet: { name: 'Tablet', styles: { width: '768px', height: '1024px' } },
+					desktop: { name: 'Smallest desktop window', styles: { width: '960px', height: '640px' } }
+				}
+			}
+		}
+	});
+
+	const games = Array.from({ length: 30 }, (_, i): GamePage['games'][number] => ({
+		id: i,
+		source: 'pgn',
+		white: 'van der Berg, Willem-Alexander Johannes',
+		black: 'Anna Lindqvist',
+		whiteElo: 1500,
+		blackElo: 1480,
+		result: '1/2-1/2',
+		speed: 'classical',
+		timeControl: '40/7200:3600',
+		playedOn: '2026-12-20',
+		moves: 112,
+		mySide: 'black',
+		excluded: i === 2
+	}));
+	const read = ({ offset, limit }: { offset: number; limit: number }) =>
+		Promise.resolve({ total: games.length, games: games.slice(offset, offset + limit) });
+
+	const sync = {
+		totals: { read: 0, stored: 0, continued: 0, alreadyPresent: 0, variants: 0, broken: 0 },
+		filtered: 0,
+		problems: [],
+		done: 0,
+		of: null,
+		waitingUntil: null
+	};
+	const offer = {
+		names: ['club-2025.pgn'],
+		fileCount: 1,
+		games: 12_000,
+		regulars: [
+			{ name: 'van der Berg, Willem-Alexander Johannes', games: 7400 },
+			{ name: 'anna_l77', games: 4600 }
+		],
+		unreadable: []
+	};
+
+	const totals = { read: 12_000, stored: 11_940, continued: 0, alreadyPresent: 45, variants: 3, broken: 12 };
+	const problems = Array.from({ length: 12 }, (_, i) => i * 7 + 3);
+	const reason = 'Illegal move Rxe8 in position rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2';
+
+	/** The page asks Rust for the legal moves. */
+	function withoutMoves() {
+		mockIPC(() => []);
+		return clearMocks;
+	}
+
+	async function opened() {
+		const dialog = await screen.findByRole('dialog');
+		await animationsSettled(document.body);
+		return within(dialog);
+	}
+
+	async function playList({ canvasElement }: { canvasElement: HTMLElement }) {
+		// The story is in a window of that size, not only in a box.
+		await expect([360, 960]).toContain(window.innerWidth);
+		await waitFor(() => expect(canvasElement.querySelectorAll('[role="row"]').length).toBeGreaterThan(3));
+	}
+
+	async function playPalette() {
+		await userEvent.keyboard('{Control>}k{/Control}');
+		const palette = await opened();
+		// The last command can be reached.
+		await userEvent.keyboard('{End}');
+		await expect(palette.getAllByRole('option').at(-1)).toBeVisible();
+	}
+
+	async function playShortcuts() {
+		await userEvent.keyboard('?');
+		await opened();
+	}
+
+	async function playPromotion({ canvasElement }: { canvasElement: HTMLElement }) {
+		const canvas = within(canvasElement);
+		canvas.getByRole('gridcell', { name: /^e7\b/ }).focus();
+		await userEvent.keyboard('{Enter}{ArrowUp}{Enter}');
+		const dialog = await canvas.findByRole('dialog');
+		await expect(dialog.scrollWidth).toBe(dialog.clientWidth);
+		for (const piece of within(dialog).getAllByRole('button')) {
+			await expect(piece.getBoundingClientRect().right).toBeLessThan(window.innerWidth);
+		}
+	}
+
+	async function playMessage() {
+		toast('Game deleted: van der Berg, Willem-Alexander Johannes against Anna Lindqvist', {
+			description: '1 analysis goes with it.',
+			action: { label: 'Undo', onClick: fn() }
+		});
+		const title = await screen.findByText(/^Game deleted/);
+		await animationsSettled(document.body);
+		await expect(getComputedStyle(title).fontSize).toBe('28px');
+		await expect(getComputedStyle(screen.getByRole('button', { name: 'Undo' })).fontSize).toBe('24px');
+	}
+
+	const actions = {
+		onaccount: fn(),
+		onchoose: fn(),
+		onpaste: fn(),
+		onmark: fn(),
+		onstart: fn(),
+		oncancel: fn(),
+		onclose: fn()
+	};
+</script>
+
+{#snippet empty()}
+	<div class="h-screen bg-background">
+		<AppShell path="/"><TodayPage /></AppShell>
+	</div>
+{/snippet}
+
+{#snippet list()}
+	<div class="h-screen bg-background">
+		<AppShell path="/review">
+			<GamesScreen
+				list={new GameList(read)}
+				importState={{ kind: 'idle' }}
+				onimport={fn()}
+				onexclude={fn()}
+				ondelete={fn()}
+			/>
+		</AppShell>
+	</div>
+{/snippet}
+
+{#snippet analysis()}
+	<div class="h-screen bg-background">
+		<AppShell path="/analyze"><AnalyzePage /></AppShell>
+	</div>
+{/snippet}
+
+{#snippet settings()}
+	<div class="grid gap-6 bg-background p-6">
+		<AccountsCard
+			accounts={[
+				{
+					id: 1,
+					site: 'chesscom',
+					name: 'WillemAlexanderVanDerBerg',
+					filters: { speeds: ['rapid', 'classical'], rated: true, from: '2026-01-01', to: null },
+					syncedAt: null,
+					sync: {
+						kind: 'failed',
+						reason: 'Chess.com can’t be read right now: it answered with error 503.',
+						report: sync
+					},
+					ended: 1
+				}
+			]}
+			syncEveryHours={6}
+			token={{ kind: 'refused' }}
+			now={0}
+			onadd={fn()}
+			onedit={fn()}
+			onremove={fn()}
+			onsync={fn()}
+			ondetails={fn()}
+			oninterval={fn()}
+			ontoken={fn()}
+			ontokenretry={fn()}
+			ontokenremove={fn()}
+		/>
+		<DisplayCard />
+		<MyNamesCard names={['van der Berg, Willem-Alexander Johannes', 'anna_l77']} onmark={fn()} />
+	</div>
+{/snippet}
+
+{#snippet background()}
+	<div class="grid gap-6 bg-background p-6">
+		<BackgroundCard activity="failed" notifications onjobs={fn()} onnotifications={fn()} />
+		<NetworkCard
+			offline
+			hosts={[
+				{ host: 'api.chess.com', site: 'chesscom', purpose: 'Fetches the games of the accounts you add.' }
+			]}
+			onoffline={fn()}
+		/>
+	</div>
+{/snippet}
+
+{#snippet jobs()}
+	<JobsSheet
+		open
+		jobs={[
+			{
+				id: 1,
+				work: { kind: 'sync', account: 1, site: 'chesscom', report: sync },
+				state: { kind: 'paused' },
+				progress: { done: 3, of: 10 },
+				secondsLeft: null
+			},
+			{
+				id: 2,
+				work: { kind: 'sync', account: 1, site: 'lichess', report: sync },
+				state: { kind: 'failed', reason: 'Lichess can’t be read right now: it answered with error 503.' },
+				progress: null,
+				secondsLeft: null
+			}
+		]}
+		accounts={new Map([[1, 'WillemAlexanderVanDerBerg']])}
+		now={0}
+		onchange={fn()}
+		ondetails={fn()}
+		onclose={fn()}
+	/>
+{/snippet}
+
+{#snippet account()}
+	<AccountDialog
+		open
+		account={{
+			id: 1,
+			site: 'lichess',
+			name: 'anna_l77',
+			filters: { speeds: ['rapid'], rated: null, from: null, to: null },
+			syncedAt: null,
+			sync: { kind: 'none' },
+			ended: null
+		}}
+		onsave={async () => null}
+		oncancel={fn()}
+		onclose={fn()}
+	/>
+{/snippet}
+
+{#snippet choose()}
+	<ImportDialog open state={{ kind: 'idle' }} mine={[]} {...actions} />
+{/snippet}
+
+{#snippet counted()}
+	<ImportDialog open state={{ kind: 'ready', offer }} mine={['anna_l77']} {...actions} />
+{/snippet}
+
+{#snippet importing()}
+	<ImportDialog
+		open
+		state={{
+			kind: 'importing',
+			offer,
+			totals: { read: 4500, stored: 4440, continued: 0, alreadyPresent: 45, variants: 3, broken: 12 }
+		}}
+		mine={[]}
+		{...actions}
+	/>
+{/snippet}
+
+{#snippet finished()}
+	<ImportDialog
+		open
+		state={{
+			kind: 'done',
+			offer,
+			report: {
+				end: { kind: 'finished' },
+				totals,
+				broken: problems.map((number) => ({ file: 'league.pgn', number, line: number * 20, reason })),
+				unreadable: []
+			}
+		}}
+		mine={[]}
+		{...actions}
+	/>
+{/snippet}
+
+{#snippet synced()}
+	<SyncDialog
+		open
+		account={{
+			id: 1,
+			site: 'chesscom',
+			name: 'WillemAlexanderVanDerBerg',
+			filters: { speeds: [], rated: null, from: null, to: null },
+			syncedAt: null,
+			sync: { kind: 'none' },
+			ended: 1
+		}}
+		report={{
+			...sync,
+			totals,
+			filtered: 310,
+			problems: [{ what: 'https://www.chess.com/game/live/113250187', reason }]
+		}}
+		onclose={fn()}
+	/>
+{/snippet}
+
+{#snippet promotion()}
+	<Chessboard fen={PROMOTION.fen} dests={PROMOTION.dests} />
+{/snippet}
+
+{#snippet message()}
+	<Toaster duration={Number.POSITIVE_INFINITY} />
+{/snippet}
+
+{#snippet commands()}
+	<ActionCenterDemo run={fn()} />
+{/snippet}
+
+<!-- Verifies: NFR-A11Y-05, FR-ACC-06 -->
+<Story name="Empty screen, phone" globals={phone} template={empty} />
+<Story name="Empty screen, desktop" globals={desktop} template={empty} />
+<Story name="Games, phone" globals={phone} template={list} play={playList} />
+<Story name="Games, desktop" globals={desktop} template={list} play={playList} />
+<Story name="Analysis, phone" globals={phone} beforeEach={withoutMoves} template={analysis} />
+<Story name="Analysis, desktop" globals={desktop} beforeEach={withoutMoves} template={analysis} />
+<Story name="Settings, phone" globals={phone} template={settings} />
+<Story name="Settings, desktop" globals={desktop} template={settings} />
+<Story name="Background and network, phone" globals={phone} template={background} />
+<Story name="Jobs, phone" globals={phone} template={jobs} play={async () => void (await opened())} />
+<Story name="Jobs, desktop" globals={desktop} template={jobs} play={async () => void (await opened())} />
+<Story
+	name="Edit account, phone"
+	globals={phone}
+	template={account}
+	play={async () => void (await opened())}
+/>
+<Story name="Import, phone" globals={phone} template={choose} play={async () => void (await opened())} />
+<Story
+	name="Import counted, phone"
+	globals={phone}
+	template={counted}
+	play={async () => void (await opened())}
+/>
+<Story
+	name="Import counted, desktop"
+	globals={desktop}
+	template={counted}
+	play={async () => void (await opened())}
+/>
+<Story
+	name="Importing, tablet"
+	globals={tablet}
+	template={importing}
+	play={async () => void (await opened())}
+/>
+<Story
+	name="Import finished, phone"
+	globals={phone}
+	template={finished}
+	play={async () => void (await opened())}
+/>
+<Story
+	name="Import finished, desktop"
+	globals={desktop}
+	template={finished}
+	play={async () => void (await opened())}
+/>
+<Story
+	name="Details of a sync, phone"
+	globals={phone}
+	template={synced}
+	play={async () => void (await opened())}
+/>
+<Story name="Promotion, phone" globals={phone} template={promotion} play={playPromotion} />
+<!-- Its text is the story's own, and it checks sizes at 200%. -->
+<Story name="Message, phone" tags={['!screen']} globals={phone} template={message} play={playMessage} />
+<Story name="Command palette, phone" globals={phone} template={commands} play={playPalette} />
+<Story name="Command palette, desktop" globals={desktop} template={commands} play={playPalette} />
+<Story name="Shortcuts, phone" globals={phone} template={commands} play={playShortcuts} />
+<Story name="Shortcuts, desktop" globals={desktop} template={commands} play={playShortcuts} />

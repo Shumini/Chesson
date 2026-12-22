@@ -1,0 +1,33 @@
+[package]
+name = "chesson-net"
+description = "The only way out to the network: HTTPS requests to a fixed list of hosts."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Lets the tests of other crates send requests to a server on this machine.
+testing = []
+
+[dependencies]
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
+thiserror.workspace = true
+time.workspace = true
+tracing.workspace = true
+ureq = { version = "3.6", default-features = false, features = ["gzip", "rustls-no-provider", "win-system-proxy"] }
+
+# Certificates are checked by the system, which knows a company's or a virus scanner's own ones. On Android that needs
+# a Java library in the app, so there the list that Firefox uses decides.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+ureq = { version = "3.6", default-features = false, features = ["platform-verifier"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+ureq = { version = "3.6", default-features = false, features = ["rustls-webpki-roots"] }
+
+[dev-dependencies]
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "crypto"] }
+
+[lints]
+workspace = true

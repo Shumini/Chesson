@@ -14,7 +14,7 @@
 	bind:this={ref}
 	data-slot="command-shortcut"
 	class={cn(
-		'text-muted-foreground group-data-selected/command-item:text-accent-foreground ml-auto text-xs',
+		'text-muted-foreground group-data-selected/command-item:text-accent-foreground ms-auto text-xs',
 		className
 	)}
 	{...restProps}

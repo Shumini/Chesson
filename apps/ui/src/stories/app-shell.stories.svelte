@@ -2,11 +2,15 @@
      it. Each story draws the app in a box of that window's size. -->
 <script module lang="ts">
 	import { defineMeta } from '@storybook/sveltekit';
-	import { expect, waitFor, within } from 'storybook/test';
+	import { expect, fireEvent, fn, userEvent, waitFor, within } from 'storybook/test';
 	import Chessboard from '#lib/board/Chessboard.svelte';
 	import * as Card from '#lib/components/ui/card/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import type { Activity } from '#lib/jobs/format.ts';
 	import BoardScreen from '#lib/layout/BoardScreen.svelte';
+	import { remembered } from '#lib/layout/remembered.svelte.ts';
 	import AppShell from '#lib/shell/AppShell.svelte';
+	import { limitContextMenu } from '#lib/shell/context-menu.ts';
 	import EmptyScreen from '#lib/shell/EmptyScreen.svelte';
 	import type { NavigationForm } from '#lib/shell/navigation.ts';
 	import { START } from './chessboard-positions.ts';
@@ -15,7 +19,11 @@
 		width: number;
 		height: number;
 		path?: string;
+		activity?: Activity;
+		offline?: boolean;
 	}
+
+	const onjobs = fn();
 
 	const { Story } = defineMeta({
 		title: 'Layout/App shell',
@@ -49,7 +57,7 @@
 
 {#snippet app(args: Window)}
 	<div style:width="{args.width}px" style:height="{args.height}px" class="bg-background">
-		<AppShell path={args.path ?? '/analyze'}>
+		<AppShell path={args.path ?? '/analyze'} activity={args.activity} offline={args.offline} {onjobs}>
 			<BoardScreen panelLabel="Game">
 				{#snippet board()}
 					<Chessboard fen={START.fen} viewOnly />
@@ -86,6 +94,19 @@
 	args={{ width: 1920, height: 1000 } as Window}
 	template={app}
 	play={({ canvasElement }) => expectShell(canvasElement, 'sidebar', 936)}
+/>
+
+<!-- The sidebar would make the board smaller once the player widens the panel. -->
+<!-- Verifies: FR-APP-01, FR-APP-11 -->
+<Story
+	name="Sidebar or rail, 1470 by 860"
+	args={{ width: 1470, height: 860 } as Window}
+	template={app}
+	play={async ({ canvasElement }) => {
+		await expectShell(canvasElement, 'sidebar', 808);
+		remembered.panel = 560;
+		await expectShell(canvasElement, 'rail', 768);
+	}}
 />
 
 <!-- Verifies: FR-APP-01 -->
@@ -127,6 +148,50 @@
 	}}
 />
 
+<!-- Verifies: NFR-A11Y-05, FR-ACC-06 -->
+<Story
+	name="Label held down, text at 200%"
+	args={{ width: 393, height: 852 } as Window}
+	template={app}
+	parameters={{ textSize: 200 }}
+	play={async ({ canvasElement }) => {
+		const link = within(canvasElement).getByRole('link', { name: 'Train' });
+		const large = () => canvasElement.querySelector('[data-slot="app-shell-held"]');
+		await fireEvent.pointerDown(link);
+		await waitFor(() => expect(large()).toHaveTextContent('Train'), { timeout: 2000 });
+		await expect(getComputedStyle(large()!.firstElementChild!).fontSize).toBe('64px');
+		await fireEvent.pointerUp(link);
+		await waitFor(() => expect(large()).toBeNull());
+		// A short press only follows the link.
+		await fireEvent.pointerDown(link);
+		await fireEvent.pointerUp(link);
+		await new Promise((done) => setTimeout(done, 700));
+		await expect(large()).toBeNull();
+		// Nor does the right mouse button show it, whose menu can take the event for its release.
+		await fireEvent.pointerDown(link, { button: 2 });
+		await new Promise((done) => setTimeout(done, 700));
+		await expect(large()).toBeNull();
+		// The menu of a long press on Android doesn't get in the way.
+		await fireEvent.pointerDown(link);
+		await expect(await fireEvent.contextMenu(link)).toBe(false);
+		await waitFor(() => expect(large()).not.toBeNull(), { timeout: 2000 });
+	}}
+/>
+
+<!-- Verifies: NFR-A11Y-05 -->
+<Story
+	name="Jobs held down, text at 200%"
+	args={{ width: 960, height: 640, activity: 'paused' } as Window}
+	template={app}
+	parameters={{ textSize: 200 }}
+	play={async ({ canvasElement }) => {
+		const button = within(canvasElement).getByRole('button', { name: 'Jobs (jobs are paused)' });
+		const large = () => canvasElement.querySelector('[data-slot="app-shell-held"]');
+		await fireEvent.pointerDown(button);
+		await waitFor(() => expect(large()).toHaveTextContent('Jobs'), { timeout: 2000 });
+	}}
+/>
+
 <!-- Verifies: FR-APP-06 -->
 <Story name="Screen without content">
 	{#snippet template()}
@@ -136,4 +201,69 @@
 			</AppShell>
 		</div>
 	{/snippet}
+</Story>
+
+<!-- Verifies: FR-APP-07 -->
+<Story
+	name="Rail, jobs running while offline"
+	args={{ width: 960, height: 640, activity: 'running', offline: true } as Window}
+	template={app}
+	play={async ({ canvasElement }) => {
+		const nav = within(canvasElement).getByRole('navigation', { name: 'Main' });
+		await expect(within(nav).getByRole('link', { name: 'Offline' })).toBeVisible();
+		await userEvent.click(within(nav).getByRole('button', { name: 'Jobs (jobs are running)' }));
+		await expect(onjobs).toHaveBeenCalled();
+	}}
+/>
+
+<Story
+	name="Sidebar, a job has failed"
+	args={{ width: 1920, height: 1000, activity: 'failed' } as Window}
+	template={app}
+	play={async ({ canvasElement }) => {
+		await expect(
+			within(canvasElement).getByRole('button', { name: 'Jobs (a job has failed)' })
+		).toBeVisible();
+	}}
+/>
+
+<Story
+	name="Bottom bar, a job has failed"
+	args={{ width: 393, height: 852, activity: 'failed' } as Window}
+	template={app}
+	play={async ({ canvasElement }) => {
+		const settings = within(canvasElement).getByRole('link', { name: 'Settings (a job has failed)' });
+		await expect(settings.querySelector('[data-slot="app-shell-dot"]')).toBeVisible();
+	}}
+/>
+
+<Story
+	name="Right click"
+	play={async ({ canvasElement }) => {
+		const undo = limitContextMenu();
+		const view = within(canvasElement);
+		/** Whether the browser may show its menu in the middle of this element. */
+		const shows = (element: Element) => {
+			const box = element.getBoundingClientRect();
+			const [clientX, clientY] = [box.x + box.width / 2, box.y + box.height / 2];
+			return fireEvent.contextMenu(element, { clientX, clientY });
+		};
+		try {
+			const text = view.getByText('1. e4 e5');
+			await expect(shows(view.getByRole('textbox'))).toBe(true);
+			await expect(shows(text)).toBe(false);
+			getSelection()!.selectAllChildren(text);
+			await expect(shows(text)).toBe(true);
+			await expect(shows(view.getByText('Not selected'))).toBe(false);
+		} finally {
+			getSelection()!.removeAllRanges();
+			undo();
+		}
+	}}
+>
+	<div class="grid justify-items-start gap-4 p-4">
+		<p>1. e4 e5</p>
+		<p>Not selected</p>
+		<Input aria-label="Name" />
+	</div>
 </Story>

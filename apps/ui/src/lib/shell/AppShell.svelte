@@ -2,27 +2,41 @@
 	@component
 	The frame of the app: the navigation and the screen beside or above it (FR-APP-01). The navigation is a bottom
 	bar, a rail or a labelled sidebar, by the window rules in `navigation.ts`, and is the same on every screen, so it
-	never jumps. The screen gets the rest of the window.
+	never jumps. The screen gets the rest of the window. The labels of the bar and the rail stop growing at 1.3 times
+	the normal text size, and show large while they are held down (NFR-A11Y-05).
 -->
 <script lang="ts">
 	import CalendarCheckIcon from '@lucide/svelte/icons/calendar-check';
 	import ChartLineIcon from '@lucide/svelte/icons/chart-line';
 	import ClipboardListIcon from '@lucide/svelte/icons/clipboard-list';
+	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
+	import CirclePauseIcon from '@lucide/svelte/icons/circle-pause';
+	import CloudOffIcon from '@lucide/svelte/icons/cloud-off';
+	import LoaderCircleIcon from '@lucide/svelte/icons/loader-circle';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import TargetIcon from '@lucide/svelte/icons/target';
 	import type { Component, Snippet } from 'svelte';
 	import { tv } from 'tailwind-variants';
 	import { ariaShortcut } from '#lib/actions/keys.ts';
+	import type { Activity } from '#lib/jobs/format.ts';
+	import { remembered } from '#lib/layout/remembered.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import { destinationOf, destinations, navigationForm, type Destination } from './navigation.ts';
 
 	interface Props {
 		/** The path of the screen that is open. */
 		path: string;
+		/** What the jobs in the background do. While there is something to tell, a button opens their panel. */
+		activity?: Activity | null;
+		/** The app is kept off the network. */
+		offline?: boolean;
+		/** Opens the jobs panel. */
+		onjobs?: () => void;
 		/** The screen. */
 		children: Snippet;
 	}
 
-	let { path, children }: Props = $props();
+	let { path, activity = null, offline = false, onjobs, children }: Props = $props();
 
 	const looks: Record<Destination['id'], { icon: Component<{ class?: string }>; colour: string }> = {
 		today: { icon: CalendarCheckIcon, colour: 'text-tab-today' },
@@ -32,12 +46,18 @@
 		settings: { icon: SettingsIcon, colour: 'text-muted-foreground' }
 	};
 
+	const activities: Record<Activity, { icon: Component<{ class?: string }>; look: string; words: string }> = {
+		failed: { icon: CircleAlertIcon, look: 'text-destructive', words: m.shell_job_failed() },
+		running: { icon: LoaderCircleIcon, look: 'motion-safe:animate-spin', words: m.shell_jobs_running() },
+		paused: { icon: CirclePauseIcon, look: '', words: m.shell_jobs_paused() }
+	};
+
 	const styles = tv({
 		slots: {
 			frame: 'flex size-full',
 			nav: 'flex shrink-0 bg-sidebar',
-			link: 'group flex items-center rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring',
-			pill: 'grid place-items-center',
+			link: 'group flex items-center rounded-md outline-none select-none focus-visible:ring-3 focus-visible:ring-ring',
+			pill: 'relative grid place-items-center',
 			icon: 'size-5'
 		},
 		variants: {
@@ -49,19 +69,20 @@
 					pill: 'rounded-full'
 				},
 				rail: {
-					nav: 'w-nav flex-col gap-2 overflow-y-auto text-nav font-medium',
+					nav: 'min-w-nav flex-col gap-2 overflow-y-auto text-nav font-medium',
 					link: 'mx-1 flex-col justify-center gap-1',
 					pill: 'rounded-full'
 				},
 				sidebar: {
-					nav: 'w-sidebar flex-col gap-1 overflow-y-auto p-3 text-sm font-medium',
-					link: 'min-h-10 gap-3 px-3'
+					nav: 'w-sidebar flex-col gap-1 pointer-coarse:gap-2 overflow-y-auto p-3 text-sm font-medium',
+					link: 'min-h-10 gap-3 px-3 pointer-coarse:min-h-12'
 				}
 			},
 			current: {
 				true: { link: 'font-semibold text-sidebar-foreground' },
 				false: { link: 'text-muted-foreground hover:text-sidebar-foreground' }
 			},
+			/** The first of those at the end. */
 			last: { true: {}, false: {} }
 		},
 		compoundVariants: [
@@ -80,37 +101,133 @@
 	let sidebar = $state(0);
 	let rail = $state(0);
 	let panelMin = $state(0);
+	let panelMax = $state(0);
 
-	const form = $derived(navigationForm(width, height, { rem, rail, sidebar, panelMin }));
+	const chosen = $derived(
+		remembered.panel === null ? null : Math.min(Math.max(remembered.panel, panelMin), panelMax)
+	);
+	const form = $derived(navigationForm(width, height, { rem, rail, sidebar, panelMin, chosen }));
 	const current = $derived(destinationOf(path));
+
+	/** How long a press lasts before the label shows large, in ms. */
+	const HOLD = 500;
+	interface Item {
+		icon: Component<{ class?: string }>;
+		colour: string;
+		label: string;
+	}
+	/** The item whose label shows large. */
+	let held = $state.raw<Item | null>(null);
+	let timer: ReturnType<typeof setTimeout> | undefined;
+
+	function hold(event: PointerEvent, item: Item) {
+		release();
+		if (event.button !== 0) return;
+		// Up to 1.3 times the normal size the label itself is as large as the other text.
+		if (form !== 'sidebar' && rem > 16 * 1.3) timer = setTimeout(() => (held = item), HOLD);
+	}
+
+	function release() {
+		clearTimeout(timer);
+		timer = undefined;
+		held = null;
+	}
+
+	function onContextMenu(event: MouseEvent) {
+		// A finger that holds the label opens the menu as well, on Android before the label shows. The right mouse button
+		// doesn't come here with a hold.
+		if (timer !== undefined) event.preventDefault();
+	}
+
+	/** What makes the label of an item show large while it is held down. */
+	const holding = (item: Item) => ({
+		onpointerdown: (event: PointerEvent) => hold(event, item),
+		onpointerup: release,
+		onpointerleave: release,
+		onpointercancel: release,
+		oncontextmenu: onContextMenu
+	});
+
+	$effect(() => release);
 	const look = $derived(styles({ form }));
 </script>
 
 <div data-slot="app-shell" class={look.frame()} bind:clientWidth={width} bind:clientHeight={height}>
 	<div class="invisible absolute w-4" bind:clientWidth={rem}></div>
 	<div class="invisible absolute w-sidebar" bind:clientWidth={sidebar}></div>
-	<div class="invisible absolute w-nav" bind:clientWidth={rail}></div>
+	<!-- The rail is wider in a language with long words. -->
+	<div class="invisible absolute min-w-nav px-1 text-nav font-semibold" bind:clientWidth={rail}>
+		{#each destinations as { id, label } (id)}<div>{label}</div>{/each}
+	</div>
 	<div class="invisible absolute w-panel-min" bind:clientWidth={panelMin}></div>
+	<div class="invisible absolute w-panel-max" bind:clientWidth={panelMax}></div>
 
-	<nav aria-label="Main" data-form={form} class={look.nav()}>
+	<nav aria-label={m.shell_main_navigation()} data-form={form} class={look.nav()}>
 		{#if form === 'sidebar'}
 			<p class="px-3 py-2 text-base font-semibold">Chesson</p>
 		{/if}
 		{#each destinations as destination, i (destination.id)}
+			{@const isLast = i === destinations.length - 1}
+			{@const hasDot = isLast && form === 'bar' && activity !== null}
+			<!-- The bar has no room for these. There, Settings has a dot. -->
+			{#if isLast && form !== 'bar'}
+				{#if offline}
+					{@const state = { form, current: false, last: true }}
+					<a
+						href="/settings"
+						class={look.link(state)}
+						draggable="false"
+						{...holding({ icon: CloudOffIcon, colour: '', label: m.shell_offline() })}
+					>
+						<span class={look.pill(state)}><CloudOffIcon class={look.icon()} /></span>
+						{m.shell_offline()}
+					</a>
+				{/if}
+				{#if activity}
+					{@const { icon: Icon, look: colour, words } = activities[activity]}
+					{@const state = { form, current: false, last: !offline }}
+					<button
+						type="button"
+						class={look.link(state)}
+						onclick={onjobs}
+						{...holding({ icon: Icon, colour, label: m.shell_jobs() })}
+					>
+						<span class={look.pill(state)}><Icon class={look.icon({ class: colour })} /></span>
+						<span>{m.shell_jobs()}<span class="sr-only">({words})</span></span>
+					</button>
+				{/if}
+			{/if}
 			{@const { icon: Icon, colour } = looks[destination.id]}
 			{@const state = {
 				form,
 				current: destination === current,
-				last: i === destinations.length - 1
+				last: isLast && (form === 'bar' || !(offline || activity))
 			}}
 			<a
 				href={destination.href}
 				class={look.link(state)}
 				aria-current={destination === current ? 'page' : undefined}
 				aria-keyshortcuts={ariaShortcut(destination.shortcut)}
+				draggable="false"
+				{...holding({ icon: Icon, colour, label: destination.label })}
 			>
-				<span class={look.pill(state)}><Icon class={look.icon({ class: colour })} /></span>
-				{destination.label}
+				<span class={look.pill(state)}>
+					<Icon class={look.icon({ class: colour })} />
+					{#if hasDot}
+						<span
+							data-slot="app-shell-dot"
+							class={[
+								'absolute top-0 inset-e-2 size-2 rounded-full',
+								activity === 'failed' ? 'bg-destructive' : 'bg-primary'
+							]}
+						></span>
+					{/if}
+				</span>
+				<span>
+					{destination.label}{#if hasDot && activity}<span class="sr-only">
+							({activities[activity].words})
+						</span>{/if}
+				</span>
 			</a>
 		{/each}
 	</nav>
@@ -118,6 +235,23 @@
 	<div data-slot="app-shell-screen" class="min-h-0 min-w-0 flex-1">
 		{@render children()}
 	</div>
+
+	{#if held}
+		{@const { icon: Icon, colour } = held}
+		<!-- Screen readers read the link itself. -->
+		<div
+			aria-hidden="true"
+			data-slot="app-shell-held"
+			class="pointer-events-none fixed inset-0 z-50 grid place-content-center justify-items-center"
+		>
+			<div
+				class="grid justify-items-center gap-3 rounded-lg bg-popover p-6 text-3xl font-semibold text-popover-foreground shadow-4"
+			>
+				<Icon class="size-16 {colour}" />
+				{held.label}
+			</div>
+		</div>
+	{/if}
 </div>
 
 <style>
@@ -125,13 +259,20 @@
 	   around them stops as well. Otherwise five items wouldn't fit across a phone. */
 	nav[data-form='bar'],
 	nav[data-form='rail'] {
+		/* A long press shows the label large, not the menu of iOS for links. */
+		-webkit-touch-callout: none;
 		--step: min(var(--spacing-1), 5.2px);
 
-		a {
+		a,
+		button {
 			min-block-size: calc(12 * var(--step));
 		}
 
-		a > span {
+		@media (pointer: coarse) {
+			column-gap: calc(2 * var(--step));
+		}
+
+		:is(a, button) > span:first-child {
 			inline-size: calc(12 * var(--step));
 			block-size: calc(7 * var(--step));
 		}
@@ -140,6 +281,13 @@
 			inline-size: calc(5 * var(--step));
 			block-size: calc(5 * var(--step));
 		}
+	}
+
+	/* `env()` and shadows only know left and right. */
+	[data-slot='app-shell'] {
+		--safe-start: env(safe-area-inset-left);
+		--safe-end: env(safe-area-inset-right);
+		--rail-line: -1px;
 	}
 
 	/* Edge to edge on phones: the backgrounds reach the screen's edges, the content stays inside the safe area. */
@@ -151,25 +299,31 @@
 		box-sizing: content-box;
 		padding-block: calc(var(--spacing-3) + env(safe-area-inset-top))
 			calc(var(--spacing-3) + env(safe-area-inset-bottom));
-		padding-inline-start: env(safe-area-inset-left);
+		padding-inline-start: var(--safe-start);
 	}
 
 	[data-slot='app-shell-screen'] {
 		padding-block-start: env(safe-area-inset-top);
-		padding-inline-end: env(safe-area-inset-right);
+		padding-inline-end: var(--safe-end);
 	}
 
 	nav:not([data-form='bar']) + [data-slot='app-shell-screen'] {
 		padding-block-end: env(safe-area-inset-bottom);
 	}
 
+	:global([dir='rtl']) [data-slot='app-shell'] {
+		--safe-start: env(safe-area-inset-right);
+		--safe-end: env(safe-area-inset-left);
+		--rail-line: 1px;
+	}
+
 	/* In high contrast everything is on white or black, so lines take the place of the tints. */
 	:global([data-contrast='more']) nav {
 		&:not([data-form='bar']) {
-			box-shadow: inset -1px 0 0 var(--sidebar-border);
+			box-shadow: inset var(--rail-line) 0 0 var(--sidebar-border);
 		}
 
-		&:not([data-form='sidebar']) a[aria-current] > span,
+		&:not([data-form='sidebar']) a[aria-current] > span:first-child,
 		&[data-form='sidebar'] a[aria-current]:not(:focus-visible) {
 			box-shadow: inset 0 0 0 2px var(--sidebar-foreground);
 		}

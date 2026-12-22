@@ -6,6 +6,8 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
+	import { accounts } from '#lib/accounts/accounts.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import { gameList } from './games.svelte.ts';
 	import { imports } from './import.svelte.ts';
 	import ImportDialog from './ImportDialog.svelte';
@@ -15,10 +17,10 @@
 		void imports.watch(({ report }) => {
 			const failed = report.end.kind === 'failed';
 			const show = failed ? toast.error : toast.success;
-			show(`${summary(report)}.`, {
+			show(m.common_sentence({ text: summary(report) }), {
 				// A failure stays until the player has seen it.
 				...(failed && { duration: Infinity }),
-				action: { label: 'Details', onClick: () => (imports.open = true) }
+				action: { label: m.common_details(), onClick: () => (imports.open = true) }
 			});
 		});
 	});
@@ -38,7 +40,7 @@
 	<div
 		class="pointer-events-none fixed inset-4 z-50 grid place-items-center rounded-lg border-2 border-dashed border-primary bg-background/90"
 	>
-		<p class="text-xl font-semibold">Drop PGN files or folders to import them</p>
+		<p class="text-xl font-semibold">{m.import_drop()}</p>
 	</div>
 {/if}
 
@@ -47,6 +49,10 @@
 	open={imports.open}
 	mine={imports.mine}
 	error={imports.error}
+	onaccount={() => {
+		imports.close();
+		accounts.window = { kind: 'add' };
+	}}
 	onchoose={imports.choose}
 	onpaste={imports.paste}
 	onmark={imports.mark}

@@ -13,6 +13,7 @@
 <kbd
 	bind:this={ref}
 	data-slot="kbd-group"
+	dir="ltr"
 	class={cn('gap-1 inline-flex items-center', className)}
 	{...restProps}
 >

@@ -3,11 +3,14 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+mod accounts;
 mod edit;
 mod games;
 mod identity;
+mod jobs;
 mod migrate;
 mod names;
+mod settings;
 
 use std::{
     path::{Path, PathBuf},
@@ -20,9 +23,11 @@ use rusqlite::{
 };
 use thiserror::Error;
 
+pub use accounts::Account;
 pub use games::{GamePage, GameQuery, GameSort, GameSummary, Side};
 use identity::Identity;
 pub use identity::plain_name;
+pub use jobs::SavedJob;
 pub use names::MyNames;
 
 /// How long a connection waits for another one to finish writing.
@@ -77,13 +82,16 @@ impl From<rusqlite::Error> for StoreError {
 /// A game ready to be stored.
 #[derive(Debug, Clone)]
 pub struct NewGame<'a> {
-    /// Where the game came from, e.g. `pgn`.
+    /// Where the game came from: [`BY_HAND`], or the site whose account it was fetched from.
     pub source: &'a str,
     /// The game's PGN text, stored as given.
     pub pgn: &'a str,
     /// The game as `chesson-core` read it.
     pub parsed: &'a ParsedGame,
 }
+
+/// The [`source`](NewGame::source) of games the player imports themselves, from a file or pasted text.
+pub const BY_HAND: &str = "pgn";
 
 /// Outcome of inserting a game.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -94,6 +102,8 @@ pub enum Inserted {
     Continued(i64),
     /// The game was already stored, under this row id.
     AlreadyPresent(i64),
+    /// The player deleted this game, so fetching it from their account again leaves it out.
+    LeftOut,
 }
 
 /// Handle to one profile database.
@@ -163,7 +173,19 @@ impl Store {
         let p = game.parsed;
         let identity = Identity::of(p);
         edit::forget_same(tx, &identity)?;
-        if let Some(id) = Self::find_same(tx, &identity)? {
+        let same = Self::find_same(tx, &identity)?;
+        if game.source == BY_HAND {
+            edit::want_again(tx, &identity)?;
+        } else {
+            let is_there = match same {
+                Some(id) => !edit::is_deleted(tx, id)?,
+                None => false,
+            };
+            if !is_there && edit::was_deleted(tx, &identity)? {
+                return Ok(Inserted::LeftOut);
+            }
+        }
+        if let Some(id) = same {
             // The player deleted this game a moment ago and now imports it again.
             let restored = edit::restore(tx, id)?;
             if Self::continues(tx, id, p)? {

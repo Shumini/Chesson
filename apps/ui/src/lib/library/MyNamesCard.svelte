@@ -7,6 +7,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	interface Props {
 		/** `null` while they are being read. */
@@ -22,24 +23,24 @@
 
 <Card.Root>
 	<Card.Header>
-		<Card.Title>Your names</Card.Title>
+		<Card.Title>{m.names_title()}</Card.Title>
 		<Card.Description>
-			Your accounts, and the names you play under at a club or a tournament. In your games they show as “You”.
+			{m.names_about()}
 		</Card.Description>
 	</Card.Header>
-	<Card.Content class="grid gap-4">
+	<Card.Content class="grid gap-4 compact:gap-3">
 		{#if error}
 			<p class="text-destructive" role="alert">{error}</p>
 		{/if}
 		{#if names && names.length > 0}
 			<ul class="divide-y rounded-sm border">
 				{#each names as mine (mine)}
-					<li class="flex items-center gap-2 py-1 pr-1 pl-3">
-						<span class="mr-auto wrap-anywhere">{mine}</span>
+					<li class="flex items-center gap-2 py-1 pe-1 ps-3 compact:py-0">
+						<span class="me-auto wrap-anywhere">{mine}</span>
 						<Button
 							variant="ghost"
-							size="icon-sm"
-							aria-label="Remove {mine}"
+							size="icon-xs"
+							aria-label={m.names_remove({ name: mine })}
 							onclick={() => onmark(mine, false)}
 						>
 							<XIcon />
@@ -57,8 +58,8 @@
 				name = '';
 			}}
 		>
-			<Input aria-label="Name" placeholder="Name" spellcheck={false} bind:value={name} />
-			<Button type="submit" variant="outline">Add</Button>
+			<Input aria-label={m.names_name()} placeholder={m.names_name()} spellcheck={false} bind:value={name} />
+			<Button type="submit" variant="outline">{m.names_add()}</Button>
 		</form>
 	</Card.Content>
 </Card.Root>

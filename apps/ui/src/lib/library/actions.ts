@@ -3,6 +3,7 @@
 import { toast } from 'svelte-sonner';
 import { commands } from '#lib/bindings.ts';
 import { messageOf } from '#lib/errors.ts';
+import { m } from '#lib/paraglide/messages.js';
 import { gameList, type Game } from './games.svelte.ts';
 
 /** How long a deletion can be undone (FR-APP-14). */
@@ -31,14 +32,15 @@ export async function deleteGame(game: Game): Promise<void> {
 	const games = deleted;
 	const forget = () => (deleted = []);
 	const more = games.length - 1;
-	toast(more === 0 ? 'Game deleted' : `${games.length} games deleted`, {
+	const last = m.games_players({ white: game.white, black: game.black });
+	toast(m.games_deleted({ count: games.length }), {
 		id: 'deleted',
-		description: `${game.white} – ${game.black}${more === 0 ? '' : ` and ${more} more`}`,
+		description: more === 0 ? last : m.common_count_and_more({ names: last, count: more }),
 		duration: UNDO_MS,
 		onAutoClose: forget,
 		onDismiss: forget,
 		action: {
-			label: more === 0 ? 'Undo' : 'Undo all',
+			label: more === 0 ? m.common_undo() : m.games_undo_all(),
 			onClick: () => {
 				forget();
 				void change(() => Promise.all(games.map(({ id }) => commands.restoreGame(id))));

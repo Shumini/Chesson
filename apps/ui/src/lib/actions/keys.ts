@@ -1,7 +1,9 @@
 /**
- * Keyboard shortcuts as text, such as `Mod+Shift+C`, `F` or `?`. `Mod` is Cmd on Apple computers and Ctrl elsewhere.
- * A press of either counts.
+ * Keyboard shortcuts as text, such as `Mod+Shift+C`, `F` or `?`. `Mod` is Cmd on Apple computers, where Ctrl belongs to
+ * the system and to text fields, and Ctrl elsewhere.
  */
+
+import { m } from '#lib/paraglide/messages.js';
 
 type KeyPress = Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>;
 
@@ -11,11 +13,14 @@ function parse(shortcut: string) {
 	return { key, mod: modifiers.includes('Mod'), shift: modifiers.includes('Shift') };
 }
 
+/** Whether the app runs on a computer, phone or tablet of Apple's. */
+export const isApple = () => /Mac|iPhone|iPad/.test(navigator.userAgent);
+
 /** Whether this key press is the shortcut. */
-export function matches(event: KeyPress, shortcut: string): boolean {
+export function matches(event: KeyPress, shortcut: string, apple = isApple()): boolean {
 	const { key, mod, shift } = parse(shortcut);
-	if (event.altKey || (event.ctrlKey && event.metaKey) || (event.ctrlKey || event.metaKey) !== mod)
-		return false;
+	const [ours, others] = apple ? [event.metaKey, event.ctrlKey] : [event.ctrlKey, event.metaKey];
+	if (event.altKey || others || ours !== mod) return false;
 	// Which signs need Shift differs between keyboards.
 	const sign = !/^[a-z0-9]$/i.test(key);
 	if (sign) return event.key === key;
@@ -26,17 +31,14 @@ export function matches(event: KeyPress, shortcut: string): boolean {
 	return event.code === (/\d/.test(key) ? `Digit${key}` : `Key${key}`);
 }
 
-const isApple = () => /Mac|iPhone|iPad/.test(navigator.userAgent);
-
-/** The keys of a shortcut, as they are written on the keyboard. */
+/** The keys of a shortcut, as they are written on the keyboard and in the order of the system's own menus. */
 export function keyLabels(shortcut: string, apple = isApple()): string[] {
-	const names: Record<string, string> = apple ? { Mod: '⌘', Shift: '⇧' } : { Mod: 'Ctrl' };
-	return shortcut.split('+').map((key) => names[key] ?? key);
+	const { key, mod, shift } = parse(shortcut);
+	const modifiers = apple ? [shift && '⇧', mod && '⌘'] : [mod && m.key_ctrl(), shift && m.key_shift()];
+	return [...modifiers.filter((name) => name !== false), key];
 }
 
 /** The shortcut for `aria-keyshortcuts`. */
-export function ariaShortcut(shortcut: string): string {
-	return shortcut.startsWith('Mod+')
-		? `${shortcut.replace('Mod', 'Control')} ${shortcut.replace('Mod', 'Meta')}`
-		: shortcut;
+export function ariaShortcut(shortcut: string, apple = isApple()): string {
+	return shortcut.replace('Mod', apple ? 'Meta' : 'Control');
 }

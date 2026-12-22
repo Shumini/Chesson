@@ -13,7 +13,7 @@ use std::{
     time::Duration,
 };
 
-use chesson_import::{Cancel, End, Source, import};
+use chesson_import::{Cancel, End, Report, Source, import};
 use chesson_store::Store;
 use rusqlite::Connection;
 
@@ -29,12 +29,20 @@ fn child() {
     let dir = Path::new(&dir);
     let mut store = Store::open(dir.join("profile.sqlite")).unwrap();
     let source = Source::File(dir.join("games.pgn"));
-    let report = import(&mut store, &[source], &Cancel::default(), |totals| {
-        if totals.stored > 0 {
-            println!("{STORING}");
-        }
-    });
-    assert!(matches!(report.end, End::Finished));
+    let mut report = Report::default();
+    let end = import(
+        &mut store,
+        &[source],
+        &mut report,
+        &Cancel::default(),
+        |report| {
+            let totals = report.totals;
+            if totals.stored > 0 {
+                println!("{STORING}");
+            }
+        },
+    );
+    assert!(matches!(end, End::Finished));
 }
 
 // Verifies: NFR-REL-03

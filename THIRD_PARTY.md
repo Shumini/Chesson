@@ -20,7 +20,6 @@ No NonCommercial piece set (such as the Lichess sets under CC BY-NC-SA) is shipp
 | Lucide icons (`@lucide/svelte`) | Lucide Icons and contributors | ISC | UI icons |
 | shadcn-svelte components (copied into `apps/ui/src/lib/components/ui`) and `shadcn-svelte/tailwind.css` | Hunter Johnston and contributors | MIT | UI components, adapted to Chesson's tokens |
 | Bits UI | Hunter Johnston | MIT | Accessible component primitives |
-| Paneforge | Hunter Johnston; Brian Vaughn (react-resizable-panels) | MIT | Resizable panes |
 | svelte-sonner | Robert Soriano | MIT | Toasts |
 | mode-watcher | Hunter Johnston, Svecosystem | MIT | Light and dark mode |
 | tailwind-variants | Tailwind Variants contributors | MIT | Component variant classes |

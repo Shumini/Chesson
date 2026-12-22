@@ -152,9 +152,12 @@ export function bundledPackages(sources: string[]): { name: string; version: str
 	return [...found.values()];
 }
 
-/** Whether a UI source file ships: tests and Storybook stories do not. */
+/**
+ * Whether a UI source file ships: tests and Storybook stories do not, nor does what Paraglide writes for servers, which
+ * a desktop app has no use for.
+ */
 export function shipsInUi(file: string): boolean {
-	return !/(?:^|\/)stories\/|\.(?:test|spec|stories)\.[^/]+$/.test(file);
+	return !/(?:^|\/)stories\/|(?:^|\/)paraglide\/server\.|\.(?:test|spec|stories)\.[^/]+$/.test(file);
 }
 
 /**

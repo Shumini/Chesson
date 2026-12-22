@@ -19,6 +19,10 @@ pub(crate) enum AppError {
     InvalidInput(String),
     /// The library could not be read or written.
     Library(String),
+    /// A site can't be asked now.
+    Online(String),
+    /// The system's keychain can't be used.
+    Keychain(String),
     /// A bug on our side, such as a panic in a background task.
     Internal(String),
 }
@@ -34,6 +38,13 @@ impl From<chesson_core::CoreError> for AppError {
 pub(crate) struct AppInfo {
     pub(crate) version: String,
     pub(crate) starting_fen: String,
+}
+
+/// How much bigger than normal the system draws text, or nothing where it doesn't say. From then on the page applies
+/// it, not the webview. Sync, because GTK answers on the main thread only.
+#[tauri::command]
+pub(crate) fn take_over_text_scale<R: tauri::Runtime>(webview: tauri::Webview<R>) -> Option<f64> {
+    crate::text_scale::take_over(&webview)
 }
 
 #[derive(Debug, Serialize, Type)]

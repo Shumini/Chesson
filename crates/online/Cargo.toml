@@ -1,0 +1,28 @@
+[package]
+name = "chesson-online"
+description = "Fetches the player's games from Chess.com and Lichess into the library."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+chesson-core.workspace = true
+chesson-import.workspace = true
+chesson-net.workspace = true
+chesson-secrets.workspace = true
+chesson-store.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+time.workspace = true
+
+[dev-dependencies]
+chesson-net = { workspace = true, features = ["testing"] }
+chesson-secrets = { workspace = true, features = ["testing"] }
+tempfile.workspace = true
+time = { workspace = true, features = ["macros"] }
+
+[lints]
+workspace = true
