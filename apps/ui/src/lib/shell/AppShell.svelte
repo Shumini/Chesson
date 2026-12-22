@@ -13,6 +13,7 @@
 	import type { Component, Snippet } from 'svelte';
 	import { tv } from 'tailwind-variants';
 	import { ariaShortcut } from '#lib/actions/keys.ts';
+	import { remembered } from '#lib/layout/remembered.svelte.ts';
 	import { destinationOf, destinations, navigationForm, type Destination } from './navigation.ts';
 
 	interface Props {
@@ -80,8 +81,12 @@
 	let sidebar = $state(0);
 	let rail = $state(0);
 	let panelMin = $state(0);
+	let panelMax = $state(0);
 
-	const form = $derived(navigationForm(width, height, { rem, rail, sidebar, panelMin }));
+	const chosen = $derived(
+		remembered.panel === null ? null : Math.min(Math.max(remembered.panel, panelMin), panelMax)
+	);
+	const form = $derived(navigationForm(width, height, { rem, rail, sidebar, panelMin, chosen }));
 	const current = $derived(destinationOf(path));
 	const look = $derived(styles({ form }));
 </script>
@@ -91,6 +96,7 @@
 	<div class="invisible absolute w-sidebar" bind:clientWidth={sidebar}></div>
 	<div class="invisible absolute w-nav" bind:clientWidth={rail}></div>
 	<div class="invisible absolute w-panel-min" bind:clientWidth={panelMin}></div>
+	<div class="invisible absolute w-panel-max" bind:clientWidth={panelMax}></div>
 
 	<nav aria-label="Main" data-form={form} class={look.nav()}>
 		{#if form === 'sidebar'}

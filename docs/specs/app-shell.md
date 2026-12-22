@@ -25,7 +25,7 @@ from a phone to a large monitor. The first pull request brings the navigation. T
 - **Bottom bar** in windows under 600 px wide.
 - **Rail**, 64 px, in other windows: icons with labels, Settings at the bottom.
 - **Sidebar**, 256 px, instead of the rail where the board beside it stays as big as beside the rail, and the panel
-  keeps at least 320 px. Short windows, under 480 px tall, always have the rail.
+  keeps at least 320 px, or the width that the player gave it. Short windows, under 480 px tall, always have the rail.
 
 The form depends on the window only, not on the screen that is open, so it doesn't jump between screens.
 `navigation.ts` works out the board size with the same rule as `BoardScreen.svelte`. The stories compare the two.
@@ -68,7 +68,8 @@ layout runs them.
 ### What the app remembers
 
 - **The window**: size, place, maximized and full screen, by `tauri-plugin-window-state` when the window closes. A
-  window whose monitor is gone is placed by the system.
+  window whose monitor is gone is placed by the system, and one that is bigger than its new monitor is made to fit
+  (`main_window.rs`).
 - **The screen** that was open last, and **the panel's width** beside the board
   ([board-screen-layout.md](board-screen-layout.md)). The webview's local storage keeps both, so they are there before
   the first screen is drawn. They belong to this computer, so they are not part of the library or a backup.
@@ -84,6 +85,8 @@ board is a square that grows in steps of 8 px and is centred together with its p
 
 ## Out of scope
 
+- Quitting in full screen loses the size that the window had before:
+  [#76](https://github.com/Shumini/Chesson/issues/76).
 - On a Mac the navigation starts below the standard title bar. Drawing it up to the window's top edge:
   [#72](https://github.com/Shumini/Chesson/issues/72).
 - A large label on a long press, and the Text size setting: [#63](https://github.com/Shumini/Chesson/issues/63).

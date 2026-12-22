@@ -3,14 +3,16 @@
 export interface BoardSizes {
 	/** The text size's unit, normally 16. Margins and gaps grow with it. */
 	rem: number;
-	/** The narrowest the panel may be, or the width that the player gave it. */
+	/** The narrowest the panel may be. */
 	panelMin: number;
+	/** The width that the player gave the panel beside the board, if any. */
+	chosen?: number | null;
 }
 
 const gapOf = (rem: number) => rem * 1.5;
 
 /** The width of the board that is drawn in a box of this size. */
-export function boardSize(width: number, height: number, { rem, panelMin }: BoardSizes): number {
+export function boardSize(width: number, height: number, { rem, panelMin, chosen }: BoardSizes): number {
 	const margin = rem * (width < 600 || height < 480 ? 1 : width >= 1600 ? 2 : 1.5);
 	const gap = gapOf(rem);
 	const frame = rem / 2;
@@ -19,7 +21,7 @@ export function boardSize(width: number, height: number, { rem, panelMin }: Boar
 	const available =
 		height >= width
 			? Math.min(innerWidth, innerHeight - gap - panelMin)
-			: Math.min(innerHeight, innerWidth - gap - panelMin);
+			: Math.min(innerHeight, innerWidth - gap - (chosen ?? panelMin));
 	return Math.floor((available - frame) / 8) * 8 + frame;
 }
 
@@ -40,7 +42,7 @@ export function panelWidthAt(
 ): number {
 	const gap = gapOf(rem);
 	const distance = (panel: number) => {
-		const board = boardSize(width, height, { rem, panelMin: panel });
+		const board = boardSize(width, height, { rem, panelMin: min, chosen: panel });
 		const divider = (width - board - gap - panel) / 2 + board + gap / 2;
 		return Math.abs(divider - x);
 	};

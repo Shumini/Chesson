@@ -6,6 +6,7 @@
 	import Chessboard from '#lib/board/Chessboard.svelte';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import BoardScreen from '#lib/layout/BoardScreen.svelte';
+	import { remembered } from '#lib/layout/remembered.svelte.ts';
 	import AppShell from '#lib/shell/AppShell.svelte';
 	import EmptyScreen from '#lib/shell/EmptyScreen.svelte';
 	import type { NavigationForm } from '#lib/shell/navigation.ts';
@@ -86,6 +87,19 @@
 	args={{ width: 1920, height: 1000 } as Window}
 	template={app}
 	play={({ canvasElement }) => expectShell(canvasElement, 'sidebar', 936)}
+/>
+
+<!-- The sidebar would make the board smaller once the player widens the panel. -->
+<!-- Verifies: FR-APP-01, FR-APP-11 -->
+<Story
+	name="Sidebar or rail, 1470 by 860"
+	args={{ width: 1470, height: 860 } as Window}
+	template={app}
+	play={async ({ canvasElement }) => {
+		await expectShell(canvasElement, 'sidebar', 808);
+		remembered.panel = 560;
+		await expectShell(canvasElement, 'rail', 768);
+	}}
 />
 
 <!-- Verifies: FR-APP-01 -->

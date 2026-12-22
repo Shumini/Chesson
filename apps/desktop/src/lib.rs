@@ -10,6 +10,8 @@ mod commands;
 #[cfg(all(feature = "devtools", debug_assertions))]
 mod devtools;
 mod library;
+#[cfg(desktop)]
+mod main_window;
 
 use tauri_specta::{Builder, collect_commands};
 
@@ -62,7 +64,9 @@ pub mod entry {
             .plugin(tauri_plugin_dialog::init())
             .on_window_event(super::library::on_window_event);
         #[cfg(desktop)]
-        let tauri_builder = tauri_builder.plugin(super::remember_window());
+        let tauri_builder = tauri_builder
+            .plugin(super::main_window::remember())
+            .on_page_load(super::main_window::on_page_load);
         #[cfg(all(feature = "devtools", debug_assertions))]
         let tauri_builder = tauri_builder.plugin(super::devtools::plugin());
         #[allow(clippy::expect_used)]
@@ -78,22 +82,6 @@ pub mod entry {
             .run(tauri::generate_context!())
             .expect("failed to run Chesson");
     }
-}
-
-/// Opens the window where it was, and as big, when the app was closed (FR-APP-11). A window whose monitor is gone is
-/// placed by the system.
-#[cfg(desktop)]
-fn remember_window<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
-    use tauri_plugin_window_state::{Builder, StateFlags};
-    // Not whether it was visible: an app that is hidden and then quit would never show again.
-    Builder::new()
-        .with_state_flags(
-            StateFlags::SIZE
-                | StateFlags::POSITION
-                | StateFlags::MAXIMIZED
-                | StateFlags::FULLSCREEN,
-        )
-        .build()
 }
 
 #[cfg(test)]

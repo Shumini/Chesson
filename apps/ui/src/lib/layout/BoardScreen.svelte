@@ -123,7 +123,7 @@
 			onkeydown={onKeydown}
 		>
 			<div
-				class="h-6 w-1 rounded-full bg-border group-hover:bg-input group-focus-visible:ring-3 group-focus-visible:ring-ring"
+				class="h-6 w-1 rounded-full bg-input group-hover:bg-muted-foreground group-focus-visible:ring-3 group-focus-visible:ring-ring"
 			></div>
 		</div>
 		<aside id={panelId} aria-label={panelLabel} data-slot="board-screen-panel" bind:clientWidth={panelWidth}>
