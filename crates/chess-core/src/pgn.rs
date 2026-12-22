@@ -213,7 +213,10 @@ impl MainLine {
         let mut result = self.result.unwrap_or("*").to_owned();
         if result == "*" {
             // Fall back to the Result header, then to the final position.
-            if let Some(header) = find_header(&headers, "Result") {
+            // The tag can hold anything, such as `?`.
+            if let Some(header) = find_header(&headers, "Result")
+                && let Word::Result(header) = Word::read(header.trim().as_bytes())
+            {
                 header.clone_into(&mut result);
             }
             if result == "*" && self.pos.is_game_over() {
@@ -559,6 +562,20 @@ mod tests {
             let started = std::time::Instant::now();
             assert_eq!(parse_game(&text).unwrap().moves.len(), 2);
             assert!(started.elapsed().as_secs() < 5, "{filler:?}");
+        }
+    }
+
+    #[test]
+    fn only_real_results_are_taken_from_the_tag() {
+        for (tag, result) in [
+            ("1-0", "1-0"),
+            ("½-½", "1/2-1/2"),
+            ("?", "*"),
+            ("", "*"),
+            ("won", "*"),
+        ] {
+            let game = parse_game(&format!("[Result \"{tag}\"]\n\n1. e4 *")).unwrap();
+            assert_eq!(game.result, result, "{tag:?}");
         }
     }
 }
