@@ -376,6 +376,30 @@ fn a_job_restarted_while_it_takes_its_last_step_still_runs_again() {
     assert_eq!(setup.jobs.list()[0].ended, Some(1));
 }
 
+// Verifies: FR-APP-08
+#[test]
+fn the_time_a_job_takes_counts_over_its_pauses() {
+    let setup = Setup::new();
+    let took = || setup.jobs.list()[0].took;
+    let id = setup.add(0, 13);
+    setup.wait(id, &State::Running);
+    assert_eq!(took(), None);
+    thread::sleep(Duration::from_millis(30));
+    setup.jobs.pause(id);
+    setup.wait(id, &State::Paused);
+    let first = took().unwrap();
+    assert!(first >= Duration::from_millis(30));
+    setup.jobs.resume(id);
+    setup.allow(13);
+    setup.wait_for(id, |state, _| matches!(state, State::Failed(_)));
+    assert!(took().unwrap() > first);
+    // A new try is work of its own.
+    setup.jobs.resume(id);
+    setup.wait(id, &State::Queued);
+    setup.wait(id, &State::Done);
+    assert!(took().unwrap() < first);
+}
+
 #[test]
 fn a_running_job_can_be_removed() {
     let setup = Setup::new();

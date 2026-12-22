@@ -176,6 +176,20 @@
 	}}
 />
 
+<!-- Verifies: NFR-A11Y-05 -->
+<Story
+	name="Jobs held down, text at 200%"
+	args={{ width: 960, height: 640, activity: 'paused' } as Window}
+	template={app}
+	parameters={{ textSize: 200 }}
+	play={async ({ canvasElement }) => {
+		const button = within(canvasElement).getByRole('button', { name: 'Jobs (jobs are paused)' });
+		const large = () => canvasElement.querySelector('[data-slot="app-shell-held"]');
+		await fireEvent.pointerDown(button);
+		await waitFor(() => expect(large()).toHaveTextContent('Jobs'), { timeout: 2000 });
+	}}
+/>
+
 <!-- Verifies: FR-APP-06 -->
 <Story name="Screen without content">
 	{#snippet template()}

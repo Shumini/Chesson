@@ -48,10 +48,11 @@ pub(crate) struct Accounts {
 impl Accounts {
     /// Reads them all for the page.
     fn list(&self) -> Result<AccountsDto, AppError> {
+        // The jobs first: a sync that is done by then has already noted that in the account.
+        let jobs = self.jobs.list();
         let (accounts, every) = self
             .store
             .with(|store| Ok((store.accounts()?, sync_every(store)?)))?;
-        let jobs = self.jobs.list();
         let accounts = accounts.iter().filter_map(|account| {
             let work = Work::sync(account);
             let job = jobs.iter().find(|job| *job.task == work);
@@ -148,12 +149,14 @@ pub(crate) fn keep_current(accounts: Arc<Accounts>) {
     thread::spawn(move || {
         let mut schedule = Schedule::default();
         loop {
-            if !accounts.client.is_offline() {
-                // If the library can't be read now, the next round tries again.
-                let _ = accounts
-                    .store
-                    .with(|store| schedule.check(store, &accounts.jobs, OffsetDateTime::now_utc()));
-            }
+            // If the library can't be read now, the next round tries again.
+            let _ = accounts.store.with(|store| {
+                // Only an open library knows whether the player has the app offline.
+                if accounts.client.is_offline() {
+                    return Ok(());
+                }
+                schedule.check(store, &accounts.jobs, OffsetDateTime::now_utc())
+            });
             thread::sleep(CHECK_EVERY);
         }
     });
@@ -576,5 +579,26 @@ mod tests {
             thread::sleep(Duration::from_millis(5));
         }
         assert!(block_on(set_sync_interval(app.state(), Some(0))).is_err());
+    }
+    // Verifies: FR-IMP-04
+    #[test]
+    fn accounts_sync_as_soon_as_the_app_starts() {
+        let server = Server::start(|_| Reply::new(200, r#"{"archives": []}"#));
+        let folder = tempfile::tempdir().unwrap();
+        let start = || Library::new(folder.path(), server.client(Site::ChessCom), drop);
+        let library = start();
+        let linked = library
+            .accounts
+            .store
+            .with(|store| chesson_online::link(store, Site::ChessCom, "Ann", &Filters::default()));
+        let id = linked.unwrap().unwrap();
+
+        let library = start();
+        keep_current(Arc::clone(&library.accounts));
+        let begin = std::time::Instant::now();
+        while library.accounts.account(AccountId(id)).unwrap().is_unread() {
+            assert!(begin.elapsed() < Duration::from_secs(20), "no sync");
+            thread::sleep(Duration::from_millis(5));
+        }
     }
 }

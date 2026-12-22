@@ -110,15 +110,20 @@
 
 	/** How long a press lasts before the label shows large, in ms. */
 	const HOLD = 500;
-	/** The destination whose label shows large. */
-	let held = $state.raw<Destination | null>(null);
+	interface Item {
+		icon: Component<{ class?: string }>;
+		colour: string;
+		label: string;
+	}
+	/** The item whose label shows large. */
+	let held = $state.raw<Item | null>(null);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
-	function hold(event: PointerEvent, destination: Destination) {
+	function hold(event: PointerEvent, item: Item) {
 		release();
 		if (event.button !== 0) return;
 		// Up to 1.3 times the normal size the label itself is as large as the other text.
-		if (form !== 'sidebar' && rem > 16 * 1.3) timer = setTimeout(() => (held = destination), HOLD);
+		if (form !== 'sidebar' && rem > 16 * 1.3) timer = setTimeout(() => (held = item), HOLD);
 	}
 
 	function release() {
@@ -132,6 +137,15 @@
 		// doesn't come here with a hold.
 		if (timer !== undefined) event.preventDefault();
 	}
+
+	/** What makes the label of an item show large while it is held down. */
+	const holding = (item: Item) => ({
+		onpointerdown: (event: PointerEvent) => hold(event, item),
+		onpointerup: release,
+		onpointerleave: release,
+		onpointercancel: release,
+		oncontextmenu: onContextMenu
+	});
 
 	$effect(() => release);
 	const look = $derived(styles({ form }));
@@ -155,7 +169,12 @@
 			{#if isLast && form !== 'bar'}
 				{#if offline}
 					{@const state = { form, current: false, last: true }}
-					<a href="/settings" class={look.link(state)} draggable="false">
+					<a
+						href="/settings"
+						class={look.link(state)}
+						draggable="false"
+						{...holding({ icon: CloudOffIcon, colour: '', label: 'Offline' })}
+					>
 						<span class={look.pill(state)}><CloudOffIcon class={look.icon()} /></span>
 						Offline
 					</a>
@@ -163,7 +182,12 @@
 				{#if activity}
 					{@const { icon: Icon, look: colour, words } = activities[activity]}
 					{@const state = { form, current: false, last: !offline }}
-					<button type="button" class={look.link(state)} onclick={onjobs}>
+					<button
+						type="button"
+						class={look.link(state)}
+						onclick={onjobs}
+						{...holding({ icon: Icon, colour, label: 'Jobs' })}
+					>
 						<span class={look.pill(state)}><Icon class={look.icon({ class: colour })} /></span>
 						<span>Jobs<span class="sr-only">({words})</span></span>
 					</button>
@@ -181,11 +205,7 @@
 				aria-current={destination === current ? 'page' : undefined}
 				aria-keyshortcuts={ariaShortcut(destination.shortcut)}
 				draggable="false"
-				onpointerdown={(event) => hold(event, destination)}
-				onpointerup={release}
-				onpointerleave={release}
-				onpointercancel={release}
-				oncontextmenu={onContextMenu}
+				{...holding({ icon: Icon, colour, label: destination.label })}
 			>
 				<span class={look.pill(state)}>
 					<Icon class={look.icon({ class: colour })} />
@@ -213,7 +233,7 @@
 	</div>
 
 	{#if held}
-		{@const { icon: Icon, colour } = looks[held.id]}
+		{@const { icon: Icon, colour } = held}
 		<!-- Screen readers read the link itself. -->
 		<div
 			aria-hidden="true"

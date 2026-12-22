@@ -13,6 +13,7 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "play_move",
     "preview_pgn",
     "watch_import",
+    "import_report",
     "choose_import_files",
     "offer_import_text",
     "start_import",

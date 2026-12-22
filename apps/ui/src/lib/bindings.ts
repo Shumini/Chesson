@@ -14,6 +14,8 @@ export const commands = {
 	previewPgn: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<PgnPreviewDto>("preview_pgn", { text }, options),
 	/** Sends the state of the import to the page, now and whenever it changes. Replaces the page that listened before. */
 	watchImport: (events: Channel<ImportEvent_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<void>("watch_import", { events }, options),
+	/** The report of an import in the jobs panel. `None` if it is gone or runs again. */
+	importReport: (id: JobId, options?: InvokeOptions) => __TAURI_INVOKE<ImportStateDto_Serialize | null>("import_report", { id }, options),
 	/** Lets the player choose PGN files, or a folder with PGN files, and offers them for import. */
 	chooseImportFiles: (folder: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("choose_import_files", { folder }, options),
 	/** Offers pasted PGN text for import. */
@@ -513,6 +515,35 @@ export type SyncReportDto_Serialize = {
 	waitingUntil: number | null,
 };
 
+/**  What a sync did so far, without the list of its problems, which can be long. */
+export type SyncSoFarDto = SyncSoFarDto_Serialize | SyncSoFarDto_Deserialize;
+
+/**  What a sync did so far, without the list of its problems, which can be long. */
+export type SyncSoFarDto_Deserialize = {
+	totals: TotalsDto,
+	/**  Games that the filters left out. */
+	filtered: number,
+	/**  How much was read: months at Chess.com, games at Lichess. */
+	done: number,
+	/**  How much there is to read, when known. */
+	of?: number | null,
+	/**  When the site is asked again, in milliseconds of Unix time, while the sync waits for that. */
+	waitingUntil?: number | null,
+};
+
+/**  What a sync did so far, without the list of its problems, which can be long. */
+export type SyncSoFarDto_Serialize = {
+	totals: TotalsDto,
+	/**  Games that the filters left out. */
+	filtered: number,
+	/**  How much was read: months at Chess.com, games at Lichess. */
+	done: number,
+	/**  How much there is to read, when known. */
+	of: number | null,
+	/**  When the site is asked again, in milliseconds of Unix time, while the sync waits for that. */
+	waitingUntil: number | null,
+};
+
 export type TotalsDto = {
 	read: number,
 	stored: number,
@@ -529,9 +560,9 @@ export type UnreadableDto = {
 
 export type WorkDto = WorkDto_Serialize | WorkDto_Deserialize;
 
-export type WorkDto_Deserialize = { kind: "import"; offer: OfferDto; totals: TotalsDto } | { kind: "sync"; account: AccountId; site: SiteDto; report: SyncReportDto_Deserialize };
+export type WorkDto_Deserialize = { kind: "import"; offer: OfferDto; totals: TotalsDto } | { kind: "sync"; account: AccountId; site: SiteDto; report: SyncSoFarDto_Deserialize };
 
-export type WorkDto_Serialize = { kind: "import"; offer: OfferDto; totals: TotalsDto } | { kind: "sync"; account: AccountId; site: SiteDto; report: SyncReportDto_Serialize };
+export type WorkDto_Serialize = { kind: "import"; offer: OfferDto; totals: TotalsDto } | { kind: "sync"; account: AccountId; site: SiteDto; report: SyncSoFarDto_Serialize };
 
 /* Tauri Specta runtime */
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;

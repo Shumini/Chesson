@@ -105,9 +105,10 @@ pub struct Job<T: Task> {
     /// What was done so far.
     pub report: T::Report,
     /// Counts the ends of all jobs since the app started, so that this one's last end can be told from the one before.
-    /// `None` until a run is done or fails.
+    /// `None` until it is done, fails or is cancelled.
     pub ended: Option<u64>,
-    /// How long its last run took. `None` until one has ended since the app started.
+    /// How long it has run since the app started, without the pauses. `None` until it has stopped once. A new try counts
+    /// from zero.
     pub took: Option<Duration>,
     /// How much longer it runs, by its speed so far. `None` while that can't be told.
     pub left: Option<Duration>,
@@ -180,7 +181,7 @@ struct List<T: Task> {
     /// `None` until the saved jobs were loaded.
     store: Option<Store>,
     entries: Vec<Entry<T>>,
-    /// How many runs were done or have failed.
+    /// How many times a job has ended.
     ends: u64,
 }
 
@@ -413,6 +414,12 @@ impl<T: Task> Jobs<T> {
         let Some(entry) = list.entries.iter_mut().find(|e| e.job.id == id) else {
             return;
         };
+        if state.is_over() || matches!(state, State::Failed(_)) {
+            list.ends += 1;
+            entry.job.ended = Some(list.ends);
+        } else if entry.job.state != State::Running && entry.job.state != State::Paused {
+            entry.job.took = None;
+        }
         entry.job.state = state;
         entry.job.left = None;
         list.save(id);
@@ -501,7 +508,7 @@ impl<T: Task> Jobs<T> {
         if let Some(report) = report {
             entry.job.report = report;
         }
-        entry.job.took = Some(entry.started.elapsed());
+        entry.job.took = Some(entry.job.took.unwrap_or_default() + entry.started.elapsed());
         let state = match (finish, entry.then) {
             (_, Then::Remove) => None,
             (_, Then::Again) | (Finish::Stopped, Then::Queue) => Some(State::Queued),
@@ -510,13 +517,6 @@ impl<T: Task> Jobs<T> {
             (_, Then::Pause) => Some(State::Paused),
             (Finish::Failed(reason), Then::Queue) => Some(State::Failed(reason)),
         };
-        if matches!(state, Some(State::Done | State::Failed(_))) {
-            list.ends += 1;
-            let ends = list.ends;
-            if let Some(entry) = list.entries.iter_mut().find(|e| e.job.id == id) {
-                entry.job.ended = Some(ends);
-            }
-        }
         match state {
             Some(state) => self.set(&mut list, id, state),
             None => self.forget(&mut list, id),

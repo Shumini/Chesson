@@ -22,7 +22,7 @@ const sync = (waitingUntil: number | null, changes: Partial<Job> = {}): Job =>
 			kind: 'sync',
 			account: 1,
 			site: 'chesscom',
-			report: { totals, filtered: 4, problems: [], done: 11, of: 60, waitingUntil }
+			report: { totals, filtered: 4, done: 11, of: 60, waitingUntil }
 		},
 		...changes
 	});

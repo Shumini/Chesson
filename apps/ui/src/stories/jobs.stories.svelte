@@ -3,7 +3,6 @@
 	import { defineMeta } from '@storybook/sveltekit';
 	import type { ComponentProps } from 'svelte';
 	import { expect, fn, screen, userEvent, within } from 'storybook/test';
-	import type { SyncReport } from '#lib/accounts/format.ts';
 	import BackgroundCard from '#lib/jobs/BackgroundCard.svelte';
 	import type { Job } from '#lib/jobs/format.ts';
 	import JobsSheet from '#lib/jobs/JobsSheet.svelte';
@@ -22,11 +21,11 @@
 		offer: { names, fileCount: names.length, games: 12400, regulars: [], unreadable: [] },
 		totals
 	});
-	const syncOf = (account: number, changes: Partial<SyncReport> = {}): Job['work'] => ({
+	const syncOf = (account: number, changes: { waitingUntil?: number } = {}): Job['work'] => ({
 		kind: 'sync',
 		account,
 		site: account === 1 ? 'chesscom' : 'lichess',
-		report: { totals, filtered: 0, problems: [], done: 11, of: 60, waitingUntil: null, ...changes }
+		report: { totals, filtered: 0, done: 11, of: 60, waitingUntil: null, ...changes }
 	});
 
 	const jobs: Job[] = [

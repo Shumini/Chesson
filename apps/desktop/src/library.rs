@@ -29,7 +29,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::{
     accounts::{self, Accounts},
-    background::Background,
+    background::{Background, JobId},
     commands::{AppError, run_blocking},
     store::SharedStore,
     watch::{Page, Waker, follow},
@@ -154,15 +154,18 @@ fn is_import(work: &Work) -> bool {
 }
 
 impl Imports {
-    /// The import that the window is about: the one that is running or waits, or else the last one.
+    /// The import that the window is about: the one that is running or waits, or else the one that ended last. A paused
+    /// one is left to the jobs panel, so that the player can import something else meanwhile.
     fn current(&self) -> Option<Job<Work>> {
         let jobs = self.jobs.list().into_iter();
-        let mut imports: Vec<_> = jobs.filter(|job| is_import(&job.task)).collect();
-        let active = imports.iter().position(|job| job.state.is_active());
-        match active {
-            Some(index) => Some(imports.swap_remove(index)),
-            None => imports.pop(),
-        }
+        jobs.filter(|job| is_import(&job.task) && job.state != JobState::Paused)
+            .max_by_key(|job| (job.state.is_active(), job.ended))
+    }
+
+    /// The report of an import that has ended.
+    fn report(&self, id: JobId) -> Option<ImportStateDto> {
+        let job = self.jobs.list().into_iter().find(|job| job.id == id.0)?;
+        ImportStateDto::of(&job).filter(|state| matches!(state, ImportStateDto::Done { .. }))
     }
 
     fn state(&self) -> ImportStateDto {
@@ -213,7 +216,10 @@ impl Imports {
         let added = self.jobs.add(work, report);
         let is_wanted = self.offer.started(added.is_ok());
         let import = added?;
-        if !is_wanted {
+        if is_wanted {
+            // The same one may be there already, paused.
+            self.jobs.resume(import);
+        } else {
             // The player cancelled it meanwhile.
             self.jobs.remove(import);
         }
@@ -432,7 +438,7 @@ impl OfferDto {
     }
 }
 
-fn import_report(report: &WorkReport) -> Option<&Report> {
+fn report_of(report: &WorkReport) -> Option<&Report> {
     match report {
         WorkReport::Import(report) => Some(report),
         _ => None,
@@ -441,7 +447,7 @@ fn import_report(report: &WorkReport) -> Option<&Report> {
 
 /// What became of the games of an import so far.
 pub(crate) fn import_totals(report: &WorkReport) -> TotalsDto {
-    import_report(report)
+    report_of(report)
         .map_or_default(|report| report.totals)
         .into()
 }
@@ -508,7 +514,7 @@ impl ImportStateDto {
             return None;
         };
         let nothing = Report::default();
-        let report = import_report(&job.report).unwrap_or(&nothing);
+        let report = report_of(&job.report).unwrap_or(&nothing);
         let offer = OfferDto::of(sources, *games);
         let end = match &job.state {
             JobState::Queued | JobState::Running | JobState::Paused => {
@@ -529,6 +535,16 @@ impl ImportStateDto {
 pub(crate) fn watch_import(library: State<'_, Library>, events: Channel<ImportEvent>) {
     library.imports.page.listen(events);
     library.imports.changed.wake();
+}
+
+/// The report of an import in the jobs panel. `None` if it is gone or runs again.
+#[tauri::command]
+pub(crate) async fn import_report(
+    library: State<'_, Library>,
+    id: JobId,
+) -> Result<Option<ImportStateDto>, AppError> {
+    let imports = Arc::clone(&library.imports);
+    run_blocking(move || imports.report(id)).await
 }
 
 /// Lets the player choose PGN files, or a folder with PGN files, and offers them for import.
@@ -969,6 +985,41 @@ mod tests {
         block_on(cancel_import(app.state())).unwrap();
         wait_for(&events, "idle");
         assert!(app.state::<Library>().imports.current().is_none());
+    }
+
+    #[test]
+    fn a_paused_import_makes_way_and_goes_on_when_it_is_started_again() {
+        let (_folder, app, events) = app();
+        let imports = Arc::clone(&app.state::<Library>().imports);
+        let work = |text: &str| Work::Import {
+            sources: vec![Source::Text(text.into())],
+            games: 1,
+        };
+        // The first keeps the second waiting, however fast it is.
+        let library = app.state::<Library>();
+        library.store.with(|_| Ok(())).unwrap();
+        let many = "1. e4 *\n\n".repeat(20_000);
+        let long = imports.jobs.add(work(&many), WorkReport::Nothing).unwrap();
+        let paused = imports.jobs.add(work("1. d4 *"), WorkReport::Nothing);
+        let paused = paused.unwrap();
+        imports.jobs.pause(paused);
+        imports.jobs.remove(long);
+        while imports.current().is_some() {
+            thread::sleep(Duration::from_millis(5));
+        }
+
+        block_on(offer_import_text(app.state(), "1. d4 *".into())).unwrap();
+        wait_for(&events, "ready");
+        assert!(
+            block_on(import_report(app.state(), JobId(paused)))
+                .unwrap()
+                .is_none()
+        );
+        block_on(start_import(app.state())).unwrap();
+        wait_for(&events, "done");
+        let report = block_on(import_report(app.state(), JobId(paused))).unwrap();
+        let report = serde_json::to_value(report).unwrap();
+        assert_eq!(report["report"]["totals"]["stored"], 1);
     }
 
     #[test]

@@ -13,6 +13,9 @@ export type { Account, Filters, SyncReport };
 
 export const NO_FILTERS: Filters = { speeds: [], rated: null, from: null, to: null };
 
+/** A report without the list of problems. */
+type Counts = Omit<SyncReport, 'problems'>;
+
 const MINUTE = 60_000;
 const ago = new Intl.RelativeTimeFormat('en', { numeric: 'always' });
 
@@ -26,7 +29,7 @@ export function formatAgo(time: number, now: number): string {
 }
 
 /** How far a sync is, such as `240 games so far, month 3 of 120`. */
-export function syncProgress(site: Site, report: SyncReport, now: number): string {
+export function syncProgress(site: Site, report: Counts, now: number): string {
 	if (report.waitingUntil !== null) {
 		const seconds = Math.max(0, Math.ceil((report.waitingUntil - now) / 1000));
 		return `Waiting ${formatNumber(seconds)} s for ${formatSource(site)}`;
@@ -58,7 +61,7 @@ export function status(account: Account, now: number): string {
 }
 
 /** One line, such as `1,240 games imported, 3 skipped`. */
-export const syncSummary = (report: SyncReport): string => counts(report.totals, report.filtered);
+export const syncSummary = (report: Counts): string => counts(report.totals, report.filtered);
 
 /** Why games were skipped, a line for each reason. */
 export function skipped({ totals, filtered }: SyncReport): string[] {

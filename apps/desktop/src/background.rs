@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use chesson_jobs::{Job, Jobs, State as JobState, Work, WorkReport};
 use chesson_net::{Client, Site};
+use chesson_online::SyncReport;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::{State, ipc::Channel};
@@ -82,8 +83,36 @@ pub(crate) enum WorkDto {
     Sync {
         account: AccountId,
         site: SiteDto,
-        report: SyncReportDto,
+        report: SyncSoFarDto,
     },
+}
+
+/// What a sync did so far, without the list of its problems, which can be long.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SyncSoFarDto {
+    pub(crate) totals: TotalsDto,
+    /// Games that the filters left out.
+    pub(crate) filtered: u32,
+    /// How much was read: months at Chess.com, games at Lichess.
+    pub(crate) done: u32,
+    /// How much there is to read, when known.
+    pub(crate) of: Option<u32>,
+    /// When the site is asked again, in milliseconds of Unix time, while the sync waits for that.
+    #[specta(type = Option<specta_typescript::Number>)]
+    pub(crate) waiting_until: Option<i64>,
+}
+
+impl From<SyncReportDto> for SyncSoFarDto {
+    fn from(report: SyncReportDto) -> Self {
+        Self {
+            totals: report.totals,
+            filtered: report.filtered,
+            done: report.done,
+            of: report.of,
+            waiting_until: report.waiting_until,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Type)]
@@ -138,6 +167,7 @@ pub(crate) struct HostDto {
 impl JobDto {
     /// `None` for a sync with a site that only a newer version of the app knows.
     fn of(job: &Job<Work>) -> Option<Self> {
+        let nothing = SyncReport::default();
         let work = match &*job.task {
             Work::Import { sources, games } => WorkDto::Import {
                 offer: OfferDto::of(sources, *games),
@@ -146,10 +176,11 @@ impl JobDto {
             Work::Sync { account, site } => WorkDto::Sync {
                 account: AccountId(*account),
                 site: Site::from_id(site)?.into(),
-                report: match &job.report {
-                    WorkReport::Sync(report) => SyncReportDto::of(report),
-                    _ => SyncReportDto::of(&chesson_online::SyncReport::default()),
-                },
+                report: SyncReportDto::of(match &job.report {
+                    WorkReport::Sync(report) => report,
+                    _ => &nothing,
+                })
+                .into(),
             },
         };
         Some(Self {

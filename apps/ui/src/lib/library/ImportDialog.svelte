@@ -26,15 +26,16 @@
 		mine?: string[];
 		/** Why the last request was refused. */
 		error?: string | null;
+		// A window that only shows a report needs none of these.
 		/** Adds an account, whose games are then fetched. */
-		onaccount: () => void;
-		onchoose: (folder: boolean) => void;
-		onpaste: (text: string) => void;
+		onaccount?: () => void;
+		onchoose?: (folder: boolean) => void;
+		onpaste?: (text: string) => void;
 		/** Marks a player as the person using the app, or no longer. */
-		onmark: (name: string, mine: boolean) => void;
-		onstart: () => void;
+		onmark?: (name: string, mine: boolean) => void;
+		onstart?: () => void;
 		/** Stops the count or the import, or drops the offer. */
-		oncancel: () => void;
+		oncancel?: () => void;
 		onclose: () => void;
 	}
 
@@ -156,10 +157,10 @@
 					<Button variant="outline" class="@2xs:col-span-2" onclick={onaccount}>
 						<GlobeIcon data-icon="inline-start" />Chess.com or Lichess
 					</Button>
-					<Button variant="outline" onclick={() => onchoose(false)}>
+					<Button variant="outline" onclick={() => onchoose?.(false)}>
 						<FileIcon data-icon="inline-start" />Choose files
 					</Button>
-					<Button variant="outline" onclick={() => onchoose(true)}>
+					<Button variant="outline" onclick={() => onchoose?.(true)}>
 						<FolderIcon data-icon="inline-start" />Choose a folder
 					</Button>
 				</div>
@@ -168,7 +169,7 @@
 				class="grid gap-2"
 				onsubmit={(event) => {
 					event.preventDefault();
-					onpaste(text);
+					onpaste?.(text);
 					text = '';
 				}}
 			>
@@ -197,7 +198,7 @@
 					<legend class="font-medium">Which of these is you?</legend>
 					{#each current.offer.regulars as { name, games: played } (name)}
 						<label class="flex min-h-7 items-center gap-2 pointer-coarse:mt-2 pointer-coarse:min-h-12">
-							<Checkbox bind:checked={() => mine.includes(name), (checked) => onmark(name, checked)} />
+							<Checkbox bind:checked={() => mine.includes(name), (checked) => onmark?.(name, checked)} />
 							<span class="wrap-anywhere">{name}</span>
 							<span class="ml-auto shrink-0 text-muted-foreground tabular-nums">{games(played)}</span>
 						</label>

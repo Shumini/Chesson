@@ -1,7 +1,11 @@
 /** The jobs that run in the background, kept in Rust (FR-APP-07). */
 
 import { Channel } from '@tauri-apps/api/core';
-import { commands, type JobChangeDto as JobChange } from '#lib/bindings.ts';
+import {
+	commands,
+	type ImportStateDto_Serialize as ImportState,
+	type JobChangeDto as JobChange
+} from '#lib/bindings.ts';
 import { messageOf } from '#lib/errors.ts';
 import { activity, type Job } from './format.ts';
 
@@ -28,6 +32,13 @@ class Jobs {
 	};
 
 	change = (job: Job, change: JobChange) => this.#run(() => commands.changeJob(job.id, change));
+
+	/** The report of an import that has ended, or `null` if it can't be read. */
+	async report(id: Job['id']): Promise<ImportState | null> {
+		let report: ImportState | null = null;
+		await this.#run(async () => (report = await commands.importReport(id)));
+		return report;
+	}
 
 	async #run(command: () => Promise<unknown>): Promise<void> {
 		this.error = null;

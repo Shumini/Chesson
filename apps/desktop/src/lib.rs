@@ -34,6 +34,7 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         commands::play_move,
         commands::preview_pgn,
         library::watch_import,
+        library::import_report,
         library::choose_import_files::<R>,
         library::offer_import_text,
         library::start_import,
