@@ -17,7 +17,7 @@ Chesson is specified here as 172 functional and 82 non-functional requirements, 
 
 **Standards followed.** Requirement wording and quality rules follow ISO/IEC/IEEE 29148:2018. Non-functional requirements are grouped by the ISO/IEC 25010:2023 product quality model (nine characteristics, including Safety, added in 2023). Accessibility targets WCAG 2.2 AA.
 
-**Version.** 1.1, 22 December 2026 (1.0 approved 18 December 2026). Changes go through the change process in section 3.6 and are listed in [CHANGELOG.md](CHANGELOG.md).
+**Version.** 1.2, 22 December 2026 (1.0 approved 18 December 2026). Changes go through the change process in section 3.6 and are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ### 1.1 Scope
 
@@ -171,7 +171,7 @@ Each assumption holds until the question it names is answered.
 | ID | Dependency | Needed for | If missing |
 | --- | --- | --- | --- |
 | D-1 | Stockfish 19 (GPL-3.0), sidecar on desktop, library on phones | All analysis | No review or analysis |
-| D-2 | shakmaty, pgn-reader, shakmaty-syzygy (GPL-3.0) | Rules, PGN, tablebase probing | Core blocked |
+| D-2 | shakmaty, shakmaty-syzygy (GPL-3.0) | Rules, move notation, tablebase probing | Core blocked |
 | D-3 | Tauri 2.13 and plugins (updater, fs, dialog, store, notification, deep link); tauri-specta 2 (release candidate) | Shell, typed IPC, updates | API churn; versions pinned |
 | D-4 | chessground 10, shadcn-svelte on Bits UI, LayerChart, TanStack Virtual, Paraglide JS 3 | Board, components, charts, lists, translations | UI work grows |
 | D-5 | SQLite through rusqlite (bundled), WAL, FTS5 | All storage | None (bundled) |
@@ -299,14 +299,14 @@ The functional requirements are grouped into 18 areas that follow the four tabs,
 | ID | Requirement | Pri | Ph | Ver | Acceptance criteria | Trace |
 | --- | --- | --- | --- | --- | --- | --- |
 | FR-APP-01 | The app shall offer exactly four primary destinations, Today, Review, Train and Analyze, plus Settings, in the same order everywhere: a bottom bar in windows under 600 px wide, otherwise a rail on the leading side, replaced by a labelled sidebar only when the board keeps its size and the panel keeps at least 320 px. | M | 1 | T | Navigation shows four primary items in that order on every platform and window size; the bar, rail or sidebar follows the window rule; Ctrl or Cmd+1 to 4 opens each. | P-19 |
-| FR-APP-02 | First run shall ask only for optional online usernames, an approximate rating band, a daily time budget (15, 30 or 45 minutes) and the language, and every question shall be skippable. | M | 1 | T | A user who skips all questions reaches Today in 3 screens or fewer; no rules, board-setup or piece tutorial appears anywhere. | P-19 |
+| FR-APP-02 | First run shall ask only for optional online usernames, an approximate rating band, a daily time budget (15, 30 or 45 minutes) and, once there is more than one (phase 2, NFR-I18N-02), the language, and every question shall be skippable. | M | 1 | T | A user who skips all questions reaches Today in 3 screens or fewer; no rules, board-setup or piece tutorial appears anywhere. | P-19 |
 | FR-APP-03 | After first run the app shall start game import and the starter puzzle pack download in the background and open Today at once. | M | 1 | D | Today is interactive while import and download progress shows in the jobs panel. | P-02, P-20 |
 | FR-APP-04 | The app shall provide a command palette (Ctrl or Cmd+K) that lists every navigation target and registered action with fuzzy search. | S | 1 | T | A test enumerates the action registry and finds each entry in the palette; running an entry has the same effect as its button. | P-19 |
 | FR-APP-05 | Every frequent action shall have a keyboard shortcut, shown in a shortcuts sheet (?) and rebindable in Settings. | S | 1 | T | Shortcuts sheet lists all bindings; a rebinding persists across restarts and conflicts are refused with a message. | P-19 |
 | FR-APP-06 | Features without enough data shall show an explained empty state with the next step, instead of empty screens or hidden errors. | M | 1 | T | Every screen has a tested empty state (Storybook story) whose text names what unlocks it, for example “Report unlocks after 20 analysed games (12 so far)”. | P-19 |
 | FR-APP-07 | The app shall show a jobs panel listing running, queued, finished and failed background jobs with progress, pause, resume, cancel and retry. | M | 1 | T | Import, analysis and download jobs appear with live progress; a cancelled job stops within 2 s; a failed job shows its reason and a Retry action. | P-14, P-20 |
 | FR-APP-08 | When a job longer than 30 s finishes while the window is unfocused, the app shall send one OS notification, which the user can turn off. | S | 1 | D | Notification appears on Windows, macOS and Linux; with notifications off, none is sent. | P-19 |
-| FR-APP-09 | Settings shall cover board theme, piece set, sounds and volume, animation speed, coordinates, move input method, language, colour theme (light, dark, high contrast, system), text size (100 to 200%, starting from the system's value where there is one), density (on computers only), engine threads and hash, analysis budgets and data folder. | M | 1 | T | Each setting applies without restart (except data folder) and persists across restarts. | P-19 |
+| FR-APP-09 | Settings shall cover board theme, piece set, sounds and volume, animation speed, coordinates, move input method, language (from phase 2, NFR-I18N-02), colour theme (light, dark, high contrast, system), text size (100 to 200%, starting from the system's value where there is one), density (on computers only), engine threads and hash, analysis budgets and data folder. | M | 1 | T | Each setting applies without restart (except data folder) and persists across restarts. | P-19 |
 | FR-APP-10 | On desktop, a game, report or analysis board shall open in a separate window on request. | C | 2 | D | Two windows show different games and stay in sync with the database. | P-19 |
 | FR-APP-11 | The app shall restore window size and position, pane sizes and the last open tab on restart. | S | 1 | T | After restart, layout matches the state at exit within 1 px. | P-19 |
 | FR-APP-12 | The app shall handle `chesson://` links to a game, position or puzzle, and open `.pgn` files from the OS into the import preview. | S | 2 | T | Double-clicking a PGN file opens the import preview; a link with a FEN opens Analyze at that position. | P-19 |
@@ -589,7 +589,7 @@ Every non-functional requirement has a number and a way to measure it. They are 
 | NFR-FUNC-03 | PGN import and export shall be lossless. | 1,000,000 games from the Lichess database round-trip with identical movetext, headers and comments. | M | 1 | T |
 | NFR-FUNC-04 | Analysis shall be reproducible. | With a fixed node count and one thread, two runs produce identical output (snapshot tests). | M | 1 | T |
 | NFR-FUNC-05 | Explanations shall be correct. | Zero explanations contradict the engine on the benchmark; the content reviewer judges at least 95% of a 200-item sample correct and clear before each phase gate. | M | 1 | A |
-| NFR-FUNC-06 | Rating and scheduling maths shall match reference implementations. | Glicko-2 and FSRS outputs equal reference values within 1e-6 on recorded sequences. | M | 1 | T |
+| NFR-FUNC-06 | Rating and scheduling maths shall match reference implementations. | Glicko-2 outputs equal reference values within 1e-6 on recorded sequences; FSRS outputs do too from phase 2, when the first cards are scheduled (FR-TAC-06). | M | 1 | T |
 
 ### 5.2 PERF: performance efficiency
 
@@ -602,7 +602,7 @@ Every non-functional requirement has a number and a way to measure it. They are 
 | NFR-PERF-05 | Position search over 50,000 games. | Under 200 ms. | M | 2 | T |
 | NFR-PERF-06 | Report computation. | Filter change re-renders in under 500 ms; full rebuild under 5 s, both for 5,000 analysed games. | M | 2 | T |
 | NFR-PERF-07 | Memory. | Under 200 MB idle without engines; under 500 MB peak while importing a 100,000-game PGN. | M | 1 | A |
-| NFR-PERF-08 | Download size. | Desktop installer under 40 MB including Stockfish, without data packs; phone download under 80 MB. | S | 1 | I |
+| NFR-PERF-08 | Download size. | The desktop installer includes Stockfish and no data packs; its size limit is set once the first build with Stockfish is measured ([#5](https://github.com/Shumini/Chesson/issues/5)); phone download under 80 MB. | S | 1 | I |
 | NFR-PERF-09 | Input latency. | Move drop to board update under 50 ms; visible feedback for any action under 100 ms. | M | 1 | A |
 | NFR-PERF-10 | Engine control. | Analysis starts within 100 ms of a position change and stops within 200 ms; app idle CPU under 1% with no jobs. | M | 1 | T |
 | NFR-PERF-11 | Battery on phones and laptops. | On battery, analysis defaults to 2 threads with a time cap and pauses below 20% charge unless the user overrides. | S | 3 | T |
@@ -688,15 +688,15 @@ Every non-functional requirement has a number and a way to measure it. They are 
 
 | ID | Requirement | Target and how measured | Pri | Ph | Ver |
 | --- | --- | --- | --- | --- | --- |
-| NFR-FLEX-01 | Supported platforms. | Windows 10 22H2 and 11 (x64, ARM64); macOS 13 or later (Apple Silicon, Intel); Linux x64 and ARM64 with WebKitGTK 4.1 (Ubuntu 22.04 or later, Fedora 40 or later); proposed mobile minimums iOS 16.4 and Android 10 with WebView 111, and Linux WebKitGTK 2.40 or later (Q-6). Windows 10 22H2 stays supported through v1 because Microsoft keeps updating WebView2 there until at least October 2028 (Q-23). | M | 1 | T |
+| NFR-FLEX-01 | Supported platforms. | Windows 10 22H2 and 11 (x64, ARM64); macOS 13.3 or later (Apple Silicon, Intel), the first with Safari 16.4, which the styling toolkit needs; Linux x64 and ARM64 with WebKitGTK 4.1 (Ubuntu 22.04 or later, Fedora 40 or later); proposed mobile minimums iOS 16.4 and Android 10 with WebView 111, and Linux WebKitGTK 2.40 or later (Q-6). Windows 10 22H2 stays supported through v1 because Microsoft keeps updating WebView2 there until at least October 2028 (Q-23). | M | 1 | T |
 | NFR-FLEX-02 | Installation. | Installs per user without administrator rights; uninstall keeps user data unless the user chooses to remove it. | M | 1 | D |
 | NFR-FLEX-03 | Package formats. | NSIS and MSI, universal DMG, AppImage, deb and rpm; Flatpak after v1. | M | 1 | I |
 | NFR-FLEX-04 | Startup environment check. | On an unsupported OS or webview, the app shows the minimum version and how to update, instead of a broken layout. | M | 1 | T |
 | NFR-FLEX-05 | Data portability. | A backup made on any platform restores on any other. | M | 3 | T |
 | NFR-I18N-01 | Externalized strings. | Zero hard-coded user-facing strings (lint). | M | 1 | T |
-| NFR-I18N-02 | Languages and direction. | English, French, Spanish and Arabic in phase 1; in Arabic the layout mirrors and the board does not. | M | 1 | T |
+| NFR-I18N-02 | Languages and direction. | English in phase 1; French, Spanish and Arabic added in phase 2; in Arabic the layout mirrors and the board does not. | M | 2 | T |
 | NFR-I18N-03 | Locale formats. | Dates, numbers and ratings follow the locale; localized SAN piece letters are optional. | S | 1 | T |
-| NFR-I18N-04 | Text expansion. | Every screen tolerates 40% longer strings without truncation (pseudo-locale screenshot test). | M | 1 | T |
+| NFR-I18N-04 | Text expansion and direction. | Every screen tolerates 40% longer strings without truncation, and mirrors for right-to-left text while the board does not (pseudo-locale screenshot tests). | M | 1 | T |
 
 ### 5.10 SAFE and LEG: safety and legal compliance
 
@@ -757,8 +757,8 @@ Scores are the plan’s usefulness scores (5 core, 4 strong, 3 merged option). P
 | Phase | Must | Should | Could | Total |
 | --- | --- | --- | --- | --- |
 | 0 Foundations (non-functional only) | 7 | 0 | 0 | 7 |
-| 1 Desktop MVP and public beta | 127 | 32 | 2 | 161 |
-| 2 Desktop v1.0 and sale | 36 | 21 | 10 | 67 |
+| 1 Desktop MVP and public beta | 126 | 32 | 2 | 160 |
+| 2 Desktop v1.0 and sale | 37 | 21 | 10 | 68 |
 | 3 Mobile and sync | 9 | 4 | 0 | 13 |
 | 4 Coach and extras | 0 | 0 | 6 | 6 |
 | **Total** | **179** | **57** | **18** | **254** |
@@ -800,7 +800,7 @@ Every flow below starts from one of these four tabs or Settings; nothing lives o
 
 | Step | User | Screen | System |
 | --- | --- | --- | --- |
-| 1 | Opens the app | Welcome: one sentence on what Chesson does, language picker (pre-filled from OS), Continue | `store` creates the database; settings defaults written |
+| 1 | Opens the app | Welcome: one sentence on what Chesson does, language picker (pre-filled from OS; from phase 2), Continue | `store` creates the database; settings defaults written |
 | 2 | Types a Chess.com and/or Lichess username, or skips | Accounts: two optional fields, each checked live (green tick or “not found”) | `import` checks each username with one request |
 | 3 | Picks a rating band and daily time (15, 30, 45 min), or skips | Goals: two segmented controls, Skip | Settings saved; defaults are 1200 to 1600 and 30 min |
 | 4 | Presses Start | Today opens at once with a starter plan; jobs panel shows “Importing 1,240 games” and “Downloading puzzles 42 MB” | `import` and data-pack jobs start; `training` builds the starter plan |
@@ -1037,7 +1037,7 @@ Import, pack download and quick reviews run in the background, so the player is 
 
 ## 8. Open questions, long-lead tasks and risks
 
-Twenty-three questions need Mush’s answer; each has a recommended default, so work can continue on that default until Mush decides. Requirements that depend on an answer name the question (for example FR-LIC-01 names Q-1).
+Of these twenty-three questions, the ones marked “Decided” have Mush’s answer. The others need one; each has a recommended default, so work can continue on that default until Mush decides. Requirements that depend on an answer name the question (for example FR-LIC-01 names Q-1).
 
 ### 8.1 Questions for Mush
 
@@ -1049,23 +1049,23 @@ Twenty-three questions need Mush’s answer; each has a recommended default, so 
 | Q-4 | Should sub-ratings read as ratings (for example “Endgames 1450”) or as scores out of 100? | Rating-like or 0 to 100 | Rating-like: players rated 800+ think in ratings, and it makes the gap to their overall rating obvious | FR-RPT-02 |
 | Q-5 | Should phone-to-desktop sync use public relays when no direct path exists? | On by default, or off by default | On, clearly disclosed, with a switch to turn it off or use your own relay | FR-SYN-06 |
 | Q-6 | What are the minimum phone OS versions? | For example iOS 17 or 18; Android 10 or 12 | Decide at phase 3 kick-off from Tauri’s mobile support and store data at that time | NFR-FLEX-01 |
-| Q-7 | Who checks chess content (explanations, openings, endgames, bot personas)? | Mush, a recruited strong player, or both | Mush for spot checks plus one beta tester rated 1900+ | NFR-FUNC-05, FR-OPN-07 |
+| Q-7 | Who checks chess content (explanations, openings, endgames, bot personas)? | Mush, a recruited strong player, or both | Decided 22 December 2026: Claude drafts, Mush spot-checks, and one player rated 1900 or more settles disputes | NFR-FUNC-05, FR-OPN-07 |
 | Q-8 | Can you recruit 5 usability testers for phase 1 and about 15 beta testers? | Friends, club members, a chess forum or Discord | Start asking at the end of phase 0 | NFR-USE-02, phase 1 gate |
-| Q-9 | Who builds the label benchmark (300+ games with expert labels)? | Community labelling, a paid titled player, or Claude plus your review | Claude drafts labels from multi-engine consensus; you and the content reviewer check disputed moves | NFR-FUNC-02 |
-| Q-10 | Do you approve the delivery method in section 3, including a limit of 2 pull requests waiting for you and a weekly beta? | Approve, or change the limit or cadence | Approve | Section 3 |
+| Q-9 | Who builds the label benchmark (300+ games with expert labels)? | Community labelling, a paid titled player, or Claude plus your review | Decided 22 December 2026: Claude drafts labels from multi-engine consensus, Mush spot-checks, and one player rated 1900 or more settles disputed moves | NFR-FUNC-02 |
+| Q-10 | Do you approve the delivery method in section 3, including a limit of 2 pull requests waiting for you and a weekly beta? | Approve, or change the limit or cadence | Decided 22 December 2026: approved, with a one-page spec per slice, at most 2 pull requests waiting for Mush, who merges each one, and a weekly test build once online import works | Section 3 |
 | Q-11 | Which machines are the reference machines for timings (one desktop, one iPhone, one Android phone)? | Your own machines of that class, or named models we buy | Your 2022-class laptop (8 cores, 16 GB, NVMe) now; an iPhone 13 and a 6 GB 2022 Android in phase 3 | A-1, NFR-PERF |
-| Q-12 | Should Chess960 or other variants ever be supported? | Never; later phase; phase 2 | Not before v1; skip them at import and show how many were skipped | FR-IMP, A-5 |
-| Q-13 | Does one installation need several player profiles (for example a shared family computer)? | One profile; several profiles in phase 3 | One profile until phase 3, then decide from beta feedback | A-6, FR-APP |
-| Q-14 | When does a training day start? | Local midnight; 04:00; user setting | 04:00 local, so late-evening sessions count for that day | A-7, FR-TOD |
+| Q-12 | Should Chess960 or other variants ever be supported? | Never; later phase; phase 2 | Decided 22 December 2026: skip them at import and show how many were skipped; Chess960 stays optional for phase 2 (FR-IMP-14) | FR-IMP, A-5 |
+| Q-13 | Does one installation need several player profiles (for example a shared family computer)? | One profile; several profiles in phase 3 | Decided 22 December 2026: one profile until phase 3, then decide from beta feedback | A-6, FR-APP |
+| Q-14 | When does a training day start? | Local midnight; 04:00; user setting | Decided 22 December 2026: 04:00 local, so late-evening sessions count for that day | A-7, FR-TOD |
 | Q-15 | Do the blunder-check rule (lose 30 win% points, 300 ms search) and the won-position rule (80% or more) feel right? Screenshots of Chessigma’s signed-in Blunder Shield and Conversion Trainer would help, without copying them. | Keep, or set other thresholds | Keep both; tune after beta | FR-PLY-05, A-10, FR-PLY-03 |
 | Q-16 | What is the final product name? It changes the User-Agent, the link scheme, app identifiers and store listings. | Keep Chesson after a trademark search, or pick another | Decide before the phase 1 beta; I can run the trademark and store-name search | C-7, FR-APP, FR-LIC |
 | Q-17 | Does Android keep features iPhone must drop (user UCI engines, watched folders, local LLM, overnight bulk analysis)? | Same cuts as iPhone; keep them on Android | Same cuts as iPhone in phase 3 for one codebase; revisit later | C-4, FR-SYN |
-| Q-18 | Is the phase placement of features the plan does not place right: deep links and OS integration phase 1; watched folders, user engines, PGN annotations and multiple windows phase 2; time-trouble drills phase 4? | Approve or move items | Approve | Section 6.3 |
-| Q-19 | How do Windows beta builds ship before SignPath Foundation approval, which needs a public release first? | Unsigned beta with SmartScreen warning; buy an individual certificate | Unsigned beta with clear install notes; SignPath before v1.0, paid certificate as fallback | NFR-SEC, D-14 |
-| Q-20 | Who writes the privacy policy and terms of sale, and is a lawyer review wanted? | I draft both, you approve; plus a lawyer review | I draft both from the no-telemetry design; a one-off lawyer review before sales start | NFR-LEG, FR-LIC |
+| Q-18 | Is the phase placement of features the plan does not place right: deep links and OS integration phase 1; watched folders, user engines, PGN annotations and multiple windows phase 2; time-trouble drills phase 4? | Approve or move items | Decided 22 December 2026: approved, with the phase changes of version 1.2 | Section 6.3 |
+| Q-19 | How do Windows beta builds ship before SignPath Foundation approval, which needs a public release first? | Unsigned beta with SmartScreen warning; buy an individual certificate | Decided 22 December 2026: the first Windows beta is unsigned, with clear install notes; SignPath before v1.0, paid certificate as fallback | NFR-SEC, D-14 |
+| Q-20 | Who writes the privacy policy and terms of sale, and is a lawyer review wanted? | I draft both, you approve; plus a lawyer review | Decided 22 December 2026: Claude drafts both from the no-telemetry design and Mush approves them; a one-off lawyer review before sales start in phase 2 | NFR-LEG, FR-LIC |
 | Q-21 | Do tablets get their own layout or the phone layout? | Phone layout; desktop-like layout; own layout | Decided 22 December 2026: no separate tablet layout. The window rules decide, so a tablet gets the board on top in portrait and beside the panel in landscape (NFR-USE-06) | NFR-FLEX, phase 3 |
 | Q-22 | Should bot games count in the report? | Excluded by default; included | Excluded by default with a setting to include them | A-13, FR-PLY-06, FR-RPT |
-| Q-23 | Windows 10 reached end of support in October 2025. Does it stay a supported target, and for how long? | Drop it; keep 22H2 through v1; keep until 2028 | Keep 22H2 through v1 and review in 2028, since Microsoft updates WebView2 on it until at least October 2028 | NFR-FLEX-01 |
+| Q-23 | Windows 10 reached end of support in October 2025. Does it stay a supported target, and for how long? | Drop it; keep 22H2 through v1; keep until 2028 | Decided 22 December 2026: keep 22H2 through v1 and review in 2028, since Microsoft updates WebView2 on it until at least October 2028 | NFR-FLEX-01 |
 
 The art direction (https://claude.ai/artifact/YRbPf4R5CtASpJUF49vkWJ) has nine decisions. Mush approved the direction and the final Chesson Regular piece set on 20 December 2026, its layout rules on 22 December 2026, and the recommended answer to every other decision on 22 December 2026: Source Serif 4 for coach and commentary text (decision 2); the set refined in-house, with an illustrator review before the paid 1.0 if the budget allows (3); CC BY-SA 4.0 for Chesson’s own art (4); the six glyph badges on the board and in the move list, with words only in the review summary (5); light and dark following the system (6); all six boards and three palettes at launch, Tournament and Ivory and walnut by default, Diagram for exports (7); CC0 sounds for the beta, commissioned before the paid 1.0 (9). FR-UI-01 to 10 follow these answers. Still open: the final name (decision 8), to be decided before the Phase 1 beta ([#28](https://github.com/Shumini/Chesson/issues/28)).
 
