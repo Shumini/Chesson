@@ -4,7 +4,7 @@ Chesson's own art is not third-party material, but it is listed here because it 
 
 | Component | Author | Licence | Used for |
 | --- | --- | --- | --- |
-| Chesson Regular piece set, board themes and piece palettes (`design/pieces/chesson-regular`, `apps/ui/static/pieces/chesson-regular`) | The Chesson authors | CC-BY-SA-4.0, proposed until the owner decides ([#42](https://github.com/Shumini/Chesson/issues/42)); see [`design/LICENSE.md`](design/LICENSE.md) | Default pieces and boards |
+| Chesson Regular piece set, board themes and piece palettes (`design/pieces/chesson-regular`, `apps/ui/static/pieces/chesson-regular`) | The Chesson authors | CC-BY-SA-4.0, see [`design/LICENSE.md`](design/LICENSE.md) | Default pieces and boards |
 
 No NonCommercial piece set (such as the Lichess sets under CC BY-NC-SA) is shipped or bundled.
 
