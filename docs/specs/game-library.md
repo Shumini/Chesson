@@ -107,6 +107,6 @@ At most five pull requests, in this order:
 5. **UI:** exclude, delete with undo, and "me" names.
 
 Storing 100,000 games with 80 different positions each was measured on the build container (4 cores). With an index
-on the position keys, storing slowed from 3,300 to under 1,000 games a second. Without it, it stayed above 8,700.
+on the position keys, storing slowed from 3,300 to under 1,000 games a second. Without it, it stayed above 7,500.
 Building the index afterwards took 4 seconds. So positions are stored without an index, and the search by position
 (FR-DB-02, Phase 2) adds it. The benchmark on the reference machine (NFR-PERF-12) comes with pull request 3.
