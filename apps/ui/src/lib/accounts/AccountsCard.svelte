@@ -11,12 +11,15 @@
 	import SettingMenu from '#lib/design/SettingMenu.svelte';
 	import { formatSource } from '#lib/library/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { filtersText, status, type Account } from './format.ts';
+	import { filtersText, status, type Account, type Token } from './format.ts';
+	import TokenSetting from './TokenSetting.svelte';
 
 	interface Props {
 		/** `null` while they are being read. */
 		accounts: Account[] | null;
 		syncEveryHours: number | null;
+		/** The personal token for Lichess. */
+		token: Token;
 		error?: string | null;
 		/** The time now. */
 		now: number;
@@ -26,11 +29,14 @@
 		onsync: (account: Account) => void;
 		ondetails: (account: Account) => void;
 		oninterval: (hours: number | null) => void;
+		ontoken: () => void;
+		ontokenremove: () => void;
 	}
 
 	let {
 		accounts,
 		syncEveryHours,
+		token,
 		error = null,
 		now,
 		onadd,
@@ -38,7 +44,9 @@
 		onremove,
 		onsync,
 		ondetails,
-		oninterval
+		oninterval,
+		ontoken,
+		ontokenremove
 	}: Props = $props();
 
 	const intervals = [
@@ -144,6 +152,10 @@
 				value={String(syncEveryHours ?? '')}
 				onchange={(value) => oninterval(value === '' ? null : Number(value))}
 			/>
+		{/if}
+		<!-- Nobody else needs to know that there are tokens. -->
+		{#if token.kind !== 'none' || accounts?.some(({ site }) => site === 'lichess')}
+			<TokenSetting {token} onset={ontoken} onremove={ontokenremove} />
 		{/if}
 	</Card.Content>
 </Card.Root>

@@ -10,6 +10,7 @@
 pub mod testing;
 
 use std::{
+    fmt,
     io::{self, Read},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
@@ -24,7 +25,7 @@ use time::{OffsetDateTime, format_description::well_known::Rfc2822};
 use tracing::{info, warn};
 use ureq::{
     Agent,
-    http::{HeaderMap, Response, header},
+    http::{HeaderMap, Response, StatusCode, header},
     tls::{RootCerts, TlsConfig},
 };
 
@@ -139,6 +140,43 @@ pub struct Answer {
     pub body: Vec<u8>,
 }
 
+/// What a site gave the player so that it knows them. Never shown, not even by `Debug`.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Token(String);
+
+impl Token {
+    /// Reads what the player pasted. `None` if no site gives such tokens: Lichess's have letters, digits and `_`, and
+    /// may have 512 of them.
+    pub fn new(text: &str) -> Option<Self> {
+        let text = text.trim();
+        let allowed = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+        ((1..=512).contains(&text.len()) && text.bytes().all(allowed))
+            .then(|| Self(text.to_owned()))
+    }
+
+    /// The token itself, for the keychain.
+    pub fn secret(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for Token {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Token")
+    }
+}
+
+/// Whether requests to a site have a token.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TokenUse {
+    /// The player gave none.
+    None,
+    /// They do.
+    Sent,
+    /// The site no longer takes it, so they go without.
+    Refused,
+}
+
 /// What to ask a site for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Request {
@@ -146,6 +184,7 @@ pub struct Request {
     path: String,
     accept: &'static str,
     unless: Option<String>,
+    token: Option<Token>,
 }
 
 impl Request {
@@ -157,6 +196,7 @@ impl Request {
             path: format!("/{}", path.trim_start_matches('/')),
             accept,
             unless: None,
+            token: None,
         }
     }
 
@@ -170,6 +210,13 @@ impl Request {
     #[must_use]
     pub fn unless(mut self, etag: Option<String>) -> Self {
         self.unless = etag;
+        self
+    }
+
+    /// Asks with this token, whatever the client has. If the site refuses it, the answer has status 401.
+    #[must_use]
+    pub fn with_token(mut self, token: Token) -> Self {
+        self.token = Some(token);
         self
     }
 }
@@ -188,6 +235,8 @@ struct Inner {
     turns: [Mutex<()>; Site::ALL.len()],
     /// Until when each site asked to be left alone.
     rests: [Mutex<Option<Instant>>; Site::ALL.len()],
+    /// The token for each site, and whether the site refused it.
+    tokens: [Mutex<Option<(Token, bool)>>; Site::ALL.len()],
 }
 
 impl Default for Client {
@@ -234,6 +283,7 @@ impl Client {
             origins,
             turns: Default::default(),
             rests: Default::default(),
+            tokens: Default::default(),
         }))
     }
 
@@ -250,12 +300,27 @@ impl Client {
     /// Notes that a site asked to be left alone until then. [`get`](Self::get) doesn't look at it: whoever asks the
     /// site can wait, or say that it is busy.
     pub fn rest(&self, site: Site, until: Instant) {
-        *self.0.rest_of(site) = Some(until);
+        *lock(&self.0.rests[site.index()]) = Some(until);
     }
 
     /// Until when a site asked to be left alone, whoever it told. May have passed.
     pub fn rests_until(&self, site: Site) -> Option<Instant> {
-        *self.0.rest_of(site)
+        *lock(&self.0.rests[site.index()])
+    }
+
+    /// Sends this token with every request to the site from now on, and to no other site. If the site refuses it, the
+    /// requests go without.
+    pub fn set_token(&self, site: Site, token: Option<Token>) {
+        *lock(&self.0.tokens[site.index()]) = token.map(|token| (token, false));
+    }
+
+    /// Whether requests to the site have a token.
+    pub fn token_use(&self, site: Site) -> TokenUse {
+        match &*lock(&self.0.tokens[site.index()]) {
+            None => TokenUse::None,
+            Some((_, false)) => TokenUse::Sent,
+            Some((_, true)) => TokenUse::Refused,
+        }
     }
 
     /// Sends a request once the site's earlier ones are answered, and waits for the whole answer. `stop` is asked ten
@@ -326,22 +391,21 @@ impl Client {
     }
 }
 
-impl Inner {
-    fn rest_of(&self, site: Site) -> MutexGuard<'_, Option<Instant>> {
-        let rest = &self.rests[site.index()];
-        rest.lock().unwrap_or_else(PoisonError::into_inner)
-    }
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
+impl Inner {
     /// Sends the request when it is its turn, and reads the answer. Ends early when nobody waits for it any more.
     fn fetch(&self, request: &Request, abandoned: &AtomicBool) -> Result<Answer, ureq::Error> {
         let turn = &self.turns[request.site.index()];
         // Held until the answer is read, also when nobody waits for it, because the site is still busy with it.
-        let _turn = turn.lock().unwrap_or_else(PoisonError::into_inner);
+        let _turn = lock(turn);
         let given_up = || abandoned.load(Ordering::Relaxed) || self.offline.load(Ordering::Relaxed);
         if given_up() {
             return Err(io::Error::from(io::ErrorKind::ConnectionAborted).into());
         }
-        let response = self.follow(request)?;
+        let response = self.ask(request)?;
         let headers = response.headers();
         let mut answer = Answer {
             status: response.status().as_u16(),
@@ -369,8 +433,37 @@ impl Inner {
         }
     }
 
+    /// Sends the request with its own token or the client's. When the site refuses the client's, once more without it,
+    /// because the games are public and only come slower that way.
+    fn ask(&self, request: &Request) -> Result<Response<ureq::Body>, ureq::Error> {
+        if let Some(token) = &request.token {
+            return self.follow(request, Some(token));
+        }
+        let kept = &self.tokens[request.site.index()];
+        let token = match &*lock(kept) {
+            Some((token, false)) => Some(token.clone()),
+            _ => None,
+        };
+        let response = self.follow(request, token.as_ref())?;
+        if token.is_none() || response.status() != StatusCode::UNAUTHORIZED {
+            return Ok(response);
+        }
+        warn!(site = request.site.name(), "the token was refused");
+        // The player may have given another one meanwhile.
+        if let Some((now, is_refused)) = &mut *lock(kept)
+            && Some(&*now) == token.as_ref()
+        {
+            *is_refused = true;
+        }
+        self.follow(request, None)
+    }
+
     /// Sends the request, also to where the site redirects it, as long as that is on the same site.
-    fn follow(&self, request: &Request) -> Result<Response<ureq::Body>, ureq::Error> {
+    fn follow(
+        &self,
+        request: &Request,
+        token: Option<&Token>,
+    ) -> Result<Response<ureq::Body>, ureq::Error> {
         let origin = &self.origins[request.site.index()];
         let mut path = request.path.clone();
         for _ in 0..=MAX_REDIRECTS {
@@ -380,6 +473,9 @@ impl Inner {
                 .header(header::ACCEPT, request.accept);
             if let Some(etag) = &request.unless {
                 call = call.header(header::IF_NONE_MATCH, etag);
+            }
+            if let Some(token) = token {
+                call = call.header(header::AUTHORIZATION, format!("Bearer {}", token.secret()));
             }
             let response = call.call()?;
             // 304 is no redirect.

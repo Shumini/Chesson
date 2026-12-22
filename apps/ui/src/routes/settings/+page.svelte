@@ -30,6 +30,7 @@
 		<AccountsCard
 			accounts={accounts.all}
 			syncEveryHours={accounts.syncEveryHours}
+			token={accounts.token}
 			error={accounts.error}
 			{now}
 			onadd={() => (accounts.window = { kind: 'add' })}
@@ -38,6 +39,8 @@
 			onremove={accounts.remove}
 			onsync={accounts.sync}
 			oninterval={accounts.setInterval}
+			ontoken={() => (accounts.window = { kind: 'token' })}
+			ontokenremove={accounts.removeToken}
 		/>
 		<DisplayCard />
 		<MyNamesCard names={myNames.all} error={myNames.error} onmark={myNames.mark} />

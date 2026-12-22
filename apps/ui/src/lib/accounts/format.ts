@@ -4,7 +4,8 @@ import type {
 	AccountDto_Serialize as Account,
 	FiltersDto_Serialize as Filters,
 	SiteDto as Site,
-	SyncReportDto_Serialize as SyncReport
+	SyncReportDto_Serialize as SyncReport,
+	TokenDto as Token
 } from '#lib/bindings.ts';
 import { formatDate, formatSource, SPEEDS } from '#lib/library/format.ts';
 import { counts } from '#lib/library/report.ts';
@@ -12,7 +13,7 @@ import { joined, listed } from '#lib/locale.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 
-export type { Account, Filters, SyncReport };
+export type { Account, Filters, SyncReport, Token };
 
 export const NO_FILTERS: Filters = { speeds: [], rated: null, from: null, to: null };
 

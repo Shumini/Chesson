@@ -231,3 +231,72 @@ fn a_connection_that_breaks_is_an_error() {
     // Nobody listens at the other site.
     unreachable(client.get(Request::new(Site::Lichess, "/", JSON), &never));
 }
+
+// Verifies: FR-IMP-03, NFR-SEC-03
+#[test]
+fn a_token_goes_to_its_own_site_only_and_is_never_shown() {
+    let server = Server::start(|_| Reply::new(200, ""));
+    let elsewhere = Server::start(|_| Reply::new(200, ""));
+    let token = Token::new(" lip_secret\n").unwrap();
+    assert_eq!(format!("{token:?}"), "Token");
+
+    let lichess = server.client(Site::Lichess);
+    lichess.set_token(Site::Lichess, Some(token.clone()));
+    assert_eq!(lichess.token_use(Site::Lichess), TokenUse::Sent);
+    let request = Request::new(Site::Lichess, "/", JSON);
+    lichess.get(request.clone(), &never).unwrap();
+    let received = server.received();
+    let sent = received[0].header("authorization");
+    assert_eq!(sent, Some("Bearer lip_secret"));
+
+    let chesscom = elsewhere.client(Site::ChessCom);
+    chesscom.set_token(Site::Lichess, Some(token.clone()));
+    let other = Request::new(Site::ChessCom, "/", JSON);
+    chesscom.get(other, &never).unwrap();
+    assert_eq!(elsewhere.received()[0].header("authorization"), None);
+
+    let request = request.with_token(token);
+    assert!(!format!("{request:?} {lichess:?}").contains("secret"));
+}
+
+// Verifies: FR-IMP-03
+#[test]
+fn a_refused_token_is_left_out() {
+    let server = Server::start(|request| match request.header("authorization") {
+        Some("Bearer good") | None => Reply::new(200, "games"),
+        Some(_) => Reply::new(401, ""),
+    });
+    let client = server.client(Site::Lichess);
+    let get = || {
+        let request = Request::new(Site::Lichess, "/", JSON);
+        client.get(request, &never).unwrap().status
+    };
+    client.set_token(Site::Lichess, Token::new("old"));
+    assert_eq!((get(), get()), (200, 200));
+    // The first one was sent again without it, and the second one never had it.
+    assert_eq!(server.received().len(), 3);
+    assert_eq!(client.token_use(Site::Lichess), TokenUse::Refused);
+
+    let try_out = |token| {
+        let request = Request::new(Site::Lichess, "/", JSON);
+        let request = request.with_token(Token::new(token).unwrap());
+        client.get(request, &never).unwrap().status
+    };
+    assert_eq!((try_out("bad"), try_out("good")), (401, 200));
+    assert_eq!(client.token_use(Site::Lichess), TokenUse::Refused);
+
+    client.set_token(Site::Lichess, Token::new("good"));
+    assert_eq!(get(), 200);
+    assert_eq!(client.token_use(Site::Lichess), TokenUse::Sent);
+    client.set_token(Site::Lichess, None);
+    assert_eq!(client.token_use(Site::Lichess), TokenUse::None);
+}
+
+#[test]
+fn a_token_has_only_letters_digits_and_underscores() {
+    assert_eq!(Token::new("  lip_aB3 ").unwrap().secret(), "lip_aB3");
+    let long = "a".repeat(513);
+    for text in ["", " ", "a b", "a\r\nhost: b", "é", &long] {
+        assert_eq!(Token::new(text), None, "{text:?}");
+    }
+}

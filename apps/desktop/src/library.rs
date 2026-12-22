@@ -21,6 +21,8 @@ use chesson_core::Speed;
 use chesson_import::{Offer, Report, Session, Source, State as OfferState, Totals};
 use chesson_jobs::{Change, Job, Jobs, Notice, State as JobState, Work, WorkReport, is_offline};
 use chesson_net::Client;
+use chesson_online::LichessToken;
+use chesson_secrets::Keychain;
 use chesson_store::{GameQuery, GameSort, Side, Store, StoreError};
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -64,6 +66,7 @@ impl Library {
     pub(crate) fn new(
         folder: &Path,
         client: Client,
+        keychain: Keychain,
         on_notice: impl Fn(Notice) + Send + Sync + 'static,
     ) -> Self {
         let path = folder.join(FILE_NAME);
@@ -134,6 +137,7 @@ impl Library {
         let accounts = Arc::new(Accounts {
             store: store.clone(),
             jobs,
+            token: LichessToken::new(client.clone(), keychain),
             client,
             page: Page::default(),
             changed: accounts_changed,
@@ -248,7 +252,7 @@ pub(crate) fn set_up<R: Runtime>(app: &tauri::App<R>) -> Result<(), Box<dyn std:
     let folder = app.path().app_data_dir()?;
     std::fs::create_dir_all(&folder)?;
     let (sender, notices) = channel();
-    let library = Library::new(&folder, Client::new(), move |notice| {
+    let library = Library::new(&folder, Client::new(), Keychain::new(), move |notice| {
         // Phones have no one who listens yet (Phase 3).
         let _ = sender.send(notice);
     });
@@ -262,6 +266,7 @@ pub(crate) fn set_up<R: Runtime>(app: &tauri::App<R>) -> Result<(), Box<dyn std:
     drop(notices);
     // Opening the library goes on with the jobs that the last run left.
     accounts::keep_current(Arc::clone(&library.accounts));
+    accounts::load_token(Arc::clone(&library.accounts));
     app.manage(library);
     Ok(())
 }
@@ -835,7 +840,12 @@ mod tests {
     ) {
         let folder = tempfile::tempdir().unwrap();
         let app = mock_app();
-        app.manage(Library::new(folder.path(), Client::new(), drop));
+        app.manage(Library::new(
+            folder.path(),
+            Client::new(),
+            Keychain::in_memory(),
+            drop,
+        ));
         let (sender, events) = mpsc::channel();
         watch_import(
             app.state(),
@@ -966,7 +976,7 @@ mod tests {
         let task = serde_json::to_string(&work).unwrap();
         store.add_job(&task, "\"queued\"", "\"nothing\"").unwrap();
 
-        let library = Library::new(folder.path(), Client::new(), drop);
+        let library = Library::new(folder.path(), Client::new(), Keychain::in_memory(), drop);
         // Asking for anything in the library starts its jobs, should that have failed before.
         block_on(with_store(&library, |_| Ok(()))).unwrap();
         while library.imports.current().unwrap().state.is_active() {

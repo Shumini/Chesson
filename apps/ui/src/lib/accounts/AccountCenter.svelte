@@ -12,6 +12,7 @@
 	import { accounts, type AccountWindow } from './accounts.svelte.ts';
 	import { syncOutcome } from './format.ts';
 	import SyncDialog from './SyncDialog.svelte';
+	import TokenDialog from './TokenDialog.svelte';
 
 	onMount(() => {
 		void accounts.watch((account) => {
@@ -50,6 +51,8 @@
 			oncancel={accounts.cancelLookup}
 			onclose={close}
 		/>
+	{:else if shown?.kind === 'token'}
+		<TokenDialog {open} onsave={accounts.setToken} oncancel={accounts.cancelLookup} onclose={close} />
 	{:else if shown?.kind === 'details'}
 		<SyncDialog {open} account={shown.account} report={shown.report} onclose={close} />
 	{/if}

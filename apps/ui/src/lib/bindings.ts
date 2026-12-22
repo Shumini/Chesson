@@ -45,7 +45,7 @@ export const commands = {
 	watchAccounts: (events: Channel<AccountsDto_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<null>("watch_accounts", { events }, options),
 	/** Adds the account of the player with this name, if the site has one, and starts to fetch its games. */
 	addAccount: (site: SiteDto, name: string, filters: FiltersDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<AccountId>("add_account", { site, name, filters }, options),
-	/** Gives up on a name that is being looked up, because the player closed the window. */
+	/** Gives up on a name or a token that is being looked up, because the player closed the window. */
 	cancelLookup: (options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_lookup", undefined, options),
 	/**
 	 * Gives an account another name or other filters. If anything is different, its games are fetched again. Returns
@@ -58,6 +58,10 @@ export const commands = {
 	syncAccount: (id: AccountId, options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_account", { id }, options),
 	/** Changes how often the accounts sync by themselves, or turns that off. */
 	setSyncInterval: (hours: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_sync_interval", { hours }, options),
+	/** Keeps the player's personal token for Lichess in the system's keychain, if Lichess knows it. */
+	setLichessToken: (token: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_lichess_token", { token }, options),
+	/** Deletes the token from the system's keychain. */
+	removeLichessToken: (options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_lichess_token", undefined, options),
 	/** Sends the jobs to the page, now and whenever one changes. Replaces the page that listened before. */
 	watchJobs: (events: Channel<JobDto_Serialize[]>, options?: InvokeOptions) => __TAURI_INVOKE<void>("watch_jobs", { events }, options),
 	/** Pauses, resumes, cancels or removes a job. */
@@ -147,12 +151,14 @@ export type AccountsDto_Deserialize = {
 	accounts: AccountDto_Deserialize[],
 	/**  `None` when they sync only when the player asks. */
 	syncEveryHours?: number | null,
+	lichessToken: TokenDto,
 };
 
 export type AccountsDto_Serialize = {
 	accounts: AccountDto_Serialize[],
 	/**  `None` when they sync only when the player asks. */
 	syncEveryHours: number | null,
+	lichessToken: TokenDto,
 };
 
 /**  Error sent to the UI. Messages are already user-readable. */
@@ -161,6 +167,8 @@ export type AppError = { kind: "invalidInput"; message: string } |
 { kind: "library"; message: string } | 
 /**  A site can't be asked now. */
 { kind: "online"; message: string } | 
+/**  The system's keychain can't be used. */
+{ kind: "keychain"; message: string } | 
 /**  A bug on our side, such as a panic in a background task. */
 { kind: "internal"; message: string };
 
@@ -543,6 +551,17 @@ export type SyncSoFarDto_Serialize = {
 	/**  When the site is asked again, in milliseconds of Unix time, while the sync waits for that. */
 	waitingUntil: number | null,
 };
+
+/**  How it is going with the player's personal token for Lichess. The page never gets the token itself. */
+export type TokenDto = 
+/**  There is none. */
+{ kind: "none" } | 
+/**  Lichess gets it with every request. */
+{ kind: "sent" } | 
+/**  Lichess no longer takes it. The games come without it. */
+{ kind: "refused" } | 
+/**  It can't be read from the system's keychain now. */
+{ kind: "unreadable"; reason: string };
 
 export type TotalsDto = {
 	read: number,

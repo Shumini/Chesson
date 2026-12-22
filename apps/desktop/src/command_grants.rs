@@ -46,6 +46,7 @@ fn app() -> App<MockRuntime> {
         .manage(crate::library::Library::new(
             Path::new("not-used"),
             chesson_net::Client::new(),
+            chesson_secrets::Keychain::in_memory(),
             drop,
         ))
         .invoke_handler(crate::specta_builder().invoke_handler())

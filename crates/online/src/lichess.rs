@@ -19,7 +19,8 @@ use crate::{Fetched, Filters, OnlineError, Run, ask::ask_once, filters::Facts, p
 const SITE: Site = Site::Lichess;
 const JSON: &str = "application/json";
 const LINES: &str = "application/x-ndjson";
-/// Without a token the site sends 25 games a second, so a page takes about 12 seconds.
+/// Without a token the site sends 25 games a second, so a page takes about 12 seconds. With the player's own token
+/// they are 60 a second.
 pub(crate) const PAGE: usize = 300;
 const WITH_PGN: &str = "pgnInJson=true&clocks=true&opening=true";
 

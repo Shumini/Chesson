@@ -10,6 +10,7 @@ mod ask;
 mod chesscom;
 mod filters;
 mod lichess;
+mod token;
 
 use std::{
     thread,
@@ -25,6 +26,7 @@ use time::OffsetDateTime;
 
 use filters::Facts;
 pub use filters::{DaysError, Filters};
+pub use token::{LichessToken, TokenError, TokenState};
 
 /// Why games could not be fetched.
 #[derive(Debug, thiserror::Error)]

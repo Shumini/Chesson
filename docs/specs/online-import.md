@@ -34,7 +34,7 @@ retry it. This is the online half of UF-02.
 | --- | --- | --- |
 | FR-IMP-01 | 1,000 Chess.com games are all stored, and the server never sees two requests at once | Sync against a mock server that counts open requests |
 | FR-IMP-02 | 1,000 Lichess games are all stored; the next sync asks only for later ones | Sync against a mock server; the query of the second sync |
-| FR-IMP-03 | A Lichess token is only in the system's keychain | Search of the library, logs and settings for a marker token |
+| FR-IMP-03, NFR-SEC-03 | A Lichess token is only in the system's keychain | Search of every file of the app for a marker token, after syncs with it and a refusal |
 | FR-IMP-04 | Sync at start and every 6 hours; without new games only 304 answers | Mock server that answers by ETag; schedule test with a fake clock |
 | FR-IMP-05 | With "rapid only", blitz games are skipped and counted | Sync with filters |
 | FR-IMP-10 | A linked account's name counts as the player's own | Side of the player in the games list after a sync |
@@ -44,7 +44,7 @@ retry it. This is the online half of UF-02.
 | FR-APP-08 | One notification for a job of over 30 seconds that ends while the window is unfocused | Rule tested; shown by hand on each system |
 | FR-DAT-08 | Every host is listed with its purpose; Offline blocks all requests | Client test: no connection while offline |
 | NFR-SEC-02 | Requests go only to listed hosts, over verified TLS | Client tests: other hosts and a bad certificate are refused |
-| NFR-PRIV-04 | Logs have no tokens and stay under 5 files of 10 MB | Log writer tests |
+| NFR-PRIV-04 | Logs have no tokens and stay in 5 files of at most 10 MB | Log writer tests |
 | NFR-REL-06 | Jobs go on after a restart | As FR-IMP-13, and the same for files |
 | NFR-COMP-04 | A change of the sites' APIs opens an issue within a day | Nightly workflow against the live sites |
 
@@ -124,6 +124,41 @@ runs, so nothing is sent after a restart either. Turning it on ends the requests
 that reason. Turning it off lets the failed syncs go on. While it is on, the rail and the sidebar say so.
 
 ![Background work and the network in Settings](../screenshots/settings-network-light.png)
+
+## The token for Lichess
+
+Lichess sends anyone's games at 25 a second, and 60 a second to their owner. So a player with a Lichess account can add
+a personal token on the Accounts card. It is optional, and the row is there only with such an account. The token needs
+none of Lichess's permissions, and the window says so.
+
+- Lichess is asked first whether it knows the token. Only then is it kept.
+- The token is in the system's keychain and in the memory of the running app, and nowhere else (ADR 0020). The library
+  notes only that there is one, so that players without one are never asked to unlock a keychain. The page can hand a
+  token to Rust, but never gets one back.
+- `crates/net` sends it to Lichess only. When Lichess refuses it, the request is repeated without it, and so are all
+  later ones. The games still come, and the Accounts card says that the token no longer works.
+- If the keychain is locked, missing or can't be read, the card gives the reason. Syncs go on without the token.
+- A backup of the library has no token in it. Erasing all data (FR-DAT-06) has to delete the entry in the keychain as
+  well, which is part of the slice that builds it.
+
+On phones there is no keychain yet: [#90](https://github.com/Shumini/Chesson/issues/90).
+
+| The token on the Accounts card | Adding a token |
+| --- | --- |
+| ![The token on the Accounts card](../screenshots/settings-token-light.png) | ![Adding a token](../screenshots/token-add-light.png) |
+
+## Logs
+
+The app writes what it does to `chesson.log` in the system's folder for logs: starts with the version and the system,
+crashes, jobs that begin, end or fail, and for each request the site, the status and how long it took. Names of players
+and addresses of requests are left out. The file is closed at 10 MB, and the four before it are kept. Before a line is
+written, anything that looks like a token or a key is removed (ADR 0019). Nothing sends the logs anywhere.
+
+## The nightly check
+
+`.github/workflows/sites.yml` runs the tests in `crates/online/tests/live.rs` every night. They ask both sites for a few
+games of players that the sites name in their own documentation, and look for everything a sync relies on. When one
+fails, an issue is opened, or the open one stays. No player's own data is involved.
 
 ## Edge cases
 

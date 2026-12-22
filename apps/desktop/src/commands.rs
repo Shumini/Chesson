@@ -21,6 +21,8 @@ pub(crate) enum AppError {
     Library(String),
     /// A site can't be asked now.
     Online(String),
+    /// The system's keychain can't be used.
+    Keychain(String),
     /// A bug on our side, such as a panic in a background task.
     Internal(String),
 }

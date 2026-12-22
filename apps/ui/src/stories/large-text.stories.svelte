@@ -197,6 +197,7 @@
 				}
 			]}
 			syncEveryHours={6}
+			token={{ kind: 'refused' }}
 			now={0}
 			onadd={fn()}
 			onedit={fn()}
@@ -204,6 +205,8 @@
 			onsync={fn()}
 			ondetails={fn()}
 			oninterval={fn()}
+			ontoken={fn()}
+			ontokenremove={fn()}
 		/>
 		<DisplayCard />
 		<MyNamesCard names={['van der Berg, Willem-Alexander Johannes', 'anna_l77']} onmark={fn()} />

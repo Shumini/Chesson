@@ -15,7 +15,8 @@ use chesson_jobs::{
     Job, Jobs, Schedule, State as JobState, Work, WorkReport, set_sync_every, sync_every,
 };
 use chesson_net::{Client, Site};
-use chesson_online::{Filters, OnlineError, SyncReport};
+use chesson_online::{Filters, LichessToken, OnlineError, SyncReport, TokenError, TokenState};
+use chesson_secrets::KeychainError;
 use chesson_store::Account;
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -41,8 +42,9 @@ pub(crate) struct Accounts {
     pub(crate) client: Client,
     pub(crate) page: Page<AccountsDto>,
     pub(crate) changed: Waker,
-    /// Stops the request for a name that is under way.
+    /// Stops the request for a name or a token that is under way.
     pub(crate) lookup: Mutex<Cancel>,
+    pub(crate) token: LichessToken,
 }
 
 impl Accounts {
@@ -61,6 +63,7 @@ impl Accounts {
         Ok(AccountsDto {
             accounts: accounts.collect(),
             sync_every_hours: every,
+            lichess_token: self.token.state().into(),
         })
     }
 
@@ -83,16 +86,35 @@ impl Accounts {
         account.ok_or_else(|| AppError::InvalidInput("This account was removed.".to_owned()))
     }
 
-    /// The name as the site writes it.
-    fn find(&self, site: Site, name: &str) -> Result<String, AppError> {
+    /// Asks a site about what the player typed.
+    fn look_up<T, E: Into<AppError>>(
+        &self,
+        ask: impl FnOnce(&Cancel) -> Result<T, E>,
+    ) -> Result<T, AppError> {
         let cancel = Cancel::default();
-        // There is one window to look up a name in, so the one before is no longer waited for.
+        // There is one window to type in, so the request before is no longer waited for.
         std::mem::replace(&mut *lock(&self.lookup), cancel.clone()).cancel();
-        let found = chesson_online::find_player(&self.client, site, name, &cancel)?;
+        let found = ask(&cancel).map_err(Into::into)?;
         if cancel.is_cancelled() {
             return Err(OnlineError::Cancelled.into());
         }
         Ok(found)
+    }
+
+    /// The name as the site writes it.
+    fn find(&self, site: Site, name: &str) -> Result<String, AppError> {
+        self.look_up(|cancel| chesson_online::find_player(&self.client, site, name, cancel))
+    }
+
+    fn set_token(&self, text: &str) -> Result<(), AppError> {
+        let token = self.look_up(|cancel| self.token.check(text, cancel))?;
+        self.store.with(|store| LichessToken::note(store, true))?;
+        Ok(self.token.keep(token)?)
+    }
+
+    fn remove_token(&self) -> Result<(), AppError> {
+        self.token.remove()?;
+        Ok(self.store.with(|store| LichessToken::note(store, false))?)
     }
 
     fn add(&self, site: Site, name: &str, filters: &Filters) -> Result<AccountId, AppError> {
@@ -144,6 +166,17 @@ fn in_list(name: &str) -> AppError {
     AppError::InvalidInput(format!("{name} is in your list already."))
 }
 
+/// Gets the token for Lichess from the system's keychain, if the player gave one. The system may ask them to unlock it,
+/// so nothing else waits for this. Until then the games come without the token.
+pub(crate) fn load_token(accounts: Arc<Accounts>) {
+    thread::spawn(move || {
+        if let Ok(true) = accounts.store.with(|store| LichessToken::is_noted(store)) {
+            accounts.token.load();
+            accounts.changed.wake();
+        }
+    });
+}
+
 /// Syncs the accounts by themselves, for as long as the app runs (FR-IMP-04).
 pub(crate) fn keep_current(accounts: Arc<Accounts>) {
     thread::spawn(move || {
@@ -169,6 +202,21 @@ impl From<OnlineError> for AppError {
             OnlineError::Store(e) => e.into(),
             e => Self::Online(e.to_string()),
         }
+    }
+}
+
+impl From<TokenError> for AppError {
+    fn from(e: TokenError) -> Self {
+        match e {
+            TokenError::Unknown => Self::InvalidInput(e.to_string()),
+            TokenError::Online(e) => e.into(),
+        }
+    }
+}
+
+impl From<KeychainError> for AppError {
+    fn from(e: KeychainError) -> Self {
+        Self::Keychain(e.to_string())
     }
 }
 
@@ -246,6 +294,32 @@ pub(crate) struct AccountsDto {
     pub(crate) accounts: Vec<AccountDto>,
     /// `None` when they sync only when the player asks.
     pub(crate) sync_every_hours: Option<u32>,
+    pub(crate) lichess_token: TokenDto,
+}
+
+/// How it is going with the player's personal token for Lichess. The page never gets the token itself.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(crate) enum TokenDto {
+    /// There is none.
+    None,
+    /// Lichess gets it with every request.
+    Sent,
+    /// Lichess no longer takes it. The games come without it.
+    Refused,
+    /// It can't be read from the system's keychain now.
+    Unreadable { reason: String },
+}
+
+impl From<TokenState> for TokenDto {
+    fn from(state: TokenState) -> Self {
+        match state {
+            TokenState::None => Self::None,
+            TokenState::Sent => Self::Sent,
+            TokenState::Refused => Self::Refused,
+            TokenState::Unreadable(reason) => Self::Unreadable { reason },
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Type)]
@@ -412,7 +486,7 @@ pub(crate) async fn add_account(
     .await
 }
 
-/// Gives up on a name that is being looked up, because the player closed the window.
+/// Gives up on a name or a token that is being looked up, because the player closed the window.
 #[tauri::command]
 pub(crate) fn cancel_lookup(library: State<'_, Library>) {
     lock(&library.accounts.lookup).cancel();
@@ -472,11 +546,27 @@ pub(crate) async fn set_sync_interval(
     .await
 }
 
+/// Keeps the player's personal token for Lichess in the system's keychain, if Lichess knows it.
+#[tauri::command]
+pub(crate) async fn set_lichess_token(
+    library: State<'_, Library>,
+    token: String,
+) -> Result<(), AppError> {
+    with_accounts(&library, move |accounts| accounts.set_token(&token)).await
+}
+
+/// Deletes the token from the system's keychain.
+#[tauri::command]
+pub(crate) async fn remove_lichess_token(library: State<'_, Library>) -> Result<(), AppError> {
+    with_accounts(&library, Accounts::remove_token).await
+}
+
 #[cfg(test)]
 mod tests {
-    use std::sync::mpsc;
+    use std::{fs, path::Path, sync::mpsc};
 
     use chesson_net::testing::{Reply, Server};
+    use chesson_secrets::Keychain;
     use serde_json::{Value, json};
     use tauri::{Manager, async_runtime::block_on, ipc::InvokeResponseBody, test::mock_app};
 
@@ -519,6 +609,7 @@ mod tests {
         app.manage(Library::new(
             folder.path(),
             server.client(Site::ChessCom),
+            Keychain::in_memory(),
             drop,
         ));
         let (sender, events) = mpsc::channel();
@@ -531,7 +622,10 @@ mod tests {
         });
         block_on(watch_accounts(app.state(), page)).unwrap();
         let first = events.recv_timeout(Duration::from_secs(20)).unwrap();
-        assert_eq!(first, json!({ "accounts": [], "syncEveryHours": 6 }));
+        assert_eq!(
+            first,
+            json!({ "accounts": [], "syncEveryHours": 6, "lichessToken": { "kind": "none" } })
+        );
 
         let add = |name: &str| {
             let name = name.to_owned();
@@ -571,9 +665,9 @@ mod tests {
         }
         assert!(block_on(sync_account(app.state(), id)).is_err());
         block_on(set_sync_interval(app.state(), None)).unwrap();
-        while events.recv_timeout(Duration::from_secs(20)).unwrap()
-            != json!({ "accounts": [], "syncEveryHours": null })
-        {}
+        let is_last =
+            |event: Value| event["accounts"] == json!([]) && event["syncEveryHours"].is_null();
+        while !is_last(events.recv_timeout(Duration::from_secs(20)).unwrap()) {}
         // One that was running goes once it has stopped.
         while !app.state::<Library>().accounts.jobs.list().is_empty() {
             thread::sleep(Duration::from_millis(5));
@@ -585,7 +679,10 @@ mod tests {
     fn accounts_sync_as_soon_as_the_app_starts() {
         let server = Server::start(|_| Reply::new(200, r#"{"archives": []}"#));
         let folder = tempfile::tempdir().unwrap();
-        let start = || Library::new(folder.path(), server.client(Site::ChessCom), drop);
+        let start = || {
+            let client = server.client(Site::ChessCom);
+            Library::new(folder.path(), client, Keychain::in_memory(), drop)
+        };
         let library = start();
         let linked = library
             .accounts
@@ -600,5 +697,110 @@ mod tests {
             assert!(begin.elapsed() < Duration::from_secs(20), "no sync");
             thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    /// Every file in the folder, with its content.
+    fn files_in(folder: &Path) -> Vec<(String, Vec<u8>)> {
+        let mut files = Vec::new();
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                files.extend(files_in(&path));
+            } else {
+                files.push((path.display().to_string(), fs::read(&path).unwrap()));
+            }
+        }
+        files
+    }
+
+    // Verifies: FR-IMP-03, NFR-SEC-03, NFR-PRIV-04
+    #[test]
+    fn a_token_is_in_no_file_of_the_app() {
+        const TOKEN: &str = "lip_MARKER1234567890";
+        let is_revoked = Arc::new(Mutex::new(false));
+        let revoked = Arc::clone(&is_revoked);
+        let server = Server::start(move |request| match &*request.path {
+            _ if *lock(&revoked) && request.header("authorization").is_some() => {
+                Reply::new(401, r#"{"error": "No such token"}"#)
+            }
+            "/api/account" => Reply::new(200, "{}"),
+            path if path.starts_with("/api/user/") => Reply::new(200, r#"{"username": "Ann"}"#),
+            _ => Reply::new(200, ""),
+        });
+        let folder = tempfile::tempdir().unwrap();
+        chesson_logs::start(&folder.path().join("logs")).unwrap();
+        let keychain = Keychain::in_memory();
+        let start = || {
+            let app = mock_app();
+            let client = server.client(Site::Lichess);
+            app.manage(Library::new(folder.path(), client, keychain.clone(), drop));
+            let accounts = Arc::clone(&app.state::<Library>().accounts);
+            // Until the library is open, the app stays offline.
+            accounts.list().unwrap();
+            load_token(accounts);
+            app
+        };
+        let state = |app: &tauri::App<_>| app.state::<Library>().accounts.token.state();
+        let sync = |app: &tauri::App<_>| {
+            let accounts = Arc::clone(&app.state::<Library>().accounts);
+            let id = AccountId(accounts.store.with(|store| store.accounts()).unwrap()[0].id);
+            block_on(sync_account(app.state(), id)).unwrap();
+            while accounts.jobs.list()[0].state.is_active() {
+                thread::sleep(Duration::from_millis(5));
+            }
+            assert_eq!(accounts.jobs.list()[0].state, JobState::Done);
+        };
+
+        let app = start();
+        block_on(set_lichess_token(app.state(), format!(" {TOKEN}\n"))).unwrap();
+        block_on(add_account(
+            app.state(),
+            SiteDto::Lichess,
+            "ann".into(),
+            all(),
+        ))
+        .unwrap();
+        sync(&app);
+        assert_eq!(state(&app), TokenState::Sent);
+
+        // The next start has it from the keychain, and goes on without it once it was revoked.
+        let app = start();
+        while state(&app) != TokenState::Sent {
+            thread::sleep(Duration::from_millis(5));
+        }
+        *lock(&is_revoked) = true;
+        sync(&app);
+        assert_eq!(state(&app), TokenState::Refused);
+        let refused = block_on(set_lichess_token(app.state(), TOKEN.into()));
+        assert!(matches!(refused, Err(AppError::InvalidInput(reason)) if !reason.contains(TOKEN)));
+
+        let bearer = format!("Bearer {TOKEN}");
+        let sent = server.received();
+        assert!(
+            sent.iter()
+                .any(|request| request.header("authorization") == Some(&bearer))
+        );
+        let files = files_in(folder.path());
+        let has = |text: &str| {
+            let holds = |bytes: &[u8]| {
+                bytes
+                    .windows(text.len())
+                    .any(|part| part == text.as_bytes())
+            };
+            files
+                .iter()
+                .find(|(_, bytes)| holds(bytes))
+                .map(|(path, _)| path)
+        };
+        assert!(has("the token was refused").is_some_and(|path| path.contains("chesson.log")));
+        assert!(
+            has("lichess_token").is_some(),
+            "the library notes that there is one"
+        );
+        assert_eq!(has("MARKER"), None);
+
+        block_on(remove_lichess_token(app.state())).unwrap();
+        assert_eq!(state(&app), TokenState::None);
+        assert_eq!(keychain.get("lichess-token"), Ok(None));
     }
 }
