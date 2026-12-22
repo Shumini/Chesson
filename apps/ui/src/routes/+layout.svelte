@@ -5,6 +5,7 @@
 	import { page } from '$app/state';
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
 	import { followContrastPreference } from '#lib/design/contrast.svelte.ts';
+	import ImportCenter from '#lib/library/ImportCenter.svelte';
 	import AppShell from '#lib/shell/AppShell.svelte';
 	import type { LayoutProps } from './$types';
 
@@ -17,6 +18,7 @@
 <!-- The head script only helps server-rendered pages; this is a client-only SPA under a strict CSP. -->
 <ModeWatcher disableHeadScriptInjection />
 <Toaster />
+<ImportCenter />
 
 <AppShell path={page.url.pathname} navigate={(href) => void goto(href)}>
 	{@render children()}

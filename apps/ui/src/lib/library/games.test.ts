@@ -1,0 +1,87 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { GameDto_Serialize as Game, GameQueryDto_Serialize as GameQuery } from '#lib/bindings.ts';
+import { GameList } from './games.svelte.ts';
+
+const game = (id: number) => ({ id }) as Game;
+
+/** A library of `total` games whose id is their row. */
+function library(total: number) {
+	return vi.fn(async ({ offset, limit }: GameQuery) => ({
+		total,
+		games: Array.from({ length: Math.max(0, Math.min(limit, total - offset)) }, (_, i) => game(offset + i))
+	}));
+}
+
+// Verifies: FR-DB-01
+describe('GameList', () => {
+	it('reads only the pages in view, once', async () => {
+		const read = library(50_000);
+		const list = new GameList(read);
+		list.show(0, 20);
+		await vi.waitFor(() => expect(list.row(20)?.id).toBe(20));
+		expect(list.total).toBe(50_000);
+		list.show(39_990, 40_010);
+		await vi.waitFor(() => expect(list.row(40_010)?.id).toBe(40_010));
+		list.show(0, 20);
+		await Promise.resolve();
+		expect(read.mock.calls.map(([query]) => query.offset)).toEqual([0, 39_900, 40_000]);
+		expect(list.row(200)).toBeUndefined();
+	});
+
+	it('skips the rows that fast scrolling passed', async () => {
+		const read = library(50_000);
+		const list = new GameList(read);
+		for (let row = 0; row < 40_000; row += 1000) list.show(row, row + 20);
+		await vi.waitFor(() => expect(list.row(39_000)).toBeDefined());
+		expect(read.mock.calls.length).toBeLessThanOrEqual(2);
+	});
+
+	it('drops the answer to filters that changed meanwhile', async () => {
+		const read = vi.fn(async ({ player }: GameQuery) => ({
+			total: player === 'anna' ? 1 : 2,
+			games: player === 'anna' ? [game(7)] : [game(1), game(2)]
+		}));
+		const list = new GameList(read);
+		list.show(0, 20);
+		list.change({ player: 'an' });
+		list.change({ player: 'anna' });
+		await vi.waitFor(() => expect(list.row(0)?.id).toBe(7));
+		expect(list.total).toBe(1);
+		expect(list.row(1)).toBeUndefined();
+		expect(read).toHaveBeenCalledTimes(2);
+	});
+
+	it('is empty only when there is nothing to filter', async () => {
+		const read = vi.fn(async ({ player }: GameQuery) =>
+			player === '' ? { total: 1, games: [game(1)] } : { total: 0, games: [] }
+		);
+		const list = new GameList(read);
+		list.change({ player: 'nobody' });
+		await vi.waitFor(() => expect(list.total).toBe(0));
+		expect(list.empty).toBe(false);
+		// The answer to the old filters says nothing about the library.
+		list.clearFilters();
+		expect(list.empty).toBe(false);
+	});
+
+	it('sorts by a column and turns the order round', () => {
+		const list = new GameList(library(1));
+		list.sortBy('white');
+		expect(list.filters).toMatchObject({ sort: 'white', ascending: true });
+		list.sortBy('white');
+		expect(list.filters).toMatchObject({ sort: 'white', ascending: false });
+		list.sortBy('date');
+		expect(list.filters).toMatchObject({ sort: 'date', ascending: false });
+	});
+
+	it('says why the games could not be read, and reads again', async () => {
+		const read = library(3);
+		read.mockRejectedValueOnce({ kind: 'library', message: 'The library is damaged.' });
+		const list = new GameList(read);
+		list.show(0, 20);
+		await vi.waitFor(() => expect(list.error).toBe('The library is damaged.'));
+		list.reload();
+		await vi.waitFor(() => expect(list.total).toBe(3));
+		expect(list.error).toBeNull();
+	});
+});

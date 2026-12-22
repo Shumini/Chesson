@@ -39,6 +39,7 @@
 	--height-9: 2.25rem; /* 36 px default control */
 	--height-10: 2.5rem; /* 40 px large control */
 	--height-72: 18rem; /* 288 px command list */
+	--max-height-72: 18rem; /* 288 px scrolling part of a dialog */
 	--width-0\.5: 0.125rem;
 	--width-5: 1.25rem;
 	--width-board-thumbnail: 10rem; /* 160 px board in lists and previews */
@@ -55,6 +56,9 @@
 	--grid-template-rows-title-description: auto auto;
 	/* Move list: move number, then white's and black's move. */
 	--grid-template-columns-move-pairs: auto minmax(0, 1fr) minmax(0, 1fr);
+	/* Games list: date, White, Black, result, and where there is room time control, moves and source. */
+	--grid-template-columns-games-narrow: 6rem minmax(0, 1fr) minmax(0, 1fr) 3rem;
+	--grid-template-columns-games: 6rem minmax(0, 1fr) minmax(0, 1fr) 4rem 9rem 4rem 5rem;
 	/*
 	 * Board screens (lib/layout/BoardScreen.svelte): the side panel is 320 to 560 px beside the board, 240 px
 	 * at least in windows under 480 px tall. It grows with the text size up to 1.5 times (480 to 840 px);

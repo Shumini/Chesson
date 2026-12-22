@@ -1,0 +1,240 @@
+<!--
+	@component
+	The import window (UF-02): choose files, a folder or pasted text, see how many games there are, import them, and
+	read what happened. It shows the state it is given. Closing it doesn't stop a running import.
+-->
+<script lang="ts">
+	import FileIcon from '@lucide/svelte/icons/file';
+	import FolderIcon from '@lucide/svelte/icons/folder';
+	import { untrack } from 'svelte';
+	import { toast } from 'svelte-sonner';
+	import type { ImportStateDto_Serialize as ImportState } from '#lib/bindings.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { ScrollArea } from '#lib/components/ui/scroll-area/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { formatNumber, games, place, reportText, summary } from './report.ts';
+
+	interface Props {
+		state: ImportState;
+		open: boolean;
+		/** Why the last request was refused. */
+		error?: string | null;
+		onchoose: (folder: boolean) => void;
+		onpaste: (text: string) => void;
+		onstart: () => void;
+		/** Stops the count or the import, or drops the offer. */
+		oncancel: () => void;
+		onclose: () => void;
+	}
+
+	let { state: latest, open, error = null, onchoose, onpaste, onstart, oncancel, onclose }: Props = $props();
+
+	/** More broken games than this are only in the copied report. */
+	const MAX_SHOWN = 100;
+
+	let text = $state('');
+	/** The state to show. It stays the same while the window fades out. */
+	let current = $state.raw(untrack(() => latest));
+	$effect.pre(() => {
+		if (open) current = latest;
+	});
+
+	const title = $derived.by(() => {
+		switch (current.kind) {
+			case 'importing':
+				return 'Importing games';
+			case 'done':
+				return current.report.end.kind === 'finished' ? 'Import finished' : 'Import stopped';
+			default:
+				return 'Import games';
+		}
+	});
+	const source = $derived.by(() => {
+		if (current.kind !== 'ready' && current.kind !== 'importing') return '';
+		const { names, fileCount } = current.offer;
+		if (fileCount === 0) return 'Pasted text';
+		const more = fileCount - names.length;
+		return names.join(', ') + (more > 0 ? ` and ${formatNumber(more)} more` : '');
+	});
+	const problems = $derived.by(() => {
+		if (current.kind === 'ready')
+			return current.offer.unreadable.map(({ path, reason }) => ({ where: path, reason }));
+		if (current.kind !== 'done') return [];
+		return [
+			...current.report.unreadable.map(({ path, reason }) => ({ where: path, reason })),
+			...current.report.broken.map((game) => ({ where: place(game), reason: game.reason }))
+		];
+	});
+	const problemCount = $derived(
+		current.kind === 'done'
+			? current.report.unreadable.length + current.report.totals.broken
+			: problems.length
+	);
+
+	async function copyReport() {
+		if (current.kind !== 'done') return;
+		try {
+			await navigator.clipboard.writeText(reportText(current.report));
+			toast.success('Report copied.');
+		} catch {
+			toast.error('Could not copy the report. Allow clipboard access and try again.');
+		}
+	}
+</script>
+
+{#snippet problemList()}
+	{#if problems.length > 0}
+		<ScrollArea class="flex max-h-72 flex-col rounded-sm border" viewportLabel="Problems">
+			<ul class="grid gap-2 p-3">
+				{#each problems.slice(0, MAX_SHOWN) as { where, reason }, i (i)}
+					<li>
+						<p class="font-medium wrap-anywhere">{where}</p>
+						<p class="text-muted-foreground">{reason}</p>
+					</li>
+				{/each}
+				{#if problemCount > MAX_SHOWN}
+					<li class="text-muted-foreground">
+						And {formatNumber(problemCount - MAX_SHOWN)} more.
+					</li>
+				{/if}
+			</ul>
+		</ScrollArea>
+	{/if}
+{/snippet}
+
+<Dialog.Root bind:open={() => open, (value) => !value && onclose()}>
+	<Dialog.Content class="max-h-full overflow-y-auto">
+		<Dialog.Header>
+			<Dialog.Title>{title}</Dialog.Title>
+			<Dialog.Description>
+				{#if current.kind === 'idle'}
+					From PGN files, which every chess program and site can export. You can also drop files or folders
+					anywhere on the window.
+				{:else if current.kind === 'counting'}
+					Counting the games…
+				{:else if current.kind === 'done'}
+					{summary(current.report)}.
+				{:else}
+					<span class="wrap-anywhere">{source}</span>
+				{/if}
+			</Dialog.Description>
+		</Dialog.Header>
+
+		{#if error}
+			<p class="text-destructive" role="alert">{error}</p>
+		{/if}
+
+		{#if current.kind === 'idle'}
+			<div class="grid grid-cols-2 gap-2">
+				<Button variant="outline" onclick={() => onchoose(false)}>
+					<FileIcon data-icon="inline-start" />Choose files
+				</Button>
+				<Button variant="outline" onclick={() => onchoose(true)}>
+					<FolderIcon data-icon="inline-start" />Choose a folder
+				</Button>
+			</div>
+			<form
+				class="grid gap-2"
+				onsubmit={(event) => {
+					event.preventDefault();
+					onpaste(text);
+					text = '';
+				}}
+			>
+				<label for="import-text" class="font-medium">Or paste games</label>
+				<Textarea
+					id="import-text"
+					class="max-h-72 resize-none"
+					placeholder="1. e4 e5 2. Nf3 Nc6"
+					spellcheck={false}
+					bind:value={text}
+				/>
+				<Button type="submit" variant="outline" class="justify-self-end" disabled={text.trim() === ''}>
+					Use this text
+				</Button>
+			</form>
+		{:else if current.kind === 'counting'}
+			<Dialog.Footer>
+				<Button variant="outline" onclick={oncancel}>Cancel</Button>
+			</Dialog.Footer>
+		{:else if current.kind === 'ready'}
+			<p class="text-xl font-semibold tabular-nums" role="status">
+				{current.offer.games === 0 ? 'No games found' : games(current.offer.games)}
+			</p>
+			{#if problems.length > 0}
+				<p>{problems.length === 1 ? 'This' : 'These'} could not be opened:</p>
+				{@render problemList()}
+			{/if}
+			<Dialog.Footer>
+				<Button variant="outline" onclick={oncancel}>
+					{current.offer.games === 0 ? 'Choose something else' : 'Back'}
+				</Button>
+				{#if current.offer.games > 0}
+					<Button onclick={onstart}>Import {games(current.offer.games)}</Button>
+				{/if}
+			</Dialog.Footer>
+		{:else if current.kind === 'importing'}
+			<div class="grid gap-2">
+				<progress aria-label="Games read" max={Math.max(current.offer.games, 1)} value={current.totals.read}
+				></progress>
+				<p class="text-muted-foreground tabular-nums">
+					{formatNumber(current.totals.read)} of {games(current.offer.games)}
+				</p>
+			</div>
+			<Dialog.Footer>
+				<Button variant="outline" onclick={oncancel}>Cancel import</Button>
+				<Button onclick={onclose}>Continue in the background</Button>
+			</Dialog.Footer>
+		{:else}
+			{#if current.report.end.kind === 'failed'}
+				<p class="text-destructive" role="alert">{current.report.end.reason}</p>
+			{/if}
+			{#if current.report.end.kind !== 'finished'}
+				<p>The imported games are kept. Import the same files again to add the rest.</p>
+			{/if}
+			{#if current.report.totals.variants > 0}
+				<p>
+					{games(current.report.totals.variants)} of a chess variant
+					{current.report.totals.variants === 1 ? 'was' : 'were'} skipped. Chesson reads standard chess.
+				</p>
+			{/if}
+			{#if problems.length > 0}
+				<p>
+					{problemCount === 1 ? 'This' : `These ${formatNumber(problemCount)}`} could not be read:
+				</p>
+				{@render problemList()}
+			{/if}
+			<Dialog.Footer>
+				{#if problems.length > 0}
+					<Button variant="outline" onclick={copyReport}>Copy report</Button>
+				{/if}
+				<Button onclick={onclose}>Done</Button>
+			</Dialog.Footer>
+		{/if}
+	</Dialog.Content>
+</Dialog.Root>
+
+<style>
+	progress {
+		appearance: none;
+		inline-size: 100%;
+		block-size: var(--spacing-2);
+		border: 0;
+		border-radius: var(--radius-sm);
+		overflow: hidden;
+		background: var(--muted);
+
+		&::-webkit-progress-bar {
+			background: var(--muted);
+		}
+
+		&::-webkit-progress-value {
+			background: var(--primary);
+		}
+
+		&::-moz-progress-bar {
+			background: var(--primary);
+		}
+	}
+</style>
