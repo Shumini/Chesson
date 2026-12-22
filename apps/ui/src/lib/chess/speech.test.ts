@@ -5,12 +5,12 @@ import { sanToSpeech } from '#lib/chess/speech.ts';
 describe('sanToSpeech', () => {
 	it.each([
 		['e4', 'e4'],
-		['Nf3', 'knight f3'],
+		['Nf3', 'knight to f3'],
 		['exd5', 'e takes d5'],
 		['Nxe5+', 'knight takes e5, check'],
-		['Qh4#', 'queen h4, checkmate'],
-		['Nbd7', 'knight b d7'],
-		['R1e2', 'rook 1 e2'],
+		['Qh4#', 'queen to h4, checkmate'],
+		['Nbd7', 'knight b to d7'],
+		['R1e2', 'rook 1 to e2'],
 		['Qh4xe1', 'queen h4 takes e1'],
 		['e8=Q', 'e8, promotes to queen'],
 		['bxa1=N+', 'b takes a1, promotes to knight, check'],

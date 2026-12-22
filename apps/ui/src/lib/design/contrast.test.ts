@@ -4,6 +4,7 @@
 // ring need 3:1 (4.5:1 in the high-contrast themes).
 import { converter, displayable, parse, wcagContrast, type Color, type Rgb } from 'culori';
 import { describe, expect, it } from 'vitest';
+import { BRUSHES } from '#lib/board/theme.ts';
 import appCss from '../../app.css?raw';
 
 const css = appCss.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -195,6 +196,18 @@ describe.each(Object.entries(themes))('%s theme', (_name, theme) => {
 				expect(Math.max(ring, band)).toBeGreaterThanOrEqual(theme.ui);
 			}
 		);
+
+		// The best move's arrow. The others are weaker on purpose, and the panel names them all.
+		it.each([
+			['board-arrow', 'board-light'],
+			['board-arrow', 'board-dark'],
+			['board-arrow-threat', 'board-light'],
+			['board-arrow-threat', 'board-dark']
+		])(`the best move's --%s on --%s reaches ${theme.ui}:1`, (arrow, square) => {
+			const drawn = `${arrow}/${100 * BRUSHES.best.opacity}`;
+			const ratios = [drawn, 'board-arrow-halo'].map((colour) => boardRatio(colour, square, 'background'));
+			expect(Math.max(...ratios)).toBeGreaterThanOrEqual(theme.ui);
+		});
 
 		// Coordinates are board graphics (art direction), so they need the UI ratio. Where the label has
 		// an opaque halo, the halo is what the label is read against (WCAG 1.4.3 understanding: outlined

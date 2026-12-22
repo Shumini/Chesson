@@ -33,6 +33,14 @@ export const PALETTE_NAMES: Record<PiecePalette, string> = {
 	'cream-burgundy': m.board_palette_cream_burgundy()
 };
 
+/** The engine's arrows. The strongest move has the widest one. */
+export const BRUSHES = {
+	best: { key: 'best', color: 'var(--board-arrow)', opacity: 0.85, lineWidth: 13 },
+	other: { key: 'other', color: 'var(--board-arrow)', opacity: 0.5, lineWidth: 8 },
+	threat: { key: 'threat', color: 'var(--board-arrow-threat)', opacity: 0.85, lineWidth: 13 },
+	otherThreat: { key: 'otherThreat', color: 'var(--board-arrow-threat)', opacity: 0.5, lineWidth: 8 }
+};
+
 export type PieceRole = PromotionRole | 'p' | 'k';
 
 const ROLE_FILES: Record<PieceRole, string> = {

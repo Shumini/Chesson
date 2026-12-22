@@ -19,7 +19,12 @@ export const RESULTS: Record<string, string> = {
 	'0-1': '0–1'
 };
 
-const SOURCES: Record<string, string> = { pgn: 'PGN', lichess: 'Lichess', chesscom: 'Chess.com' };
+const SOURCES: Record<string, string> = {
+	pgn: 'PGN',
+	lichess: 'Lichess',
+	chesscom: 'Chess.com',
+	analysis: m.games_source_analysis()
+};
 
 /** Where the game came from. */
 export const formatSource = (source: string): string => SOURCES[source] ?? source;

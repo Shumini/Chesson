@@ -539,7 +539,7 @@ export type JobStateDto = { kind: "queued" } | { kind: "running" } | { kind: "pa
 export type LineDto = {
 	score: ScoreDto,
 	/**  How likely White wins, from 0 to 100. */
-	whitePercent: number | null,
+	whitePercent: number,
 	depth: number,
 	/**  The first move in UCI notation, for the arrow. */
 	first: string,

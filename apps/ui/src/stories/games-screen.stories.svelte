@@ -56,6 +56,7 @@
 		};
 
 	const onimport = fn();
+	const onanalyse = fn();
 	const onexclude = fn();
 	const ondelete = fn();
 	const windows = { small: { width: 960, height: 640 }, phone: { width: 360, height: 640 } };
@@ -78,7 +79,7 @@
 
 {#snippet app({ width, height, read, importState = { kind: 'idle' } }: Args)}
 	<div style:width="{width}px" style:height="{height}px" class="bg-background">
-		<GamesScreen list={new GameList(read)} {importState} {onimport} {onexclude} {ondelete} />
+		<GamesScreen list={new GameList(read)} {importState} {onimport} {onanalyse} {onexclude} {ondelete} />
 	</div>
 {/snippet}
 

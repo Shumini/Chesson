@@ -18,12 +18,14 @@
 
 	interface Props {
 		list: GameList;
+		/** Opens the game on the Analyze screen. */
+		onanalyse: (game: Game) => void;
 		/** Leaves the game out of statistics, or counts it again. */
 		onexclude: (game: Game, excluded: boolean) => void;
 		ondelete: (game: Game) => void;
 	}
 
-	let { list, onexclude, ondelete }: Props = $props();
+	let { list, onanalyse, onexclude, ondelete }: Props = $props();
 
 	/** Rows drawn above and below the ones in view, so that scrolling shows no gap. */
 	const MARGIN = 10;
@@ -243,6 +245,7 @@
 				focusRow(index);
 			}}
 		>
+			<DropdownMenu.Item onSelect={() => onanalyse(game)}>{m.games_analyze()}</DropdownMenu.Item>
 			<DropdownMenu.Item onSelect={() => onexclude(game, !game.excluded)}>
 				{game.excluded ? m.games_include() : m.games_exclude()}
 			</DropdownMenu.Item>

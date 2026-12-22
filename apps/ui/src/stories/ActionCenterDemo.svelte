@@ -13,7 +13,8 @@
 
 	let { run, disabled = [] }: Props = $props();
 
-	const own = actionIds.filter((id) => !id.startsWith('go-') && !id.startsWith('show-'));
+	const others = ['show-commands', 'show-shortcuts'];
+	const own = actionIds.filter((id) => !id.startsWith('go-') && !others.includes(id));
 	const handlers: Handlers = Object.fromEntries(
 		own.map((id) => [id, { run: () => run(id), disabled: () => disabled.includes(id) }])
 	);

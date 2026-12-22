@@ -572,6 +572,7 @@ pub(crate) enum FailureDto {
 pub(crate) struct LineDto {
     score: ScoreDto,
     /// How likely White wins, from 0 to 100.
+    #[specta(type = specta_typescript::Number)]
     white_percent: f64,
     depth: u32,
     /// The first move in UCI notation, for the arrow.
