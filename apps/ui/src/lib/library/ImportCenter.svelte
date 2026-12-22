@@ -45,9 +45,11 @@
 <ImportDialog
 	state={imports.state}
 	open={imports.open}
+	mine={imports.mine}
 	error={imports.error}
 	onchoose={imports.choose}
 	onpaste={imports.paste}
+	onmark={imports.mark}
 	onstart={imports.start}
 	oncancel={imports.cancel}
 	onclose={imports.close}

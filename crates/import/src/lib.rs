@@ -7,6 +7,7 @@
 
 mod find;
 mod pipeline;
+mod regulars;
 mod session;
 mod source;
 
@@ -93,8 +94,19 @@ pub struct Unreadable {
 pub struct Count {
     /// How many games there are.
     pub games: u64,
+    /// The players who may be the one who imports, the most frequent first.
+    pub regulars: Vec<Regular>,
     /// Files that could not be read, or not to their end.
     pub unreadable: Vec<Unreadable>,
+}
+
+/// A player in so many of the games that they may all be this player's own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Regular {
+    /// The name as it is first written.
+    pub name: String,
+    /// How many of the games they played.
+    pub games: u64,
 }
 
 /// How an import ended. The games counted in [`Report::totals`] are in the library in every case.

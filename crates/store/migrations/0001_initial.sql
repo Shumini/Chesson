@@ -17,9 +17,11 @@ CREATE TABLE games (
     played_on    TEXT,                        -- ISO date when known
     started_at   TEXT,                        -- UTC start time when known, 'YYYY-MM-DDTHH:MM:SSZ'
     eco          TEXT,
-    start_fen    TEXT    NOT NULL,
-    pgn          TEXT    NOT NULL,
+    excluded     INTEGER NOT NULL DEFAULT 0,  -- 1: left out of statistics
+    deleted_at   INTEGER,                     -- Unix time of a deletion that can still be undone
     ply_count    INTEGER NOT NULL,
+    start_fen    TEXT    NOT NULL,
+    pgn          TEXT    NOT NULL,            -- long: SQLite reads all of it to get at what comes after
     imported_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 ) STRICT;
 
@@ -28,6 +30,16 @@ CREATE UNIQUE INDEX games_site_id ON games (site_id) WHERE site_id IS NOT NULL;
 CREATE INDEX games_content_key ON games (content_key, site_id);
 CREATE INDEX games_players ON games (white, black);
 CREATE INDEX games_played_on ON games (played_on);
+CREATE INDEX games_deleted_at ON games (deleted_at) WHERE deleted_at IS NOT NULL;
+
+-- The games that statistics are made of. Every report reads this, never the table.
+CREATE VIEW counted_games AS SELECT * FROM games WHERE deleted_at IS NULL AND excluded = 0;
+
+-- The names the player uses, at sites and over the board.
+CREATE TABLE my_names (
+    plain TEXT PRIMARY KEY,                   -- the name as it is compared (identity.rs)
+    name  TEXT NOT NULL                       -- the name as it is shown
+) STRICT, WITHOUT ROWID;
 
 -- One row per position reached. There is no index on the key yet: keeping one up to date makes imports about ten
 -- times slower, and only the search by position (FR-DB-02, Phase 2) needs it. That feature adds it in a migration.

@@ -3,9 +3,11 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+mod edit;
 mod games;
 mod identity;
 mod migrate;
+mod names;
 
 use std::{
     path::{Path, PathBuf},
@@ -18,8 +20,10 @@ use rusqlite::{
 };
 use thiserror::Error;
 
-pub use games::{GamePage, GameQuery, GameSort, GameSummary};
+pub use games::{GamePage, GameQuery, GameSort, GameSummary, Side};
 use identity::Identity;
+pub use identity::plain_name;
+pub use names::MyNames;
 
 /// How long a connection waits for another one to finish writing.
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
@@ -158,20 +162,40 @@ impl Store {
     fn insert_game(tx: &Transaction<'_>, game: &NewGame<'_>) -> Result<Inserted, StoreError> {
         let p = game.parsed;
         let identity = Identity::of(p);
+        edit::forget_same(tx, &identity)?;
         if let Some(id) = Self::find_same(tx, &identity)? {
+            // The player deleted this game a moment ago and now imports it again.
+            let restored = edit::restore(tx, id)?;
             if Self::continues(tx, id, p)? {
                 if let Some(finished) = Self::find_same_content(tx, &identity, Some(id))? {
                     // The whole game was stored from another copy, before anything linked it to this one.
+                    tx.prepare_cached(
+                        "UPDATE games SET excluded = 1
+                         WHERE id = ?1 AND (SELECT excluded FROM games WHERE id = ?2)",
+                    )?
+                    .execute([finished, id])?;
                     tx.prepare_cached("DELETE FROM games WHERE id = ?1")?
                         .execute([id])?;
                     Self::complete(tx, finished, p, &identity)?;
-                    return Ok(Inserted::AlreadyPresent(finished));
+                    return Ok(if edit::restore(tx, finished)? {
+                        Inserted::New(finished)
+                    } else {
+                        Inserted::AlreadyPresent(finished)
+                    });
                 }
                 Self::write_game(tx, Some(id), game, &identity)?;
-                return Ok(Inserted::Continued(id));
+                return Ok(if restored {
+                    Inserted::New(id)
+                } else {
+                    Inserted::Continued(id)
+                });
             }
             Self::complete(tx, id, p, &identity)?;
-            return Ok(Inserted::AlreadyPresent(id));
+            return Ok(if restored {
+                Inserted::New(id)
+            } else {
+                Inserted::AlreadyPresent(id)
+            });
         }
         Ok(Inserted::New(Self::write_game(tx, None, game, &identity)?))
     }
@@ -305,21 +329,31 @@ impl Store {
         Ok(())
     }
 
-    /// The stored game that is the same as this one, if any.
+    /// The stored game that is the same as this one, if any. A deleted one only if there is no other.
     fn find_same(tx: &Transaction<'_>, game: &Identity) -> Result<Option<i64>, StoreError> {
         if let Some(site_id) = &game.site_id {
-            let id = tx
-                .prepare_cached("SELECT id FROM games WHERE site_id = ?1")?
-                .query_row([site_id], |r| r.get(0))
+            let same: Option<(i64, bool)> = tx
+                .prepare_cached("SELECT id, deleted_at IS NOT NULL FROM games WHERE site_id = ?1")?
+                .query_row([site_id], |r| Ok((r.get(0)?, r.get(1)?)))
                 .optional()?;
-            if id.is_some() {
-                return Ok(id);
+            if let Some((id, deleted)) = same {
+                if deleted
+                    && let Some(kept) = Self::find_same_content(tx, game, Some(id))?
+                    && !edit::is_deleted(tx, kept)?
+                {
+                    // The player deleted one of two copies. The one they kept takes over the id at the site.
+                    tx.prepare_cached("DELETE FROM games WHERE id = ?1")?
+                        .execute([id])?;
+                    return Ok(Some(kept));
+                }
+                return Ok(Some(id));
             }
         }
         Self::find_same_content(tx, game, None)
     }
 
-    /// The stored game with the same content that nothing tells apart from this one. Leaves out the game `except`.
+    /// The stored game with the same content that nothing tells apart from this one, rather one that isn't
+    /// deleted. Leaves out the game `except`.
     fn find_same_content(
         tx: &Transaction<'_>,
         game: &Identity,
@@ -329,11 +363,11 @@ impl Store {
         let sql = if game.site_id.is_some() {
             "SELECT id FROM games WHERE content_key = ?1 AND site_id IS NULL AND id IS NOT ?3
              AND (started_at IS NULL OR ?2 IS NULL OR started_at = ?2)
-             ORDER BY started_at IS ?2 DESC, id LIMIT 1"
+             ORDER BY deleted_at IS NOT NULL, started_at IS ?2 DESC, id LIMIT 1"
         } else {
             "SELECT id FROM games WHERE content_key = ?1 AND id IS NOT ?3
              AND (started_at IS NULL OR ?2 IS NULL OR started_at = ?2)
-             ORDER BY started_at IS ?2 DESC, id LIMIT 1"
+             ORDER BY deleted_at IS NOT NULL, started_at IS ?2 DESC, id LIMIT 1"
         };
         Ok(tx
             .prepare_cached(sql)?

@@ -54,6 +54,15 @@ storage that online import, review and Today build on.
    game with its line and reason, and "Copy report".
 5. Review shows the games list: default, loading, empty (with "Import games"), filtered to nothing, and error.
 
+The window asks "Which of these is you?" when a player is in at least 5 of the games and in one of every 5. That
+finds the owner of an export under all their names, and nobody in a collection of other people's games. A tick is kept
+at once, whether the import follows or not. Settings has the same names, to add and remove. In the list, the player's
+own name is "You". Names are compared as in "When two games are the same".
+
+Each row has a menu: "Leave out of statistics" (or "Count in statistics") and "Delete". A deleted game leaves the list
+at once, and a message offers Undo for 10 seconds. Deletions in quick succession share one message, which undoes all
+of them.
+
 The import window can be closed while an import runs. The button on Review then shows the progress and opens it again.
 When the import ends, the window shows the result if it is open. Otherwise a message shows it on whatever screen the
 player is.
@@ -83,6 +92,13 @@ What happens to a copy of a stored game:
 - What only the stored game has is kept, such as ratings and clocks. Comments in its PGN text are replaced when the
   copy has more moves.
 
+## Deleted and excluded games
+
+A deleted game is only marked, so that Undo brings back everything that belongs to it. It is removed for good when the
+app starts, but not within a minute. Importing it again in that minute brings it back, and later starts afresh. A
+deleted copy never comes back while another copy of the same game is in the library.
+Statistics read the view `counted_games`, which has neither deleted nor excluded games.
+
 ## Edge cases
 
 - Chess960 and other variants are skipped and counted ([#34](https://github.com/Shumini/Chesson/issues/34)).
@@ -96,7 +112,6 @@ What happens to a copy of a stored game:
 - Online import, filters by time control and resuming after a restart: the online import slice.
 - Openings by name and accuracy in the list: the review slice. Both columns stay hidden until then.
 - Opening a game from the list: the review slice, which has the screen to open it in.
-- "Opponent" as a column: the list shows White and Black until the player has marked their names (pull request 5).
 - Watched folders (FR-IMP-09) and search by position (FR-DB-02): Phase 2.
 
 ## Plan
