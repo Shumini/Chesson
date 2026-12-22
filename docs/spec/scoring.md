@@ -1,6 +1,7 @@
 # Scoring model, version 2
 
-Implemented in `crates/analysis`. Any change bumps `SCORING_VERSION`.
+Implemented in `crates/analysis`. Any change to a formula or a threshold bumps `SCORING_VERSION`. Wording and the
+symbols below do not, because they change no result.
 
 ## Win probability
 
@@ -39,6 +40,24 @@ set TD-6, are tracked in [#36](https://github.com/Shumini/Chesson/issues/36).
 | 30 or more | Blunder |
 
 Brilliant and Great (sacrifices and only-moves) need multi-PV data and arrive in Phase 1.
+
+## Symbols
+
+How a label is shown on the board and in the move list (FR-UI-03). The review summary uses the words.
+
+| Label | Symbol |
+| --- | --- |
+| Brilliant | !! |
+| Great | ! |
+| Best | none |
+| Excellent | none |
+| Good | none |
+| Inaccuracy | ?! |
+| Mistake | ? |
+| Blunder | ?? |
+
+Scoring never gives !?. It appears only where a player, or an imported PGN, annotated a move with it (NAG `$5`,
+FR-REV-15). The words Brilliant and Great may still change; their symbols stay.
 
 ## Game accuracy
 

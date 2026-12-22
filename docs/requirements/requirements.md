@@ -1,11 +1,12 @@
 # Chesson requirements, methodology and user flows
 
-> **Source of truth.** This file is the approved requirements baseline for Chesson, version 1.0. It is imported from
-> revision 41 of the [reviewed document](https://claude.ai/artifact/YbY3Aw9YFiopPTNtu2DGfQ). The only edits are the
-> version line in section 1 and four diagrams, which stay in that document and are linked from here. The repository
-> copy is canonical: it changes only by pull request, under section 3.6 (Change control), with each change recorded
-> in [CHANGELOG.md](CHANGELOG.md). IDs never change, and a dropped requirement is marked Withdrawn. How code, tests,
-> specs and pull requests cite IDs: [README.md](README.md).
+> **Source of truth.** This file is the approved requirements baseline for Chesson. The Version line in section 1 says
+> which version it is, and the change log what each version changed. Version 1.0 was imported from revision 41 of the
+> [reviewed document](https://claude.ai/artifact/YbY3Aw9YFiopPTNtu2DGfQ). The only edits at the import were the version
+> line and four diagrams, which stay in that document and are linked from here. The repository copy is canonical: it
+> changes only by pull request, under section 3.6 (Change control), with each change recorded in
+> [CHANGELOG.md](CHANGELOG.md). IDs never change, and a dropped requirement is marked Withdrawn. How code, tests, specs
+> and pull requests cite IDs: [README.md](README.md).
 
 Chesson is specified here as 174 functional and 82 non-functional requirements, each with a stable ID, a priority, a target phase, a verification method and testable acceptance criteria. Delivery follows a spec-driven, phase-gated iterative method (section 3), and 16 user flows cover every core journey with its error paths (section 7). Questions only Mush can answer are listed at the end.
 
@@ -51,7 +52,7 @@ Every requirement has the fields below. IDs never change once published; a dropp
 | Term | Meaning |
 | --- | --- |
 | Review | Engine analysis of one game: per-move evaluation, labels, accuracy and explanations. |
-| Quick pass / deep pass | A fast review at a short time budget, then an optional background review at a user-chosen depth or time. |
+| Quick pass / deep pass | A fast review with a fixed number of nodes per position, then an optional background review at a user-chosen depth or time. |
 | Label | Move grade: Brilliant, Great, Best, Excellent, Good, Inaccuracy, Mistake, Blunder. Defined by win-probability loss in `docs/spec/scoring.md`. |
 | Win% | White’s win probability from 0 to 100, converted from centipawns by the published scoring model. |
 | Motif | A detected tactical pattern on a move: fork, pin, skewer, hanging piece, mate threat, discovered attack and others. |
@@ -59,7 +60,7 @@ Every requirement has the fields below. IDs never change once published; a dropp
 | Data pack | A downloadable, hash-verified bundle: puzzles, opening names, tablebases, bot weights, LLM model. |
 | Store family | One purchase channel: desktop licence key, Apple App Store or Google Play. |
 | Profile | A person’s local data file, which can link several online accounts (for example a Chess.com and a Lichess username). |
-| Sub-rating | A 0 to 3000-style score for one skill area in the player report: Openings, Tactics, Blunders, Conversion, Endgames, Time use. |
+| Sub-rating | A 0 to 3000-style score for one skill area in the player report: Openings, Tactics, Piece safety (blunders), Conversion, Defence, Endgames, Time use. |
 
 ### 1.4 Test data sets
 
@@ -73,7 +74,7 @@ Acceptance criteria refer to these fixed, versioned data sets, kept in the repos
 | TD-4 | API mocks: local servers imitating the Chess.com and Lichess APIs, able to answer 200, 304, 401, 404, 410, 429 (with and without Retry-After), 5xx, slow, truncated and dropped responses. |
 | TD-5 | Fake engine: the scriptable fake UCI engine from Phase 0, able to answer, hang, crash or send malformed lines. |
 | TD-6 | Label benchmark: at least 300 games whose move labels strong players agreed (owner: Q-9). |
-| TD-7 | Motif set: at least 50 positions per motif (fork, pin, hanging piece, mate threat) with expected motif records. |
+| TD-7 | Motif set: at least 50 positions per motif (fork, pin, skewer, hanging piece, discovered attack, mate threat) with expected motif records. |
 
 ## 2. Product context
 
@@ -339,7 +340,7 @@ The functional requirements are grouped into 18 areas that follow the four tabs,
 
 | ID | Requirement | Pri | Ph | Ver | Acceptance criteria | Trace |
 | --- | --- | --- | --- | --- | --- | --- |
-| FR-REV-01 | The app shall run a quick review automatically on the 20 most recent imported games (number configurable) and on any game the user opens. | M | 1 | T | After importing, the 20 newest games show accuracy within the budget of NFR-PERF-02. | P-01 |
+| FR-REV-01 | The app shall run a quick review automatically on the 20 most recent imported games (number configurable) and on any game the user opens. | M | 1 | T | After importing, the 20 newest games show accuracy within the budget of NFR-PERF-02. A quick review searches every position to the same fixed node count, stored with the analysis, so the result does not depend on the speed of the computer. The count is the largest that meets NFR-PERF-02 on the reference and floor machines (A-1), NFR-FUNC-02 is measured at that same count, and `docs/spec/scoring.md` states it. | P-01 |
 | FR-REV-02 | For every move the review shall store the evaluation (centipawns or mate), win%, label, best move, the top 3 engine lines and move accuracy. | M | 1 | T | Snapshot tests on 50 reference games match stored values exactly for a fixed node count. | P-01 |
 | FR-REV-03 | Labels shall follow the published scoring spec, including Brilliant and Great from multi-PV data, and every analysis shall store the spec version, engine name, version and settings. | M | 1 | T | Benchmark set of labelled games reaches the agreement threshold in NFR-FUNC-02; the stored record names the versions used. | P-01 |
 | FR-REV-04 | The review shall show accuracy per side and an estimated performance rating for the game. | M | 1 | T | Values are computed per `docs/spec/scoring.md`; the spec’s worked examples pass as tests. | P-01 |
@@ -366,7 +367,7 @@ The functional requirements are grouped into 18 areas that follow the four tabs,
 | ID | Requirement | Pri | Ph | Ver | Acceptance criteria | Trace |
 | --- | --- | --- | --- | --- | --- | --- |
 | FR-RPT-01 | The report shall unlock after 20 analysed games of the user and show progress toward that number before then. | M | 2 | T | With 19 games, the report shows “19 of 20”; at 20 it renders. | P-03 |
-| FR-RPT-02 | The report shall compute sub-ratings for Openings, Tactics, Piece safety (blunders), Conversion, Defence, Endgames and Time use, each by a method published in the scoring spec. | M | 2 | T | Each sub-rating has a documented formula and a unit test on a fixed game set. | P-03 |
+| FR-RPT-02 | The report shall compute sub-ratings for Openings, Tactics, Piece safety (blunders), Conversion, Defence, Endgames and Time use, each by a method published in the report spec (`docs/spec/report.md`, A-11). | M | 2 | T | Each sub-rating has a documented formula and a unit test on a fixed game set. | P-03 |
 | FR-RPT-03 | Every number in the report shall link to the games and moves that produced it. | M | 2 | T | Clicking a sub-rating lists its contributing moves; the list is non-empty whenever the value is shown. | P-03 |
 | FR-RPT-04 | The report shall rank the user’s top 3 recurring weaknesses by estimated points lost per 100 games, each with a one-line description and a matching training action. | M | 2 | T | On a synthetic profile with injected fork misses, “missed forks” ranks first and links to a fork drill. | P-03, P-04 |
 | FR-RPT-05 | The report shall include a tactics collection: motifs found, missed and allowed, by motif type and piece. | M | 2 | T | Counts equal the motif table for the selected filter. | P-03 |
@@ -664,7 +665,7 @@ Every non-functional requirement has a number and a way to measure it. They are 
 | NFR-SEC-01 | Least privilege in the shell. | Tauri capabilities grant each window only the commands it uses; strict CSP; no remote code or remote pages in the webview. | M | 0 | I |
 | NFR-SEC-02 | Network calls only from Rust, to an allow-list, over verified TLS (1.2 minimum, 1.3 preferred). | A test proxy sees only allow-listed hosts; certificate errors fail closed. | M | 1 | T |
 | NFR-SEC-03 | Secrets only in the OS keychain. | Tokens and keys never appear in the database, logs, backups or exports (grep test). | M | 1 | T |
-| NFR-SEC-04 | Signed software. | Windows Authenticode, macOS Developer ID with notarization, GPG-signed Linux packages and checksums, and signed updates; the update key has an offline backup. | M | 1 | I |
+| NFR-SEC-04 | Signed software. | Windows Authenticode, macOS Developer ID with notarization, GPG-signed Linux packages and checksums, and signed updates; the update key has an offline backup. Exception, decided in Q-19: the first Windows beta is unsigned, with clear install notes, and Windows builds are signed before v1.0. | M | 1 | I |
 | NFR-SEC-05 | Supply chain. | cargo-deny and pnpm audit pass; a CycloneDX SBOM ships with each release; dependency cooldown enforced; no known critical vulnerability at release. | M | 0 | T |
 | NFR-SEC-06 | Downloaded and user-supplied code. | Data packs are hash- and signature-checked; user engines run only after confirmation with validated arguments. | M | 1 | T |
 | NFR-SEC-07 | Sync security. | End-to-end encrypted and mutually authenticated by device keys; pairing codes expire after 5 minutes and work once. | M | 3 | T |
@@ -1059,11 +1060,11 @@ Of these twenty-three questions, the ones marked “Decided” have Mush’s ans
 | Q-12 | Should Chess960 or other variants ever be supported? | Never; later phase; phase 2 | Decided 22 December 2026: skip them at import and show how many were skipped; Chess960 stays optional for phase 2 (FR-IMP-14) | FR-IMP, A-5 |
 | Q-13 | Does one installation need several player profiles (for example a shared family computer)? | One profile; several profiles in phase 3 | Decided 22 December 2026: one profile until phase 3, then decide from beta feedback | A-6, FR-APP |
 | Q-14 | When does a training day start? | Local midnight; 04:00; user setting | Decided 22 December 2026: 04:00 local, so late-evening sessions count for that day | A-7, FR-TOD |
-| Q-15 | Do the blunder-check rule (lose 30 win% points, 300 ms search) and the won-position rule (80% or more) feel right? Screenshots of Chessigma’s signed-in Blunder Shield and Conversion Trainer would help, without copying them. | Keep, or set other thresholds | Keep both; tune after beta | FR-PLY-05, A-10, FR-PLY-03 |
+| Q-15 | Do the blunder-check rule (lose 30 win% points, 300 ms search) and the won-position rule (80% or more) feel right? Screenshots of Chessigma’s signed-in Blunder Shield and Conversion Trainer would help, without copying them. | Keep, or set other thresholds | Keep both; tune after beta | FR-PLY-05, A-10, FR-PLY-04 |
 | Q-16 | What is the final product name? It changes the User-Agent, the link scheme, app identifiers and store listings. | Keep Chesson after a trademark search, or pick another | Decide before the phase 1 beta; I can run the trademark and store-name search | C-7, FR-APP, FR-LIC |
 | Q-17 | Does Android keep features iPhone must drop (user UCI engines, watched folders, local LLM, overnight bulk analysis)? | Same cuts as iPhone; keep them on Android | Same cuts as iPhone in phase 3 for one codebase; revisit later | C-4, FR-SYN |
 | Q-18 | Is the phase placement of features the plan does not place right: deep links and OS integration phase 1; watched folders, user engines, PGN annotations and multiple windows phase 2; time-trouble drills phase 4? | Approve or move items | Decided 22 December 2026: approved, with the phase changes of version 1.2 | Section 6.3 |
-| Q-19 | How do Windows beta builds ship before SignPath Foundation approval, which needs a public release first? | Unsigned beta with SmartScreen warning; buy an individual certificate | Decided 22 December 2026: the first Windows beta is unsigned, with clear install notes; SignPath before v1.0, paid certificate as fallback | NFR-SEC, D-14 |
+| Q-19 | How do Windows beta builds ship before SignPath Foundation approval, which needs a public release first? | Unsigned beta with SmartScreen warning; buy an individual certificate | Decided 22 December 2026: the first Windows beta is unsigned, with clear install notes; SignPath before v1.0, paid certificate as fallback | NFR-SEC, D-13 |
 | Q-20 | Who writes the privacy policy and terms of sale, and is a lawyer review wanted? | I draft both, you approve; plus a lawyer review | Decided 22 December 2026: Claude drafts both from the no-telemetry design and Mush approves them; a one-off lawyer review before sales start in phase 2 | NFR-LEG, FR-LIC |
 | Q-21 | Do tablets get their own layout or the phone layout? | Phone layout; desktop-like layout; own layout | Decided 22 December 2026: no separate tablet layout. The window rules decide, so a tablet gets the board on top in portrait and beside the panel in landscape (NFR-USE-06) | NFR-FLEX, phase 3 |
 | Q-22 | Should bot games count in the report? | Excluded by default; included | Excluded by default with a setting to include them | A-13, FR-PLY-06, FR-RPT |
@@ -1084,6 +1085,7 @@ These need no decision from Mush; each closes with a spec change or an issue by 
 | DI-5 | Rating range Maia-2 supports and the size of the bot ladder | Phase 2 | FR-PLY |
 | DI-6 | Oldest iOS, Android and WebKitGTK versions tested in CI against the CSS the UI really uses | Phase 1 (Linux), 3 (phones) | NFR-FLEX-01 |
 | DI-7 | A master-games source whose licence allows redistribution | Phase 4 | FR-COA |
+| DI-8 | Node count of the quick review, measured once Stockfish is bundled ([#NEW-1](https://github.com/Shumini/Chesson/issues/NEW-1)) | Phase 1 | FR-REV-01, NFR-PERF-02, NFR-FUNC-02 |
 
 #### Mapping from the earlier draft
 
@@ -1097,9 +1099,9 @@ These take days to weeks outside our control, so each starts one phase before it
 | --- | --- | --- | --- |
 | Phase 1 beta | Make the repository public | Mush | Minutes, after a secrets scan |
 | Phase 1 beta | Apple Developer Program enrolment (macOS signing and notarization) | Mush | Days |
-| Phase 1 beta | Windows signing: SignPath Foundation needs a public release first, so either the first beta ships unsigned on Windows or a paid individual certificate is bought | Mush decides, Claude prepares | Weeks |
 | Phase 1 beta | Final name, trademark search and domain | Mush | Weeks |
 | Phase 1 beta | Privacy policy and website | Claude drafts, Mush approves | Days |
+| Phase 2 sale | Windows signing before v1.0: SignPath Foundation needs a public release first, so apply after the first beta, which is unsigned on Windows (Q-19); a paid individual certificate is the fallback | Mush, Claude prepares | Weeks |
 | Phase 2 sale | Merchant of record account (Polar), terms of sale and refund policy | Mush | Days to weeks |
 | Phase 2 sale | Trader contact details (address, phone, email) for EU listings | Mush | Days |
 | Phase 3 | Google Play developer account; new personal accounts must run a closed test before production (12 testers opted in for 14 days, per [Google Play’s](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en)[ rule](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en)) | Mush and testers | 3 weeks or more |
@@ -1112,7 +1114,7 @@ These take days to weeks outside our control, so each starts one phase before it
 | Label agreement target (NFR-FUNC-02) is not reachable with our thresholds | Users distrust reviews | Benchmark early in phase 1; tune thresholds; publish the spec and the agreement score |
 | Report sub-ratings feel arbitrary | Report ignored, daily plan loses credibility | Every number links to evidence (FR-RPT-03); method published; content reviewer checks on real profiles |
 | Maia-2 strength range does not cover 800 to 1100 well | Weak bots for the Climber persona | Benchmark at phase 2 kick-off; fall back to a weakened engine with a clear note |
-| Too many Must requirements in phase 1 (114) | Beta slips | Most phase 1 Musts are non-functional and enforced by CI from phase 0; review the list at the phase 1 kick-off and move anything not needed for UF-01 to UF-05 to phase 2 with Mush’s approval |
+| Too many Must requirements in phase 1 (`pnpm req:report` counts them) | Beta slips | Most phase 1 Musts are non-functional and enforced by CI from phase 0; review the list at the phase 1 kick-off and move anything not needed for UF-01 to UF-05 to phase 2 with Mush’s approval |
 | iOS limits break parity | Phone users miss features | Cuts are fixed and listed (C-4); phones receive desktop analyses by sync |
 
 ### 8.4 Sources
