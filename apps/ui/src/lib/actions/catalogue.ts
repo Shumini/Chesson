@@ -13,6 +13,8 @@ export interface ActionInfo {
 	 * accident (WCAG 2.1.4).
 	 */
 	where?: 'outsideText' | 'board';
+	/** Holding the keys down does it again and again. */
+	repeats?: true;
 	/** Other words to find it by. */
 	keywords?: string[];
 }
@@ -45,6 +47,7 @@ export const catalogue: Readonly<Record<ActionId, ActionInfo>> = {
 		group: 'Board',
 		shortcut: 'Mod+Z',
 		where: 'outsideText',
+		repeats: true,
 		keywords: ['undo']
 	},
 	'flip-board': {

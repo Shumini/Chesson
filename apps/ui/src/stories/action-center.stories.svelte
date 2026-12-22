@@ -68,6 +68,11 @@
 		await userEvent.keyboard('undo{Enter}');
 		await waitFor(() => expect(run.mock.calls).toEqual([['undo-move']]));
 		await closed();
+		// The next time it starts from the top again.
+		const next = await openPalette();
+		await waitFor(() =>
+			expect(next.getByRole('option', { name: /^Today/ })).toHaveAttribute('aria-selected', 'true')
+		);
 	}}
 />
 
@@ -136,6 +141,17 @@
 		await ran('f?{Control>}z{/Control}', []);
 		await expect(canvas.getByRole('textbox')).toHaveValue('f?');
 		await ran('{Control>}1{/Control}', ['go-today']);
+		// Only taking back moves goes on while the keys are held down.
+		const hold = (key: string) =>
+			document.body.dispatchEvent(
+				new KeyboardEvent('keydown', { key, ctrlKey: true, repeat: true, bubbles: true })
+			);
+		run.mockClear();
+		hold('z');
+		hold('o');
+		hold('k');
+		await expect(run.mock.calls).toEqual([['undo-move']]);
+		await expect(screen.queryByRole('dialog')).toBeNull();
 		// A window on top keeps them all.
 		await openPalette();
 		await ran('{Control>}1{/Control}', []);

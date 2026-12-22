@@ -50,7 +50,7 @@ export class ActionRegistry {
 		if (!id) return;
 		// Also when it can't be done now, so that the key never does something else of the browser's.
 		event.preventDefault();
-		this.run(id);
+		if (!event.repeat || catalogue[id].repeats) this.run(id);
 	}
 }
 

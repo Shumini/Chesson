@@ -3,8 +3,9 @@
 	The command palette (FR-APP-04): everything the open screen offers, found by typing some of its letters.
 -->
 <script lang="ts">
+	import { flushSync } from 'svelte';
 	import * as Command from '#lib/components/ui/command/index.ts';
-	import { actionIds, catalogue, type ActionId } from './catalogue.ts';
+	import { actionIds, catalogue } from './catalogue.ts';
 	import Keys from './Keys.svelte';
 	import { keyLabels, matches } from './keys.ts';
 	import type { ActionRegistry } from './registry.svelte.ts';
@@ -18,8 +19,11 @@
 
 	const listId = $props.id();
 
-	/** Runs when the window has closed and the focus is back where it was, so that an action can move it. */
-	let chosen: ActionId | null = null;
+	/** The highlighted command. Every time the palette opens, that is the first one again. */
+	let highlighted = $state('');
+	$effect.pre(() => {
+		if (open) highlighted = '';
+	});
 
 	const groups = $derived.by(() => {
 		const ids = registry.available.filter((id) => id !== 'show-commands');
@@ -31,6 +35,7 @@
 
 <Command.Dialog
 	bind:open
+	bind:value={highlighted}
 	title="Commands"
 	description="Type to find a command, then press Enter."
 	vimBindings={false}
@@ -38,13 +43,7 @@
 		// The keys that open it close it as well.
 		if (!matches(event, catalogue['show-commands'].shortcut!)) return;
 		event.preventDefault();
-		open = false;
-	}}
-	onOpenChangeComplete={(isOpen) => {
-		if (isOpen || !chosen) return;
-		const id = chosen;
-		chosen = null;
-		registry.run(id);
+		if (!event.repeat) open = false;
 	}}
 >
 	<Command.Input placeholder="Find a command" aria-label="Find a command" aria-controls={listId} />
@@ -58,8 +57,10 @@
 						{keywords}
 						disabled={!registry.enabled(id)}
 						onSelect={() => {
-							chosen = id;
-							open = false;
+							// Closes first, which puts the focus back where it was. All in one go, because the clipboard can
+							// be used only while a key press or click is handled.
+							flushSync(() => (open = false));
+							registry.run(id);
 						}}
 					>
 						{label}

@@ -50,7 +50,7 @@ shortcut works. A screen offers the actions it can do while it is open, with `of
 layout runs them.
 
 - **Command palette**, Ctrl or Cmd+K: the actions on offer now, by group, with their shortcuts. An action that can't be
-  done now is greyed out. The palette closes before the action runs, so the focus is back where it was.
+  done now is greyed out. The palette opens on the first one every time.
 - **Shortcuts sheet**, `?`: every shortcut of the app, also those of other screens, and the keys of the board.
 - A single letter works only while the board has the focus (WCAG 2.1.4). `?` works outside text fields. A window or a
   menu on top keeps all keys to itself.
