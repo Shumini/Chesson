@@ -8,6 +8,11 @@ use shakmaty::{
     san::{San, SanPlus, Suffix},
 };
 
+/// The byte order mark that some programs put at the start of a UTF-8 file.
+pub(crate) const BYTE_ORDER_MARK: &[u8] = b"\xef\xbb\xbf";
+
+const BYTE_ORDER_MARK_START: u8 = BYTE_ORDER_MARK[0];
+
 /// A piece of PGN text. Numeric codes (`$1`), `!` and `?` are not kept yet, so the lexer passes over them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Token<'a> {
@@ -60,6 +65,13 @@ impl<'a> Lexer<'a> {
         }
     }
 
+    /// If a complete tag such as `[Event "x"]` comes next, how many bytes there are from it to the end.
+    pub(crate) fn bytes_from_whole_tag(&self) -> Option<usize> {
+        let mut rest = self.rest.trim_ascii_start();
+        rest = rest.strip_prefix(BYTE_ORDER_MARK).unwrap_or(rest);
+        is_whole_tag(rest).then_some(rest.len())
+    }
+
     /// Takes the first `n` bytes and drops `skip` more.
     fn cut(&mut self, n: usize, skip: usize) -> &'a [u8] {
         let (taken, rest) = self.rest.split_at(n);
@@ -77,6 +89,7 @@ impl<'a> Lexer<'a> {
     fn tag(&mut self) -> Option<Token<'a>> {
         let mut after = self.clone();
         after.cut(0, 1);
+        after.cut_until(|b| !matches!(b, b' ' | b'\t'));
         let name = after.cut_until(|b| !b.is_ascii_alphanumeric() && b != b'_');
         if name.is_empty() {
             return None;
@@ -118,6 +131,10 @@ impl<'a> Iterator for Lexer<'a> {
         loop {
             let first = *self.rest.first()?;
             let line_start = self.line_start;
+            if self.rest.starts_with(BYTE_ORDER_MARK) {
+                self.cut(0, BYTE_ORDER_MARK.len());
+                continue;
+            }
             match first {
                 b'\n' => {
                     self.cut(0, 1);
@@ -173,17 +190,42 @@ impl<'a> Iterator for Lexer<'a> {
                     self.cut_until(|b| !b.is_ascii_digit());
                     continue;
                 }
-                _ => Token::Word(self.cut_until(ends_word)),
+                _ => {
+                    // The first byte is always taken, also when it would end another word.
+                    let more = self.rest[1..].iter().position(|&b| ends_word(b));
+                    Token::Word(self.cut(more.map_or(self.rest.len(), |n| n + 1), 0))
+                }
             });
         }
     }
+}
+
+/// Whether `text` starts with a tag that has quotes and a closing bracket, with nothing left to guess.
+pub(crate) fn is_whole_tag(text: &[u8]) -> bool {
+    let mut lexer = Lexer::new(text);
+    if !matches!(lexer.next(), Some(Token::Tag { .. })) {
+        return false;
+    }
+    let tag = &text[..text.len() - lexer.rest.len()];
+    tag.strip_suffix(b"]")
+        .and_then(|inside| inside.trim_ascii_end().strip_suffix(b"\""))
+        .is_some_and(|before| before.contains(&b'"'))
 }
 
 fn ends_word(b: u8) -> bool {
     b.is_ascii_whitespace()
         || matches!(
             b,
-            b'{' | b'}' | b'(' | b')' | b';' | b'!' | b'?' | b'$' | b'*'
+            b'{' | b'}'
+                | b'('
+                | b')'
+                | b';'
+                | b'!'
+                | b'?'
+                | b'$'
+                | b'*'
+                | b'['
+                | BYTE_ORDER_MARK_START
         )
 }
 
@@ -212,7 +254,9 @@ impl Word {
         if let Some(known) = Self::result_or_move(after_number) {
             return known;
         }
-        if after_number == b"e.p." || !after_number.iter().any(u8::is_ascii_alphanumeric) {
+        if matches!(after_number, b"e.p." | b"ep")
+            || !after_number.iter().any(u8::is_ascii_alphanumeric)
+        {
             return Self::Nothing;
         }
         Self::Unreadable
@@ -224,6 +268,19 @@ impl Word {
                 return Some(Self::Result(result));
             }
         }
+        if word == b"1/2" {
+            return Some(Self::Result("1/2-1/2"));
+        }
+        let word = word
+            .strip_suffix(b"e.p.")
+            .or_else(|| word.strip_suffix(b"ep"))
+            .unwrap_or(word);
+        // Two plus signs are an old way to write double check or mate.
+        let word = if word.ends_with(b"++") {
+            &word[..word.len() - 1]
+        } else {
+            word
+        };
         // Castling is often written with zeros instead of the letter O.
         let (castling, suffix) = match word {
             [castling @ .., b'+'] => (castling, Some(Suffix::Check)),
@@ -294,7 +351,7 @@ mod tests {
     fn tags_are_read_with_their_slips() {
         assert_eq!(
             lex(
-                "[Event \"A \\\"b\\\" \\\\\"]\r\n  [White \"X\"] [Black\"Y\"]\n[Site \"open]\n[Round 3]\n[Empty]"
+                "[Event \"A \\\"b\\\" \\\\\"]\r\n  [White \"X\"] [Black\"Y\"]\n[Site \"open]\n[ Round 3]\n[Empty]"
             ),
             [
                 tag("Event", "A \\\"b\\\" \\\\"),
@@ -344,6 +401,10 @@ mod tests {
             ("12.", Word::Nothing),
             ("+-", Word::Nothing),
             ("e.p.", Word::Nothing),
+            ("ep", Word::Nothing),
+            ("exd6e.p.", san("exd6")),
+            ("Nf3++", san("Nf3+")),
+            ("1/2", Word::Result("1/2-1/2")),
             ("Nf9", Word::Unreadable),
             ("e4,e5", Word::Unreadable),
             ("[Event", Word::Unreadable),

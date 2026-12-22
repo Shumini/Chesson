@@ -9,7 +9,7 @@ use std::{
 use crate::{
     CoreError, ParsedGame,
     pgn::parse_game,
-    pgn_lexer::{Lexer, Token, Word},
+    pgn_lexer::{BYTE_ORDER_MARK, Lexer, Token, Word, is_whole_tag},
 };
 
 /// The longest game read, in bytes. A damaged file, such as one with a comment that never closes, must not
@@ -47,9 +47,9 @@ impl RawGame {
 
 /// The games of a PGN file, in order. Holds one game in memory at a time.
 ///
-/// A game starts at a tag section, or, for games without tags, after a result and a blank line. The text is cut
-/// before it is checked, so a broken game does not hide the ones after it. A comment that never closes ends at
-/// the next tag that follows a blank line. Text that is not UTF-8 is
+/// A game starts at a tag section, or, for games without tags, after a blank line that follows a result or comes
+/// before move 1. The text is cut before it is checked, so a broken game does not hide the ones after it. A
+/// comment that never closes ends at the next complete tag that follows a blank line. Text that is not UTF-8 is
 /// read as Windows-1252, which older chess programs write.
 ///
 /// The iterator yields an error, and then ends, only when the underlying reader fails.
@@ -62,7 +62,7 @@ pub struct PgnGames<R> {
     /// Games yielded so far.
     games: u64,
     /// The first line of the next game, read while looking for the end of the one before.
-    pending: Option<Vec<u8>>,
+    pending: Option<Line>,
     finished: bool,
 }
 
@@ -84,9 +84,10 @@ impl<R: BufRead> PgnGames<R> {
     }
 
     /// The next line with its line break, or `None` at the end. Keeps at most one byte more than a game may
-    /// have and drops the rest of a longer line.
-    fn read_line(&mut self) -> io::Result<Option<Vec<u8>>> {
+    /// have, and of the rest only what tells where the game ends.
+    fn read_line(&mut self) -> io::Result<Option<Line>> {
         let mut line = Vec::new();
+        let mut dropped = Dropped::default();
         let mut read_any = false;
         loop {
             let buffer = match self.reader.fill_buf() {
@@ -101,7 +102,9 @@ impl<R: BufRead> PgnGames<R> {
             let line_break = buffer.iter().position(|&b| b == b'\n');
             let used = line_break.map_or(buffer.len(), |i| i + 1);
             let room = (self.max_game_bytes + 1).saturating_sub(line.len());
-            line.extend_from_slice(&buffer[..used.min(room)]);
+            let (kept, rest) = buffer[..used].split_at(used.min(room));
+            line.extend_from_slice(kept);
+            dropped.add(rest);
             self.reader.consume(used);
             if line_break.is_some() {
                 break;
@@ -112,10 +115,13 @@ impl<R: BufRead> PgnGames<R> {
         }
         self.lines += 1;
         // Joined files have a byte order mark in the middle.
-        if line.starts_with(b"\xef\xbb\xbf") {
-            line.drain(..3);
+        if line.starts_with(BYTE_ORDER_MARK) {
+            line.drain(..BYTE_ORDER_MARK.len());
         }
-        Ok(Some(line))
+        Ok(Some(Line {
+            text: line,
+            dropped,
+        }))
     }
 
     fn read_game(&mut self) -> io::Result<Option<RawGame>> {
@@ -127,27 +133,36 @@ impl<R: BufRead> PgnGames<R> {
             match next {
                 None => return Ok(None),
                 // Blank lines and escaped lines between games belong to neither.
-                Some(line) if is_blank(&line) || line.starts_with(b"%") => {}
+                Some(line) if is_blank(&line.text) || line.text.starts_with(b"%") => {}
                 Some(line) => break line,
             }
         };
         let start_line = self.lines;
         let mut scan = Scan::default();
-        let mut too_long = first.len() > self.max_game_bytes;
-        scan.line(&first, too_long);
-        let mut bytes = first;
-        while let Some(line) = self.read_line()? {
-            if scan.starts_new_game(&line) {
+        let mut bytes = Vec::new();
+        let mut too_long = false;
+        let mut next = Some(first);
+        while let Some(mut line) = next {
+            if scan.starts_new_game(&line.text) {
                 self.pending = Some(line);
                 break;
             }
-            too_long = too_long || bytes.len() + line.len() > self.max_game_bytes;
-            scan.line(&line, too_long);
+            too_long = too_long || bytes.len() + line.text.len() > self.max_game_bytes;
+            if let Some(joined) = scan.line(&line, too_long) {
+                self.pending = Some(Line {
+                    text: line.text.split_off(joined),
+                    dropped: line.dropped,
+                });
+            }
             if too_long {
                 bytes = Vec::new();
             } else {
-                bytes.extend_from_slice(&line);
+                bytes.extend_from_slice(&line.text);
             }
+            if self.pending.is_some() {
+                break;
+            }
+            next = self.read_line()?;
         }
         if scan.only_comments() {
             // The file ends with comments after its last game.
@@ -185,6 +200,39 @@ impl<R: BufRead> Iterator for PgnGames<R> {
 
 impl<R: BufRead> FusedIterator for PgnGames<R> {}
 
+/// One line of the file.
+#[derive(Debug)]
+struct Line {
+    text: Vec<u8>,
+    dropped: Dropped,
+}
+
+/// What is remembered of the part of a line that is too long to keep.
+#[derive(Debug, Default)]
+struct Dropped {
+    /// The last `{` or `}`.
+    brace: Option<u8>,
+    /// The last bytes after that.
+    end: Vec<u8>,
+}
+
+impl Dropped {
+    /// Enough for a result and the spaces and line break after it.
+    const END_BYTES: usize = 64;
+
+    fn add(&mut self, mut bytes: &[u8]) {
+        if let Some(brace) = bytes.iter().rposition(|b| matches!(b, b'{' | b'}')) {
+            self.brace = Some(bytes[brace]);
+            self.end.clear();
+            bytes = &bytes[brace + 1..];
+        }
+        let last = &bytes[bytes.len().saturating_sub(Self::END_BYTES)..];
+        self.end.extend_from_slice(last);
+        self.end
+            .drain(..self.end.len().saturating_sub(Self::END_BYTES));
+    }
+}
+
 /// How far the current game has come.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 enum Progress {
@@ -217,7 +265,7 @@ impl Scan {
         };
         if self.in_comment {
             // A comment that never closes must not swallow the rest of the file.
-            return self.after_blank && tag.is_some();
+            return self.after_blank && is_whole_tag(line.trim_ascii_start());
         }
         match tag {
             // Blank lines inside one tag section are allowed, so a repeated tag is what shows that a game
@@ -226,30 +274,51 @@ impl Scan {
                 self.progress != Progress::Tags
                     || (self.gap && self.tags.contains(&name.to_ascii_lowercase()))
             }
-            None => {
-                self.gap
-                    && self.progress == Progress::Result
-                    && !is_blank(line)
-                    && !line.starts_with(b"%")
-            }
+            None if !self.gap || is_blank(line) || line.starts_with(b"%") => false,
+            None => match self.progress {
+                Progress::Tags => false,
+                Progress::Moves => is_move_one(line),
+                Progress::Result => true,
+            },
         }
     }
 
-    fn line(&mut self, line: &[u8], too_long: bool) {
+    /// Takes in a line of the current game. If another game starts in the middle of it, which happens when files
+    /// without a last line break are joined, returns where.
+    fn line(&mut self, line: &Line, too_long: bool) -> Option<usize> {
+        let Line {
+            text: line,
+            dropped,
+        } = line;
         self.after_blank = is_blank(line);
         if self.after_blank {
             self.gap = true;
-            return;
+            return None;
         }
-        let mut tokens = Lexer::new(line);
-        if self.in_comment {
-            let Some(close) = line.iter().position(|&b| b == b'}') else {
-                return;
-            };
-            self.in_comment = false;
-            tokens = Lexer::mid_line(&line[close + 1..]);
+        let tokens = if self.in_comment {
+            let close = line.iter().position(|&b| b == b'}');
+            self.in_comment = close.is_none();
+            close.map(|close| Lexer::mid_line(&line[close + 1..]))
+        } else {
+            Some(Lexer::new(line))
+        };
+        if let Some(tokens) = tokens
+            && let Some(rest) = self.tokens(tokens, too_long)
+        {
+            return Some(line.len() - rest);
         }
-        for token in tokens {
+        if let Some(brace) = dropped.brace {
+            self.in_comment = brace == b'{';
+        }
+        if !self.in_comment {
+            self.tokens(Lexer::mid_line(&dropped.end), too_long);
+        }
+        None
+    }
+
+    /// Takes in tokens. Stops at a complete tag right after a result and returns how many bytes are left there.
+    fn tokens(&mut self, mut tokens: Lexer<'_>, too_long: bool) -> Option<usize> {
+        while let Some(token) = tokens.next() {
             match token {
                 Token::Tag { name, .. } => {
                     if !too_long || self.tags.is_empty() {
@@ -272,7 +341,13 @@ impl Scan {
                 }
             }
             self.gap = false;
+            if self.progress == Progress::Result
+                && let Some(rest) = tokens.bytes_from_whole_tag()
+            {
+                return Some(rest);
+            }
         }
+        None
     }
 
     /// No tag, no movetext, and nothing damaged.
@@ -285,7 +360,14 @@ fn is_blank(line: &[u8]) -> bool {
     line.iter().all(u8::is_ascii_whitespace)
 }
 
-/// UTF-8, or else Windows-1252.
+/// Whether the line starts with `1.`, but not with `1...`.
+fn is_move_one(line: &[u8]) -> bool {
+    line.trim_ascii_start()
+        .strip_prefix(b"1.")
+        .is_some_and(|after| after.first() != Some(&b'.'))
+}
+
+/// UTF-8, or else Windows-1252. Text that has other UTF-8 letters is UTF-8 with damaged bytes.
 fn decode(bytes: Vec<u8>) -> String {
     /// Windows-1252 bytes 0x80 to 0x9F. The five it leaves undefined keep their code, as on the web.
     const HIGH: [char; 32] = [
@@ -293,15 +375,17 @@ fn decode(bytes: Vec<u8>) -> String {
         '\u{8f}', '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}',
         'ž', 'Ÿ',
     ];
-    String::from_utf8(bytes).unwrap_or_else(|e| {
-        e.as_bytes()
-            .iter()
-            .map(|&b| match b {
-                0x80..=0x9f => HIGH[usize::from(b - 0x80)],
-                _ => char::from(b),
-            })
-            .collect()
-    })
+    if bytes.is_ascii() || bytes.utf8_chunks().any(|chunk| !chunk.valid().is_ascii()) {
+        return String::from_utf8(bytes)
+            .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned());
+    }
+    bytes
+        .iter()
+        .map(|&b| match b {
+            0x80..=0x9f => HIGH[usize::from(b - 0x80)],
+            _ => char::from(b),
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -403,6 +487,19 @@ mod tests {
             // The result right after a move number or a move.
             ("1. e4 e5 2.1-0\n\n1. d4 *", "1. d4 *"),
             ("1. e4 e5*\n\n1. d4 *", "1. d4 *"),
+            // Files without a last line break, joined.
+            (
+                "[A \"1\"]\n\n1. e4 1-0[A \"2\"]\n[B \"2\"]\n\n*",
+                "[A \"2\"]\n[B \"2\"]\n\n*",
+            ),
+            ("1. e4 {a} 1-0\u{feff}[A \"2\"]\n\n*", "[A \"2\"]\n\n*"),
+            // No result, and the moves start again.
+            ("1. e4 e5\n\n1. d4 d5 1-0", "1. d4 d5 1-0"),
+            // A space after the bracket.
+            (
+                "[ A \"1\" ]\n\n1. e4 *\n[ A \"2\" ]\n\n*",
+                "[ A \"2\" ]\n\n*",
+            ),
             // A comment between two games, before tags.
             (
                 "[A \"1\"]\n\n1. e4 *\n\n{two}\n[A \"2\"]\n\n*",
@@ -414,6 +511,48 @@ mod tests {
             assert_eq!(games[1].trim_start(), second);
         }
         assert_eq!(split(b"1. e4 e5 \xbd-\xbd\n\n1. d4 d5 1-0").len(), 2);
+    }
+
+    #[test]
+    fn a_bracket_in_a_long_comment_does_not_end_the_game() {
+        let text =
+            "[Event \"A\"]\n\n1. e4 {A note.\n\n[Kasparov] liked d4, 1-0 [Event \"x\"].} e5 1-0";
+        let games = split(text.as_bytes());
+        assert_eq!(games.len(), 1);
+        assert_eq!(games[0].parse().unwrap().moves.len(), 2);
+    }
+
+    // Verifies: FR-IMP-07
+    #[test]
+    fn a_line_that_is_too_long_does_not_hide_the_next_game() {
+        let note = "x".repeat(500);
+        for (text, count) in [
+            (
+                format!("1. e4 {{{note}}} *\n[A \"2\"]\n\n1. d4 *\n[A \"3\"]\n\n*"),
+                3,
+            ),
+            (format!("1. e4 {{{note}}} 1-0\n\n1. d4 *"), 2),
+            (
+                format!("1. e4 {{a}} {note} {{b\n[A \"2\"]\n}} *\n\n1. d4 *"),
+                2,
+            ),
+        ] {
+            let games: Vec<_> = PgnGames::with_max_game_bytes(text.as_bytes(), 100)
+                .map(Result::unwrap)
+                .collect();
+            assert_eq!(games.len(), count, "{text}");
+            assert!(games[0].text.is_err());
+            assert!(games[1..].iter().all(|g| g.parse().is_ok()));
+        }
+    }
+
+    #[test]
+    fn one_damaged_byte_does_not_change_other_letters() {
+        let games = split(b"[White \"M\xc3\xbcller\"]\n[Event \"caf\xc3\"]\n\n*");
+        assert_eq!(
+            games[0].text.as_ref().unwrap(),
+            "[White \"Müller\"]\n[Event \"caf\u{fffd}\"]\n\n*"
+        );
     }
 
     #[test]
