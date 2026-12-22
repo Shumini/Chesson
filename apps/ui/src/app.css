@@ -59,7 +59,7 @@
 	/* Games list: date, White, Black, result, where there is room time control, moves and source, and the
 	   button for the game's actions. */
 	--grid-template-columns-games-narrow: 6rem minmax(0, 1fr) minmax(0, 1fr) 3rem 2rem;
-	--grid-template-columns-games: 6rem minmax(0, 1fr) minmax(0, 1fr) 4rem 9rem 4rem 5rem 3.5rem;
+	--grid-template-columns-games: 6rem minmax(0, 1fr) minmax(0, 1fr) 3rem 8rem 3rem 4.5rem 3.5rem;
 	/*
 	 * Board screens (lib/layout/BoardScreen.svelte): the side panel is 320 to 560 px beside the board, 240 px
 	 * at least in windows under 480 px tall. It grows with the text size up to 1.5 times (480 to 840 px);
