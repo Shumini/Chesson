@@ -3,6 +3,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+use chesson_store::GameQuery;
+
 use super::*;
 use crate::find_pgn_files;
 
@@ -48,7 +50,7 @@ fn five_percent_broken_games_are_listed_and_the_rest_imported() {
         ..Totals::default()
     };
     assert_eq!(report.totals, expected);
-    assert_eq!(store.recent_games(5000).unwrap().len(), 1900);
+    assert_eq!(store.games(&all(5000)).unwrap().games.len(), 1900);
     let numbers: Vec<_> = report.broken.iter().map(|b| b.number).collect();
     let every_20th: Vec<_> = (1..=100).map(|i| i * 20).collect();
     assert_eq!(numbers, every_20th);
@@ -166,7 +168,7 @@ fn a_full_library_ends_the_import_with_what_was_stored() {
     };
     assert!(e.to_string().contains("disk full"));
     assert_eq!((report.totals.read, report.totals.stored), (500, 500));
-    assert_eq!(store.recent_games(5000).unwrap().len(), 500);
+    assert_eq!(store.games(&all(5000)).unwrap().games.len(), 500);
 }
 
 #[test]
@@ -212,4 +214,12 @@ fn a_file_without_games_can_be_cancelled() {
     assert!(stopper.join().unwrap().elapsed() < Duration::from_secs(2));
     assert!(matches!(report.end, End::Cancelled));
     assert_eq!(report.unreadable, []);
+}
+
+/// The newest games, up to `limit`.
+fn all(limit: u32) -> GameQuery {
+    GameQuery {
+        limit,
+        ..GameQuery::default()
+    }
 }

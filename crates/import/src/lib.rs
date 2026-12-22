@@ -7,6 +7,7 @@
 
 mod find;
 mod pipeline;
+mod session;
 mod source;
 
 use std::{
@@ -21,6 +22,7 @@ use chesson_store::StoreError;
 
 pub use find::{Found, find_pgn_files};
 pub use pipeline::{count_games, import};
+pub use session::{Offer, Refused, Session, State};
 
 /// Something to read games from.
 #[derive(Debug, Clone, PartialEq, Eq)]

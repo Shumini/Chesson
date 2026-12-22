@@ -15,6 +15,7 @@ mod pgn;
 mod pgn_lexer;
 mod pgn_stream;
 mod position;
+mod speed;
 mod time_spent;
 
 pub use error::CoreError;
@@ -27,4 +28,5 @@ pub use position::{
 
 /// Re-export of the underlying rules engine for crates that need full access.
 pub use shakmaty;
+pub use speed::Speed;
 pub use time_spent::time_spent;

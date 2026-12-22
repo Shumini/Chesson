@@ -3,6 +3,7 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+mod games;
 mod identity;
 mod migrate;
 
@@ -11,13 +12,13 @@ use std::{
     time::{Duration, Instant},
 };
 
-use chesson_core::ParsedGame;
+use chesson_core::{ParsedGame, Speed};
 use rusqlite::{
     Connection, ErrorCode, OptionalExtension, Transaction, TransactionBehavior, params,
 };
-use serde::Serialize;
 use thiserror::Error;
 
+pub use games::{GamePage, GameQuery, GameSort, GameSummary};
 use identity::Identity;
 
 /// How long a connection waits for another one to finish writing.
@@ -66,31 +67,6 @@ pub struct NewGame<'a> {
     pub pgn: &'a str,
     /// The game as `chesson-core` read it.
     pub parsed: &'a ParsedGame,
-}
-
-/// Summary row for game lists.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GameSummary {
-    /// The game's row id.
-    pub id: i64,
-    /// Where the game came from, as in [`NewGame::source`].
-    pub source: String,
-    /// White's name, from the `White` tag, or `?` when the tag is missing.
-    pub white: String,
-    /// Black's name, from the `Black` tag, or `?` when the tag is missing.
-    pub black: String,
-    /// White's rating, from the `WhiteElo` tag.
-    pub white_elo: Option<i64>,
-    /// Black's rating, from the `BlackElo` tag.
-    pub black_elo: Option<i64>,
-    /// `1-0`, `0-1`, `1/2-1/2` or `*`.
-    pub result: String,
-    /// The date the game was played, `YYYY-MM-DD`, from the `UTCDate` tag or else `Date`;
-    /// `None` when neither tag is present or the date is partly unknown (`?`).
-    pub played_on: Option<String>,
-    /// Half-moves in the main line.
-    pub ply_count: i64,
 }
 
 /// Outcome of inserting a game.
@@ -199,8 +175,8 @@ impl Store {
         let elo = |name: &str| p.header(name).and_then(|v| v.parse::<i64>().ok());
         let id: i64 = tx
             .prepare_cached(
-                "INSERT INTO games (id, source, site_id, content_key, white, black, white_elo, black_elo, result, time_control, played_on, started_at, eco, start_fen, pgn, ply_count)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
+                "INSERT INTO games (id, source, site_id, content_key, white, black, white_elo, black_elo, result, time_control, speed, played_on, started_at, eco, start_fen, pgn, ply_count)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
                  ON CONFLICT (id) DO UPDATE SET
                     source = excluded.source, site_id = coalesce(excluded.site_id, site_id),
                     content_key = excluded.content_key,
@@ -209,6 +185,7 @@ impl Store {
                     white_elo = coalesce(excluded.white_elo, white_elo),
                     black_elo = coalesce(excluded.black_elo, black_elo), result = excluded.result,
                     time_control = coalesce(excluded.time_control, time_control),
+                    speed = coalesce(excluded.speed, speed),
                     played_on = coalesce(excluded.played_on, played_on),
                     started_at = coalesce(excluded.started_at, started_at), eco = coalesce(excluded.eco, eco),
                     pgn = CASE WHEN excluded.ply_count > ply_count THEN excluded.pgn ELSE pgn END,
@@ -227,6 +204,7 @@ impl Store {
                     elo("BlackElo"),
                     p.result,
                     p.header("TimeControl"),
+                    p.speed().map(Speed::as_str),
                     identity::played_on(p),
                     identity.started_at,
                     p.header("ECO"),
@@ -292,9 +270,14 @@ impl Store {
             .exists(params![id, identity.content_key])?;
         if lacks_clocks {
             tx.prepare_cached(
-                "UPDATE games SET time_control = coalesce(?2, time_control) WHERE id = ?1",
+                "UPDATE games SET time_control = coalesce(?2, time_control), speed = coalesce(?3, speed)
+                 WHERE id = ?1",
             )?
-            .execute(params![id, game.header("TimeControl")])?;
+            .execute(params![
+                id,
+                game.header("TimeControl"),
+                game.speed().map(Speed::as_str)
+            ])?;
             let mut stmt = tx.prepare_cached(
                 "UPDATE game_positions SET clock_ms = ?3 WHERE game_id = ?1 AND ply = ?2",
             )?;
@@ -358,31 +341,6 @@ impl Store {
         let rows = stmt.query_map([game_id], |r| {
             Ok(r.get::<_, Option<i64>>(0)?
                 .and_then(|ms| u64::try_from(ms).ok()))
-        })?;
-        Ok(rows.collect::<Result<_, _>>()?)
-    }
-
-    /// Most recently played games first.
-    ///
-    /// # Errors
-    /// Fails on database errors.
-    pub fn recent_games(&self, limit: u32) -> Result<Vec<GameSummary>, StoreError> {
-        let mut stmt = self.conn.prepare_cached(
-            "SELECT id, source, white, black, white_elo, black_elo, result, played_on, ply_count
-             FROM games ORDER BY played_on DESC NULLS LAST, id DESC LIMIT ?1",
-        )?;
-        let rows = stmt.query_map([limit], |r| {
-            Ok(GameSummary {
-                id: r.get(0)?,
-                source: r.get(1)?,
-                white: r.get(2)?,
-                black: r.get(3)?,
-                white_elo: r.get(4)?,
-                black_elo: r.get(5)?,
-                result: r.get(6)?,
-                played_on: r.get(7)?,
-                ply_count: r.get(8)?,
-            })
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
