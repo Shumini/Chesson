@@ -818,28 +818,31 @@ mod tests {
         block_on(remove_lichess_token(app.state())).unwrap();
         assert_eq!(state(&app), TokenState::None);
         assert_eq!(keychain.get("lichess-token"), Ok(None));
+    }
 
-        // Without a keychain, nothing is noted that would need one at the next start.
-        *lock(&is_revoked) = false;
+    #[test]
+    fn without_a_keychain_no_token_is_noted_and_an_old_note_can_go() {
+        let server = Server::start(|_| Reply::new(200, "{}"));
+        let folder = tempfile::tempdir().unwrap();
+        let keychain = Keychain::in_memory();
         keychain.set_broken(true);
-        let failed = block_on(set_lichess_token(app.state(), TOKEN.into()));
-        assert!(matches!(failed, Err(AppError::Keychain(_))));
+        let app = mock_app();
+        let client = server.client(Site::Lichess);
+        app.manage(Library::new(folder.path(), client, keychain, drop));
         let accounts = Arc::clone(&app.state::<Library>().accounts);
-        let is_noted = || {
-            accounts
-                .store
-                .with(|store| LichessToken::is_noted(store))
-                .unwrap()
-        };
-        assert!(!is_noted());
-        accounts
-            .store
-            .with(|store| LichessToken::note(store, true))
-            .unwrap();
+        let is_noted = || accounts.store.with(|store| LichessToken::is_noted(store));
+        assert!(!is_noted().unwrap());
+
+        let failed = block_on(set_lichess_token(app.state(), "lip_a".into()));
+        assert!(matches!(failed, Err(AppError::Keychain(_))));
+        assert!(!is_noted().unwrap());
+
+        let noted = accounts.store.with(|store| LichessToken::note(store, true));
+        noted.unwrap();
         block_on(retry_lichess_token(app.state())).unwrap();
-        assert!(matches!(state(&app), TokenState::Unreadable(_)));
+        assert!(matches!(accounts.token.state(), TokenState::Unreadable(_)));
         assert!(block_on(remove_lichess_token(app.state())).is_err());
-        assert!(!is_noted());
-        assert_eq!(state(&app), TokenState::None);
+        assert!(!is_noted().unwrap());
+        assert_eq!(accounts.token.state(), TokenState::None);
     }
 }
