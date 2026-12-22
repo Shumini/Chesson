@@ -1,0 +1,5 @@
+# Supply-chain cooldown (NFR-SEC-05): Cargo does not pick a crate version published in the last 3 days when it
+# resolves (cargo add, cargo update, a new lockfile entry). This matches pnpm's minimumReleaseAge and Dependabot's
+# cooldown. `pnpm deps:age` checks the same rule in CI. Exceptions: docs/specs/supply-chain.md.
+[registry]
+global-min-publish-age = "3 days"

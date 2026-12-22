@@ -19,6 +19,9 @@ record decisions.
   open a GitHub issue that says why and when it is done, and link it from the code comment. Prefer the proper fix.
 - **Business logic lives in `crates/`**, never in Tauri commands (`apps/desktop`) or Svelte components.
   Commands validate input, call a crate, map to a DTO.
+- **Every app command is granted per window.** List it in `apps/desktop/src/command_names.rs` and grant its
+  `allow-` permission only in the capabilities of the windows whose pages call it, once they do; Tauri refuses it
+  everywhere else (NFR-SEC-01, ADR 0010). The `add-ipc-command` skill has the steps.
 - **Every cross-boundary type is generated.** Change a command, then run `just bindings`; never hand-edit
   `apps/ui/src/lib/bindings.ts`.
 - **Scoring changes** (formula or threshold) bump `SCORING_VERSION` and update `docs/spec/scoring.md`.
@@ -26,12 +29,17 @@ record decisions.
   Spacing, type, colour, radius and motion come from `apps/ui/src/app.css` `@theme`.
 - **Accessibility is not optional.** Every interactive element is keyboard-reachable with a visible focus ring;
   the board stays playable by keyboard and announces moves to screen readers.
-- **Third-party assets** (pieces, sounds, fonts, icons) must be CC0, OFL, MIT/ISC or GPL-compatible and be
-  listed in `THIRD_PARTY.md`.
-- **Supply chain:** new npm packages respect pnpm's 3-day `minimumReleaseAge` and `engineStrict`, and a package with
-  an install script needs an `allowBuilds` entry in `pnpm-workspace.yaml`; new crates must pass `cargo deny check`.
-  GitHub Actions are pinned to a commit SHA with the version in a trailing comment (`@<sha> # v5.1.0`);
-  Dependabot (`.github/dependabot.yml`) bumps both.
+- **Third-party assets** (pieces, sounds, fonts, icons) must be CC0, CC BY 4.0, CC BY-SA 4.0, OFL or
+  GPL-compatible, never NonCommercial or NoDerivatives, and be listed in `THIRD_PARTY.md`: every file under
+  `apps/ui/static` needs a row that names it or its folder. `pnpm licences:check` checks this and the licence of
+  every crate and npm package that ships.
+- **Supply chain:** a dependency version must be 3 days old before it enters a lockfile: pnpm's `minimumReleaseAge`
+  and Cargo's `registry.global-min-publish-age` (`.cargo/config.toml`) enforce it when they resolve, and
+  `pnpm deps:age` checks it in CI. New npm packages also respect `engineStrict`, and a package with an install
+  script needs an `allowBuilds` entry in `pnpm-workspace.yaml`; new crates must pass `cargo deny check`. Code that
+  ships in the UI bundle goes in `apps/ui` `dependencies`, build and test tools in `devDependencies`, so the SBOM
+  and licence checks see it. GitHub Actions are pinned to a commit SHA with the version in a trailing comment
+  (`@<sha> # v5.1.0`); Dependabot (`.github/dependabot.yml`) bumps both. Policy: `docs/specs/supply-chain.md`.
 
 ## Commands
 
@@ -41,8 +49,13 @@ record decisions.
 | Run the app | `pnpm dev` |
 | Everything CI checks | `just check` |
 | Cited requirement IDs exist | `pnpm req:check` |
+| Crate dependency rules (Cargo.toml `crate-rules`) | `pnpm crates:check` |
 | Traceability report (IDs to tests) | `pnpm req:report --phase 1` |
 | Check a pull request description | `pnpm req:check-pr --body-file <file>` |
+| npm advisories | `pnpm audit` |
+| Added dependency versions are 3 days old | `pnpm deps:age --base origin/main` |
+| Licences of everything that ships | `pnpm licences:check` |
+| Version fields agree (and match a tag) | `pnpm release:version [--tag v0.2.0]` |
 | Rust only | `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` |
 | UI only | `pnpm format:check && pnpm check && pnpm lint && pnpm test` |
 | Storybook (components, tokens) | `just storybook` (<http://localhost:6006>) |
@@ -51,6 +64,7 @@ record decisions.
 | Regenerate TS bindings | `just bindings` |
 | Format all | `just fmt` |
 | Build installers | `pnpm build` |
+| Release | Push tag `v<version>` on `main`; `.github/workflows/release.yml` reruns CI and drafts it (`docs/specs/release-drafts.md`) |
 
 While fixing failures, re-run only the failing crate or test file; run the full `just check` before pushing.
 
@@ -64,11 +78,14 @@ While fixing failures, re-run only the failing crate or test file; run the full 
 - `apps/ui` SvelteKit SPA; `src/lib` components, `src/routes` screens
 - `docs/requirements` the requirements baseline and its change log; `docs/specs` one spec per slice
 - `tools/requirements` the requirement ID checker and traceability report (`pnpm req:*`)
+- `tools/supply-chain` the release-age check (`pnpm deps:age`), the licence check (`pnpm licences:check`) and the
+  release version check (`pnpm release:version`)
 
 ## Conventions
 
 - Rust: edition 2024, `clippy::pedantic`, `unwrap`/`expect` only in tests, errors via `thiserror`, `pub(crate)`
-  unless something truly is public API.
+  unless something truly is public API. Every public item, field and variant has a doc comment (`missing_docs`);
+  `cargo doc` must build without warnings.
 - Svelte 5 runes only (`$state`, `$derived`, `$props`, `$effect`); no legacy `export let` or stores for local state.
 - Imports inside the UI use `#lib/...` with explicit `.ts`/`.svelte` extensions.
 - Conventional Commits (`feat:`, `fix:`, `ci:`, `docs:`, `refactor:`, `test:`, `chore:`), small PRs, one slice each.

@@ -4,15 +4,21 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+#[cfg(test)]
+mod command_grants;
 mod commands;
 #[cfg(all(feature = "devtools", debug_assertions))]
 mod devtools;
 
 use tauri_specta::{Builder, collect_commands};
 
-/// Command registry shared by the app and the bindings exporter.
-pub fn specta_builder() -> Builder<tauri::Wry> {
-    Builder::<tauri::Wry>::new().commands(collect_commands![
+/// Command registry shared by the app and the bindings exporter. Generic over the runtime so
+/// tests can use Tauri's mock runtime.
+///
+/// A command registered here must also be listed in `src/command_names.rs` and granted in
+/// `capabilities/default.json`, or Tauri refuses it.
+pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
+    Builder::<R>::new().commands(collect_commands![
         commands::app_info,
         commands::legal_moves,
         commands::play_move,
@@ -20,27 +26,40 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
     ])
 }
 
-/// Start the desktop (or mobile) app.
-///
-/// # Panics
-/// Panics if Tauri cannot create the main window, which leaves nothing to recover.
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
-pub fn run() {
-    let builder = specta_builder();
-    let tauri_builder = tauri::Builder::default();
-    #[cfg(all(feature = "devtools", debug_assertions))]
-    let tauri_builder = tauri_builder.plugin(devtools::plugin());
-    #[allow(clippy::expect_used)]
-    tauri_builder
-        .invoke_handler(builder.invoke_handler())
-        .setup(move |app| {
-            builder.mount_events(app)?;
-            #[cfg(all(feature = "devtools", debug_assertions))]
-            devtools::grant_permissions(app)?;
-            Ok(())
-        })
-        .run(tauri::generate_context!())
-        .expect("failed to run Chesson");
+pub use entry::run;
+
+/// Where the app starts. `run` has a module of its own because on iOS, `tauri::mobile_entry_point` adds a
+/// `start_app` function beside it without a doc comment, which `missing_docs` would reject.
+#[cfg_attr(
+    target_os = "ios",
+    allow(
+        missing_docs,
+        reason = "tauri::mobile_entry_point generates an undocumented `start_app`"
+    )
+)]
+pub mod entry {
+    /// Start the desktop (or mobile) app.
+    ///
+    /// # Panics
+    /// Panics if Tauri cannot create the main window, which leaves nothing to recover.
+    #[cfg_attr(mobile, tauri::mobile_entry_point)]
+    pub fn run() {
+        let builder = super::specta_builder();
+        let tauri_builder = tauri::Builder::default();
+        #[cfg(all(feature = "devtools", debug_assertions))]
+        let tauri_builder = tauri_builder.plugin(super::devtools::plugin());
+        #[allow(clippy::expect_used)]
+        tauri_builder
+            .invoke_handler(builder.invoke_handler())
+            .setup(move |app| {
+                builder.mount_events(app)?;
+                #[cfg(all(feature = "devtools", debug_assertions))]
+                super::devtools::grant_permissions(app)?;
+                Ok(())
+            })
+            .run(tauri::generate_context!())
+            .expect("failed to run Chesson");
+    }
 }
 
 #[cfg(test)]
@@ -48,7 +67,7 @@ mod tests {
     /// Regenerates the TypeScript bindings. CI fails if the committed file is stale.
     #[test]
     fn export_typescript_bindings() {
-        super::specta_builder()
+        super::specta_builder::<tauri::Wry>()
             .export(
                 specta_typescript::Typescript::default()
                     .header("// @ts-nocheck\n/* eslint-disable */"),
