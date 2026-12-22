@@ -85,8 +85,9 @@
 
 	$effect.pre(() => {
 		// The row with the focus goes when a game is deleted and the list gets shorter.
+		if (total === 0) return;
 		const row = document.activeElement?.closest<HTMLElement>('[aria-rowindex]');
-		if (!row || !viewport?.contains(row) || total === 0) return;
+		if (!row || !viewport?.contains(row)) return;
 		const index = Number(row.getAttribute('aria-rowindex')) - 2;
 		if (index >= total) void tick().then(() => focusRow(index));
 	});

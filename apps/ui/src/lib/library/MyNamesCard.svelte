@@ -24,8 +24,7 @@
 	<Card.Header>
 		<Card.Title>Your names</Card.Title>
 		<Card.Description>
-			Your accounts, and the names you play under at a club or a tournament. Your games are shown from your
-			side.
+			Your accounts, and the names you play under at a club or a tournament. In your games they show as “You”.
 		</Card.Description>
 	</Card.Header>
 	<Card.Content class="grid gap-4">
