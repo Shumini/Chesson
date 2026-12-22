@@ -203,6 +203,8 @@ jobs:
         with:
           node-version: 24
           cache: ${{ !inputs.release && 'pnpm' || '' }}
+          # Otherwise setup-node caches pnpm's store anyway, because package.json names pnpm.
+          package-manager-cache: ${{ !inputs.release }}
       - run: pnpm install --frozen-lockfile
       # Verifies: NFR-SEC-05
       - name: SBOMs for the desktop app on each release target and for the UI
@@ -258,6 +260,8 @@ jobs:
         with:
           node-version: 24
           cache: ${{ !inputs.release && 'pnpm' || '' }}
+          # Otherwise setup-node caches pnpm's store anyway, because package.json names pnpm.
+          package-manager-cache: ${{ !inputs.release }}
       - run: pnpm install --frozen-lockfile
       # Signing and notarisation: https://github.com/Shumini/Chesson/issues/6
       - name: Build unsigned installers

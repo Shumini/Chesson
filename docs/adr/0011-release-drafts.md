@@ -34,5 +34,6 @@ hold, and they are tracked in #6.
   deciding so.
 - CI's concurrency group now includes the calling workflow's name, so a release's run of CI never cancels a pull
   request's own run, or the other way round.
-- A pull request that changes `release.yml` or `ci.yml` runs the whole release without the draft, which runs CI
-  twice on it.
+- A pull request that changes `release.yml` runs the whole release without the draft, which runs CI twice on it.
+  A change to `ci.yml` alone does not; a test reads both workflows and checks the artifacts and installer kinds the
+  release takes from CI.

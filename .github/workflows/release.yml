@@ -1,7 +1,7 @@
 # Builds a release from a version tag such as v0.2.0. It runs every CI check on the tagged commit, including the
 # advisory checks, and puts CI's unsigned installers and SBOMs, with a SHA256SUMS file, in a draft GitHub release.
 # Nothing is published here: the maintainer checks the draft and publishes it. A pull request that changes this
-# workflow, CI or the version check, or a manual run, does everything except the draft.
+# workflow or the version check, or a manual run, does everything except the draft.
 # Spec: docs/specs/release-drafts.md. Signing, notarisation and automatic updates:
 # https://github.com/Shumini/Chesson/issues/6
 name: Release
@@ -12,9 +12,9 @@ on:
   pull_request:
     paths:
       - .github/workflows/release.yml
-      # The release takes its files from CI's run: a change to CI's jobs or artifacts can break it.
-      - .github/workflows/ci.yml
       - tools/supply-chain/src/release-version*.ts
+      # Not ci.yml: that would run CI twice on each change to it. tools/supply-chain/test/release-workflow.test.ts
+      # checks, on every pull request, the artifacts and installer kinds the release takes from CI.
   workflow_dispatch:
 
 concurrency:
@@ -45,6 +45,8 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24
+          # The check needs no packages, and pnpm is not installed in this job.
+          package-manager-cache: false
       # Verifies: NFR-SEC-05
       - name: The tag and every version field name the same version
         id: version

@@ -54,10 +54,16 @@ drift apart.
 
 ## Dry runs
 
-A pull request that changes `release.yml`, `ci.yml` or the version check runs the release workflow without the
-draft. `ci.yml` is on that list because the release takes its files from CI's jobs and artifacts. A manual run from
-the Actions tab does the same. The `release` artifact then holds every file the draft would get, with
-their checksums.
+A pull request that changes `release.yml` or the version check runs the release workflow without the draft. A
+manual run from the Actions tab does the same. The `release` artifact then holds every file the draft would get,
+with their checksums.
+
+A pull request that changes only `ci.yml` does not run the release, because the release calls the whole CI again
+and every change to CI would build the full matrix twice. The release still depends on CI: on the `release` input,
+on the `installers-<system>` and `sbom` artifacts, and on the installer kinds CI collects. So
+`tools/supply-chain/test/release-workflow.test.ts` reads both workflows and checks those on every pull request. A
+CI change that reshapes the bundle or SBOM jobs beyond that deserves a manual run of the release workflow on its
+branch before it merges.
 
 ## Edge cases
 
@@ -87,5 +93,6 @@ their checksums.
 
 `.github/workflows/release.yml` (new). In `ci.yml`: a `workflow_call` trigger with a `release` input that turns
 the caches off, a concurrency group per calling workflow, and a step that collects each system's installers into
-the `installers-<system>` artifact. `tools/supply-chain/src/release-version.ts`, its CLI and its tests. The
+the `installers-<system>` artifact. `tools/supply-chain/src/release-version.ts`, its CLI and its tests, and
+`tools/supply-chain/test/release-workflow.test.ts` for what the release takes from CI. The
 decision is recorded in ADR 0011.
