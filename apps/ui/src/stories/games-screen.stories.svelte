@@ -39,7 +39,9 @@
 			result: RESULTS[id % 4]!,
 			...TIMES[id % 4]!,
 			playedOn: id % 9 === 8 ? null : new Date(Date.UTC(2026, 11, 20 - id)).toISOString().slice(0, 10),
-			moves: 12 + (id % 60)
+			moves: 12 + (id % 60),
+			mySide: id % 4 === 0 ? 'white' : id % 4 === 3 ? 'black' : null,
+			excluded: id === 2
 		};
 	}
 
@@ -54,6 +56,8 @@
 		};
 
 	const onimport = fn();
+	const onexclude = fn();
+	const ondelete = fn();
 	const windows = { small: { width: 960, height: 640 }, phone: { width: 393, height: 780 } };
 
 	const { Story } = defineMeta({
@@ -74,7 +78,7 @@
 
 {#snippet app({ width, height, read, importState = { kind: 'idle' } }: Args)}
 	<div style:width="{width}px" style:height="{height}px" class="bg-background">
-		<GamesScreen list={new GameList(read)} {importState} {onimport} />
+		<GamesScreen list={new GameList(read)} {importState} {onimport} {onexclude} {ondelete} />
 	</div>
 {/snippet}
 
@@ -85,7 +89,7 @@
 	template={app}
 	play={async ({ canvasElement }) => {
 		const rows = await loadedRows(canvasElement);
-		await expect(rows[0]).toHaveTextContent(/20 Dec 2026.*Anna Lindqvist.*Marek Dvorak.*1–0.*Blitz.*3\+2/);
+		await expect(rows[0]).toHaveTextContent(/20 Dec 2026.*You.*Marek Dvorak.*1–0.*Blitz.*3\+2/);
 		// Only what is in view is in the page.
 		await expect(rows.length).toBeLessThan(60);
 		await expect(canvasElement.querySelector('[role="table"]')).toHaveAttribute('aria-rowcount', '50001');
@@ -102,6 +106,35 @@
 		await waitFor(() => expect(header).toHaveAttribute('aria-sort', 'ascending'));
 		await waitFor(() => expect(viewport.scrollTop).toBe(0));
 		await loadedRows(canvasElement);
+	}}
+/>
+
+<!-- Verifies: FR-IMP-10, FR-DB-06 -->
+<Story
+	name="Actions for a game"
+	args={{ ...windows.small, read: library(300) } as Args}
+	template={app}
+	play={async ({ canvasElement }) => {
+		for (const action of [onexclude, ondelete]) action.mockClear();
+		const rows = await loadedRows(canvasElement);
+		// The player's own name is "You", with the name itself on hover.
+		await expect(within(rows[0]!).getByText('You')).toHaveAttribute('title', 'Anna Lindqvist');
+		await expect(rows[2]).toHaveTextContent('Left out of statistics');
+
+		const choose = async (row: number, name: string) => {
+			const button = within(rows[row]!).getByRole('button', { name: /^Actions for/ });
+			button.focus();
+			await userEvent.keyboard('{Enter}');
+			await userEvent.click(await screen.findByRole('menuitem', { name }));
+			await waitFor(() => expect(button).toHaveFocus());
+			await animationsSettled(document.body);
+		};
+		await choose(1, 'Leave out of statistics');
+		await expect(onexclude).toHaveBeenCalledWith(game(1), true);
+		await choose(2, 'Count in statistics');
+		await expect(onexclude).toHaveBeenCalledWith(game(2), false);
+		await choose(1, 'Delete');
+		await expect(ondelete).toHaveBeenCalledWith(game(1));
 	}}
 />
 
@@ -189,7 +222,7 @@
 		read: library(300),
 		importState: {
 			kind: 'importing',
-			offer: { names: ['club.pgn'], fileCount: 1, games: 1000, unreadable: [] },
+			offer: { names: ['club.pgn'], fileCount: 1, games: 1000, regulars: [], unreadable: [] },
 			totals: { read: 620, stored: 620, continued: 0, alreadyPresent: 0, variants: 0, broken: 0 }
 		}
 	} as Args}

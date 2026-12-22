@@ -108,12 +108,12 @@ fn damaged(why: &str) -> CoreError {
     CoreError::InvalidPgn(why.to_owned())
 }
 
-fn text_of(bytes: &[u8]) -> String {
+pub(crate) fn text_of(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
 /// A tag value without the backslashes before quotes and backslashes.
-fn unescape(value: &str) -> String {
+pub(crate) fn unescape(value: &str) -> String {
     let mut chars = value.chars().peekable();
     let mut plain = String::with_capacity(value.len());
     while let Some(c) = chars.next() {

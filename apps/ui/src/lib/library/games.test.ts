@@ -51,6 +51,22 @@ describe('GameList', () => {
 		expect(read).toHaveBeenCalledTimes(2);
 	});
 
+	it('keeps the games on screen while it reads them again', async () => {
+		const read = library(300);
+		const list = new GameList(read);
+		list.show(95, 105);
+		await vi.waitFor(() => expect(list.row(105)).toBeDefined());
+		const missing: number[] = [];
+		read.mockImplementation(async ({ offset }: GameQuery) => {
+			if (!list.row(95) || !list.row(105)) missing.push(offset);
+			return { total: 299, games: Array.from({ length: 100 }, (_, i) => game(offset + i + 1)) };
+		});
+		list.reload();
+		await vi.waitFor(() => expect(list.row(105)?.id).toBe(106));
+		expect(list.row(95)?.id).toBe(96);
+		expect(missing).toEqual([]);
+	});
+
 	it('is empty only when there is nothing to filter', async () => {
 		const read = vi.fn(async ({ player }: GameQuery) =>
 			player === '' ? { total: 1, games: [game(1)] } : { total: 0, games: [] }

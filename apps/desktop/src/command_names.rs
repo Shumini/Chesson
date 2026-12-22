@@ -18,4 +18,10 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "start_import",
     "cancel_import",
     "list_games",
+    "delete_game",
+    "restore_game",
+    "exclude_game",
+    "my_names",
+    "which_are_mine",
+    "mark_my_name",
 ];

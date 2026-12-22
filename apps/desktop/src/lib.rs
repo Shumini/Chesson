@@ -30,6 +30,12 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         library::start_import,
         library::cancel_import,
         library::list_games,
+        library::delete_game,
+        library::restore_game,
+        library::exclude_game,
+        library::my_names,
+        library::which_are_mine,
+        library::mark_my_name,
     ])
 }
 
