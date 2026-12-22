@@ -1,13 +1,14 @@
 // Checks the piece sets the board ships and the rules for drawing them (FR-UI-05, NFR-LEG-02).
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	DEFAULT_BOARD_THEME,
 	DEFAULT_PALETTE,
 	DEFAULT_PIECE_SET,
 	PIECE_PALETTES,
 	PIECE_SETS,
+	pieceDuration,
 	pieceImage,
 	squareTone,
 	type PieceRole
@@ -110,5 +111,32 @@ describe('squareTone', () => {
 		['d4', 'dark']
 	])('%s is %s', (square, tone) => {
 		expect(squareTone(square)).toBe(tone);
+	});
+});
+
+// Verifies: FR-UI-07
+describe('pieceDuration', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		vi.restoreAllMocks();
+	});
+
+	const withToken = (value: string) =>
+		vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: () => value }));
+	const element = {} as Element;
+
+	it.each([
+		['150ms', 150],
+		[' 150ms ', 150],
+		['0.2s', 200]
+	])('reads %j as %d ms', (value, ms) => {
+		withToken(value);
+		expect(pieceDuration(element)).toBe(ms);
+	});
+
+	it.each([[''], ['var(--missing)'], ['fast']])('falls back to 0 (no animation) for %j', (value) => {
+		withToken(value);
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		expect(pieceDuration(element)).toBe(0);
 	});
 });

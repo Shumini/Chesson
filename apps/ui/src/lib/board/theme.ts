@@ -61,11 +61,22 @@ interface PieceElement extends HTMLElement {
 	cgKey?: string;
 }
 
-function markTones(root: Element) {
-	for (const piece of root.querySelectorAll<PieceElement>('cg-board piece')) {
-		const tone = piece.cgKey ? squareTone(piece.cgKey) : undefined;
-		if (tone && piece.dataset['tone'] !== tone) piece.dataset['tone'] = tone;
+/** The selector for the pieces on chessground's board (not its drag ghost's twin in `cg-auto-pieces`). */
+export const BOARD_PIECES = 'cg-board piece';
+
+function markPiece(piece: PieceElement) {
+	const tone = piece.cgKey ? squareTone(piece.cgKey) : undefined;
+	if (tone && piece.dataset['tone'] !== tone) piece.dataset['tone'] = tone;
+}
+
+/** Marks `node` if it is a board piece, or every board piece inside it (a new or rebuilt board). */
+function markWithin(node: Node) {
+	if (!(node instanceof HTMLElement)) return;
+	if (node.tagName === 'PIECE') {
+		if (node.parentElement?.tagName === 'CG-BOARD') markPiece(node);
+		return;
 	}
+	for (const piece of node.querySelectorAll<PieceElement>(BOARD_PIECES)) markPiece(piece);
 }
 
 /**
@@ -73,11 +84,35 @@ function markTones(root: Element) {
  * piece stands on, so its cast shadow takes that square's tint (FR-UI-05). Chessground adds, reuses and
  * moves piece elements itself, and rebuilds its whole board when it is flipped, so this watches the root
  * (the element chessground was created on) for new boards, new pieces and moves (each move rewrites the
- * piece's transform). Returns a function that stops watching.
+ * piece's transform). Chessground rewrites a moving piece's style on every animation frame, so each
+ * change marks only the nodes it names, never the whole board (NFR-PERF-03). Returns a function that
+ * stops watching.
  */
 export function trackSquareTones(root: Element): () => void {
-	markTones(root);
-	const observer = new MutationObserver(() => markTones(root));
+	markWithin(root);
+	const observer = new MutationObserver((records) => {
+		for (const record of records) {
+			if (record.type === 'attributes') markWithin(record.target);
+			else for (const node of record.addedNodes) markWithin(node);
+		}
+	});
 	observer.observe(root, { childList: true, subtree: true, attributeFilter: ['style', 'class'] });
 	return () => observer.disconnect();
+}
+
+/**
+ * The piece-move duration in milliseconds from the `--duration-piece` motion token on `element`
+ * (FR-UI-07), or 0 when the token does not resolve (a page without app.css). Chessground turns animation
+ * off for any duration under 70 ms, so a missing token means no animation rather than a broken one; in
+ * development it also logs a warning.
+ */
+export function pieceDuration(element: Element): number {
+	const raw = getComputedStyle(element).getPropertyValue('--duration-piece').trim();
+	const match = /^(\d+(?:\.\d+)?)(ms|s)$/.exec(raw);
+	if (!match) {
+		if (import.meta.env.DEV)
+			console.warn(`Chessboard: --duration-piece is "${raw}", so pieces will not animate.`);
+		return 0;
+	}
+	return Number(match[1]) * (match[2] === 's' ? 1000 : 1);
 }

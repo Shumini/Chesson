@@ -23,6 +23,7 @@
 		DEFAULT_BOARD_THEME,
 		DEFAULT_PALETTE,
 		DEFAULT_PIECE_SET,
+		pieceDuration,
 		pieceImage,
 		trackSquareTones,
 		type BoardTheme,
@@ -142,7 +143,7 @@
 	// Chessground is created once on its element and only reconfigured afterwards.
 	const chessground: Attachment<HTMLElement> = (element) => {
 		// Pieces glide for the --duration-piece motion token (FR-UI-07).
-		const duration = Number.parseFloat(getComputedStyle(element).getPropertyValue('--duration-piece'));
+		const duration = pieceDuration(element);
 		const ground = untrack(() =>
 			Chessground(element, {
 				...positionConfig(),

@@ -6,6 +6,7 @@
 	import Chessboard from '#lib/board/Chessboard.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import {
+		BOARD_PIECES,
 		BOARD_THEME_NAMES,
 		BOARD_THEMES,
 		PALETTE_NAMES,
@@ -76,6 +77,26 @@
 			await expect(piece.dataset['tone']).toBe(squareTone(piece.cgKey!));
 		}
 		await expect(canvasElement.querySelectorAll('piece[data-tone="dark"]')).toHaveLength(16);
+
+		// A moved piece is re-marked on its own: the board is not searched again (NFR-PERF-03).
+		const knight = [
+			...canvasElement.querySelectorAll<HTMLElement & { cgKey?: string }>('cg-board piece')
+		].find((piece) => piece.cgKey === 'g1')!;
+		const searches = { count: 0 };
+		const querySelectorAll = Element.prototype.querySelectorAll;
+		Element.prototype.querySelectorAll = function (this: Element, selector: string) {
+			if (selector === BOARD_PIECES) searches.count += 1;
+			return querySelectorAll.call(this, selector);
+		} as typeof querySelectorAll;
+		try {
+			// As chessground does when it reuses a piece element for another square.
+			knight.cgKey = 'f3';
+			knight.style.transform = 'translate(1px, 1px)';
+			await waitFor(() => expect(knight.dataset['tone']).toBe('light'));
+			await expect(searches.count).toBe(0);
+		} finally {
+			Element.prototype.querySelectorAll = querySelectorAll;
+		}
 	}}
 >
 	<div class="w-lg">
