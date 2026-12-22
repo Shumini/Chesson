@@ -85,11 +85,16 @@ pub(crate) fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEven
         return;
     };
     match event {
-        DragDropEvent::Enter { .. } => tell(&library.page, ImportEvent::Dragging(true)),
+        // On macOS, dragged text and links come without a path.
+        DragDropEvent::Enter { paths, .. } if !paths.is_empty() => {
+            tell(&library.page, ImportEvent::Dragging(true));
+        }
         DragDropEvent::Leave => tell(&library.page, ImportEvent::Dragging(false)),
         DragDropEvent::Drop { paths, .. } => {
             tell(&library.page, ImportEvent::Dragging(false));
-            library.drop_files(paths.clone());
+            if !paths.is_empty() {
+                library.drop_files(paths.clone());
+            }
         }
         _ => {}
     }
@@ -285,10 +290,9 @@ impl From<&ImportState> for ImportStateDto {
 /// Sends the state of the import to the page, now and whenever it changes. Replaces the page that listened before.
 #[tauri::command]
 pub(crate) fn watch_import(library: State<'_, Library>, events: Channel<ImportEvent>) {
-    // Listens first, so that no change in between is lost. At worst, the page gets the same state twice.
+    // Listens first, so that no change in between is lost.
     *lock(&library.page) = Some(events);
-    let state = (&library.import.state()).into();
-    tell(&library.page, ImportEvent::State(state));
+    library.import.repeat();
 }
 
 /// Lets the player choose PGN files, or a folder with PGN files, and offers them for import.

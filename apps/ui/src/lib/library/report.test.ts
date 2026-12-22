@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ReportDto_Serialize as Report } from '#lib/bindings.ts';
-import { games, reportText, summary } from './report.ts';
+import { games, hasProblems, reportText, summary } from './report.ts';
 
 const report = (totals: Partial<Report['totals']>, rest: Partial<Report> = {}): Report => ({
 	end: { kind: 'finished' },
@@ -20,6 +20,13 @@ describe('import report', () => {
 			'Import cancelled. 1,000 games imported'
 		);
 		expect(games(1)).toBe('1 game');
+	});
+
+	it('has something to tell when anything was left out', () => {
+		expect(hasProblems(report({ stored: 5, alreadyPresent: 2 }))).toBe(false);
+		expect(hasProblems(report({ broken: 1 }))).toBe(true);
+		expect(hasProblems(report({}, { end: { kind: 'failed', reason: 'The disk is full.' } }))).toBe(true);
+		expect(hasProblems(report({}, { unreadable: [{ path: 'a', reason: 'b' }] }))).toBe(true);
 	});
 
 	it('lists every problem in the text to copy', () => {

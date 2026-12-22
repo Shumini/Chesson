@@ -30,6 +30,10 @@ export function summary({ end, totals }: Report): string {
 	}
 }
 
+/** Whether the player should read more than the summary. */
+export const hasProblems = ({ end, totals, unreadable }: Report): boolean =>
+	end.kind !== 'finished' || totals.broken + totals.variants + unreadable.length > 0;
+
 /** Where a broken game is, such as `club.pgn, game 12, line 340`. */
 export function place({ file, number, line }: BrokenGame): string {
 	return `${file ? `${file}, ` : ''}game ${number}, line ${line}`;

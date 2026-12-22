@@ -120,6 +120,7 @@ impl Store {
     /// Every connection is set up here.
     fn init(mut conn: Connection, path: Option<&Path>, steps: &[&str]) -> Result<Self, StoreError> {
         conn.busy_timeout(BUSY_TIMEOUT)?;
+        games::add_fold(&conn)?;
         // First, so that a file that isn't ours is refused before anything in it changes.
         migrate::migrate(&mut conn, path, steps)?;
         use_wal(&conn)?;

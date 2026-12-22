@@ -9,7 +9,8 @@ use chesson_core::{CoreError, ParsedGame, PgnGames, RawGame};
 use chesson_store::{Inserted, NewGame, Store, StoreError};
 
 use crate::{
-    BrokenGame, Cancel, End, MAX_LISTED, Report, Source, Totals, Unreadable, source::SourceReader,
+    BrokenGame, Cancel, Count, End, MAX_LISTED, Report, Source, Totals, Unreadable,
+    source::SourceReader,
 };
 
 /// A chunk is full at this many games or bytes. It is stored in one transaction and followed by a progress report.
@@ -18,17 +19,30 @@ const CHUNK_BYTES: usize = 16 * 1024 * 1024;
 
 /// Counts the games in the sources without checking them, for the preview before an import. Much faster than the
 /// import itself. Files that can't be read count up to the problem. `None` when cancelled.
-pub fn count_games(sources: &[Source], cancel: &Cancel) -> Option<u64> {
-    let mut count = 0;
+pub fn count_games(sources: &[Source], cancel: &Cancel) -> Option<Count> {
+    let mut count = Count::default();
     for source in sources {
-        if let Ok(reader) = SourceReader::open(source, cancel) {
-            count += PgnGames::new(reader).map_while(Result::ok).count() as u64;
-        }
+        let read = count_source(source, cancel, &mut count.games);
         if cancel.is_cancelled() {
             return None;
         }
+        // Reading from memory can't fail.
+        if let (Err(e), Source::File(path)) = (read, source) {
+            count.unreadable.push(Unreadable {
+                path: path.clone(),
+                reason: e.to_string(),
+            });
+        }
     }
     Some(count)
+}
+
+fn count_source(source: &Source, cancel: &Cancel, games: &mut u64) -> io::Result<()> {
+    for game in PgnGames::new(SourceReader::open(source, cancel)?) {
+        game?;
+        *games += 1;
+    }
+    Ok(())
 }
 
 /// Imports the games of all sources and says what became of them. Broken games and unreadable files never stop the

@@ -13,8 +13,11 @@
 
 	onMount(() => {
 		void imports.watch(({ report }) => {
-			const show = report.end.kind === 'failed' ? toast.error : toast.success;
+			const failed = report.end.kind === 'failed';
+			const show = failed ? toast.error : toast.success;
 			show(`${summary(report)}.`, {
+				// A failure stays until the player has seen it.
+				...(failed && { duration: Infinity }),
 				action: { label: 'Details', onClick: () => (imports.open = true) }
 			});
 		});

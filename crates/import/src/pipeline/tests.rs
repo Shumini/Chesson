@@ -76,7 +76,7 @@ fn files_folders_and_text_are_counted_and_imported() {
     let found = find_pgn_files(&[dir.path().to_owned()], &Cancel::default());
     let mut sources: Vec<_> = found.files.into_iter().map(Source::File).collect();
     sources.push(text(game("Pasted", "1. d4 *")));
-    assert_eq!(count_games(&sources, &Cancel::default()), Some(5));
+    assert_eq!(count_games(&sources, &Cancel::default()).unwrap().games, 5);
 
     let mut store = Store::open_in_memory().unwrap();
     let report = run(&mut store, &sources);
@@ -106,7 +106,7 @@ fn an_unreadable_file_does_not_stop_the_others() {
     let dir = tempfile::tempdir().unwrap();
     let gone = dir.path().join("gone.pgn");
     let sources = [Source::File(gone.clone()), text(many_games(2, 100))];
-    assert_eq!(count_games(&sources, &Cancel::default()), Some(2));
+    assert_eq!(count_games(&sources, &Cancel::default()).unwrap().games, 2);
     let report = run(&mut Store::open_in_memory().unwrap(), &sources);
     assert!(matches!(report.end, End::Finished));
     assert_eq!(report.totals.stored, 2);

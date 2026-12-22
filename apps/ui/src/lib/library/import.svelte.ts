@@ -7,6 +7,7 @@ import {
 	type ImportEvent_Serialize as ImportEvent,
 	type ImportStateDto_Serialize as ImportState
 } from '#lib/bindings.ts';
+import { hasProblems } from './report.ts';
 
 /** The message of an error that a command threw. */
 export function messageOf(e: unknown): string {
@@ -51,9 +52,9 @@ class Imports {
 		);
 	}
 
-	/** Opens the window to choose games, or shows the import that is running. */
+	/** Opens the window: to choose games, or on the import that is running or has ended with something to tell. */
 	begin = () => {
-		if (this.state.kind === 'done') void this.cancel();
+		if (this.state.kind === 'done' && !hasProblems(this.state.report)) void this.cancel();
 		this.open = true;
 	};
 

@@ -85,6 +85,12 @@ impl Session {
         self.lock().state.clone()
     }
 
+    /// Tells the state again, in order with the changes, for a listener that has just come.
+    pub fn repeat(&self) {
+        let current = self.lock();
+        (self.0.on_change)(&current.state);
+    }
+
     /// Offers the PGN files in these files and folders for import, in place of an earlier offer, and counts their
     /// games.
     ///
@@ -121,18 +127,19 @@ impl Session {
 
         let session = self.clone();
         thread::spawn(move || {
-            let (files, unreadable, mut sources) = find(&cancel);
+            let (files, mut unreadable, mut sources) = find(&cancel);
             sources.extend(files.iter().cloned().map(Source::File));
-            let Some(games) = count_games(&sources, &cancel) else {
+            let Some(count) = count_games(&sources, &cancel) else {
                 return;
             };
+            unreadable.extend(count.unreadable);
             let mut current = session.lock();
             // It may have been cancelled, or replaced by another offer, since the count ended.
             if !cancel.is_cancelled() {
                 current.sources = sources;
                 let offer = Offer {
                     files: files.into(),
-                    games,
+                    games: count.games,
                     unreadable: unreadable.into(),
                 };
                 session.change(&mut current, State::Ready(offer));
@@ -177,9 +184,10 @@ impl Session {
                     unreadable: Vec::new(),
                 },
             };
-            report
-                .unreadable
-                .splice(..0, offer.unreadable.iter().cloned());
+            // Most of these the import has just met again.
+            let mut unreadable = offer.unreadable.to_vec();
+            unreadable.retain(|known| report.unreadable.iter().all(|met| met.path != known.path));
+            report.unreadable.splice(..0, unreadable);
             session.change(&mut session.lock(), State::Done(offer, Arc::new(report)));
         });
         Ok(())
@@ -268,6 +276,31 @@ mod tests {
             session.start(Store::open_in_memory),
             Err(Refused::NothingToImport)
         );
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_named_with_the_count_and_once_in_the_report() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.pgn");
+        fs::write(&file, "1. e4 *\n").unwrap();
+        let (session, states) = session();
+        // A folder is found by name, but it doesn't open as a file.
+        let unreadable = dir.path().to_owned();
+        let files = vec![unreadable.clone(), file];
+        session
+            .offer(move |_| (files, Vec::new(), Vec::new()))
+            .unwrap();
+        let State::Ready(offer) = settled(&states) else {
+            panic!("{session:?}")
+        };
+        assert_eq!((offer.games, offer.unreadable.len()), (1, 1));
+        assert_eq!(offer.unreadable[0].path, unreadable);
+
+        session.start(Store::open_in_memory).unwrap();
+        let State::Done(_, report) = settled(&states) else {
+            panic!("{session:?}")
+        };
+        assert_eq!((report.totals.stored, report.unreadable.len()), (1, 1));
     }
 
     #[test]

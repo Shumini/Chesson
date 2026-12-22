@@ -104,3 +104,42 @@ fn a_window_of_the_list_is_read() {
     assert_eq!(page.games[0].speed, Some(Speed::Bullet));
     assert_eq!(page.games[0].time_control.as_deref(), Some("60"));
 }
+
+#[test]
+fn players_are_found_and_sorted_in_any_script_and_case() {
+    let mut store = Store::open_in_memory().unwrap();
+    let names = ["Åsa Öberg", "иванов", "Иванова", "100%_a", "zoe"];
+    for name in names {
+        let pgn = format!("[White \"{name}\"]\n\n1. e4 *\n");
+        let parsed = PgnGames::new(pgn.as_bytes())
+            .next()
+            .unwrap()
+            .unwrap()
+            .parse()
+            .unwrap();
+        let game = NewGame {
+            source: "pgn",
+            pgn: &pgn,
+            parsed: &parsed,
+        };
+        store.insert_games(&[game]).unwrap();
+    }
+    let found = |player: &str| -> Vec<String> {
+        let query = GameQuery {
+            player: player.into(),
+            sort: GameSort::White,
+            ascending: true,
+            limit: 10,
+            ..GameQuery::default()
+        };
+        let games = store.games(&query).unwrap().games;
+        games.into_iter().map(|game| game.white).collect()
+    };
+    assert_eq!(found("åsa ö"), ["Åsa Öberg"]);
+    assert_eq!(found("ИВАНОВ"), ["иванов", "Иванова"]);
+    assert_eq!(found("%_"), ["100%_a"]);
+    assert_eq!(
+        found(""),
+        ["100%_a", "zoe", "Åsa Öberg", "иванов", "Иванова"]
+    );
+}

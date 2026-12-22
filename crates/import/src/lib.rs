@@ -88,6 +88,15 @@ pub struct Unreadable {
     pub reason: String,
 }
 
+/// What there is to import, before the games are checked.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Count {
+    /// How many games there are.
+    pub games: u64,
+    /// Files that could not be read, or not to their end.
+    pub unreadable: Vec<Unreadable>,
+}
+
 /// How an import ended. The games counted in [`Report::totals`] are in the library in every case.
 #[derive(Debug)]
 pub enum End {

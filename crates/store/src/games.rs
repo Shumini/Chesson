@@ -1,7 +1,7 @@
 //! The games list: filtering, sorting and reading a window of rows.
 
 use chesson_core::Speed;
-use rusqlite::{ToSql, params_from_iter};
+use rusqlite::{Connection, ToSql, functions::FunctionFlags, params_from_iter};
 use serde::Serialize;
 
 use crate::{Store, StoreError};
@@ -89,10 +89,9 @@ impl Store {
         let mut filters = vec!["1"];
         let mut values: Vec<&dyn ToSql> = Vec::new();
         let player = query.player.trim();
-        let pattern = format!("%{}%", escape_like(player));
         if !player.is_empty() {
-            filters.push("(white LIKE ? ESCAPE '\\' OR black LIKE ? ESCAPE '\\')");
-            values.extend([&pattern as &dyn ToSql, &pattern]);
+            filters.push("(instr(fold(white), fold(?)) OR instr(fold(black), fold(?)))");
+            values.extend([&player as &dyn ToSql, &player]);
         }
         let speed = query.speed.map(Speed::as_str);
         if speed.is_some() {
@@ -114,8 +113,8 @@ impl Store {
             GameSort::Date => {
                 format!("played_on {direction} NULLS LAST, started_at {direction} NULLS LAST")
             }
-            GameSort::White => format!("white = '?', white COLLATE NOCASE {direction}"),
-            GameSort::Black => format!("black = '?', black COLLATE NOCASE {direction}"),
+            GameSort::White => format!("white = '?', fold(white) {direction}"),
+            GameSort::Black => format!("black = '?', fold(black) {direction}"),
             GameSort::Result => format!("result = '*', result {direction}"),
             GameSort::Speed => format!(
                 "CASE speed WHEN 'bullet' THEN 1 WHEN 'blitz' THEN 2 WHEN 'rapid' THEN 3
@@ -150,17 +149,15 @@ impl Store {
     }
 }
 
-/// Makes the signs that `LIKE` treats specially stand for themselves.
-fn escape_like(text: &str) -> String {
-    let mut escaped = String::with_capacity(text.len());
-    for c in text.chars() {
-        if matches!(c, '%' | '_' | '\\') {
-            escaped.push('\\');
-        }
-        escaped.push(c);
-    }
-    escaped
+/// Adds the SQL function `fold`, which writes a name in lower case for searching and sorting. SQLite's own `lower`,
+/// `LIKE` and `NOCASE` do that for A to Z only.
+pub(crate) fn add_fold(conn: &Connection) -> rusqlite::Result<()> {
+    conn.create_scalar_function(
+        "fold",
+        1,
+        FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+        |context| Ok(context.get_raw(0).as_str()?.to_lowercase()),
+    )
 }
-
 #[cfg(test)]
 mod tests;
