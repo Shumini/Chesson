@@ -28,7 +28,9 @@ blue. The project owner chose the close-up over the whole piece on 22 December 2
 - **`icon.icns`** for macOS 13.3 to 15. The picture has its own round corners and the margin of Apple's older template.
 - **PNG and ICO** for Windows and Linux. Round corners, no margin.
 - **iOS** full squares, and **Android** layers with a one-colour version for themed icons. On Android the neck runs on
-  below the visible part, because launchers move the layers.
+  below the visible part, because launchers move the layers. `tauri icon` writes these files, but a newly generated phone
+  project starts with Tauri's own icon, so `mobile.yml` copies them in until the projects are committed
+  ([#7](https://github.com/Shumini/Chesson/issues/7)).
 
 ## Edge cases
 
