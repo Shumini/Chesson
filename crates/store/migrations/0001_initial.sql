@@ -13,6 +13,7 @@ CREATE TABLE games (
     black_elo    INTEGER,
     result       TEXT    NOT NULL DEFAULT '*',
     time_control TEXT,
+    speed        TEXT,                        -- 'bullet', 'blitz', 'rapid', 'classical' or 'daily', when known
     played_on    TEXT,                        -- ISO date when known
     started_at   TEXT,                        -- UTC start time when known, 'YYYY-MM-DDTHH:MM:SSZ'
     eco          TEXT,

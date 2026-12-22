@@ -66,15 +66,15 @@ fn difference(before: u64, now: u64) -> Option<u64> {
 
 /// One stage of a PGN `TimeControl` tag.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Stage {
+pub(crate) struct Stage {
     /// How many moves it lasts, or `None` for the rest of the game.
-    moves: Option<usize>,
-    base_ms: u64,
-    increment_ms: u64,
+    pub(crate) moves: Option<usize>,
+    pub(crate) base_ms: u64,
+    pub(crate) increment_ms: u64,
 }
 
 /// Reads `300`, `180+2`, `40/7200:3600` or `1/259200`.
-fn parse_stages(tag: &str) -> Option<Vec<Stage>> {
+pub(crate) fn parse_stages(tag: &str) -> Option<Vec<Stage>> {
     // A year is more than any time control, and keeps the sums far from overflow.
     let ms = |seconds: &str| {
         let seconds: u32 = seconds.parse().ok()?;

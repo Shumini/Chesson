@@ -1,0 +1,194 @@
+<!-- The import window (UF-02) in each of its states. -->
+<script module lang="ts">
+	import { defineMeta } from '@storybook/sveltekit';
+	import { expect, fn, screen, userEvent, within } from 'storybook/test';
+	import type {
+		ImportStateDto_Serialize as ImportState,
+		OfferDto as Offer,
+		ReportDto_Serialize as Report
+	} from '#lib/bindings.ts';
+	import ImportDialog from '#lib/library/ImportDialog.svelte';
+	import { animationsSettled } from './helpers.ts';
+
+	interface Args {
+		state: ImportState;
+		error?: string;
+	}
+
+	const actions = {
+		onchoose: fn(),
+		onpaste: fn(),
+		onstart: fn(),
+		oncancel: fn(),
+		onclose: fn()
+	};
+
+	const offer: Offer = {
+		names: ['club-2025.pgn', 'league.pgn'],
+		fileCount: 2,
+		games: 12_000,
+		unreadable: []
+	};
+	const totals = { read: 4500, stored: 4440, continued: 0, alreadyPresent: 45, variants: 3, broken: 12 };
+	const report: Report = {
+		end: { kind: 'finished' },
+		totals: { read: 12_000, stored: 11_940, continued: 0, alreadyPresent: 45, variants: 3, broken: 12 },
+		broken: Array.from({ length: 12 }, (_, i) => ({
+			file: 'league.pgn',
+			number: i * 7 + 3,
+			line: i * 140 + 31,
+			reason: 'Illegal move Rxe8 in position rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2'
+		})),
+		unreadable: []
+	};
+	const done = (changes: Partial<Report>): ImportState => ({
+		kind: 'done',
+		offer,
+		report: { ...report, ...changes }
+	});
+
+	const { Story } = defineMeta({ title: 'Library/Import window' });
+
+	async function openDialog(name: string) {
+		for (const action of Object.values(actions)) action.mockClear();
+		const dialog = await screen.findByRole('dialog', { name });
+		await animationsSettled(document.body);
+		return within(dialog);
+	}
+</script>
+
+{#snippet dialog({ state, error }: Args)}
+	<ImportDialog open {state} {error} {...actions} />
+{/snippet}
+
+<!-- Verifies: FR-IMP-06 -->
+<Story
+	name="Choose"
+	args={{ state: { kind: 'idle' } } as Args}
+	template={dialog}
+	play={async () => {
+		const view = await openDialog('Import games');
+		await userEvent.click(view.getByRole('button', { name: 'Choose files' }));
+		await userEvent.click(view.getByRole('button', { name: 'Choose a folder' }));
+		await expect(actions.onchoose.mock.calls).toEqual([[false], [true]]);
+		const use = view.getByRole('button', { name: 'Use this text' });
+		await expect(use).toBeDisabled();
+		await userEvent.type(view.getByRole('textbox', { name: 'Or paste games' }), '1. e4 e5 *');
+		await userEvent.click(use);
+		await expect(actions.onpaste).toHaveBeenCalledWith('1. e4 e5 *');
+	}}
+/>
+
+<Story
+	name="Refused"
+	args={{
+		state: { kind: 'idle' },
+		error: 'An import is already running. Wait for it to finish, or cancel it first.'
+	} as Args}
+	template={dialog}
+	play={async () => {
+		const view = await openDialog('Import games');
+		await expect(view.getByRole('alert')).toHaveTextContent('An import is already running.');
+	}}
+/>
+
+<Story
+	name="Counting"
+	args={{ state: { kind: 'counting' } } as Args}
+	template={dialog}
+	play={async () => {
+		const view = await openDialog('Import games');
+		await userEvent.click(view.getByRole('button', { name: 'Cancel' }));
+		await expect(actions.oncancel).toHaveBeenCalledOnce();
+	}}
+/>
+
+<!-- Verifies: FR-IMP-06 -->
+<Story
+	name="Counted"
+	args={{ state: { kind: 'ready', offer } } as Args}
+	template={dialog}
+	play={async () => {
+		const view = await openDialog('Import games');
+		await expect(view.getByRole('status')).toHaveTextContent('12,000 games');
+		await expect(actions.onstart).not.toHaveBeenCalled();
+		await expect(view.getByRole('button', { name: 'Import 12,000 games' })).toHaveFocus();
+		await userEvent.keyboard('{Enter}');
+		await expect(actions.onstart).toHaveBeenCalledOnce();
+	}}
+/>
+
+<Story
+	name="Nothing found"
+	args={{
+		state: {
+			kind: 'ready',
+			offer: {
+				names: [],
+				fileCount: 0,
+				games: 0,
+				unreadable: [{ path: '/games/old/locked.pgn', reason: 'Permission denied' }]
+			}
+		}
+	} as Args}
+	template={dialog}
+	play={async () => {
+		const view = await openDialog('Import games');
+		await expect(view.getByRole('status')).toHaveTextContent('No games found');
+		await expect(view.getByText('/games/old/locked.pgn')).toBeVisible();
+		await expect(view.queryByRole('button', { name: /^Import/ })).toBeNull();
+	}}
+/>
+
+<Story
+	name="Importing"
+	args={{ state: { kind: 'importing', offer, totals } } as Args}
+	template={dialog}
+	play={async () => {
+		const view = await openDialog('Importing games');
+		await expect(view.getByRole('progressbar')).toHaveAttribute('value', '4500');
+		await userEvent.click(view.getByRole('button', { name: 'Continue in the background' }));
+		await expect(actions.onclose).toHaveBeenCalledOnce();
+		await expect(actions.oncancel).not.toHaveBeenCalled();
+	}}
+/>
+
+<!-- Verifies: FR-IMP-07 -->
+<Story
+	name="Finished with problems"
+	args={{ state: done({}) } as Args}
+	template={dialog}
+	play={async () => {
+		const view = await openDialog('Import finished');
+		await expect(
+			view.getByText('11,940 games imported, 45 already in your library, 15 skipped.')
+		).toBeVisible();
+		await expect(view.getByText('3 games of a chess variant were skipped.', { exact: false })).toBeVisible();
+		await expect(view.getByText('league.pgn, game 3, line 31')).toBeVisible();
+		const dialog = screen.getByRole('dialog');
+		await expect(dialog.scrollWidth).toBe(dialog.clientWidth);
+		await expect(view.getByRole('button', { name: 'Copy report' })).toBeVisible();
+	}}
+/>
+
+<Story
+	name="Finished"
+	args={{ state: done({ totals: { ...totals, variants: 0, broken: 0 }, broken: [] }) } as Args}
+	template={dialog}
+	play={async () => {
+		const view = await openDialog('Import finished');
+		await expect(view.queryByRole('button', { name: 'Copy report' })).toBeNull();
+	}}
+/>
+
+<Story
+	name="Disk full"
+	args={{
+		state: done({ end: { kind: 'failed', reason: 'The disk is full. Free some space and try again.' } })
+	} as Args}
+	template={dialog}
+	play={async () => {
+		const view = await openDialog('Import stopped');
+		await expect(view.getByRole('alert')).toHaveTextContent('The disk is full.');
+	}}
+/>

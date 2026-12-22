@@ -1,0 +1,201 @@
+<!-- The games of the Review screen, read from a library that the story makes up. -->
+<script module lang="ts">
+	import { defineMeta } from '@storybook/sveltekit';
+	import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
+	import type {
+		GameDto_Serialize as Game,
+		GamePageDto_Serialize as GamePage,
+		GameQueryDto_Serialize as GameQuery,
+		ImportStateDto_Serialize as ImportState
+	} from '#lib/bindings.ts';
+	import { GameList } from '#lib/library/games.svelte.ts';
+	import GamesScreen from '#lib/library/GamesScreen.svelte';
+	import { animationsSettled } from './helpers.ts';
+
+	interface Args {
+		width: number;
+		height: number;
+		read: (query: GameQuery) => Promise<GamePage>;
+		importState?: ImportState;
+	}
+
+	const PLAYERS = ['Anna Lindqvist', 'Marek Dvorak', 'van der Berg, Willem-Alexander Johannes', '?'];
+	const RESULTS = ['1-0', '0-1', '1/2-1/2', '*'];
+	const TIMES = [
+		{ speed: 'blitz', timeControl: '180+2' },
+		{ speed: 'classical', timeControl: '40/7200:3600' },
+		{ speed: 'daily', timeControl: '1/86400' },
+		{ speed: null, timeControl: null }
+	] as const;
+
+	function game(id: number): Game {
+		return {
+			id,
+			source: 'pgn',
+			white: PLAYERS[id % 4]!,
+			black: PLAYERS[(id + 1) % 4]!,
+			whiteElo: id % 3 === 0 ? null : 1500 + (id % 400),
+			blackElo: 1480 + (id % 300),
+			result: RESULTS[id % 4]!,
+			...TIMES[id % 4]!,
+			playedOn: id % 9 === 8 ? null : new Date(Date.UTC(2026, 11, 20 - id)).toISOString().slice(0, 10),
+			moves: 12 + (id % 60)
+		};
+	}
+
+	/** A library of this many games. A player filter matches nothing. */
+	const library =
+		(total: number) =>
+		async ({ player, ascending, offset, limit }: GameQuery): Promise<GamePage> => {
+			if (player !== '') return { total: 0, games: [] };
+			const length = Math.max(0, Math.min(limit, total - offset));
+			const row = (i: number) => (ascending ? total - 1 - offset - i : offset + i);
+			return { total, games: Array.from({ length }, (_, i) => game(row(i))) };
+		};
+
+	const onimport = fn();
+	const windows = { small: { width: 960, height: 640 }, phone: { width: 393, height: 780 } };
+
+	const { Story } = defineMeta({
+		title: 'Library/Games',
+		parameters: { layout: 'fullscreen' }
+	});
+
+	/** The rows after the header, once their games have been read. */
+	async function loadedRows(canvasElement: HTMLElement): Promise<HTMLElement[]> {
+		const table = await within(canvasElement).findByRole('table', { name: 'Games' });
+		await waitFor(() => {
+			void expect(within(table).queryByText('Loading')).toBeNull();
+			void expect(within(table).getAllByRole('row').length).toBeGreaterThan(1);
+		});
+		return within(table).getAllByRole('row').slice(1);
+	}
+</script>
+
+{#snippet app({ width, height, read, importState = { kind: 'idle' } }: Args)}
+	<div style:width="{width}px" style:height="{height}px" class="bg-background">
+		<GamesScreen list={new GameList(read)} {importState} {onimport} />
+	</div>
+{/snippet}
+
+<!-- Verifies: FR-DB-01 -->
+<Story
+	name="Large library"
+	args={{ ...windows.small, read: library(50_000) } as Args}
+	template={app}
+	play={async ({ canvasElement }) => {
+		const rows = await loadedRows(canvasElement);
+		await expect(rows[0]).toHaveTextContent(/20 Dec 2026.*Anna Lindqvist.*Marek Dvorak.*1–0.*Blitz.*3\+2/);
+		// Only what is in view is in the page.
+		await expect(rows.length).toBeLessThan(60);
+		await expect(canvasElement.querySelector('[role="table"]')).toHaveAttribute('aria-rowcount', '50001');
+
+		const viewport = within(canvasElement).getByRole('region', { name: 'Games list' });
+		viewport.scrollTop = viewport.scrollHeight;
+		await waitFor(async () =>
+			expect((await loadedRows(canvasElement)).at(-1)).toHaveAttribute('aria-rowindex', '50001')
+		);
+
+		// Another order starts at the top.
+		const header = within(canvasElement).getByRole('columnheader', { name: 'White' });
+		await userEvent.click(within(header).getByRole('button'));
+		await waitFor(() => expect(header).toHaveAttribute('aria-sort', 'ascending'));
+		await waitFor(() => expect(viewport.scrollTop).toBe(0));
+		await loadedRows(canvasElement);
+	}}
+/>
+
+<Story
+	name="Phone"
+	args={{ ...windows.phone, read: library(300) } as Args}
+	template={app}
+	play={async ({ canvasElement }) => {
+		await loadedRows(canvasElement);
+		const viewport = within(canvasElement).getByRole('region', { name: 'Games list' });
+		await expect(viewport.scrollWidth).toBe(viewport.clientWidth);
+		await expect(within(canvasElement).queryByRole('columnheader', { name: 'Source' })).toBeNull();
+	}}
+/>
+
+<!-- Verifies: FR-DB-01 -->
+<Story
+	name="Filter by time control"
+	args={{ ...windows.small, read: library(300) } as Args}
+	template={app}
+	play={async ({ canvasElement }) => {
+		await loadedRows(canvasElement);
+		await userEvent.click(within(canvasElement).getByRole('button', { name: /Time control/ }));
+		await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Rapid' }));
+		await animationsSettled(document.body);
+		await expect(
+			await within(canvasElement).findByRole('button', { name: 'Time control: Rapid' })
+		).toBeVisible();
+	}}
+/>
+
+<Story
+	name="Filtered to nothing"
+	args={{ ...windows.small, read: library(300) } as Args}
+	template={app}
+	play={async ({ canvasElement }) => {
+		await loadedRows(canvasElement);
+		const player = within(canvasElement).getByRole('searchbox', { name: 'Player' });
+		await userEvent.type(player, 'nobody');
+		await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Clear filters' }));
+		await loadedRows(canvasElement);
+		await expect(player).toHaveValue('');
+		await userEvent.type(player, 'nobody');
+		await expect(await within(canvasElement).findByText('No games match these filters.')).toBeVisible();
+	}}
+/>
+
+<!-- Verifies: FR-APP-06 -->
+<Story
+	name="Empty"
+	args={{ ...windows.small, read: library(0) } as Args}
+	template={app}
+	play={async ({ canvasElement }) => {
+		onimport.mockClear();
+		await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Import games' }));
+		await expect(onimport).toHaveBeenCalledOnce();
+	}}
+/>
+
+<Story
+	name="Loading"
+	args={{ ...windows.small, read: () => new Promise(() => {}) } as Args}
+	template={app}
+	play={({ canvasElement }) =>
+		expect(within(canvasElement).getByRole('status')).toHaveTextContent('Loading your games')}
+/>
+
+<Story
+	name="Error"
+	args={{
+		...windows.small,
+		read: () => Promise.reject({ kind: 'library', message: 'The library file is damaged.' })
+	} as Args}
+	template={app}
+	play={async ({ canvasElement }) => {
+		await expect(await within(canvasElement).findByText('The library file is damaged.')).toBeVisible();
+		await expect(within(canvasElement).getByRole('button', { name: 'Try again' })).toBeVisible();
+	}}
+/>
+
+<Story
+	name="While importing"
+	args={{
+		...windows.small,
+		read: library(300),
+		importState: {
+			kind: 'importing',
+			offer: { names: ['club.pgn'], fileCount: 1, games: 1000, unreadable: [] },
+			totals: { read: 620, stored: 620, continued: 0, alreadyPresent: 0, variants: 0, broken: 0 }
+		}
+	} as Args}
+	template={app}
+	play={async ({ canvasElement }) => {
+		await loadedRows(canvasElement);
+		await expect(within(canvasElement).getByRole('button', { name: 'Importing, 62%' })).toBeVisible();
+	}}
+/>

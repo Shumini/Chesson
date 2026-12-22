@@ -7,6 +7,7 @@
 
 mod find;
 mod pipeline;
+mod session;
 mod source;
 
 use std::{
@@ -21,6 +22,7 @@ use chesson_store::StoreError;
 
 pub use find::{Found, find_pgn_files};
 pub use pipeline::{count_games, import};
+pub use session::{Offer, Refused, Session, State};
 
 /// Something to read games from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -84,6 +86,15 @@ pub struct Unreadable {
     pub path: PathBuf,
     /// What the system says.
     pub reason: String,
+}
+
+/// What there is to import, before the games are checked.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Count {
+    /// How many games there are.
+    pub games: u64,
+    /// Files that could not be read, or not to their end.
+    pub unreadable: Vec<Unreadable>,
 }
 
 /// How an import ended. The games counted in [`Report::totals`] are in the library in every case.

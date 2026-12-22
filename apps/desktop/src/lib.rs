@@ -9,6 +9,7 @@ mod command_grants;
 mod commands;
 #[cfg(all(feature = "devtools", debug_assertions))]
 mod devtools;
+mod library;
 
 use tauri_specta::{Builder, collect_commands};
 
@@ -23,6 +24,12 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         commands::legal_moves,
         commands::play_move,
         commands::preview_pgn,
+        library::watch_import,
+        library::choose_import_files::<R>,
+        library::offer_import_text,
+        library::start_import,
+        library::cancel_import,
+        library::list_games,
     ])
 }
 
@@ -45,7 +52,9 @@ pub mod entry {
     #[cfg_attr(mobile, tauri::mobile_entry_point)]
     pub fn run() {
         let builder = super::specta_builder();
-        let tauri_builder = tauri::Builder::default();
+        let tauri_builder = tauri::Builder::default()
+            .plugin(tauri_plugin_dialog::init())
+            .on_window_event(super::library::on_window_event);
         #[cfg(all(feature = "devtools", debug_assertions))]
         let tauri_builder = tauri_builder.plugin(super::devtools::plugin());
         #[allow(clippy::expect_used)]
@@ -53,6 +62,7 @@ pub mod entry {
             .invoke_handler(builder.invoke_handler())
             .setup(move |app| {
                 builder.mount_events(app)?;
+                super::library::set_up(app)?;
                 #[cfg(all(feature = "devtools", debug_assertions))]
                 super::devtools::grant_permissions(app)?;
                 Ok(())

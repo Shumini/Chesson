@@ -1,12 +1,11 @@
 <script lang="ts">
-	import EmptyScreen from '#lib/shell/EmptyScreen.svelte';
+	import { gameList } from '#lib/library/games.svelte.ts';
+	import GamesScreen from '#lib/library/GamesScreen.svelte';
+	import { imports } from '#lib/library/import.svelte.ts';
 </script>
 
 <svelte:head>
 	<title>Review · Chesson</title>
 </svelte:head>
 
-<EmptyScreen
-	title="Review"
-	text="Your games will be here once you can import them. That is the next part of Chesson."
-/>
+<GamesScreen list={gameList} importState={imports.state} onimport={imports.begin} />

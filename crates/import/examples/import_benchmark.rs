@@ -35,7 +35,7 @@ fn main() {
         .collect();
 
     let started = Instant::now();
-    let games = count_games(&sources, &Cancel::default()).unwrap();
+    let games = count_games(&sources, &Cancel::default()).unwrap().games;
     println!("counted {games} games in {:.1?}", started.elapsed());
 
     let mut store = Store::open(dir.path().join("profile.sqlite")).unwrap();

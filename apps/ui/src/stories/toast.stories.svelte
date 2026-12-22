@@ -28,6 +28,9 @@
 		await userEvent.click(within(canvasElement).getByRole('button', { name: 'Show toasts' }));
 		await waitFor(() => expect(screen.getByText('Import failed')).toBeVisible());
 		await expect(screen.getByText('Game imported')).toBeVisible();
+		// No wider than the narrowest panel beside a board, so that it leaves the board free.
+		const panel = window.innerHeight < 480 ? 240 : 320;
+		await expect(screen.getByText('Game imported').closest('li')!.offsetWidth).toBeLessThanOrEqual(panel);
 		await animationsSettled(document.body);
 	}}
 	asChild

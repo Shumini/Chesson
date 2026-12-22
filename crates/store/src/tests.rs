@@ -27,6 +27,29 @@ fn insert_new(store: &mut Store, pgn: &str) -> i64 {
     }
 }
 
+#[test]
+fn a_full_disk_is_named_and_stores_nothing() {
+    let mut store = Store::open_in_memory().unwrap();
+    // SQLite reports this limit the way it reports a full disk.
+    store.conn.pragma_update(None, "max_page_count", 1).unwrap();
+    let pgn = format!("1. e4 {{{}}} *", "x".repeat(100_000));
+    let parsed = parse(&pgn);
+    let game = NewGame {
+        source: "pgn",
+        pgn: &pgn,
+        parsed: &parsed,
+    };
+    assert!(matches!(
+        store.insert_games(&[game]),
+        Err(StoreError::DiskFull)
+    ));
+    let count: i64 = store
+        .conn
+        .query_row("SELECT count(*) FROM games", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(count, 0);
+}
+
 /// An empty folder that is removed again at the end of the test.
 struct TempDir(PathBuf);
 
@@ -51,7 +74,7 @@ const PGN: &str = "[White \"Alice\"]\n[Black \"Bob\"]\n[WhiteElo \"1500\"]\n[Dat
 fn games_are_listed_with_their_tags() {
     let mut store = Store::open_in_memory().unwrap();
     let id = insert_new(&mut store, PGN);
-    let games = store.recent_games(10).unwrap();
+    let games = store.games(&all(10)).unwrap().games;
     assert_eq!(games.len(), 1);
     assert_eq!(games[0].id, id);
     assert_eq!(games[0].white_elo, Some(1500));
@@ -131,7 +154,7 @@ fn the_same_500_games_from_a_site_and_from_a_file_are_stored_once() {
             Inserted::AlreadyPresent(_)
         ));
     }
-    assert_eq!(store.recent_games(1000).unwrap().len(), 500);
+    assert_eq!(store.games(&all(1000)).unwrap().games.len(), 500);
 }
 
 // Verifies: FR-IMP-08
@@ -240,7 +263,7 @@ fn an_unfinished_game_is_continued() {
         insert(&mut store, &game("1. e4 e5 *")),
         Inserted::AlreadyPresent(id)
     );
-    let games = store.recent_games(10).unwrap();
+    let games = store.games(&all(10)).unwrap().games;
     assert_eq!(games.len(), 1);
     assert_eq!((games[0].ply_count, games[0].result.as_str()), (3, "1-0"));
     assert_eq!(store.clocks(id).unwrap(), [None, None, Some(60_000)]);
@@ -256,7 +279,7 @@ fn a_continued_game_and_its_finished_copy_become_one() {
     let from_file = insert_new(&mut store, finished);
     let again = insert(&mut store, &format!("{site}\n{finished}"));
     assert_eq!(again, Inserted::AlreadyPresent(from_file));
-    assert_eq!(store.recent_games(10).unwrap().len(), 1);
+    assert_eq!(store.games(&all(10)).unwrap().games.len(), 1);
     // It took over the id.
     let again = insert(&mut store, &format!("{site}\n1. e4 e5 *"));
     assert_eq!(again, Inserted::AlreadyPresent(from_file));
@@ -272,7 +295,7 @@ fn a_barer_copy_that_ends_a_game_erases_nothing() {
     );
     let ended = insert(&mut store, "[White \"A\"]\n\n1. e4 e5 1-0");
     assert_eq!(ended, Inserted::Continued(id));
-    let game = store.recent_games(1).unwrap().remove(0);
+    let game = store.games(&all(1)).unwrap().games.remove(0);
     assert_eq!((game.result.as_str(), game.white_elo), ("1-0", Some(1500)));
     assert_eq!(store.clocks(id).unwrap(), [Some(59_000), None]);
     let (pgn, time_control): (String, String) = store
@@ -295,7 +318,7 @@ fn dates_and_names_are_the_same_however_programs_write_them() {
         "[White \"?\"]\n[Date \"2026.01.05\"]\n\n1. e4 *",
     );
     assert_eq!(same, Inserted::AlreadyPresent(id));
-    let game = store.recent_games(1).unwrap().remove(0);
+    let game = store.games(&all(1)).unwrap().games.remove(0);
     assert_eq!(
         (game.white.as_str(), game.played_on.as_deref()),
         ("?", Some("2026-01-05"))
@@ -337,7 +360,7 @@ fn a_failed_batch_stores_nothing() {
         })
         .collect();
     assert!(store.insert_games(&games).is_err());
-    assert_eq!(store.recent_games(10).unwrap(), []);
+    assert_eq!(store.games(&all(10)).unwrap().games, []);
 }
 
 // Verifies: FR-IMP-12
@@ -444,7 +467,7 @@ mod migrations {
         let path = library(&dir);
         let store = Store::open(&path).unwrap();
         assert_eq!(store.schema_version().unwrap(), migrate::STEPS.len());
-        assert_eq!(store.recent_games(10).unwrap().len(), 1);
+        assert_eq!(store.games(&all(10)).unwrap().games.len(), 1);
         assert!(!dir.0.join("backups").exists());
     }
 
@@ -456,7 +479,7 @@ mod migrations {
         let before = migrate::STEPS.len();
         let migrated = open(&path, &[NEXT]).unwrap();
         assert_eq!(migrated.schema_version().unwrap(), before + 1);
-        assert_eq!(migrated.recent_games(10).unwrap().len(), 1);
+        assert_eq!(migrated.games(&all(10)).unwrap().games.len(), 1);
 
         let backups: Vec<_> = std::fs::read_dir(dir.0.join("backups"))
             .unwrap()
@@ -469,7 +492,7 @@ mod migrations {
         // The backup is a complete library that this version opens.
         let backup = Store::open(&backups[0]).unwrap();
         assert_eq!(backup.schema_version().unwrap(), before);
-        assert_eq!(backup.recent_games(10).unwrap().len(), 1);
+        assert_eq!(backup.games(&all(10)).unwrap().games.len(), 1);
     }
 
     // Verifies: FR-DAT-07
@@ -507,7 +530,7 @@ mod migrations {
             assert!(backup.unwrap().exists());
             let store = Store::open(&path).unwrap();
             assert_eq!(store.schema_version().unwrap(), migrate::STEPS.len());
-            assert_eq!(store.recent_games(10).unwrap().len(), 1);
+            assert_eq!(store.games(&all(10)).unwrap().games.len(), 1);
             assert!(store.conn.prepare("SELECT note FROM games").is_err());
         }
     }
@@ -568,4 +591,12 @@ fn many_games_with_the_same_content_are_stored_quickly() {
     // Comparing each game with all others took far longer than this.
     let seconds = started.elapsed().as_secs_f32();
     assert!(seconds < 8.0, "took {seconds} s");
+}
+
+/// The newest games, up to `limit`.
+fn all(limit: u32) -> GameQuery {
+    GameQuery {
+        limit,
+        ..GameQuery::default()
+    }
 }
