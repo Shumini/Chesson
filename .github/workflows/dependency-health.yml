@@ -1,5 +1,6 @@
 # Whether a dependency has fallen too far behind (NFR-MNT-07): docs/specs/supply-chain.md. Time makes this fail, not a
-# change, so it runs once a month and never on a pull request.
+# change, so it runs once a month and never on a pull request. When it fails, an issue is opened. While it is open, later
+# failures don't open another.
 name: Dependency health
 
 on:
@@ -30,3 +31,29 @@ jobs:
           # The check uses only Node built-ins, so nothing is installed.
           package-manager-cache: false
       - run: node tools/supply-chain/src/health-cli.ts
+
+  report:
+    name: Open an issue
+    needs: behind
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: A dependency has fallen far behind
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - run: |
+          open=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq length)
+          if [ "$open" -gt 0 ]; then
+            echo 'The issue is open already.'
+            exit 0
+          fi
+          gh issue create --title "$TITLE" --body "The monthly check of the dependencies failed (NFR-MNT-07): $RUN
+
+          The log names each dependency and since when it is two or more major versions behind.
+
+          **Done when** \`pnpm deps:health\` passes: the dependency is updated, or an exception in \`tools/supply-chain/health-exceptions.json\` names an issue that says why it stays."

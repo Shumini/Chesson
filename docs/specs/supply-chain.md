@@ -43,7 +43,7 @@ check on every version a change adds to a lockfile, and CycloneDX SBOMs. It clos
 has been two or more major versions behind for over 90 days. Before 1.0, the minor version counts as the major one.
 Prereleases and yanked versions do not count. The 90 days start at the first release of the second later major version.
 
-It runs once a month, because time makes it fail and not a change. Dependabot could open a pull request for each new
+It runs once a month, because time makes it fail and not a change. A failure opens an issue. Dependabot could open a pull request for each new
 version instead, but each one would run all of CI, and at most two pull requests wait for review at once
 (requirements, section 3.3).
 
