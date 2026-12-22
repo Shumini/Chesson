@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { navigateSquare, pageShortcut, toRows } from '#lib/board/keyboard.ts';
+import { navigateSquare, toRows } from '#lib/board/keyboard.ts';
 import { orderedSquares } from '#lib/chess/fen.ts';
 
 // Verifies: NFR-A11Y-02
@@ -48,39 +48,5 @@ describe('toRows', () => {
 		expect(rows[0]?.[0]).toBe('a8');
 		expect(rows[7]?.[7]).toBe('h1');
 		expect(toRows(orderedSquares('b'))[0]?.[0]).toBe('h1');
-	});
-});
-
-// Verifies: NFR-A11Y-02
-describe('pageShortcut', () => {
-	const key = (k: string, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; altKey: boolean }> = {}) => ({
-		key: k,
-		ctrlKey: false,
-		metaKey: false,
-		altKey: false,
-		...mods
-	});
-	const onBoard = { inTextField: false, onBoard: true };
-	const elsewhere = { inTextField: false, onBoard: false };
-	const inField = { inTextField: true, onBoard: false };
-
-	it('flips with F only while the board has focus (WCAG 2.1.4)', () => {
-		expect(pageShortcut(key('f'), onBoard)).toBe('flip');
-		expect(pageShortcut(key('F'), onBoard)).toBe('flip');
-		expect(pageShortcut(key('f'), elsewhere)).toBeUndefined();
-		expect(pageShortcut(key('f'), inField)).toBeUndefined();
-	});
-
-	it('leaves F with a modifier to the browser and the OS', () => {
-		expect(pageShortcut(key('f', { ctrlKey: true }), onBoard)).toBeUndefined();
-		expect(pageShortcut(key('f', { metaKey: true }), onBoard)).toBeUndefined();
-		expect(pageShortcut(key('f', { altKey: true }), onBoard)).toBeUndefined();
-	});
-
-	it('undoes with Ctrl+Z or Cmd+Z anywhere outside a text field', () => {
-		expect(pageShortcut(key('z', { ctrlKey: true }), elsewhere)).toBe('undo');
-		expect(pageShortcut(key('z', { metaKey: true }), onBoard)).toBe('undo');
-		expect(pageShortcut(key('z', { ctrlKey: true }), inField)).toBeUndefined();
-		expect(pageShortcut(key('z'), onBoard)).toBeUndefined();
 	});
 });

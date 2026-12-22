@@ -2,7 +2,7 @@
      it. Each story draws the app in a box of that window's size. -->
 <script module lang="ts">
 	import { defineMeta } from '@storybook/sveltekit';
-	import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
+	import { expect, waitFor, within } from 'storybook/test';
 	import Chessboard from '#lib/board/Chessboard.svelte';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import BoardScreen from '#lib/layout/BoardScreen.svelte';
@@ -16,8 +16,6 @@
 		height: number;
 		path?: string;
 	}
-
-	const navigate = fn();
 
 	const { Story } = defineMeta({
 		title: 'Layout/App shell',
@@ -51,7 +49,7 @@
 
 {#snippet app(args: Window)}
 	<div style:width="{args.width}px" style:height="{args.height}px" class="bg-background">
-		<AppShell path={args.path ?? '/analyze'} {navigate}>
+		<AppShell path={args.path ?? '/analyze'}>
 			<BoardScreen panelLabel="Game">
 				{#snippet board()}
 					<Chessboard fen={START.fen} viewOnly />
@@ -106,20 +104,6 @@
 	play={({ canvasElement }) => expectShell(canvasElement, 'rail', 360)}
 />
 
-<!-- Verifies: FR-APP-01 -->
-<Story
-	name="Shortcuts"
-	args={{ width: 960, height: 640 } as Window}
-	template={app}
-	play={async () => {
-		navigate.mockClear();
-		await userEvent.keyboard(
-			'{Control>}1{/Control}{Meta>}2{/Meta}{Control>}3{/Control}{Control>}4{/Control}'
-		);
-		await expect(navigate.mock.calls).toEqual([['/'], ['/review'], ['/train'], ['/analyze']]);
-	}}
-/>
-
 <!-- Verifies: NFR-A11Y-05 -->
 <Story
 	name="Bottom bar, text at 200%"
@@ -147,7 +131,7 @@
 <Story name="Screen without content">
 	{#snippet template()}
 		<div class="h-screen bg-background">
-			<AppShell path="/review" {navigate}>
+			<AppShell path="/review">
 				<EmptyScreen title="Review" text="Your games will be here once you import them." />
 			</AppShell>
 		</div>

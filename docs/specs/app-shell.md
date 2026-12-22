@@ -1,5 +1,5 @@
 ---
-requirements: [FR-APP-01, FR-APP-04, FR-APP-05, FR-APP-06, FR-APP-07, FR-APP-11, NFR-A11Y-05, C-9]
+requirements: [FR-APP-01, FR-APP-04, FR-APP-05, FR-APP-06, FR-APP-07, FR-APP-11, NFR-A11Y-02, NFR-A11Y-05, C-9]
 ---
 
 # App shell
@@ -11,11 +11,13 @@ from a phone to a large monitor. The first pull request brings the navigation. T
 
 | ID | Acceptance criteria this slice meets | Test that proves it |
 | --- | --- | --- |
-| FR-APP-01 | Four primary items and Settings in one order; bar, rail or sidebar by the window rule; Ctrl or Cmd and 1 to 4 | `navigation.test.ts`, `app-shell.stories.svelte` |
+| FR-APP-01 | Four primary items and Settings in one order; bar, rail or sidebar by the window rule; Ctrl or Cmd and 1 to 4 | `navigation.test.ts`, `app-shell.stories.svelte`, `action-center.stories.svelte` |
 | C-9 | The labelled sidebar never makes the board smaller | `app-shell.stories.svelte` |
 | NFR-A11Y-05 | Labels in the bar and the rail stop growing at 1.3 times | `app-shell.stories.svelte`, "Bottom bar, text at 200%" |
 | FR-APP-06 | Screens without content say what will be there | `app-shell.stories.svelte`, "Screen without content" |
-| FR-APP-04, FR-APP-05, FR-APP-07, FR-APP-11 | Later pull requests of this slice and the online import slice | |
+| FR-APP-04 | The palette lists every action on offer, finds it by some of its letters, and does what its button does | `action-center.stories.svelte` |
+| FR-APP-05 | The sheet lists every shortcut. Rebinding comes with the settings slice | `action-center.stories.svelte`, `keys.test.ts`, `catalogue.test.ts` |
+| FR-APP-07, FR-APP-11 | Later pull requests of this slice and the online import slice | |
 
 ## Flow, screens and states
 
@@ -41,9 +43,31 @@ screen to Analyze and keeps its game while the player looks at another screen.
 | 1280 × 820 | Rail | 768 |
 | 1920 × 1000 | Sidebar | 936 |
 
+### Commands and shortcuts
+
+`apps/ui/src/lib/actions/catalogue.ts` names every action once: its label, its group, its shortcut and where the
+shortcut works. A screen offers the actions it can do while it is open, with `offerActions`. One listener in the root
+layout runs them.
+
+- **Command palette**, Ctrl or Cmd+K: the actions on offer now, by group, with their shortcuts. An action that can't be
+  done now is greyed out. The palette opens on the first one every time.
+- **Shortcuts sheet**, `?`: every shortcut of the app, also those of other screens, and the keys of the board.
+- A single letter works only while the board has the focus (WCAG 2.1.4). `?` works outside text fields. A window or a
+  menu on top keeps all keys to itself.
+
+| Action | Shortcut |
+| --- | --- |
+| Today, Review, Train, Analyze | Ctrl or Cmd and 1 to 4 |
+| Settings | Ctrl or Cmd and , |
+| Import games | Ctrl or Cmd+O |
+| Take back the last move | Ctrl or Cmd+Z |
+| Copy the position as FEN | Ctrl or Cmd+Shift+C |
+| Flip the board | F |
+
 ## Edge cases
 
-- On keyboards whose number row types other signs, such as French ones, the key's place counts.
+- On keyboards whose keys type something else, such as the number row of French ones or Cyrillic letters, the key's
+  place counts.
 - With large text the rail, the sidebar and the panel are wider, so the sidebar needs a wider window.
 
 ## Out of scope
@@ -54,6 +78,6 @@ screen to Analyze and keeps its game while the player looks at another screen.
 
 ## Plan
 
-`apps/ui/src/lib/shell`: `navigation.ts` (destinations, window rule, shortcuts), `AppShell.svelte` and
+`apps/ui/src/lib/shell`: `navigation.ts` (destinations, window rule), `AppShell.svelte` and
 `EmptyScreen.svelte`. The root layout wraps every route in the shell. New tokens in `app.css`: the four tab colours,
 the navigation's sizes and its label size.

@@ -7,7 +7,7 @@ import {
 	type ImportStateDto_Serialize as ImportState,
 	type RegularDto as Regular
 } from '#lib/bindings.ts';
-import { messageOf } from './errors.ts';
+import { messageOf } from '#lib/errors.ts';
 import { gameList } from './games.svelte.ts';
 import { hasProblems } from './report.ts';
 

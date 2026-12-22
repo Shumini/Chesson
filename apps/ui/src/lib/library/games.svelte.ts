@@ -9,7 +9,7 @@ import {
 	type GameQueryDto_Serialize as GameQuery,
 	type GameSortDto as GameSort
 } from '#lib/bindings.ts';
-import { messageOf } from './errors.ts';
+import { messageOf } from '#lib/errors.ts';
 
 export type { Game, GameSort };
 export type Filters = Omit<GameQuery, 'offset' | 'limit'>;
