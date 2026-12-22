@@ -37,3 +37,15 @@
 		<TriangleAlertIcon class="size-4" />
 	{/snippet}
 </Sonner>
+
+<style>
+	/* A message is as wide as the narrowest panel beside a board, so it never covers a square (FR-UI-02).
+	   svelte-sonner sets its own width inline; `!important` lets the token win. */
+	:global([data-sonner-toaster]) {
+		--width: var(--width-panel-min) !important;
+
+		@media (height < 480px) {
+			--width: var(--width-panel-min-short) !important;
+		}
+	}
+</style>
