@@ -21,22 +21,21 @@
 	import Undo2Icon from '@lucide/svelte/icons/undo-2';
 	import { tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
+	import Keys from '#lib/actions/Keys.svelte';
+	import { ariaShortcut, keyLabels } from '#lib/actions/keys.ts';
+	import { offerActions } from '#lib/actions/registry.svelte.ts';
 	import Chessboard from '#lib/board/Chessboard.svelte';
 	import BoardScreen from '#lib/layout/BoardScreen.svelte';
 	import MoveInput from '#lib/board/MoveInput.svelte';
 	import { toUci, type PromotionRole } from '#lib/board/moves.ts';
-	import { pageShortcut } from '#lib/board/keyboard.ts';
-	import { commands, type AppError, type MoveDto_Serialize as MoveDto } from '#lib/bindings.ts';
+	import { commands, type MoveDto_Serialize as MoveDto } from '#lib/bindings.ts';
 	import { sideToMove, type Square } from '#lib/chess/fen.ts';
 	import { sanToSpeech } from '#lib/chess/speech.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
-	import { Kbd, KbdGroup } from '#lib/components/ui/kbd/index.ts';
 	import { ScrollArea } from '#lib/components/ui/scroll-area/index.ts';
 	import { Separator } from '#lib/components/ui/separator/index.ts';
-
-	// Undo is Cmd+Z on Apple keyboards and Ctrl+Z elsewhere; the handler accepts both.
-	const undoModifier = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘' : 'Ctrl';
+	import { messageOf } from '#lib/errors.ts';
 
 	// Legal moves are kept with the position they belong to, so a stale answer is never shown.
 	let legal = $state.raw<{ fen: string; moves: MoveDto[] } | null>(null);
@@ -62,11 +61,6 @@
 			pairs.push({ n: i / 2 + 1, white: sans[i]!, black: sans[i + 1] });
 		return pairs;
 	});
-
-	function messageOf(e: unknown): string {
-		const appError = e as Partial<AppError>;
-		return typeof appError?.message === 'string' ? appError.message : String(e);
-	}
 
 	function statusText(played: PlayedDto | null): string {
 		switch (played?.status) {
@@ -177,30 +171,17 @@
 		}
 	}
 
-	function isTextField(target: EventTarget | null): boolean {
-		return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
-	}
-
-	function onKeydown(event: KeyboardEvent) {
-		const action = pageShortcut(event, {
-			inTextField: isTextField(event.target),
-			// The board's root carries data-slot="chessboard"; its square grid takes the focus.
-			onBoard: event.target instanceof Element && event.target.closest('[data-slot="chessboard"]') !== null
-		});
-		if (action === 'undo') {
-			event.preventDefault();
-			undo();
-		} else if (action === 'flip') {
-			flip();
-		}
-	}
+	offerActions({
+		'undo-move': { run: undo, disabled: () => history.length < 2 },
+		'flip-board': { run: flip },
+		'reset-board': { run: reset },
+		'copy-fen': { run: () => void copyFen() }
+	});
 </script>
 
 <svelte:head>
 	<title>Analyze · Chesson</title>
 </svelte:head>
-
-<svelte:window onkeydown={onKeydown} />
 
 <!-- The board is the largest square that fits beside (or above) the panel: lib/layout/BoardScreen.svelte. -->
 <BoardScreen panelLabel="Game">
@@ -221,8 +202,8 @@
 			<Card.Header>
 				<h1 class="text-xl font-semibold">Analysis board</h1>
 				<Card.Description>
-					Drag, click or type moves. On the board, press <Kbd>F</Kbd> to flip it. Press
-					<KbdGroup><Kbd>{undoModifier}</Kbd><Kbd>Z</Kbd></KbdGroup> to take a move back.
+					Drag, click or type moves. Press <Keys keys={keyLabels('Mod+K')} /> for all commands, or
+					<Keys keys={['?']} /> for the keyboard shortcuts.
 				</Card.Description>
 			</Card.Header>
 
@@ -272,7 +253,7 @@
 					size="sm"
 					onclick={undo}
 					disabled={history.length < 2}
-					aria-keyshortcuts="Control+Z Meta+Z"
+					aria-keyshortcuts={ariaShortcut('Mod+Z')}
 				>
 					<Undo2Icon data-icon="inline-start" />Undo
 				</Button>

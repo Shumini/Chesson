@@ -12,24 +12,17 @@
 	import TargetIcon from '@lucide/svelte/icons/target';
 	import type { Component, Snippet } from 'svelte';
 	import { tv } from 'tailwind-variants';
-	import {
-		destinationOf,
-		destinations,
-		navigationForm,
-		shortcutDestination,
-		type Destination
-	} from './navigation.ts';
+	import { ariaShortcut } from '#lib/actions/keys.ts';
+	import { destinationOf, destinations, navigationForm, type Destination } from './navigation.ts';
 
 	interface Props {
 		/** The path of the screen that is open. */
 		path: string;
-		/** Opens a screen when its shortcut is pressed. */
-		navigate: (href: Destination['href']) => void;
 		/** The screen. */
 		children: Snippet;
 	}
 
-	let { path, navigate, children }: Props = $props();
+	let { path, children }: Props = $props();
 
 	const looks: Record<Destination['id'], { icon: Component<{ class?: string }>; colour: string }> = {
 		today: { icon: CalendarCheckIcon, colour: 'text-tab-today' },
@@ -91,16 +84,7 @@
 	const form = $derived(navigationForm(width, height, { rem, rail, sidebar, panelMin }));
 	const current = $derived(destinationOf(path));
 	const look = $derived(styles({ form }));
-
-	function onKeydown(event: KeyboardEvent) {
-		const destination = shortcutDestination(event);
-		if (!destination) return;
-		event.preventDefault();
-		navigate(destination.href);
-	}
 </script>
-
-<svelte:window onkeydown={onKeydown} />
 
 <div data-slot="app-shell" class={look.frame()} bind:clientWidth={width} bind:clientHeight={height}>
 	<div class="invisible absolute w-4" bind:clientWidth={rem}></div>
@@ -123,7 +107,7 @@
 				href={destination.href}
 				class={look.link(state)}
 				aria-current={destination === current ? 'page' : undefined}
-				aria-keyshortcuts={i < 4 ? `Control+${i + 1} Meta+${i + 1}` : undefined}
+				aria-keyshortcuts={ariaShortcut(destination.shortcut)}
 			>
 				<span class={look.pill(state)}><Icon class={look.icon({ class: colour })} /></span>
 				{destination.label}

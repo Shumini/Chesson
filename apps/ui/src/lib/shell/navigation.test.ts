@@ -1,21 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-	destinationOf,
-	destinations,
-	navigationForm,
-	shortcutDestination,
-	type NavigationForm
-} from './navigation.ts';
-
-const press = (key: string, modifiers: Partial<KeyboardEvent> = {}) => ({
-	key,
-	code: '',
-	ctrlKey: false,
-	metaKey: false,
-	altKey: false,
-	shiftKey: false,
-	...modifiers
-});
+import { destinationOf, destinations, navigationForm, type NavigationForm } from './navigation.ts';
 
 // Verifies: FR-APP-01
 describe('navigation', () => {
@@ -57,17 +41,6 @@ describe('navigation', () => {
 		const sizes = { rem: 32, rail: 83, sidebar: 512, panelMin: 480 };
 		expect(navigationForm(1660, 640, sizes)).toBe('rail');
 		expect(navigationForm(1682, 640, sizes)).toBe('sidebar');
-	});
-
-	it('opens the first four with Ctrl or Cmd and a number', () => {
-		const open = (event: ReturnType<typeof press>) => shortcutDestination(event)?.id;
-		expect(open(press('1', { ctrlKey: true }))).toBe('today');
-		expect(open(press('2', { metaKey: true }))).toBe('review');
-		expect(open(press('3', { ctrlKey: true }))).toBe('train');
-		expect(open(press("'", { code: 'Digit4', ctrlKey: true }))).toBe('analyze');
-		expect(open(press('5', { ctrlKey: true }))).toBeUndefined();
-		expect(open(press('1'))).toBeUndefined();
-		expect(open(press('1', { ctrlKey: true, altKey: true }))).toBeUndefined();
 	});
 
 	it('knows which destination a path belongs to', () => {

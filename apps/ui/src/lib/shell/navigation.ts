@@ -4,32 +4,22 @@ export interface Destination {
 	id: 'today' | 'review' | 'train' | 'analyze' | 'settings';
 	label: string;
 	href: '/' | '/review' | '/train' | '/analyze' | '/settings';
+	/** See `actions/keys.ts`. */
+	shortcut: string;
 }
 
-/** In the order in which they are shown. The first four are the primary ones, opened by Ctrl or Cmd and 1 to 4. */
+/** In the order in which they are shown. The first four are the primary ones. */
 export const destinations: readonly Destination[] = [
-	{ id: 'today', label: 'Today', href: '/' },
-	{ id: 'review', label: 'Review', href: '/review' },
-	{ id: 'train', label: 'Train', href: '/train' },
-	{ id: 'analyze', label: 'Analyze', href: '/analyze' },
-	{ id: 'settings', label: 'Settings', href: '/settings' }
+	{ id: 'today', label: 'Today', href: '/', shortcut: 'Mod+1' },
+	{ id: 'review', label: 'Review', href: '/review', shortcut: 'Mod+2' },
+	{ id: 'train', label: 'Train', href: '/train', shortcut: 'Mod+3' },
+	{ id: 'analyze', label: 'Analyze', href: '/analyze', shortcut: 'Mod+4' },
+	{ id: 'settings', label: 'Settings', href: '/settings', shortcut: 'Mod+,' }
 ];
-
-const PRIMARY = destinations.slice(0, 4);
 
 /** The destination whose screen the path belongs to. */
 export function destinationOf(path: string): Destination | undefined {
 	return destinations.find(({ href }) => path === href || (href !== '/' && path.startsWith(`${href}/`)));
-}
-
-/** The destination that a key press opens, if any. */
-export function shortcutDestination(
-	event: Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>
-): Destination | undefined {
-	if (event.ctrlKey === event.metaKey || event.altKey || event.shiftKey) return undefined;
-	// The key's place counts where the number row types something else, as on a French keyboard.
-	const digit = /^[1-4]$/.test(event.key) ? event.key : /^Digit([1-4])$/.exec(event.code)?.[1];
-	return digit ? PRIMARY[Number(digit) - 1] : undefined;
 }
 
 export type NavigationForm = 'bar' | 'rail' | 'sidebar';

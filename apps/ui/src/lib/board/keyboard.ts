@@ -37,34 +37,3 @@ export function toRows(squares: readonly Square[]): Square[][] {
 	for (let i = 0; i < squares.length; i += 8) rows.push(squares.slice(i, i + 8));
 	return rows;
 }
-
-/** The modifier state and key of a keydown on the analysis page. */
-export interface ShortcutKey {
-	key: string;
-	ctrlKey: boolean;
-	metaKey: boolean;
-	altKey: boolean;
-}
-
-/** Where the keydown happened. */
-export interface ShortcutContext {
-	/** Focus is in a text field, which keeps its own keys. */
-	inTextField: boolean;
-	/** Focus is on the board or inside it. */
-	onBoard: boolean;
-}
-
-export type PageShortcut = 'undo' | 'flip';
-
-/**
- * Maps a keydown on the analysis page to its action. Ctrl/Cmd+Z undoes anywhere outside a text field.
- * The bare F key flips only while focus is on the board: a page-wide single-character shortcut fires
- * by accident for speech and screen-reader users (WCAG 2.1.4).
- */
-export function pageShortcut(event: ShortcutKey, context: ShortcutContext): PageShortcut | undefined {
-	if (context.inTextField) return undefined;
-	const mod = event.ctrlKey || event.metaKey;
-	if (mod && !event.altKey && event.key.toLowerCase() === 'z') return 'undo';
-	if (!mod && !event.altKey && context.onBoard && event.key.toLowerCase() === 'f') return 'flip';
-	return undefined;
-}

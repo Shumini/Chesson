@@ -2,7 +2,7 @@
 
 import { commands } from '#lib/bindings.ts';
 import { gameList } from './games.svelte.ts';
-import { messageOf } from './errors.ts';
+import { messageOf } from '#lib/errors.ts';
 
 class MyNames {
 	/** The names, in order. `null` until they are read. */

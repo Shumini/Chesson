@@ -2,7 +2,7 @@
 
 import { toast } from 'svelte-sonner';
 import { commands } from '#lib/bindings.ts';
-import { messageOf } from './errors.ts';
+import { messageOf } from '#lib/errors.ts';
 import { gameList, type Game } from './games.svelte.ts';
 
 /** How long a deletion can be undone (FR-APP-14). */
