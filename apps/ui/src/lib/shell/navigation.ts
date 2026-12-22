@@ -34,8 +34,10 @@ export function shortcutDestination(
 
 export type NavigationForm = 'bar' | 'rail' | 'sidebar';
 
-/** The widths of the rail and the sidebar and the smallest panel, in px. They grow with the text size. */
+/** Sizes in px that grow with the text size. */
 export interface NavigationSizes {
+	/** The text size's unit, normally 16. Margins and gaps grow with it. */
+	rem: number;
 	rail: number;
 	sidebar: number;
 	panelMin: number;
@@ -48,15 +50,21 @@ export interface NavigationSizes {
 export function navigationForm(width: number, height: number, sizes: NavigationSizes): NavigationForm {
 	if (width < 600) return 'bar';
 	if (height < 480) return 'rail';
-	const withSidebar = boardSize(width - sizes.sidebar, height, sizes.panelMin);
-	return withSidebar === boardSize(width - sizes.rail, height, sizes.panelMin) ? 'sidebar' : 'rail';
+	// Beside the sidebar the board can even be bigger, because a narrower screen has smaller margins.
+	return boardSize(width - sizes.sidebar, height, sizes) >= boardSize(width - sizes.rail, height, sizes)
+		? 'sidebar'
+		: 'rail';
 }
 
 /** The board that `BoardScreen.svelte` draws in a box at least 480 px tall. Keep the two in step. */
-export function boardSize(width: number, height: number, panelMin: number): number {
-	const margin = width < 600 ? 16 : width >= 1600 ? 32 : 24;
-	const gap = 24;
-	const frame = 8;
+export function boardSize(
+	width: number,
+	height: number,
+	{ rem, panelMin }: Pick<NavigationSizes, 'rem' | 'panelMin'>
+): number {
+	const margin = rem * (width < 600 ? 1 : width >= 1600 ? 2 : 1.5);
+	const gap = rem * 1.5;
+	const frame = rem / 2;
 	const innerWidth = width - 2 * margin;
 	const innerHeight = height - 2 * margin;
 	const available =

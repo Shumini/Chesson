@@ -126,7 +126,8 @@
 		try {
 			const played = await commands.playMove(before, move);
 			// The position changed while Rust was checking (undo, reset or another move): drop the result.
-			if (current.fen !== before) return false;
+			// Asks `history` itself, because `current` stands still once the player has left the page.
+			if (history.at(-1)!.fen !== before) return false;
 			history.push({ fen: played.fenAfter, played });
 			error = null;
 			typedError = null;

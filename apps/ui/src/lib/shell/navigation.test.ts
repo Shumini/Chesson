@@ -44,9 +44,19 @@ describe('navigation', () => {
 		// Wide enough for the sidebar beside a board that is as tall as the window.
 		[1470, 860, 'sidebar'],
 		[1920, 1000, 'sidebar'],
+		// Beside the rail, these get the larger margins of wide screens.
+		[1700, 900, 'sidebar'],
+		[1728, 1000, 'sidebar'],
 		[2560, 1360, 'sidebar']
 	])('in a window of %i x %i is a %s', (width, height, form) => {
-		expect(navigationForm(width, height, { rail: 64, sidebar: 256, panelMin: 320 })).toBe(form);
+		expect(navigationForm(width, height, { rem: 16, rail: 64, sidebar: 256, panelMin: 320 })).toBe(form);
+	});
+
+	it('takes the larger margins of large text into account', () => {
+		// The sidebar would make the board 536 px instead of 544.
+		const sizes = { rem: 32, rail: 83, sidebar: 512, panelMin: 480 };
+		expect(navigationForm(1660, 640, sizes)).toBe('rail');
+		expect(navigationForm(1682, 640, sizes)).toBe('sidebar');
 	});
 
 	it('opens the first four with Ctrl or Cmd and a number', () => {

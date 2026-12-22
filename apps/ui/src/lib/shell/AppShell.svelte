@@ -43,7 +43,7 @@
 		slots: {
 			frame: 'flex size-full',
 			nav: 'flex shrink-0 bg-sidebar',
-			link: 'group flex items-center rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+			link: 'group flex items-center rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring',
 			pill: 'grid place-items-center',
 			icon: 'size-5'
 		},
@@ -56,7 +56,7 @@
 					pill: 'rounded-full'
 				},
 				rail: {
-					nav: 'w-nav flex-col gap-2 overflow-y-auto py-3 text-nav font-medium',
+					nav: 'w-nav flex-col gap-2 overflow-y-auto text-nav font-medium',
 					link: 'mx-1 flex-col justify-center gap-1',
 					pill: 'rounded-full'
 				},
@@ -83,11 +83,12 @@
 	let width = $state(0);
 	let height = $state(0);
 	// These elements have the widths that the tokens give, so that they follow the text size.
+	let rem = $state(0);
 	let sidebar = $state(0);
 	let rail = $state(0);
 	let panelMin = $state(0);
 
-	const form = $derived(navigationForm(width, height, { rail, sidebar, panelMin }));
+	const form = $derived(navigationForm(width, height, { rem, rail, sidebar, panelMin }));
 	const current = $derived(destinationOf(path));
 	const look = $derived(styles({ form }));
 
@@ -102,6 +103,7 @@
 <svelte:window onkeydown={onKeydown} />
 
 <div data-slot="app-shell" class={look.frame()} bind:clientWidth={width} bind:clientHeight={height}>
+	<div class="invisible absolute w-4" bind:clientWidth={rem}></div>
 	<div class="invisible absolute w-sidebar" bind:clientWidth={sidebar}></div>
 	<div class="invisible absolute w-nav" bind:clientWidth={rail}></div>
 	<div class="invisible absolute w-panel-min" bind:clientWidth={panelMin}></div>
@@ -163,7 +165,18 @@
 
 	nav[data-form='rail'] {
 		box-sizing: content-box;
+		padding-block: calc(var(--spacing-3) + env(safe-area-inset-top))
+			calc(var(--spacing-3) + env(safe-area-inset-bottom));
 		padding-inline-start: env(safe-area-inset-left);
+	}
+
+	[data-slot='app-shell-screen'] {
+		padding-block-start: env(safe-area-inset-top);
+		padding-inline-end: env(safe-area-inset-right);
+	}
+
+	nav:not([data-form='bar']) + [data-slot='app-shell-screen'] {
+		padding-block-end: env(safe-area-inset-bottom);
 	}
 
 	/* In high contrast everything is on white or black, so lines take the place of the tints. */
