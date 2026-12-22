@@ -17,7 +17,7 @@ Chesson is specified here as 172 functional and 82 non-functional requirements, 
 
 **Standards followed.** Requirement wording and quality rules follow ISO/IEC/IEEE 29148:2018. Non-functional requirements are grouped by the ISO/IEC 25010:2023 product quality model (nine characteristics, including Safety, added in 2023). Accessibility targets WCAG 2.2 AA.
 
-**Version.** 1.0, approved 18 December 2026. Changes go through the change process in section 3.6 and are listed in [CHANGELOG.md](CHANGELOG.md).
+**Version.** 1.1, 22 December 2026 (1.0 approved 18 December 2026). Changes go through the change process in section 3.6 and are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ### 1.1 Scope
 
@@ -142,7 +142,7 @@ A fourth group matters for accessibility: blind and low-vision players (any rati
 - **C-6** Seller is the project owner as an individual in the EU: EU consumer, VAT and trader-disclosure rules apply; Windows signing is limited to SignPath Foundation or an individual certificate.
 - **C-7** Chess.com requests are strictly serial and carry a User-Agent that names the app.
 - **C-8** No brand assets, text, label names, mascots, course text, persona names, piece designs, sounds or move glyph artwork of Chessigma or Chess.com; no real people’s names in personas.
-- **C-9** Design rules from the plan: 4 px spacing scale, six type sizes and three weights, tokens only, minimum window 960 × 640 px, board about 60% of window width on desktop, one primary action per screen.
+- **C-9** Design rules from the plan and the art direction's layout rules: 4 px spacing scale, six type sizes and four weights (400, 500, 600, 700), tokens only, minimum window 960 × 640 px, the board the largest square that fits beside a panel of 320 to 560 px (or above one at least 320 px tall), one primary action per screen.
 - **C-10** A phase gate passes only when its gate flows pass end-to-end on all three desktop OSes, budgets hold and the accessibility pass is clean (section 3.3).
 - **C-11** The repository is public before the Phase 1 beta.
 - **C-12** Data packs are never bundled in installers; they download on first need.
@@ -298,7 +298,7 @@ The functional requirements are grouped into 18 areas that follow the four tabs,
 
 | ID | Requirement | Pri | Ph | Ver | Acceptance criteria | Trace |
 | --- | --- | --- | --- | --- | --- | --- |
-| FR-APP-01 | The app shall offer exactly four primary destinations, Today, Review, Train and Analyze, plus Settings, in the same order on desktop (sidebar) and phone (bottom bar). | M | 1 | T | Navigation shows four primary items in that order on every platform; Ctrl or Cmd+1 to 4 opens each. | P-19 |
+| FR-APP-01 | The app shall offer exactly four primary destinations, Today, Review, Train and Analyze, plus Settings, in the same order everywhere: a bottom bar in windows under 600 px wide, otherwise a rail on the leading side, replaced by a labelled sidebar only when the board keeps its size and the panel keeps at least 320 px. | M | 1 | T | Navigation shows four primary items in that order on every platform and window size; the bar, rail or sidebar follows the window rule; Ctrl or Cmd+1 to 4 opens each. | P-19 |
 | FR-APP-02 | First run shall ask only for optional online usernames, an approximate rating band, a daily time budget (15, 30 or 45 minutes) and the language, and every question shall be skippable. | M | 1 | T | A user who skips all questions reaches Today in 3 screens or fewer; no rules, board-setup or piece tutorial appears anywhere. | P-19 |
 | FR-APP-03 | After first run the app shall start game import and the starter puzzle pack download in the background and open Today at once. | M | 1 | D | Today is interactive while import and download progress shows in the jobs panel. | P-02, P-20 |
 | FR-APP-04 | The app shall provide a command palette (Ctrl or Cmd+K) that lists every navigation target and registered action with fuzzy search. | S | 1 | T | A test enumerates the action registry and finds each entry in the palette; running an entry has the same effect as its button. | P-19 |
@@ -306,7 +306,7 @@ The functional requirements are grouped into 18 areas that follow the four tabs,
 | FR-APP-06 | Features without enough data shall show an explained empty state with the next step, instead of empty screens or hidden errors. | M | 1 | T | Every screen has a tested empty state (Storybook story) whose text names what unlocks it, for example “Report unlocks after 20 analysed games (12 so far)”. | P-19 |
 | FR-APP-07 | The app shall show a jobs panel listing running, queued, finished and failed background jobs with progress, pause, resume, cancel and retry. | M | 1 | T | Import, analysis and download jobs appear with live progress; a cancelled job stops within 2 s; a failed job shows its reason and a Retry action. | P-14, P-20 |
 | FR-APP-08 | When a job longer than 30 s finishes while the window is unfocused, the app shall send one OS notification, which the user can turn off. | S | 1 | D | Notification appears on Windows, macOS and Linux; with notifications off, none is sent. | P-19 |
-| FR-APP-09 | Settings shall cover board theme, piece set, sounds and volume, animation speed, coordinates, move input method, language, colour theme (light, dark, high contrast, system), density, engine threads and hash, analysis budgets and data folder. | M | 1 | T | Each setting applies without restart (except data folder) and persists across restarts. | P-19 |
+| FR-APP-09 | Settings shall cover board theme, piece set, sounds and volume, animation speed, coordinates, move input method, language, colour theme (light, dark, high contrast, system), text size (100 to 200%, starting from the system's value where there is one), density (on computers only), engine threads and hash, analysis budgets and data folder. | M | 1 | T | Each setting applies without restart (except data folder) and persists across restarts. | P-19 |
 | FR-APP-10 | On desktop, a game, report or analysis board shall open in a separate window on request. | C | 2 | D | Two windows show different games and stay in sync with the database. | P-19 |
 | FR-APP-11 | The app shall restore window size and position, pane sizes and the last open tab on restart. | S | 1 | T | After restart, layout matches the state at exit within 1 px. | P-19 |
 | FR-APP-12 | The app shall handle `chesson://` links to a game, position or puzzle, and open `.pgn` files from the OS into the import preview. | S | 2 | T | Double-clicking a PGN file opens the import preview; a link with a FEN opens Analyze at that position. | P-19 |
@@ -541,7 +541,7 @@ These turn the WCAG 2.2 AA target (NFR-A11Y) into testable features of the chess
 | FR-ACC-03 | Moves, checks, results and review labels shall be announced to screen readers in words. | M | 1 | D | With NVDA, VoiceOver and Orca, a move is read as “Knight to f3, check” and a reviewed move as “Mistake, best was Bishop takes e5”; announcements never repeat or queue up during fast navigation. | P-19, NFR-A11Y |
 | FR-ACC-04 | A command shall describe the current position in words, by piece or by rank. | S | 1 | D | The description lists every piece once, white first, and matches the FEN on 20 test positions. | P-19 |
 | FR-ACC-05 | No information shall be carried by colour alone: labels, highlights, arrows and chart series also differ by glyph, shape, pattern or text. | M | 1 | I | A greyscale screenshot review of every screen in UF-01 to UF-05 loses no meaning. | NFR-A11Y, UI-03 |
-| FR-ACC-06 | The app shall follow the OS reduced-motion and text-size settings. | M | 1 | T | With reduced motion on, durations are 0 except the last-move highlight (FR-UI-07); at 200% text size no text is cut off or overlaps on the reference window sizes. | NFR-A11Y, UI-07 |
+| FR-ACC-06 | The app shall follow the OS reduced-motion and text-size settings. | M | 1 | T | With reduced motion on, durations are 0 except the last-move highlight (FR-UI-07); at 200% text size no text is cut off or overlaps on the reference window sizes; rail and bottom bar labels stop growing at 1.3 times and show large on a long press. | NFR-A11Y, UI-07 |
 
 ### 4.18 UI: visual and interaction rules from the art direction
 
@@ -625,8 +625,8 @@ Every non-functional requirement has a number and a way to measure it. They are 
 | NFR-USE-02 | Learnability. | In moderated tests, 5 of 5 testers complete UF-01 to UF-05 without help; System Usability Scale 80 or higher. | M | 1 | D |
 | NFR-USE-03 | Visual consistency. | All spacing, type, colour and radius values come from tokens; lint reports zero arbitrary values. | M | 1 | T |
 | NFR-USE-04 | Error messages. | Every user-visible error says what happened and what to do next, with technical detail behind “Details”; each is reviewed with the ux-copy skill. | M | 1 | I |
-| NFR-USE-05 | Low overwhelm. | One primary action per screen; at most 3 type sizes per screen; at most 7 items per menu level. | M | 1 | I |
-| NFR-USE-06 | Layouts. | Desktop from 960 × 640 px; phones from 360 × 640 px portrait; tablets in both orientations. | M | 1 | T |
+| NFR-USE-05 | Low overwhelm. | One primary action per screen; at most 3 type sizes per screen, not counting the app's frame (navigation labels, board coordinates and the wordmark); at most 7 items per menu level. | M | 1 | I |
+| NFR-USE-06 | Layouts. | Desktop from 960 × 640 px; phones from 360 × 640 px in portrait, and turned sideways with the short-window layout (board beside a panel of at least 240 px); tablets in both orientations, with no separate tablet layout: the window rules decide. | M | 1 | T |
 | NFR-USE-07 | Long operations. | Anything over 1 s shows progress; anything over 10 s runs in the background and can be cancelled. | M | 1 | T |
 | NFR-USE-08 | In-app help. | Each screen links to its help page; the scoring method is explained in-app in plain words. | S | 1 | I |
 | NFR-USE-09 | No generic look. | Each screen passes the art direction’s anti-generic checklist (no streak flames, emoji badges, confetti, stock component styling, gradients on data, or colour beyond the 70/26/4 budget) in design review before merge. | S | 1 | I |
@@ -639,8 +639,8 @@ Every non-functional requirement has a number and a way to measure it. They are 
 | NFR-A11Y-02 | Full keyboard operation. | Every flow, including playing and drilling moves, completes by keyboard alone; no keyboard traps; focus ring at least 2 px with 3:1 contrast. | M | 1 | T |
 | NFR-A11Y-03 | Screen readers. | Moves, evaluations and puzzle results are announced; tested with NVDA, VoiceOver (macOS and iOS), Orca and TalkBack before each gate. | M | 1 | D |
 | NFR-A11Y-04 | Colour independence. | Labels and evaluation colours stay distinguishable under protanopia, deuteranopia and tritanopia simulation, and always come with an icon or text. | M | 1 | T |
-| NFR-A11Y-05 | Motion and text size. | Reduced-motion setting turns off animation; text scales to 200% without loss of content. | M | 1 | T |
-| NFR-A11Y-06 | Target size. | Interactive targets at least 24 × 24 CSS px on desktop and 44 × 44 pt on phones. | M | 1 | T |
+| NFR-A11Y-05 | Motion and text size. | Reduced-motion setting turns off animation; text scales to 200% without loss of content; rail and bottom bar labels stop at 1.3 times and show large on a long press. | M | 1 | T |
+| NFR-A11Y-06 | Target size. | Interactive targets at least 48 × 48 CSS px (pt on iOS, dp on Android), 8 px apart, on phones, tablets and whenever the main pointer is a finger; at least 28 × 28 CSS px with a mouse or trackpad. | M | 1 | T |
 
 ### 5.6 REL: reliability
 
@@ -847,7 +847,7 @@ Import, pack download and quick reviews run in the background, so the player is 
 
 | Step | User | Screen | System |
 | --- | --- | --- | --- |
-| 1 | Opens a game | Review: board (about 60% width), summary on the right: result, both accuracies, performance rating, opening and departure move | Quick review loaded, or run now with a progress bar if missing |
+| 1 | Opens a game | Review: board (the largest square that fits), summary on the right: result, both accuracies, performance rating, opening and departure move | Quick review loaded, or run now with a progress bar if missing |
 | 2 | Reads the critical moments | Up to 5 moments listed by swing size, each with its label icon and one-line explanation | `analysis` computed moments and explanations from engine lines and motifs |
 | 3 | Clicks a moment | Board jumps there; arrows show the move played and the best move; explanation expands | None new |
 | 4 | Explores a line | Moves on the board start a variation with a live engine; “Back to game” appears | `engine` analyses each new position |
@@ -1063,11 +1063,11 @@ Twenty-three questions need Mush’s answer; each has a recommended default, so 
 | Q-18 | Is the phase placement of features the plan does not place right: deep links and OS integration phase 1; watched folders, user engines, PGN annotations and multiple windows phase 2; time-trouble drills phase 4? | Approve or move items | Approve | Section 6.3 |
 | Q-19 | How do Windows beta builds ship before SignPath Foundation approval, which needs a public release first? | Unsigned beta with SmartScreen warning; buy an individual certificate | Unsigned beta with clear install notes; SignPath before v1.0, paid certificate as fallback | NFR-SEC, D-14 |
 | Q-20 | Who writes the privacy policy and terms of sale, and is a lawyer review wanted? | I draft both, you approve; plus a lawyer review | I draft both from the no-telemetry design; a one-off lawyer review before sales start | NFR-LEG, FR-LIC |
-| Q-21 | Do tablets get their own layout or the phone layout? | Phone layout; desktop-like layout; own layout | Desktop-like two-pane layout at 768 px and wider, which the desktop UI already has | NFR-FLEX, phase 3 |
+| Q-21 | Do tablets get their own layout or the phone layout? | Phone layout; desktop-like layout; own layout | Decided 22 December 2026: no separate tablet layout. The window rules decide, so a tablet gets the board on top in portrait and beside the panel in landscape (NFR-USE-06) | NFR-FLEX, phase 3 |
 | Q-22 | Should bot games count in the report? | Excluded by default; included | Excluded by default with a setting to include them | A-13, FR-PLY-06, FR-RPT |
 | Q-23 | Windows 10 reached end of support in October 2025. Does it stay a supported target, and for how long? | Drop it; keep 22H2 through v1; keep until 2028 | Keep 22H2 through v1 and review in 2028, since Microsoft updates WebView2 on it until at least October 2028 | NFR-FLEX-01 |
 
-The art direction (https://claude.ai/artifact/YRbPf4R5CtASpJUF49vkWJ) has nine decisions. Mush approved the direction and the final Chesson Regular piece set on 20 December 2026. Still open: the second typeface (decision 2), the licence for Chesson’s own art (4), the move-quality vocabulary (5), the boards and palettes at launch (7), the final name (8) and sounds (9). FR-UI-01 to 10 follow the recommended answers until then.
+The art direction (https://claude.ai/artifact/YRbPf4R5CtASpJUF49vkWJ) has nine decisions. Mush approved the direction and the final Chesson Regular piece set on 20 December 2026, its layout rules on 22 December 2026, and the recommended answer to every other decision on 22 December 2026: Source Serif 4 for coach and commentary text (decision 2); the set refined in-house, with an illustrator review before the paid 1.0 if the budget allows (3); CC BY-SA 4.0 for Chesson’s own art (4); the six glyph badges on the board and in the move list, with words only in the review summary (5); light and dark following the system (6); all six boards and three palettes at launch, Tournament and Ivory and walnut by default, Diagram for exports (7); CC0 sounds for the beta, commissioned before the paid 1.0 (9). FR-UI-01 to 10 follow these answers. Still open: the final name (decision 8), to be decided before the Phase 1 beta ([#28](https://github.com/Shumini/Chesson/issues/28)).
 
 #### Open items the developer closes
 

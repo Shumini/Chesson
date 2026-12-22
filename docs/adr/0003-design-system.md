@@ -76,5 +76,5 @@ tokens now follow it. The structure above is unchanged; the scales change as fol
   high-contrast appearance always uses the High contrast board. Piece palettes are baked into the piece SVGs, which
   are generated from `design/pieces/chesson-regular/`.
 
-Not changed here, because their art decisions are still open: Source Serif 4 (decision 2), the move-quality badge
-colours (decision 5) and the tab colours, which arrive with the screens that use them.
+Not added yet: Source Serif 4 (decision 2), the move-quality badge colours (decision 5) and the tab colours. Their
+art decisions were settled on 22 December 2026; each arrives with the screens that use it.

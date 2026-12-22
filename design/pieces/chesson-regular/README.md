@@ -126,10 +126,12 @@ their colours written in, and each piece's cast shadow as a silhouette. The boar
 with the board's light-square or dark-square tint, picked from the square the piece stands on, and crossfades to the
 lifted shadow while a piece is dragged. The figurines in notation can use the sprite.
 
-## Still to decide or do
+## Still to do
 
-- **Licence.** The artwork ships under CC BY-SA 4.0, the recommendation, until the owner decides
+- **Licence.** The artwork is CC BY-SA 4.0, decided on 22 December 2026
   ([#42](https://github.com/Shumini/Chesson/issues/42)). [`design/LICENSE.md`](../../LICENSE.md) is the one place that sets it.
+- **Refinement.** The set keeps being refined in-house, with an illustrator's review before the paid 1.0 if the budget
+  allows.
 - **Small size.** A simplified small size for game-list thumbnails, before the paid 1.0
   ([#43](https://github.com/Shumini/Chesson/issues/43)).
 
