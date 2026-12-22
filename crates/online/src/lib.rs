@@ -20,6 +20,7 @@ use chesson_import::{Cancel, End, Totals, import_games};
 use chesson_net::{Client, NetError, Site};
 use chesson_store::{Account, Store, StoreError};
 use serde::{Serialize, de::DeserializeOwned};
+use serde_json::Value;
 use time::OffsetDateTime;
 
 use filters::Facts;
@@ -28,7 +29,7 @@ pub use filters::Filters;
 /// Why games could not be fetched.
 #[derive(Debug, thiserror::Error)]
 pub enum OnlineError {
-    /// It was cancelled, or the account was removed.
+    /// It was cancelled, or the account was removed or got other filters.
     #[error("Cancelled.")]
     Cancelled,
     /// The player has the app offline.
@@ -60,7 +61,9 @@ impl OnlineError {
         match error {
             NetError::Offline => Self::Offline,
             NetError::Stopped => Self::Cancelled,
-            NetError::Unreachable { reason, .. } => Self::Site { site, reason },
+            NetError::Unreachable { reason, .. } | NetError::Refused { reason, .. } => {
+                Self::Site { site, reason }
+            }
         }
     }
 
@@ -145,20 +148,21 @@ pub fn find_player(
     cancel: &Cancel,
 ) -> Result<String, OnlineError> {
     let name = name.trim();
-    // Both sites have only such names. Anything else would change the address that is asked.
-    let allowed = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'-';
-    let found = if name.is_empty() || name.len() > 50 || !name.bytes().all(allowed) {
-        None
-    } else {
-        match site {
-            Site::ChessCom => chesscom::find_player(client, name, cancel)?,
-            Site::Lichess => lichess::find_player(client, name, cancel)?,
-        }
+    let found = match site {
+        _ if !is_name(name) => None,
+        Site::ChessCom => chesscom::find_player(client, name, cancel)?,
+        Site::Lichess => lichess::find_player(client, name, cancel)?,
     };
     found.ok_or_else(|| OnlineError::NoSuchPlayer {
         site,
         name: name.to_owned(),
     })
+}
+
+/// Whether a site can have a player with this name. Any other would change the address that is asked.
+fn is_name(name: &str) -> bool {
+    let allowed = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'-';
+    (1..=50).contains(&name.len()) && name.bytes().all(allowed)
 }
 
 /// Adds the account of a player that [`find_player`] found. The name counts as the player's own from now on. Returns
@@ -241,13 +245,17 @@ impl Run<'_> {
         let account = account.ok_or(OnlineError::Cancelled)?;
         let filters = Filters::from_json(&account.filters);
         match Site::from_id(&account.site) {
+            Some(site) if !is_name(&account.name) => {
+                let name = account.name;
+                return Err(OnlineError::NoSuchPlayer { site, name });
+            }
             Some(Site::ChessCom) => self.chesscom(&account, &filters)?,
             Some(Site::Lichess) => self.lichess(&account, &filters)?,
             // A site that a newer version of the app knows.
             None => return Ok(()),
         }
         let now = self.sync.clock.now().unix_timestamp();
-        Ok(self.sync.store.set_account_synced(id, now)?)
+        still(self.sync.store.set_account_synced(&account, now)?)
     }
 
     fn tell(&mut self) {
@@ -264,7 +272,36 @@ impl Run<'_> {
     fn save(&mut self, account: &Account, progress: &impl Serialize) -> Result<(), OnlineError> {
         // Structs of strings and numbers can always be written as JSON.
         let json = serde_json::to_string(progress).unwrap_or_default();
-        Ok(self.sync.store.set_account_progress(account.id, &json)?)
+        still(self.sync.store.set_account_progress(account, &json)?)
+    }
+
+    /// Reads the games of an answer one by one, so that one in another form than expected doesn't cost the others. But
+    /// if that holds for all of them, it is the site that has changed.
+    fn read_games<T: DeserializeOwned>(
+        &mut self,
+        site: Site,
+        games: Vec<Value>,
+        link: impl Fn(&Value) -> Option<String>,
+    ) -> Result<Vec<T>, OnlineError> {
+        let mut good = Vec::with_capacity(games.len());
+        let mut bad = Vec::new();
+        for game in games {
+            match T::deserialize(&game) {
+                Ok(game) => good.push(game),
+                Err(e) => bad.push((link(&game).unwrap_or_default(), e)),
+            }
+        }
+        if good.is_empty()
+            && let Some((_, e)) = bad.first()
+        {
+            return Err(OnlineError::unreadable(site, e));
+        }
+        for (link, e) in bad {
+            self.report.progress.totals.read += 1;
+            self.report.progress.totals.broken += 1;
+            self.problem(link, OnlineError::unreadable(site, &e).to_string());
+        }
+        Ok(good)
     }
 
     /// Stores the games that the filters let through.
@@ -310,6 +347,15 @@ impl Run<'_> {
             End::Cancelled => Err(OnlineError::Cancelled),
             End::Failed(e) => Err(e.into()),
         }
+    }
+}
+
+/// Ends a sync whose account was removed or changed.
+fn still(matters: bool) -> Result<(), OnlineError> {
+    if matters {
+        Ok(())
+    } else {
+        Err(OnlineError::Cancelled)
     }
 }
 

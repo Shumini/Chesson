@@ -52,13 +52,19 @@ CREATE TABLE game_positions (
 ) STRICT, WITHOUT ROWID;
 
 -- Games the player deleted, so that the next sync of an account doesn't bring them back.
-CREATE TABLE deleted_site_ids (
-    site_id TEXT PRIMARY KEY
-) STRICT, WITHOUT ROWID;
+-- Same columns as in `games`, because a copy from a file may not say where the game was played.
+CREATE TABLE deleted_games (
+    content_key BLOB NOT NULL,
+    site_id     TEXT,
+    started_at  TEXT
+) STRICT;
+
+CREATE INDEX deleted_games_content_key ON deleted_games (content_key);
+CREATE INDEX deleted_games_site_id ON deleted_games (site_id) WHERE site_id IS NOT NULL;
 
 -- The player's names at chess sites whose games are fetched from there.
 CREATE TABLE accounts (
-    id        INTEGER PRIMARY KEY,
+    id        INTEGER PRIMARY KEY AUTOINCREMENT, -- never used twice: a sync of a removed one may still run
     site      TEXT    NOT NULL,               -- 'chesscom' or 'lichess', as in games.source
     plain     TEXT    NOT NULL,               -- the name as it is compared
     name      TEXT    NOT NULL,               -- the name as the site writes it

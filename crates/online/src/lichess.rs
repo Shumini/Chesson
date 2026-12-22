@@ -10,7 +10,8 @@ use chesson_core::Speed;
 use chesson_import::Cancel;
 use chesson_net::{Client, Request, Site};
 use chesson_store::Account;
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use time::{Date, OffsetDateTime};
 
 use crate::{Fetched, Filters, OnlineError, Run, filters::Facts, progress_of};
@@ -89,7 +90,7 @@ impl From<Game> for Fetched {
             None => (game.speed.as_deref() == Some("correspondence")).then_some(Speed::Daily),
         };
         Self {
-            link: format!("https://lichess.org/{}", game.id),
+            link: link(&game.id),
             pgn: game.pgn,
             // `fromPosition` is standard chess from a position of the players' choice.
             variant: game
@@ -125,7 +126,7 @@ pub(crate) fn find_player(
     name: &str,
     cancel: &Cancel,
 ) -> Result<Option<String>, OnlineError> {
-    let request = Request::new(SITE, format!("/api/user/{name}"), JSON);
+    let request = Request::new(SITE, &format!("/api/user/{name}"), JSON);
     let answer = client
         .get(request, &|| cancel.is_cancelled())
         .map_err(|e| OnlineError::from_net(SITE, e))?;
@@ -155,7 +156,7 @@ impl Run<'_> {
         fetches: &mut Fetches,
     ) -> Result<(), OnlineError> {
         if fetches.of.is_none() {
-            let request = Request::new(SITE, format!("/api/user/{}", account.name), JSON);
+            let request = Request::new(SITE, &format!("/api/user/{}", account.name), JSON);
             let answer = self.ask(&request)?;
             let user = read_user(answer.status, &answer.body)?;
             let user = user.ok_or_else(|| no_such_player(account))?;
@@ -171,8 +172,8 @@ impl Run<'_> {
         let mut seen = HashSet::new();
         while !fetches.read_all {
             let before = fetches.before.or(until);
-            let page = self.page(account, "dateDesc", filters.from.map(start_of), before)?;
-            let full = page.len() >= PAGE;
+            let since = filters.from.map(start_of);
+            let (page, full) = self.page(account, "dateDesc", since, before)?;
             let (newest, oldest) = (first_start(&page), last_start(&page));
             let page = without(&mut seen, page);
             let fresh = !page.is_empty();
@@ -207,8 +208,7 @@ impl Run<'_> {
             {
                 return Ok(());
             }
-            let page = self.page(account, "dateAsc", after, until)?;
-            let full = page.len() >= PAGE;
+            let (page, full) = self.page(account, "dateAsc", after, until)?;
             let newest = last_start(&page);
             let page = without(&mut seen, page);
             let fresh = !page.is_empty();
@@ -241,9 +241,9 @@ impl Run<'_> {
             account.name
         );
         let still_open: HashSet<String> = self
-            .lines::<Game>(account, path)?
-            .into_iter()
-            .map(|game| game.id)
+            .lines(account, &path)?
+            .iter()
+            .filter_map(|game| Some(game.get("id")?.as_str()?.to_owned()))
             .collect();
         let ended: Vec<String> = fetches
             .open
@@ -253,14 +253,20 @@ impl Run<'_> {
             .collect();
         for id in ended {
             let path = format!("/game/export/{id}?{WITH_PGN}");
-            let answer = self.ask(&Request::new(SITE, path, JSON))?;
-            fetches.open.remove(&id);
+            let answer = self.ask(&Request::new(SITE, &path, JSON))?;
             // The site deletes games that nobody made a move in.
             if answer.status == 200 {
-                let game: Game = serde_json::from_slice(&answer.body)
-                    .map_err(|e| OnlineError::unreadable(SITE, &e))?;
-                self.take(filters, vec![game], fetches)?;
+                match serde_json::from_slice(&answer.body) {
+                    Ok(game) => self.take(filters, vec![game], fetches)?,
+                    // The next sync asks for it again.
+                    Err(e) => {
+                        let reason = OnlineError::unreadable(SITE, &e).to_string();
+                        self.problem(link(&id), reason);
+                        continue;
+                    }
+                }
             }
+            fetches.open.remove(&id);
             self.save(account, &*fetches)?;
         }
         Ok(())
@@ -287,14 +293,14 @@ impl Run<'_> {
         self.store(SITE, filters, ended)
     }
 
-    /// Up to [`PAGE`] games, of those that started from `since` on and before `until`.
+    /// Up to [`PAGE`] games, of those that started from `since` on and before `until`, and whether there may be more.
     fn page(
         &mut self,
         account: &Account,
         sort: &str,
         since: Option<i64>,
         until: Option<i64>,
-    ) -> Result<Vec<Game>, OnlineError> {
+    ) -> Result<(Vec<Game>, bool), OnlineError> {
         let mut path = format!(
             "/api/games/user/{}?max={PAGE}&sort={sort}&ongoing=true&{WITH_PGN}",
             account.name
@@ -304,14 +310,13 @@ impl Run<'_> {
                 path = format!("{path}&{name}={time}");
             }
         }
-        self.lines(account, path)
+        let games = self.lines(account, &path)?;
+        let full = games.len() >= PAGE;
+        let link = |game: &Value| Some(link(game.get("id")?.as_str()?));
+        Ok((self.read_games(SITE, games, link)?, full))
     }
 
-    fn lines<T: DeserializeOwned>(
-        &mut self,
-        account: &Account,
-        path: String,
-    ) -> Result<Vec<T>, OnlineError> {
+    fn lines(&mut self, account: &Account, path: &str) -> Result<Vec<Value>, OnlineError> {
         let answer = self.ask(&Request::new(SITE, path, LINES))?;
         if answer.status != 200 {
             return Err(no_such_player(account));
@@ -331,6 +336,11 @@ fn without(seen: &mut HashSet<String>, page: Vec<Game>) -> Vec<Game> {
     let before = std::mem::replace(seen, ids);
     let is_new = |game: &Game| !before.contains(&game.id);
     page.into_iter().filter(is_new).collect()
+}
+
+/// Where people see a game.
+fn link(id: &str) -> String {
+    format!("https://lichess.org/{id}")
 }
 
 fn no_such_player(account: &Account) -> OnlineError {

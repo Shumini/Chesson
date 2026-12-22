@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use chesson_net::{Answer, Request};
+use chesson_net::{Answer, NetError, Request};
 
 use crate::{OnlineError, Run};
 
@@ -33,10 +33,8 @@ impl Run<'_> {
                     }
                     (error, answer.retry_after)
                 }
-                Err(e) => match OnlineError::from_net(site, e) {
-                    error @ OnlineError::Site { .. } => (error, None),
-                    error => return Err(error),
-                },
+                Err(e @ NetError::Unreachable { .. }) => (OnlineError::from_net(site, e), None),
+                Err(e) => return Err(OnlineError::from_net(site, e)),
             };
             failures += 1;
             if failures == TRIES {

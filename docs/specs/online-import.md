@@ -94,6 +94,11 @@ and the same report.
 - A game that the player deleted from the library is left out of later syncs. Importing it from a file brings it back.
 - A redirect is followed on the same site only. Chess.com sends one when a player has changed their name.
 - Changing the filters starts the account's sync afresh. Games that are already stored are found again, not doubled.
+  A sync that is under way ends, and so does one whose account is removed.
+- A game whose data has an unexpected form is named in the report, and the others are stored. If that holds for a
+  whole answer, the site has changed: the sync fails with the reason, and nothing counts as read.
+- A certificate that the system doesn't trust, or a redirect to another host, fails at once, because waiting doesn't
+  help.
 - A month or stream that breaks off keeps what was stored. The rest is requested again.
 - A full disk stops the sync with a clear message. Nothing is marked as read before it is stored.
 - Two accounts on one site take turns. Accounts on different sites run side by side.

@@ -98,9 +98,17 @@ pub enum NetError {
     /// The caller stopped the request.
     #[error("The request was stopped.")]
     Stopped,
-    /// There is no connection, or it broke off, or it isn't safe.
+    /// There is no connection, or it broke off. It may work later.
     #[error("{site} can't be reached: {reason}")]
     Unreachable {
+        /// The site's name.
+        site: &'static str,
+        /// What went wrong.
+        reason: String,
+    },
+    /// The connection isn't safe, or the answer isn't one that this client takes. Trying again soon won't help.
+    #[error("The connection to {site} was refused: {reason}")]
+    Refused {
         /// The site's name.
         site: &'static str,
         /// What went wrong.
@@ -133,12 +141,12 @@ pub struct Request {
 }
 
 impl Request {
-    /// Asks a site for what is at this path, which starts with a slash and may have a query. The caller encodes what
-    /// it puts in there.
-    pub fn new(site: Site, path: impl Into<String>, accept: &'static str) -> Self {
+    /// Asks a site for what is at this path, which may have a query. The caller encodes what it puts in there.
+    pub fn new(site: Site, path: &str, accept: &'static str) -> Self {
         Self {
             site,
-            path: path.into(),
+            // Without the slash, the path could go on with the name of the host.
+            path: format!("/{}", path.trim_start_matches('/')),
             accept,
             unless: None,
         }
@@ -253,10 +261,12 @@ impl Client {
             match answer.recv_timeout(TICK) {
                 Ok(Ok(answer)) => return Ok(answer),
                 Ok(Err(_)) if self.is_offline() => return Err(NetError::Offline),
-                Ok(Err(reason)) => {
-                    return Err(NetError::Unreachable {
-                        site: site.name(),
-                        reason,
+                Ok(Err(e)) => {
+                    let (site, reason) = (site.name(), e.to_string());
+                    return Err(if is_lasting(&e) {
+                        NetError::Refused { site, reason }
+                    } else {
+                        NetError::Unreachable { site, reason }
                     });
                 }
                 Err(RecvTimeoutError::Timeout) => {
@@ -283,15 +293,15 @@ impl Client {
 
 impl Inner {
     /// Sends the request when it is its turn, and reads the answer. Ends early when nobody waits for it any more.
-    fn fetch(&self, request: &Request, abandoned: &AtomicBool) -> Result<Answer, String> {
+    fn fetch(&self, request: &Request, abandoned: &AtomicBool) -> Result<Answer, ureq::Error> {
         let turn = &self.turns[request.site.index()];
         // Held until the answer is read, also when nobody waits for it, because the site is still busy with it.
         let _turn = turn.lock().unwrap_or_else(PoisonError::into_inner);
         let given_up = || abandoned.load(Ordering::Relaxed) || self.offline.load(Ordering::Relaxed);
         if given_up() {
-            return Err("stopped".to_owned());
+            return Err(io::Error::from(io::ErrorKind::ConnectionAborted).into());
         }
-        let response = self.follow(request).map_err(|e| e.to_string())?;
+        let response = self.follow(request)?;
         let headers = response.headers();
         let mut answer = Answer {
             status: response.status().as_u16(),
@@ -308,13 +318,13 @@ impl Inner {
         let mut buffer = vec![0; 64 * 1024];
         loop {
             if given_up() {
-                return Err("stopped".to_owned());
+                return Err(io::Error::from(io::ErrorKind::ConnectionAborted).into());
             }
             match reader.read(&mut buffer) {
                 Ok(0) => return Ok(answer),
                 Ok(n) => answer.body.extend_from_slice(&buffer[..n]),
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-                Err(e) => return Err(e.to_string()),
+                Err(e) => return Err(e.into()),
             }
         }
     }
@@ -346,6 +356,25 @@ impl Inner {
             };
         }
         Err(ureq::Error::TooManyRedirects)
+    }
+}
+
+/// Whether the same request will fail the same way for some time.
+fn is_lasting(error: &ureq::Error) -> bool {
+    use ureq::Error as E;
+    match error {
+        E::RedirectFailed
+        | E::TooManyRedirects
+        | E::BodyExceedsLimit(_)
+        | E::Tls(_)
+        | E::Rustls(_)
+        | E::RequireHttpsOnly(_) => true,
+        // A handshake that fails is told as a failed read.
+        E::Io(e) => e
+            .get_ref()
+            .and_then(|inner| inner.downcast_ref::<rustls::Error>())
+            .is_some(),
+        _ => false,
     }
 }
 

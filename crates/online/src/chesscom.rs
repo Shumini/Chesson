@@ -5,6 +5,7 @@ use chesson_import::Cancel;
 use chesson_net::{Client, Request, Site};
 use chesson_store::Account;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use time::{Date, Duration, Month, OffsetDateTime};
 
 use crate::{Fetched, Filters, OnlineError, Run, filters::Facts, progress_of};
@@ -81,7 +82,7 @@ struct Archives {
 
 #[derive(Deserialize)]
 struct Games {
-    games: Vec<Game>,
+    games: Vec<Value>,
 }
 
 #[derive(Deserialize)]
@@ -99,7 +100,7 @@ impl From<Game> for Fetched {
     fn from(game: Game) -> Self {
         let ended = game.end_time.map(OffsetDateTime::from_unix_timestamp);
         Self {
-            link: game.url,
+            link: link(&game.url),
             pgn: game.pgn,
             variant: game.rules.is_some_and(|rules| rules != "chess"),
             facts: Facts {
@@ -111,6 +112,15 @@ impl From<Game> for Fetched {
     }
 }
 
+/// The address of a game, if it is one at the site. The player can open it, so nothing else will do.
+fn link(url: &str) -> String {
+    if url.starts_with("https://www.chess.com/") {
+        url.to_owned()
+    } else {
+        String::new()
+    }
+}
+
 pub(crate) fn find_player(
     client: &Client,
     name: &str,
@@ -118,7 +128,7 @@ pub(crate) fn find_player(
 ) -> Result<Option<String>, OnlineError> {
     let path = format!("/pub/player/{}", name.to_ascii_lowercase());
     let answer = client
-        .get(Request::new(SITE, path, JSON), &|| cancel.is_cancelled())
+        .get(Request::new(SITE, &path, JSON), &|| cancel.is_cancelled())
         .map_err(|e| OnlineError::from_net(SITE, e))?;
     match answer.status {
         200 => {}
@@ -179,7 +189,7 @@ impl Run<'_> {
         games: &str,
         fetches: &mut Fetches,
     ) -> Result<(), OnlineError> {
-        let request = Request::new(SITE, format!("{games}/archives"), JSON);
+        let request = Request::new(SITE, &format!("{games}/archives"), JSON);
         let answer = self.ask(&request.unless(fetches.etag.clone()))?;
         match answer.status {
             200 => {}
@@ -214,13 +224,15 @@ impl Run<'_> {
         archive: &mut Archive,
     ) -> Result<(), OnlineError> {
         let month = format!("{}/{:02}", archive.year, archive.month);
-        let request = Request::new(SITE, format!("{games}/{month}"), JSON);
+        let request = Request::new(SITE, &format!("{games}/{month}"), JSON);
         let answer = self.ask(&request.unless(archive.etag.clone()))?;
         match answer.status {
             200 => {
                 let games: Games = serde_json::from_slice(&answer.body)
                     .map_err(|e| OnlineError::unreadable(SITE, &e))?;
-                let games = games.games.into_iter().map(Fetched::from).collect();
+                let link = |game: &Value| Some(link(game.get("url")?.as_str()?));
+                let games: Vec<Game> = self.read_games(SITE, games.games, link)?;
+                let games = games.into_iter().map(Fetched::from).collect();
                 self.store(SITE, filters, games)?;
                 archive.etag = answer.etag;
             }

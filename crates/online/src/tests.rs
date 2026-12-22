@@ -115,6 +115,49 @@ fn offline_and_cancelled_syncs_say_so() {
     }
 }
 
+// Verifies: FR-IMP-05
+#[test]
+fn a_sync_ends_when_its_account_is_removed_or_gets_other_filters() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("library.db");
+    for remove in [true, false] {
+        // The account changes while the site answers.
+        let library = path.clone();
+        let server = Server::start(move |request| {
+            if request.path.starts_with("/api/user/") {
+                return Reply::new(200, r#"{"username": "Ann"}"#);
+            }
+            let mut store = Store::open(&library).unwrap();
+            let account = store.accounts().unwrap()[0].id;
+            if remove {
+                store.remove_account(account).unwrap();
+            } else {
+                let filters = Filters {
+                    rated: Some(true),
+                    ..Filters::default()
+                };
+                set_filters(&mut store, account, &filters).unwrap();
+            }
+            Reply::new(200, "")
+        });
+        let mut setup = Setup::new(Site::Lichess, server);
+        setup.store = Store::open(&path).unwrap();
+        setup.account = link(&mut setup.store, Site::Lichess, "Ann", &Filters::default()).unwrap();
+        assert!(matches!(setup.sync().error, Some(OnlineError::Cancelled)));
+        let account = setup.store.account(setup.account).unwrap();
+        assert!(account.is_none_or(|a| a.progress == "{}" && a.synced_at.is_none()));
+    }
+}
+
+// Verifies: NFR-SEC-02
+#[test]
+fn a_refused_connection_is_reported_at_once() {
+    let away = Server::start(|_| Reply::new(302, "").with("location", "https://example.org/"));
+    let mut setup = Setup::new(Site::ChessCom, away);
+    assert!(matches!(setup.sync().error, Some(OnlineError::Site { .. })));
+    assert_eq!(setup.clock.0.borrow().len(), 0);
+}
+
 #[test]
 fn names_that_no_site_has_are_not_asked_for() {
     let server = Server::start(|_| Reply::new(200, ""));
@@ -129,6 +172,12 @@ fn names_that_no_site_has_are_not_asked_for() {
         }
     }
     assert_eq!(server.received(), []);
+
+    let mut setup = Setup::new(Site::Lichess, server);
+    setup.account = link(&mut setup.store, Site::Lichess, "a/b", &Filters::default()).unwrap();
+    let error = setup.sync().error;
+    assert!(matches!(error, Some(OnlineError::NoSuchPlayer { .. })));
+    assert_eq!(setup.server.received(), []);
 }
 
 #[test]

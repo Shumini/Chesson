@@ -19,6 +19,7 @@ time.workspace = true
 
 [dev-dependencies]
 chesson-net = { workspace = true, features = ["testing"] }
+tempfile.workspace = true
 time = { workspace = true, features = ["macros"] }
 
 [lints]

@@ -4,7 +4,7 @@ use std::{
 };
 
 use chesson_net::testing::{Reply, Server};
-use serde_json::{Value, json};
+use serde_json::json;
 use time::macros::date;
 
 use super::*;
@@ -187,7 +187,7 @@ fn a_busy_site_is_left_alone_for_as_long_as_it_asks() {
             return Reply::new(429, "").with("retry-after", "60");
         }
         let answer = client
-            .get(Request::new(SITE, &*request.path, JSON), &|| false)
+            .get(Request::new(SITE, &request.path, JSON), &|| false)
             .unwrap();
         Reply::new(answer.status, answer.body)
     });
@@ -203,26 +203,40 @@ fn a_busy_site_is_left_alone_for_as_long_as_it_asks() {
 #[test]
 fn what_cannot_be_read_is_named_and_the_rest_is_stored() {
     let months = Months::default();
+    let mut elsewhere = game(6, "600");
+    elsewhere["url"] = json!("javascript:alert(1)");
+    elsewhere["pgn"] = json!("1. e5 *");
     let mut no_moves = game(1, "600");
     no_moves.as_object_mut().unwrap().remove("pgn");
     let mut impossible = game(2, "600");
     impossible["pgn"] = json!("1. e5 *");
     let mut variant = game(3, "600");
     variant["rules"] = json!("chess960");
-    for game in [no_moves, impossible, variant, game(4, "600")] {
+    let mut strange = game(5, "600");
+    strange["rated"] = json!("maybe");
+    for game in [
+        no_moves,
+        impossible,
+        variant,
+        game(4, "600"),
+        strange,
+        elsewhere,
+    ] {
         add(&months, "2026/12", game);
     }
     let mut setup = Setup::new(SITE, site(&months));
     let (report, _) = setup.sync_paths();
     let totals = report.progress.totals;
-    assert_eq!((totals.read, totals.stored), (4, 1));
-    assert_eq!((totals.broken, totals.variants), (2, 1));
+    assert_eq!((totals.read, totals.stored), (6, 1));
+    assert_eq!((totals.broken, totals.variants), (4, 1));
     let whats: Vec<_> = report.problems.iter().map(|p| &*p.what).collect();
     assert_eq!(
         whats,
         [
+            "https://www.chess.com/game/live/5",
             "https://www.chess.com/game/live/1",
-            "https://www.chess.com/game/live/2"
+            "https://www.chess.com/game/live/2",
+            ""
         ]
     );
 }
@@ -255,6 +269,15 @@ fn an_unknown_player_and_a_strange_answer_are_errors() {
     assert_eq!(error.to_string(), "Chess.com has no player named “Ann”.");
     let mut setup = Setup::new(SITE, Server::start(|_| Reply::new(200, "<html>")));
     assert!(matches!(setup.sync().error, Some(OnlineError::Site { .. })));
+
+    // Every game has another form, so the month isn't taken as read.
+    let months = Months::default();
+    add(&months, "2026/11", json!({ "url": 1 }));
+    let mut setup = Setup::new(SITE, site(&months));
+    assert!(matches!(setup.sync().error, Some(OnlineError::Site { .. })));
+    months.lock().unwrap().clear();
+    add(&months, "2026/11", game(1, "600"));
+    assert_eq!(setup.sync_paths().0.progress.totals.stored, 1);
 }
 
 #[test]

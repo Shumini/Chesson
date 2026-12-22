@@ -11,6 +11,13 @@ fn never() -> bool {
     false
 }
 
+fn refused(result: Result<Answer, NetError>) -> String {
+    match result {
+        Err(NetError::Refused { reason, .. }) => reason,
+        other => panic!("{other:?}"),
+    }
+}
+
 fn unreachable(result: Result<Answer, NetError>) -> String {
     match result {
         Err(NetError::Unreachable { reason, .. }) => reason,
@@ -88,6 +95,16 @@ fn requests_to_one_site_wait_for_each_other() {
 
 // Verifies: NFR-SEC-02
 #[test]
+fn a_path_cannot_name_another_host() {
+    for path in ["@example.org/", ".example.org/", "//example.org/"] {
+        let request = Request::new(Site::Lichess, path, JSON);
+        assert!(request.path.starts_with('/'), "{path}");
+        assert!(!request.path.starts_with("//"), "{path}");
+    }
+}
+
+// Verifies: NFR-SEC-02
+#[test]
 fn a_redirect_is_followed_on_the_same_site_only() {
     let elsewhere = Server::start(|_| Reply::new(200, "elsewhere"));
     let target = format!("{}/stolen", elsewhere.origin());
@@ -101,9 +118,9 @@ fn a_redirect_is_followed_on_the_same_site_only() {
     let client = server.client(Site::Lichess);
     let get = |path| client.get(Request::new(Site::Lichess, path, JSON), &never);
     assert_eq!(get("/old").unwrap().body, b"moved");
-    unreachable(get("/away"));
-    unreachable(get("/slashes"));
-    unreachable(get("/loop"));
+    refused(get("/away"));
+    refused(get("/slashes"));
+    refused(get("/loop"));
     assert_eq!(elsewhere.received(), []);
 }
 
@@ -137,7 +154,7 @@ fn a_certificate_that_the_system_does_not_know_is_refused() {
 
     let origin = format!("https://localhost:{port}");
     let client = Client::to([origin.clone(), origin], true);
-    let reason = unreachable(client.get(Request::new(Site::Lichess, "/", JSON), &never));
+    let reason = refused(client.get(Request::new(Site::Lichess, "/", JSON), &never));
     assert!(reason.to_lowercase().contains("certificate"), "{reason}");
     assert_eq!(requests.load(Ordering::SeqCst), 0);
 }
@@ -148,7 +165,7 @@ fn nothing_is_sent_without_encryption() {
     let server = Server::start(|_| Reply::new(200, ""));
     let origin = server.origin().to_owned();
     let client = Client::to([origin.clone(), origin], true);
-    unreachable(client.get(Request::new(Site::Lichess, "/", JSON), &never));
+    refused(client.get(Request::new(Site::Lichess, "/", JSON), &never));
     assert_eq!(server.received(), []);
     for origin in &Client::new().0.origins {
         assert!(origin.starts_with("https://"), "{origin}");

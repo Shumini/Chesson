@@ -103,25 +103,34 @@ impl Store {
         Ok(())
     }
 
-    /// Remembers what was fetched of an account.
+    /// Remembers what was fetched of an account. Returns whether that still matters: not if the account was removed or
+    /// has other filters than the ones it was read with.
     ///
     /// # Errors
     /// Fails on database errors.
-    pub fn set_account_progress(&mut self, id: i64, progress: &str) -> Result<(), StoreError> {
-        self.conn
-            .prepare_cached("UPDATE accounts SET progress = ?2 WHERE id = ?1")?
-            .execute(params![id, progress])?;
-        Ok(())
+    pub fn set_account_progress(
+        &mut self,
+        account: &Account,
+        progress: &str,
+    ) -> Result<bool, StoreError> {
+        let changed = self
+            .conn
+            .prepare_cached("UPDATE accounts SET progress = ?3 WHERE id = ?1 AND filters = ?2")?
+            .execute(params![account.id, account.filters, progress])?;
+        Ok(changed > 0)
     }
 
-    /// Remembers when all games of an account were last fetched, in Unix time.
+    /// Remembers when all games of an account were last fetched, in Unix time. Returns the same as
+    /// [`Store::set_account_progress`].
     ///
     /// # Errors
     /// Fails on database errors.
-    pub fn set_account_synced(&mut self, id: i64, at: i64) -> Result<(), StoreError> {
-        self.conn
-            .execute("UPDATE accounts SET synced_at = ?2 WHERE id = ?1", [id, at])?;
-        Ok(())
+    pub fn set_account_synced(&mut self, account: &Account, at: i64) -> Result<bool, StoreError> {
+        let changed = self.conn.execute(
+            "UPDATE accounts SET synced_at = ?3 WHERE id = ?1 AND filters = ?2",
+            params![account.id, account.filters, at],
+        )?;
+        Ok(changed > 0)
     }
 }
 

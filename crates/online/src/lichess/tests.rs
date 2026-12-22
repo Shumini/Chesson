@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use chesson_net::testing::{Reply, Server};
-use serde_json::{Value, json};
+use serde_json::json;
 use time::macros::date;
 
 use super::*;
@@ -217,6 +217,17 @@ fn games_that_the_filters_leave_out_are_counted() {
     assert_eq!(report.progress.of, None);
     let days = format!("&since={DECEMBER}&until={}", DECEMBER + 31 * 86_400_000);
     assert!(paths[1].ends_with(&days), "{paths:?}");
+}
+
+#[test]
+fn a_game_in_a_strange_form_does_not_cost_the_others() {
+    let games = games(0..3);
+    games.lock().unwrap()[1]["status"] = json!(null);
+    let mut setup = Setup::new(SITE, site(&games));
+    let (report, _) = setup.sync_paths();
+    assert_eq!(report.progress.totals.stored, 2);
+    assert_eq!(report.problems.len(), 1);
+    assert_eq!(report.problems[0].what, "https://lichess.org/game0001");
 }
 
 #[test]

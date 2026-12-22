@@ -169,15 +169,20 @@ impl Store {
     fn insert_game(tx: &Transaction<'_>, game: &NewGame<'_>) -> Result<Inserted, StoreError> {
         let p = game.parsed;
         let identity = Identity::of(p);
-        if let Some(site_id) = &identity.site_id {
-            if game.source == BY_HAND {
-                edit::want_again(tx, site_id)?;
-            } else if edit::was_deleted(tx, site_id)? {
+        edit::forget_same(tx, &identity)?;
+        let same = Self::find_same(tx, &identity)?;
+        if game.source == BY_HAND {
+            edit::want_again(tx, &identity)?;
+        } else {
+            let is_there = match same {
+                Some(id) => !edit::is_deleted(tx, id)?,
+                None => false,
+            };
+            if !is_there && edit::was_deleted(tx, &identity)? {
                 return Ok(Inserted::LeftOut);
             }
         }
-        edit::forget_same(tx, &identity)?;
-        if let Some(id) = Self::find_same(tx, &identity)? {
+        if let Some(id) = same {
             // The player deleted this game a moment ago and now imports it again.
             let restored = edit::restore(tx, id)?;
             if Self::continues(tx, id, p)? {
