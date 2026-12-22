@@ -142,7 +142,8 @@ jobs:
       # Verifies: NFR-SEC-05
       - name: SBOMs for the desktop app on each release target and for the UI
         run: |
-          export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          export SOURCE_DATE_EPOCH
           mkdir -p sbom
           for target in x86_64-unknown-linux-gnu x86_64-pc-windows-msvc aarch64-apple-darwin; do
             cargo cyclonedx --manifest-path apps/desktop/Cargo.toml --format json --spec-version 1.6 \
