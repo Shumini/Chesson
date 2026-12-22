@@ -17,6 +17,8 @@ use specta::Type;
 #[serde(tag = "kind", content = "message", rename_all = "camelCase")]
 pub(crate) enum AppError {
     InvalidInput(String),
+    /// The library could not be read or written.
+    Library(String),
     /// A bug on our side, such as a panic in a background task.
     Internal(String),
 }
@@ -82,9 +84,18 @@ pub(crate) struct PgnPreviewDto {
 /// Limits untrusted text coming from the UI (pasted PGN can be huge).
 const MAX_PGN_BYTES: usize = 20 * 1024 * 1024;
 
+pub(crate) fn check_pgn_size(text: &str) -> Result<(), AppError> {
+    if text.len() > MAX_PGN_BYTES {
+        return Err(AppError::InvalidInput(
+            "PGN is larger than 20 MB; import it as a file instead.".into(),
+        ));
+    }
+    Ok(())
+}
+
 /// Run CPU-bound work on the blocking thread pool, so neither the main
 /// thread nor the async runtime's workers stall while it runs.
-async fn run_blocking<T: Send + 'static>(
+pub(crate) async fn run_blocking<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, AppError> {
     tauri::async_runtime::spawn_blocking(work)
@@ -135,11 +146,7 @@ pub(crate) fn play_move(fen: String, mv: String) -> Result<PlayedDto, AppError> 
 
 #[tauri::command]
 pub(crate) async fn preview_pgn(text: String) -> Result<PgnPreviewDto, AppError> {
-    if text.len() > MAX_PGN_BYTES {
-        return Err(AppError::InvalidInput(
-            "PGN is larger than 20 MB; import it as a file instead.".into(),
-        ));
-    }
+    check_pgn_size(&text)?;
     run_blocking(move || pgn_preview(&text)).await
 }
 

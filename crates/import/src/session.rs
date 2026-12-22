@@ -23,7 +23,7 @@ pub enum State {
     /// The import is running.
     Importing(Offer, Totals),
     /// The import ended.
-    Done(Arc<Report>),
+    Done(Offer, Arc<Report>),
 }
 
 /// What there is to import.
@@ -180,7 +180,7 @@ impl Session {
             report
                 .unreadable
                 .splice(..0, offer.unreadable.iter().cloned());
-            session.change(&mut session.lock(), State::Done(Arc::new(report)));
+            session.change(&mut session.lock(), State::Done(offer, Arc::new(report)));
         });
         Ok(())
     }
@@ -257,7 +257,7 @@ mod tests {
         assert_eq!(offer.unreadable[0].path, gone);
 
         session.start(Store::open_in_memory).unwrap();
-        let State::Done(report) = settled(&states) else {
+        let State::Done(_, report) = settled(&states) else {
             panic!("{session:?}")
         };
         assert_eq!(report.totals.stored, 2);
@@ -309,7 +309,7 @@ mod tests {
         );
         session.cancel();
         release.send(()).unwrap();
-        let State::Done(report) = settled(&states) else {
+        let State::Done(_, report) = settled(&states) else {
             panic!("{session:?}")
         };
         assert!(matches!(report.end, End::Cancelled));
@@ -323,7 +323,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().to_owned();
         session.start(move || Store::open(path)).unwrap();
-        let State::Done(report) = settled(&states) else {
+        let State::Done(_, report) = settled(&states) else {
             panic!("{session:?}")
         };
         assert!(matches!(report.end, End::Failed(_)));

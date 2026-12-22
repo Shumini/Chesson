@@ -1,0 +1,576 @@
+//! The commands of the games library: importing PGN and listing games.
+//!
+//! The page never names a file. It asks for the system's file dialog, or the player drops files on the window, and
+//! both hand the paths to Rust directly.
+#![allow(
+    clippy::needless_pass_by_value,
+    reason = "Tauri commands receive owned arguments"
+)]
+
+use std::{
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+};
+
+use chesson_core::Speed;
+use chesson_import::{End, Offer, Refused, Report, Session, State as ImportState, Totals};
+use chesson_store::{GameQuery, GameSort, Store, StoreError};
+use serde::{Deserialize, Serialize};
+use specta::Type;
+use tauri::{DragDropEvent, Manager, Runtime, State, Window, WindowEvent, ipc::Channel};
+use tauri_plugin_dialog::DialogExt;
+
+use crate::commands::{AppError, run_blocking};
+
+/// The library's file, in the app's data folder.
+const FILE_NAME: &str = "library.sqlite";
+/// How many file names the page gets of an offer. The count tells the rest.
+const MAX_NAMES: usize = 5;
+/// The most games one call returns.
+const MAX_PAGE: u32 = 500;
+
+/// The open library and the import that feeds it.
+pub(crate) struct Library {
+    path: PathBuf,
+    /// Opened when first needed. An import has a connection of its own, so the list can be read meanwhile.
+    reader: Arc<Mutex<Option<Store>>>,
+    import: Session,
+    page: Arc<Mutex<Option<Channel<ImportEvent>>>>,
+}
+
+impl Library {
+    pub(crate) fn new(folder: &Path) -> Self {
+        let page: Arc<Mutex<Option<Channel<ImportEvent>>>> = Arc::default();
+        let listener = Arc::clone(&page);
+        Self {
+            path: folder.join(FILE_NAME),
+            reader: Arc::default(),
+            import: Session::new(move |state| tell(&listener, ImportEvent::State(state.into()))),
+            page,
+        }
+    }
+
+    fn drop_files(&self, paths: Vec<PathBuf>) {
+        if let Err(refused) = self.import.offer_files(paths) {
+            tell(&self.page, ImportEvent::Refused(refused.to_string()));
+        }
+    }
+}
+
+/// Sends the event to the page, if one listens. A page that is gone doesn't matter: the next one asks for the state.
+fn tell(page: &Mutex<Option<Channel<ImportEvent>>>, event: ImportEvent) {
+    if let Some(channel) = &*lock(page) {
+        let _ = channel.send(event);
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Makes the library available to the commands. Its folder is the app's data folder (FR-DAT-09).
+pub(crate) fn set_up<R: Runtime>(app: &tauri::App<R>) -> Result<(), Box<dyn std::error::Error>> {
+    let folder = app.path().app_data_dir()?;
+    std::fs::create_dir_all(&folder)?;
+    app.manage(Library::new(&folder));
+    Ok(())
+}
+
+/// Offers files dropped on the window for import.
+pub(crate) fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
+    let WindowEvent::DragDrop(event) = event else {
+        return;
+    };
+    let Some(library) = window.try_state::<Library>() else {
+        return;
+    };
+    match event {
+        DragDropEvent::Enter { .. } => tell(&library.page, ImportEvent::Dragging(true)),
+        DragDropEvent::Leave => tell(&library.page, ImportEvent::Dragging(false)),
+        DragDropEvent::Drop { paths, .. } => {
+            tell(&library.page, ImportEvent::Dragging(false));
+            library.drop_files(paths.clone());
+        }
+        _ => {}
+    }
+}
+
+impl From<Refused> for AppError {
+    fn from(refused: Refused) -> Self {
+        Self::InvalidInput(refused.to_string())
+    }
+}
+
+impl From<StoreError> for AppError {
+    fn from(e: StoreError) -> Self {
+        Self::Library(e.to_string())
+    }
+}
+
+/// What the page is told about the import.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(tag = "kind", content = "data", rename_all = "camelCase")]
+pub(crate) enum ImportEvent {
+    /// The import has a new state.
+    State(ImportStateDto),
+    /// The player drags files over the window, or stopped doing so.
+    Dragging(bool),
+    /// Dropped files were refused, for this reason.
+    Refused(String),
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(crate) enum ImportStateDto {
+    Idle,
+    Counting,
+    Ready { offer: OfferDto },
+    Importing { offer: OfferDto, totals: TotalsDto },
+    Done { offer: OfferDto, report: ReportDto },
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct OfferDto {
+    /// The names of the first files. Empty for pasted text.
+    pub(crate) names: Vec<String>,
+    pub(crate) file_count: u32,
+    pub(crate) games: u32,
+    pub(crate) unreadable: Vec<UnreadableDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct UnreadableDto {
+    pub(crate) path: String,
+    pub(crate) reason: String,
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TotalsDto {
+    pub(crate) read: u32,
+    pub(crate) stored: u32,
+    pub(crate) continued: u32,
+    pub(crate) already_present: u32,
+    pub(crate) variants: u32,
+    pub(crate) broken: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ReportDto {
+    pub(crate) end: EndDto,
+    pub(crate) totals: TotalsDto,
+    /// The first of the broken games. The totals count them all.
+    pub(crate) broken: Vec<BrokenGameDto>,
+    pub(crate) unreadable: Vec<UnreadableDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(tag = "kind", content = "reason", rename_all = "camelCase")]
+pub(crate) enum EndDto {
+    Finished,
+    Cancelled,
+    Failed(String),
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BrokenGameDto {
+    /// The name of its file, or `None` for pasted text.
+    pub(crate) file: Option<String>,
+    pub(crate) number: u32,
+    pub(crate) line: u32,
+    pub(crate) reason: String,
+}
+
+fn count(n: u64) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .unwrap_or(path.as_os_str())
+        .to_string_lossy()
+        .into_owned()
+}
+
+impl From<&chesson_import::Unreadable> for UnreadableDto {
+    fn from(unreadable: &chesson_import::Unreadable) -> Self {
+        Self {
+            path: unreadable.path.to_string_lossy().into_owned(),
+            reason: unreadable.reason.clone(),
+        }
+    }
+}
+
+impl From<&Offer> for OfferDto {
+    fn from(offer: &Offer) -> Self {
+        let names = offer.files.iter().take(MAX_NAMES);
+        Self {
+            names: names.map(|path| file_name(path)).collect(),
+            file_count: count(offer.files.len() as u64),
+            games: count(offer.games),
+            unreadable: offer.unreadable.iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<Totals> for TotalsDto {
+    fn from(totals: Totals) -> Self {
+        Self {
+            read: count(totals.read),
+            stored: count(totals.stored),
+            continued: count(totals.continued),
+            already_present: count(totals.already_present),
+            variants: count(totals.variants),
+            broken: count(totals.broken),
+        }
+    }
+}
+
+impl ReportDto {
+    fn of(offer: &Offer, report: &Report) -> Self {
+        Self {
+            end: match &report.end {
+                End::Finished => EndDto::Finished,
+                End::Cancelled => EndDto::Cancelled,
+                End::Failed(e) => EndDto::Failed(e.to_string()),
+            },
+            totals: report.totals.into(),
+            broken: report
+                .broken
+                .iter()
+                .map(|game| BrokenGameDto {
+                    file: offer.files.get(game.source).map(|path| file_name(path)),
+                    number: count(game.number),
+                    line: count(game.line),
+                    reason: game.reason.clone(),
+                })
+                .collect(),
+            unreadable: report.unreadable.iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<&ImportState> for ImportStateDto {
+    fn from(state: &ImportState) -> Self {
+        match state {
+            ImportState::Idle => Self::Idle,
+            ImportState::Counting => Self::Counting,
+            ImportState::Ready(offer) => Self::Ready {
+                offer: offer.into(),
+            },
+            ImportState::Importing(offer, totals) => Self::Importing {
+                offer: offer.into(),
+                totals: (*totals).into(),
+            },
+            ImportState::Done(offer, report) => Self::Done {
+                offer: offer.into(),
+                report: ReportDto::of(offer, report),
+            },
+        }
+    }
+}
+
+/// Sends the state of the import to the page, now and whenever it changes. Replaces the page that listened before.
+#[tauri::command]
+pub(crate) fn watch_import(library: State<'_, Library>, events: Channel<ImportEvent>) {
+    // Listens first, so that no change in between is lost. At worst, the page gets the same state twice.
+    *lock(&library.page) = Some(events);
+    let state = (&library.import.state()).into();
+    tell(&library.page, ImportEvent::State(state));
+}
+
+/// Lets the player choose PGN files, or a folder with PGN files, and offers them for import.
+#[tauri::command]
+pub(crate) async fn choose_import_files<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    library: State<'_, Library>,
+    folder: bool,
+) -> Result<(), AppError> {
+    let dialog = app.dialog().file();
+    let chosen = run_blocking(move || {
+        if folder {
+            #[cfg(desktop)]
+            return dialog.blocking_pick_folders();
+            #[cfg(mobile)]
+            return None;
+        }
+        dialog.add_filter("PGN", &["pgn"]).blocking_pick_files()
+    })
+    .await?;
+    let Some(chosen) = chosen else { return Ok(()) };
+    let paths = chosen
+        .into_iter()
+        .map(tauri_plugin_dialog::FilePath::into_path)
+        .collect::<Result<_, _>>()
+        .map_err(|e| AppError::InvalidInput(e.to_string()))?;
+    Ok(library.import.offer_files(paths)?)
+}
+
+/// Offers pasted PGN text for import.
+#[tauri::command]
+pub(crate) fn offer_import_text(library: State<'_, Library>, text: String) -> Result<(), AppError> {
+    crate::commands::check_pgn_size(&text)?;
+    Ok(library.import.offer_text(text)?)
+}
+
+/// Starts the import that was offered.
+#[tauri::command]
+pub(crate) fn start_import(library: State<'_, Library>) -> Result<(), AppError> {
+    let path = library.path.clone();
+    Ok(library.import.start(move || Store::open(path))?)
+}
+
+/// Stops a running import, or closes the offer or report.
+#[tauri::command]
+pub(crate) fn cancel_import(library: State<'_, Library>) {
+    library.import.cancel();
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum SpeedDto {
+    Bullet,
+    Blitz,
+    Rapid,
+    Classical,
+    Daily,
+}
+
+impl From<SpeedDto> for Speed {
+    fn from(speed: SpeedDto) -> Self {
+        match speed {
+            SpeedDto::Bullet => Self::Bullet,
+            SpeedDto::Blitz => Self::Blitz,
+            SpeedDto::Rapid => Self::Rapid,
+            SpeedDto::Classical => Self::Classical,
+            SpeedDto::Daily => Self::Daily,
+        }
+    }
+}
+
+impl From<Speed> for SpeedDto {
+    fn from(speed: Speed) -> Self {
+        match speed {
+            Speed::Bullet => Self::Bullet,
+            Speed::Blitz => Self::Blitz,
+            Speed::Rapid => Self::Rapid,
+            Speed::Classical => Self::Classical,
+            Speed::Daily => Self::Daily,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum GameSortDto {
+    Date,
+    White,
+    Black,
+    Result,
+    Speed,
+}
+
+#[derive(Debug, Clone, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct GameQueryDto {
+    pub(crate) player: String,
+    pub(crate) speed: Option<SpeedDto>,
+    pub(crate) result: Option<String>,
+    pub(crate) sort: GameSortDto,
+    pub(crate) ascending: bool,
+    pub(crate) offset: u32,
+    /// At most 500.
+    pub(crate) limit: u32,
+}
+
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct GameDto {
+    #[specta(type = specta_typescript::Number)]
+    pub(crate) id: i64,
+    pub(crate) source: String,
+    pub(crate) white: String,
+    pub(crate) black: String,
+    pub(crate) white_elo: Option<i32>,
+    pub(crate) black_elo: Option<i32>,
+    pub(crate) result: String,
+    pub(crate) time_control: Option<String>,
+    pub(crate) speed: Option<SpeedDto>,
+    pub(crate) played_on: Option<String>,
+    pub(crate) moves: u32,
+}
+
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct GamePageDto {
+    /// How many games match, in and outside this window.
+    pub(crate) total: u32,
+    pub(crate) games: Vec<GameDto>,
+}
+
+/// A window of the games list.
+#[tauri::command]
+pub(crate) async fn list_games(
+    library: State<'_, Library>,
+    query: GameQueryDto,
+) -> Result<GamePageDto, AppError> {
+    let query = GameQuery {
+        player: query.player,
+        speed: query.speed.map(Into::into),
+        result: query.result,
+        sort: match query.sort {
+            GameSortDto::Date => GameSort::Date,
+            GameSortDto::White => GameSort::White,
+            GameSortDto::Black => GameSort::Black,
+            GameSortDto::Result => GameSort::Result,
+            GameSortDto::Speed => GameSort::Speed,
+        },
+        ascending: query.ascending,
+        offset: query.offset,
+        limit: query.limit.min(MAX_PAGE),
+    };
+    let reader = Arc::clone(&library.reader);
+    let path = library.path.clone();
+    let page = run_blocking(move || {
+        let mut reader = lock(&reader);
+        let store = match &*reader {
+            Some(store) => store,
+            None => reader.insert(Store::open(path)?),
+        };
+        store.games(&query)
+    })
+    .await??;
+    Ok(GamePageDto {
+        total: page.total,
+        games: page
+            .games
+            .into_iter()
+            .map(|game| GameDto {
+                id: game.id,
+                source: game.source,
+                white: game.white,
+                black: game.black,
+                white_elo: game.white_elo.and_then(|elo| elo.try_into().ok()),
+                black_elo: game.black_elo.and_then(|elo| elo.try_into().ok()),
+                result: game.result,
+                time_control: game.time_control,
+                speed: game.speed.map(Into::into),
+                played_on: game.played_on,
+                // A move is both players' turns, as in the PGN.
+                moves: u32::try_from(game.ply_count).unwrap_or(0).div_ceil(2),
+            })
+            .collect(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{sync::mpsc, time::Duration};
+
+    use serde_json::{Value, json};
+    use tauri::{
+        async_runtime::block_on,
+        ipc::InvokeResponseBody,
+        test::{MockRuntime, mock_app},
+    };
+
+    use super::*;
+
+    /// An app with an empty library, and what its page is told.
+    fn app() -> (
+        tempfile::TempDir,
+        tauri::App<MockRuntime>,
+        mpsc::Receiver<Value>,
+    ) {
+        let folder = tempfile::tempdir().unwrap();
+        let app = mock_app();
+        app.manage(Library::new(folder.path()));
+        let (sender, events) = mpsc::channel();
+        watch_import(
+            app.state(),
+            Channel::new(move |event| {
+                if let InvokeResponseBody::Json(event) = event {
+                    // The test may have ended.
+                    let _ = sender.send(serde_json::from_str(&event).unwrap());
+                }
+                Ok(())
+            }),
+        );
+        (folder, app, events)
+    }
+
+    /// The next state of this kind.
+    fn wait_for(events: &mpsc::Receiver<Value>, kind: &str) -> Value {
+        loop {
+            let event = events.recv_timeout(Duration::from_secs(20)).unwrap();
+            if event["kind"] == "state" && event["data"]["kind"] == kind {
+                return event["data"].clone();
+            }
+        }
+    }
+
+    // Verifies: FR-IMP-06, FR-IMP-07
+    #[test]
+    fn dropped_files_are_counted_imported_and_listed() {
+        let (folder, app, events) = app();
+        wait_for(&events, "idle");
+        let file = folder.path().join("club.pgn");
+        std::fs::write(
+            &file,
+            "[White \"Anna\"]\n[TimeControl \"180+2\"]\n\n1. e4 e5 2. Nf3 1-0\n\n[White \"Bob\"]\n\n1. e5 *\n",
+        )
+        .unwrap();
+        app.state::<Library>().drop_files(vec![file]);
+        let offer = json!({
+            "names": ["club.pgn"], "fileCount": 1, "games": 2, "unreadable": []
+        });
+        assert_eq!(wait_for(&events, "ready")["offer"], offer);
+        start_import(app.state()).unwrap();
+        let done = wait_for(&events, "done");
+        let report = &done["report"];
+        assert_eq!(report["end"], json!({ "kind": "finished" }));
+        assert_eq!(report["totals"]["stored"], 1);
+        assert_eq!(report["broken"][0]["file"], "club.pgn");
+        assert_eq!(report["broken"][0]["line"], 6);
+
+        let query = GameQueryDto {
+            player: "anna".into(),
+            speed: Some(SpeedDto::Blitz),
+            result: None,
+            sort: GameSortDto::Date,
+            ascending: false,
+            offset: 0,
+            limit: 10,
+        };
+        let page = block_on(list_games(app.state(), query)).unwrap();
+        assert_eq!((page.total, page.games[0].moves), (1, 2));
+    }
+
+    #[test]
+    fn a_page_that_comes_later_gets_the_state() {
+        let (_folder, app, events) = app();
+        offer_import_text(app.state(), "1. e4 *".into()).unwrap();
+        wait_for(&events, "ready");
+        let (sender, later) = mpsc::channel();
+        watch_import(
+            app.state(),
+            Channel::new(move |event| {
+                if let InvokeResponseBody::Json(event) = event {
+                    let _ = sender.send(serde_json::from_str(&event).unwrap());
+                }
+                Ok(())
+            }),
+        );
+        assert_eq!(wait_for(&later, "ready")["offer"]["games"], 1);
+        cancel_import(app.state());
+        wait_for(&later, "idle");
+        assert!(matches!(
+            start_import(app.state()),
+            Err(AppError::InvalidInput(_))
+        ));
+    }
+}

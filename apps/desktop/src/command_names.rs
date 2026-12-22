@@ -7,4 +7,15 @@
 /// Once the app declares its commands this way, Tauri refuses any app command that no capability
 /// grants to the calling window. The tests in `command_grants.rs` check that this list, the
 /// commands registered in `specta_builder()` and the main window's grants are the same set.
-pub(crate) const COMMAND_NAMES: &[&str] = &["app_info", "legal_moves", "play_move", "preview_pgn"];
+pub(crate) const COMMAND_NAMES: &[&str] = &[
+    "app_info",
+    "legal_moves",
+    "play_move",
+    "preview_pgn",
+    "watch_import",
+    "choose_import_files",
+    "offer_import_text",
+    "start_import",
+    "cancel_import",
+    "list_games",
+];

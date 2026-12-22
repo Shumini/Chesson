@@ -16,10 +16,14 @@ tauri-build = { version = "2.8.1", features = [] }
 
 [dependencies]
 chesson-core.workspace = true
+chesson-import.workspace = true
+chesson-store.workspace = true
 serde.workspace = true
 specta = { version = "=2.0.0-rc.29", features = ["derive"] }
 specta-typescript = "0.0.16"
 tauri = { version = "2.13.1", features = [] }
+# The system's file dialog, opened from Rust only: no page is granted its commands.
+tauri-plugin-dialog = "2.9.0"
 tauri-specta = { version = "=2.0.0-rc.30", features = ["derive", "typescript"] }
 # Dev-only inspection bridge for the Tauri MCP server. See `devtools` below.
 tauri-plugin-mcp-bridge = { version = "=0.13.3", optional = true }
