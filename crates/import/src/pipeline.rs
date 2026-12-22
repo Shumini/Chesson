@@ -8,7 +8,9 @@ use std::{io, num::NonZero, thread};
 use chesson_core::{CoreError, ParsedGame, PgnGames, RawGame};
 use chesson_store::{Inserted, NewGame, Store, StoreError};
 
-use crate::{BrokenGame, Cancel, End, MAX_LISTED, Report, Source, Totals, Unreadable};
+use crate::{
+    BrokenGame, Cancel, End, MAX_LISTED, Report, Source, Totals, Unreadable, source::SourceReader,
+};
 
 /// A chunk is full at this many games or bytes. It is stored in one transaction and followed by a progress report.
 const CHUNK_GAMES: usize = 500;
@@ -19,12 +21,11 @@ const CHUNK_BYTES: usize = 16 * 1024 * 1024;
 pub fn count_games(sources: &[Source], cancel: &Cancel) -> Option<u64> {
     let mut count = 0;
     for source in sources {
-        let Ok(reader) = source.open() else { continue };
-        for _ in PgnGames::new(reader).map_while(Result::ok) {
-            if cancel.is_cancelled() {
-                return None;
-            }
-            count += 1;
+        if let Ok(reader) = SourceReader::open(source, cancel) {
+            count += PgnGames::new(reader).map_while(Result::ok).count() as u64;
+        }
+        if cancel.is_cancelled() {
+            return None;
         }
     }
     Some(count)
@@ -51,6 +52,10 @@ pub fn import(
                 report.end = end;
                 break;
             }
+            (Err(_), _) if cancel.is_cancelled() => {
+                report.end = End::Cancelled;
+                break;
+            }
             (Err(e), Source::File(path)) => report.unreadable.push(Unreadable {
                 path: path.clone(),
                 reason: e.to_string(),
@@ -71,7 +76,7 @@ fn import_source(
     report: &mut Report,
     on_progress: &mut impl FnMut(Totals),
 ) -> io::Result<Option<End>> {
-    let mut games = PgnGames::new(source.open()?);
+    let mut games = PgnGames::new(SourceReader::open(source, cancel)?);
     loop {
         if cancel.is_cancelled() {
             return Ok(Some(End::Cancelled));

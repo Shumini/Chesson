@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::Unreadable;
+use crate::{Cancel, Unreadable};
 
 /// The files that [`find_pgn_files`] found.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -18,32 +18,46 @@ pub struct Found {
 }
 
 /// Files named in `paths` are taken as they are. Folders are searched, with the folders in them, for files that end in
-/// `.pgn`. Links to folders inside a folder are not followed, because they can lead in circles.
-pub fn find_pgn_files(paths: &[PathBuf]) -> Found {
+/// `.pgn`. Links to folders inside a folder are not followed, because they can lead in circles. When
+/// cancelled, it returns what it found so far.
+pub fn find_pgn_files(paths: &[PathBuf], cancel: &Cancel) -> Found {
     let mut found = Found::default();
     let mut seen = HashSet::new();
     // The next one to look at is last.
     let mut waiting: Vec<PathBuf> = paths.iter().rev().cloned().collect();
-    while let Some(path) = waiting.pop() {
+    while let Some(path) = waiting.pop()
+        && !cancel.is_cancelled()
+    {
         match look_at(&path) {
-            Ok(Kind::Folder(entries)) => waiting.extend(entries.into_iter().rev()),
+            Ok(Kind::Folder(entries)) => {
+                for entry in entries.into_iter().rev() {
+                    match entry {
+                        Ok(entry) => waiting.push(entry),
+                        Err(e) => found.unreadable.push(unreadable(&path, &e)),
+                    }
+                }
+            }
             Ok(Kind::File(real_path)) => {
                 if seen.insert(real_path) {
                     found.files.push(path);
                 }
             }
-            Err(e) => found.unreadable.push(Unreadable {
-                path,
-                reason: e.to_string(),
-            }),
+            Err(e) => found.unreadable.push(unreadable(&path, &e)),
         }
     }
     found
 }
 
+fn unreadable(path: &Path, reason: &io::Error) -> Unreadable {
+    Unreadable {
+        path: path.to_owned(),
+        reason: reason.to_string(),
+    }
+}
+
 enum Kind {
-    /// The PGN files and the folders in it, sorted by name.
-    Folder(Vec<PathBuf>),
+    /// The PGN files and the folders in it, sorted by name, and what went wrong with single entries.
+    Folder(Vec<io::Result<PathBuf>>),
     /// Its path without links, by which the same file is recognised.
     File(PathBuf),
 }
@@ -52,21 +66,22 @@ fn look_at(path: &Path) -> io::Result<Kind> {
     if !fs::metadata(path)?.is_dir() {
         return Ok(Kind::File(path.canonicalize()?));
     }
-    let mut entries = Vec::new();
-    for entry in fs::read_dir(path)? {
-        let entry = entry?;
-        let path = entry.path();
-        let is_pgn = path
-            .extension()
-            .is_some_and(|extension| extension.eq_ignore_ascii_case("pgn"));
-        // For a link this is the link itself, so a linked folder counts as neither.
-        let is_folder = entry.file_type()?.is_dir();
-        if is_folder || (is_pgn && !path.is_dir()) {
-            entries.push(path);
-        }
-    }
-    entries.sort();
+    let mut entries: Vec<_> = fs::read_dir(path)?
+        .filter_map(|entry| entry.and_then(|entry| wanted(&entry)).transpose())
+        .collect();
+    entries.sort_by(|a, b| a.as_ref().ok().cmp(&b.as_ref().ok()));
     Ok(Kind::Folder(entries))
+}
+
+/// The path of the entry if it is a folder or a PGN file.
+fn wanted(entry: &fs::DirEntry) -> io::Result<Option<PathBuf>> {
+    let path = entry.path();
+    let is_pgn = path
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("pgn"));
+    // For a link this is the link itself, so a linked folder counts as neither.
+    let is_folder = entry.file_type()?.is_dir();
+    Ok((is_folder || (is_pgn && !path.is_dir())).then_some(path))
 }
 
 #[cfg(test)]
@@ -88,12 +103,15 @@ mod tests {
         ] {
             fs::write(at(name), "").unwrap();
         }
-        let found = find_pgn_files(&[
-            at("mine.txt"),
-            at("games"),
-            at("games/a.pgn"),
-            at("gone.pgn"),
-        ]);
+        let found = find_pgn_files(
+            &[
+                at("mine.txt"),
+                at("games"),
+                at("games/a.pgn"),
+                at("gone.pgn"),
+            ],
+            &Cancel::default(),
+        );
         assert_eq!(
             found.files,
             [
@@ -115,7 +133,7 @@ mod tests {
         fs::write(&file, "").unwrap();
         std::os::unix::fs::symlink(dir.path(), dir.path().join("loop")).unwrap();
         std::os::unix::fs::symlink(dir.path(), dir.path().join("loop.pgn")).unwrap();
-        let found = find_pgn_files(&[dir.path().to_owned()]);
+        let found = find_pgn_files(&[dir.path().to_owned()], &Cancel::default());
         assert_eq!(
             found,
             Found {

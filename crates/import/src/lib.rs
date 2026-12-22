@@ -7,10 +7,9 @@
 
 mod find;
 mod pipeline;
+mod source;
 
 use std::{
-    fs::File,
-    io::{self, BufRead, BufReader, Cursor},
     path::PathBuf,
     sync::{
         Arc,
@@ -30,15 +29,6 @@ pub enum Source {
     File(PathBuf),
     /// PGN text, such as from the clipboard.
     Text(String),
-}
-
-impl Source {
-    fn open(&self) -> io::Result<Box<dyn BufRead + '_>> {
-        Ok(match self {
-            Self::File(path) => Box::new(BufReader::with_capacity(64 * 1024, File::open(path)?)),
-            Self::Text(text) => Box::new(Cursor::new(text)),
-        })
-    }
 }
 
 /// Tells a running import to stop. Clones share the same signal.

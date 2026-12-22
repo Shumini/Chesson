@@ -28,7 +28,7 @@ fn main() {
         },
         PathBuf::from,
     );
-    let sources: Vec<_> = find_pgn_files(&[path])
+    let sources: Vec<_> = find_pgn_files(&[path], &Cancel::default())
         .files
         .into_iter()
         .map(Source::File)

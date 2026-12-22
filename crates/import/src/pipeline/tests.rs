@@ -71,7 +71,7 @@ fn files_folders_and_text_are_counted_and_imported() {
         game("Player 1", "1. e4 e5 2. Nf3 Nc6 3. Bb5 *"),
     )
     .unwrap();
-    let found = find_pgn_files(&[dir.path().to_owned()]);
+    let found = find_pgn_files(&[dir.path().to_owned()], &Cancel::default());
     let mut sources: Vec<_> = found.files.into_iter().map(Source::File).collect();
     sources.push(text(game("Pasted", "1. d4 *")));
     assert_eq!(count_games(&sources, &Cancel::default()), Some(5));
@@ -193,4 +193,23 @@ fn of_two_copies_the_first_is_kept() {
         .query_row("SELECT pgn FROM games WHERE white = 'A'", [], |r| r.get(0))
         .unwrap();
     assert!(pgn.contains("First"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_file_without_games_can_be_cancelled() {
+    // It never ends, and has no game in it.
+    let sources = [Source::File("/dev/zero".into())];
+    let cancel = Cancel::default();
+    let stop = cancel.clone();
+    let stopper = thread::spawn(move || {
+        thread::sleep(Duration::from_millis(100));
+        stop.cancel();
+        Instant::now()
+    });
+    let mut store = Store::open_in_memory().unwrap();
+    let report = import(&mut store, &sources, &cancel, |_| {});
+    assert!(stopper.join().unwrap().elapsed() < Duration::from_secs(2));
+    assert!(matches!(report.end, End::Cancelled));
+    assert_eq!(report.unreadable, []);
 }
