@@ -1,0 +1,155 @@
+<!-- The navigation (FR-APP-01) in the reference windows of the art direction's layout rules, with a board screen in
+     it. Each story draws the app in a box of that window's size. -->
+<script module lang="ts">
+	import { defineMeta } from '@storybook/sveltekit';
+	import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
+	import Chessboard from '#lib/board/Chessboard.svelte';
+	import * as Card from '#lib/components/ui/card/index.ts';
+	import BoardScreen from '#lib/layout/BoardScreen.svelte';
+	import AppShell from '#lib/shell/AppShell.svelte';
+	import EmptyScreen from '#lib/shell/EmptyScreen.svelte';
+	import type { NavigationForm } from '#lib/shell/navigation.ts';
+	import { START } from './chessboard-positions.ts';
+
+	interface Window {
+		width: number;
+		height: number;
+		path?: string;
+	}
+
+	const navigate = fn();
+
+	const { Story } = defineMeta({
+		title: 'Layout/App shell',
+		parameters: { layout: 'fullscreen' }
+	});
+
+	/** Checks the form of the navigation, its links, and the board beside it. */
+	async function expectShell(canvasElement: HTMLElement, form: NavigationForm, board: number) {
+		await waitFor(() => expect(canvasElement.querySelectorAll('cg-board piece')).toHaveLength(32));
+		const nav = within(canvasElement).getByRole('navigation', { name: 'Main' });
+		await waitFor(() => expect(nav).toHaveAttribute('data-form', form));
+		if (form !== 'bar') await expect(nav.offsetWidth).toBe(form === 'rail' ? 64 : 256);
+		const links = within(nav).getAllByRole('link');
+		await expect(links.map((link) => link.textContent.trim())).toEqual([
+			'Today',
+			'Review',
+			'Train',
+			'Analyze',
+			'Settings'
+		]);
+		await expect(within(nav).getByRole('link', { current: 'page' })).toHaveTextContent('Analyze');
+		const width = () =>
+			canvasElement.querySelector('[data-slot="board-screen-board"]')!.getBoundingClientRect().width;
+		await waitFor(() => expect(width()).toBe(board));
+		const app = canvasElement.querySelector('[data-slot="app-shell"]')!;
+		// Nothing is cut off, and the labels fit.
+		await expect(app.scrollWidth).toBe(app.clientWidth);
+		for (const link of links) await expect(link.scrollWidth).toBeLessThanOrEqual(link.clientWidth);
+	}
+</script>
+
+{#snippet app(args: Window)}
+	<div style:width="{args.width}px" style:height="{args.height}px" class="bg-background">
+		<AppShell path={args.path ?? '/analyze'} {navigate}>
+			<BoardScreen panelLabel="Game">
+				{#snippet board()}
+					<Chessboard fen={START.fen} viewOnly />
+				{/snippet}
+				{#snippet panel()}
+					<Card.Root size="sm" class="flex-1">
+						<Card.Header><Card.Title>Analysis board</Card.Title></Card.Header>
+					</Card.Root>
+				{/snippet}
+			</BoardScreen>
+		</AppShell>
+	</div>
+{/snippet}
+
+<!-- Verifies: FR-APP-01 -->
+<Story
+	name="Rail, smallest desktop window"
+	args={{ width: 960, height: 640 } as Window}
+	template={app}
+	play={({ canvasElement }) => expectShell(canvasElement, 'rail', 504)}
+/>
+
+<!-- Verifies: FR-APP-01 -->
+<Story
+	name="Rail, 1280 by 820"
+	args={{ width: 1280, height: 820 } as Window}
+	template={app}
+	play={({ canvasElement }) => expectShell(canvasElement, 'rail', 768)}
+/>
+
+<!-- Verifies: FR-APP-01 -->
+<Story
+	name="Sidebar, 1920 by 1000"
+	args={{ width: 1920, height: 1000 } as Window}
+	template={app}
+	play={({ canvasElement }) => expectShell(canvasElement, 'sidebar', 936)}
+/>
+
+<!-- Verifies: FR-APP-01 -->
+<Story
+	name="Bottom bar, phone"
+	args={{ width: 393, height: 852 } as Window}
+	template={app}
+	play={({ canvasElement }) => expectShell(canvasElement, 'bar', 360)}
+/>
+
+<!-- Verifies: FR-APP-01 -->
+<Story
+	name="Rail, phone held sideways"
+	args={{ width: 852, height: 393 } as Window}
+	template={app}
+	play={({ canvasElement }) => expectShell(canvasElement, 'rail', 360)}
+/>
+
+<!-- Verifies: FR-APP-01 -->
+<Story
+	name="Shortcuts"
+	args={{ width: 960, height: 640 } as Window}
+	template={app}
+	play={async () => {
+		navigate.mockClear();
+		await userEvent.keyboard(
+			'{Control>}1{/Control}{Meta>}2{/Meta}{Control>}3{/Control}{Control>}4{/Control}'
+		);
+		await expect(navigate.mock.calls).toEqual([['/'], ['/review'], ['/train'], ['/analyze']]);
+	}}
+/>
+
+<!-- Verifies: NFR-A11Y-05 -->
+<Story
+	name="Bottom bar, text at 200%"
+	args={{ width: 393, height: 852 } as Window}
+	template={app}
+	play={async ({ canvasElement }) => {
+		document.documentElement.style.fontSize = '200%';
+		try {
+			const nav = within(canvasElement).getByRole('navigation', { name: 'Main' });
+			const links = within(nav).getAllByRole('link');
+			await expect(links).toHaveLength(5);
+			// All five fit, and their labels are 1.3 times as big as normal.
+			for (const link of links) {
+				await expect(getComputedStyle(link).fontSize).toBe('15.6px');
+				await expect(link.scrollWidth).toBeLessThanOrEqual(link.clientWidth);
+			}
+			await expect(nav.scrollWidth).toBe(393);
+		} finally {
+			document.documentElement.style.fontSize = '';
+		}
+	}}
+/>
+
+<!-- Verifies: FR-APP-06 -->
+<Story name="Screen without content">
+	{#snippet template()}
+		<div class="h-screen bg-background">
+			<AppShell path="/review" {navigate}>
+				<EmptyScreen title="Review" text="Your games will be here once you import them." />
+			</AppShell>
+		</div>
+	{/snippet}
+</Story>
