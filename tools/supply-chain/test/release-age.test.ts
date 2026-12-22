@@ -5,6 +5,7 @@ import {
 	cargoLockPackages,
 	cargoMinAge,
 	excluded,
+	inexactExclusions,
 	parseCargoDuration,
 	pnpmLockPackages,
 	pnpmPolicy,
@@ -220,15 +221,42 @@ describe('judging the added versions', () => {
 		expect(stricter({ minAgeMs: 0, exclude: ['old'] }, policy()).minAgeMs).toBe(72 * 3_600_000);
 	});
 
-	it('lets excluded versions in early, by name, by exact version or by scope', () => {
-		expect(excluded(npm('cn', '0.5.3'), ['cn'])).toBe(true);
+	// Verifies: NFR-SEC-05
+	it('lets in early only the exact version an exclusion names', () => {
 		expect(excluded(npm('cn', '0.5.3'), ['cn@0.5.3'])).toBe(true);
+		expect(excluded(npm('@tauri-apps/api', '2.10.0'), ['@tauri-apps/api@2.10.0'])).toBe(true);
 		expect(excluded(npm('cn', '0.5.4'), ['cn@0.5.3'])).toBe(false);
-		expect(excluded(npm('@tauri-apps/api', '2.10.0'), ['@tauri-apps/*'])).toBe(true);
-		expect(excluded(npm('@tauri-apps-evil/api', '2.10.0'), ['@tauri-apps/*'])).toBe(false);
-		expect(excluded(npm('cnx', '1.0.0'), ['cn'])).toBe(false);
+		expect(excluded(npm('cn', '0.5.3'), ['cn'])).toBe(false);
+		expect(excluded(npm('@tauri-apps/api', '2.10.0'), ['@tauri-apps/*'])).toBe(false);
+		expect(excluded(crate('serde', '1.0.230'), ['serde'])).toBe(false);
 		const young = [{ ...npm('cn', '0.5.3'), published: ago(1) }];
 		expect(tooYoung(young, { 'crates.io': policy(), npm: policy(['cn@0.5.3']) }, now)).toEqual([]);
+		expect(tooYoung(young, { 'crates.io': policy(), npm: policy(['cn']) }, now)).toHaveLength(1);
+	});
+
+	// Verifies: NFR-SEC-05
+	it('refuses every exclusion that is not one exact version', () => {
+		const exact = [
+			'cn@0.5.3',
+			'serde@1.0.230',
+			'@tauri-apps/api@2.10.0',
+			'pkg@1.0.0-rc.1',
+			'pkg@1.0.0+build.5'
+		];
+		expect(inexactExclusions(exact)).toEqual([]);
+		const wide = [
+			'serde',
+			'@tauri-apps/*',
+			'@tauri-apps/api',
+			'cn@*',
+			'cn@^0.5.3',
+			'cn@0.5',
+			'cn@>=0.5.3',
+			'cn@0.5.3 || 0.5.4',
+			'*',
+			'@scope/*@1.0.0'
+		];
+		expect(inexactExclusions(wide)).toEqual(wide);
 	});
 
 	it('applies each registry its own policy', () => {

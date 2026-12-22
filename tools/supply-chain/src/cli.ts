@@ -17,6 +17,7 @@ import {
 	sparseIndexPath,
 	stricter,
 	excluded,
+	inexactExclusions,
 	tooYoung,
 	type Pkg,
 	type Published
@@ -77,6 +78,22 @@ const policies = {
 	)
 };
 
+const inexact = [
+	...inexactExclusions(policies.npm.exclude).map(
+		(e) => `${e} in minimumReleaseAgeExclude (pnpm-workspace.yaml)`
+	),
+	...inexactExclusions(policies['crates.io'].exclude).map(
+		(e) => `${e} in [workspace.metadata.release-age] exclude (Cargo.toml)`
+	)
+];
+if (inexact.length > 0) {
+	console.error('Release-age exclusions must each name one exact version, such as serde@1.0.230:');
+	console.error(`  - ${inexact.join('\n  - ')}`);
+	console.error(
+		'A bare name, a scope or a range would let every later version in early; see docs/specs/supply-chain.md.'
+	);
+	process.exit(1);
+}
 if (newExotic.length > 0) {
 	console.error('npm packages from a tarball URL or a git repository, which no release age covers:');
 	console.error(`  - ${newExotic.join('\n  - ')}`);

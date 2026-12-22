@@ -15,7 +15,7 @@ export interface Published extends Pkg {
 /** How old a new version must be, and the versions let in early. */
 export interface Policy {
 	minAgeMs: number;
-	/** `name`, `name@version` or `@scope/*`. */
+	/** Versions let in early, each one exact: `name@1.2.3` or `@scope/name@1.2.3`. */
 	exclude: string[];
 }
 
@@ -162,14 +162,21 @@ export function stricter(base: Policy, head: Policy): Policy {
 	return { minAgeMs: Math.max(base.minAgeMs, head.minAgeMs), exclude: head.exclude };
 }
 
-/** Whether an exclusion lets this version in early. */
+/** One exact version of one package, as `name@version` or `@scope/name@version`, and nothing wider. */
+const EXACT_VERSION =
+	/^(?:@[a-z0-9][a-z0-9._-]*\/)?[A-Za-z0-9][A-Za-z0-9._-]*@\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+
+/**
+ * The exclusions that do not name one exact version. A bare name, a scope such as `@scope/*` or a range would let
+ * every later version skip the age check, so the check refuses them (docs/specs/supply-chain.md, Exceptions).
+ */
+export function inexactExclusions(exclude: string[]): string[] {
+	return exclude.filter((entry) => !EXACT_VERSION.test(entry));
+}
+
+/** Whether an exclusion lets this version in early: only an entry naming exactly this version does. */
 export function excluded(p: Pkg, exclude: string[]): boolean {
-	return exclude.some(
-		(pattern) =>
-			pattern === p.name ||
-			pattern === label(p) ||
-			(pattern.endsWith('/*') && p.name.startsWith(pattern.slice(0, -1)))
-	);
+	return exclude.includes(label(p));
 }
 
 /** The new versions younger than their registry's minimum age, with a reason each. */

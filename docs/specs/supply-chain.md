@@ -54,6 +54,9 @@ An exception names one version or advisory, says why in a comment beside it, and
 - **A security fix younger than 3 days.** For npm, add `name@version` to `minimumReleaseAgeExclude` in
   `pnpm-workspace.yaml`. For a crate, add it to `exclude` in `[workspace.metadata.release-age]` in `Cargo.toml`,
   and resolve it with `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow cargo update -p <name> --precise <version>`.
+- **Exact versions only.** `pnpm deps:age` fails on any exclusion that is not one exact version, in either file.
+  pnpm itself accepts a bare name or a scope such as `@scope/*`, but either would let every later version in
+  early, so the check refuses them.
 - **An advisory with no fix yet.** For a crate, add its ID to `[advisories] ignore` in `deny.toml`. For npm, add
   `--ignore <GHSA ID>` to the `pnpm audit` step. Either way, open an issue that tracks the fix.
 
