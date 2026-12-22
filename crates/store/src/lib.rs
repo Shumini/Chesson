@@ -4,6 +4,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod accounts;
+mod analyses;
 mod edit;
 mod games;
 mod identity;
@@ -24,6 +25,7 @@ use rusqlite::{
 use thiserror::Error;
 
 pub use accounts::Account;
+pub use analyses::{ANALYSIS, AnalysisKey, StoredGame};
 pub use games::{GamePage, GameQuery, GameSort, GameSummary, Side};
 use identity::Identity;
 pub use identity::plain_name;

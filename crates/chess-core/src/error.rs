@@ -29,6 +29,9 @@ pub enum CoreError {
         /// The longest game accepted, in bytes.
         max_bytes: usize,
     },
+    /// The tree of moves has no such move, for example because it was deleted.
+    #[error("that move is no longer there")]
+    NoSuchMove,
     /// The game is not standard chess. Holds the variant's name from the `Variant` tag.
     #[error("{0} games are not supported")]
     UnsupportedVariant(String),

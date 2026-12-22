@@ -10,15 +10,21 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod error;
+mod line;
 mod perft;
 mod pgn;
 mod pgn_lexer;
 mod pgn_stream;
 mod position;
+mod setup;
 mod speed;
+mod study;
+mod suggest;
 mod time_spent;
+mod tree;
 
 pub use error::CoreError;
+pub use line::{Standing, passed, san_line, standing};
 pub use perft::perft;
 pub use pgn::{ParsedGame, Ply};
 pub use pgn_stream::{PgnGames, RawGame};
@@ -26,7 +32,11 @@ pub use position::{
     GameStatus, LegalMove, PlayedMove, STARTING_FEN, Variant, legal_moves, play, position_key,
 };
 
+pub use setup::{Castling, Draft, DraftCheck, PositionProblem, check_draft, position_problems};
 /// Re-export of the underlying rules engine for crates that need full access.
 pub use shakmaty;
 pub use speed::Speed;
+pub use study::Study;
+pub use suggest::suggest_moves;
 pub use time_spent::time_spent;
+pub use tree::{GameTree, MoveId, TreeMove};
