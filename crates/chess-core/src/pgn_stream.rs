@@ -120,6 +120,7 @@ impl<R: BufRead> PgnGames<R> {
         }
         Ok(Some(Line {
             text: line,
+            start: 0,
             dropped,
         }))
     }
@@ -133,7 +134,7 @@ impl<R: BufRead> PgnGames<R> {
             match next {
                 None => return Ok(None),
                 // Blank lines and escaped lines between games belong to neither.
-                Some(line) if is_blank(&line.text) || line.text.starts_with(b"%") => {}
+                Some(line) if is_blank(line.rest()) || line.rest().starts_with(b"%") => {}
                 Some(line) => break line,
             }
         };
@@ -142,24 +143,24 @@ impl<R: BufRead> PgnGames<R> {
         let mut bytes = Vec::new();
         let mut too_long = false;
         let mut next = Some(first);
-        while let Some(mut line) = next {
-            if scan.starts_new_game(&line.text) {
+        while let Some(line) = next {
+            if scan.starts_new_game(line.rest()) {
                 self.pending = Some(line);
                 break;
             }
-            too_long = too_long || bytes.len() + line.text.len() > self.max_game_bytes;
-            if let Some(joined) = scan.line(&line, too_long) {
-                self.pending = Some(Line {
-                    text: line.text.split_off(joined),
-                    dropped: line.dropped,
-                });
-            }
+            let joined = scan.line(&line, too_long);
+            let part = &line.rest()[..joined.unwrap_or(line.rest().len())];
+            too_long = too_long || bytes.len() + part.len() > self.max_game_bytes;
             if too_long {
                 bytes = Vec::new();
             } else {
-                bytes.extend_from_slice(&line.text);
+                bytes.extend_from_slice(part);
             }
-            if self.pending.is_some() {
+            if let Some(joined) = joined {
+                self.pending = Some(Line {
+                    start: line.start + joined,
+                    ..line
+                });
                 break;
             }
             next = self.read_line()?;
@@ -204,7 +205,15 @@ impl<R: BufRead> FusedIterator for PgnGames<R> {}
 #[derive(Debug)]
 struct Line {
     text: Vec<u8>,
+    /// Where the part that is not read yet starts. More than 0 when games are joined on one line.
+    start: usize,
     dropped: Dropped,
+}
+
+impl Line {
+    fn rest(&self) -> &[u8] {
+        &self.text[self.start..]
+    }
 }
 
 /// What is remembered of the part of a line that is too long to keep.
@@ -286,10 +295,8 @@ impl Scan {
     /// Takes in a line of the current game. If another game starts in the middle of it, which happens when files
     /// without a last line break are joined, returns where.
     fn line(&mut self, line: &Line, too_long: bool) -> Option<usize> {
-        let Line {
-            text: line,
-            dropped,
-        } = line;
+        let dropped = &line.dropped;
+        let line = line.rest();
         self.after_blank = is_blank(line);
         if self.after_blank {
             self.gap = true;
@@ -553,6 +560,22 @@ mod tests {
             games[0].text.as_ref().unwrap(),
             "[White \"Müller\"]\n[Event \"caf\u{fffd}\"]\n\n*"
         );
+    }
+
+    // Verifies: NFR-REL-07
+    #[test]
+    fn a_line_of_joined_games_is_not_read_again_for_each_game() {
+        for (piece, games) in [
+            ("*[A ", 1),
+            ("*[A \"x\" ", 1),
+            ("*[A \"", 1),
+            ("*[A \"x\"]", 100_001),
+        ] {
+            let text = piece.repeat(if games == 1 { 200_000 } else { 100_000 });
+            let started = std::time::Instant::now();
+            assert_eq!(split(text.as_bytes()).len(), games, "{piece:?}");
+            assert!(started.elapsed().as_secs() < 5, "{piece:?}");
+        }
     }
 
     #[test]

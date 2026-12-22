@@ -85,6 +85,17 @@ impl<'a> Lexer<'a> {
         self.cut(n.unwrap_or(self.rest.len()), 0)
     }
 
+    /// Takes everything before the next quote without a backslash, or the rest of the line.
+    fn quoted(&mut self) -> &'a [u8] {
+        let mut escaped = false;
+        let end = self.rest.iter().position(|&b| {
+            let ends = b == b'\n' || (b == b'"' && !escaped);
+            escaped = b == b'\\' && !escaped;
+            ends
+        });
+        self.cut(end.unwrap_or(self.rest.len()), 0)
+    }
+
     /// Reads a tag if one starts here. A quote or bracket missing at the end of the line is forgiven.
     fn tag(&mut self) -> Option<Token<'a>> {
         let mut after = self.clone();
@@ -97,13 +108,7 @@ impl<'a> Lexer<'a> {
         after.cut_until(|b| !matches!(b, b' ' | b'\t'));
         let value = if after.rest.first() == Some(&b'"') {
             after.cut(0, 1);
-            let mut escaped = false;
-            let end = after.rest.iter().position(|&b| {
-                let ends = b == b'\n' || (b == b'"' && !escaped);
-                escaped = b == b'\\' && !escaped;
-                ends
-            });
-            let value = after.cut(end.unwrap_or(after.rest.len()), 0);
+            let value = after.quoted();
             if after.rest.first() == Some(&b'"') {
                 after.cut_until(|b| matches!(b, b']' | b'\n'));
                 value
@@ -200,16 +205,28 @@ impl<'a> Iterator for Lexer<'a> {
     }
 }
 
-/// Whether `text` starts with a tag that has quotes and a closing bracket, with nothing left to guess.
+/// Whether `text` starts with a tag that has quotes and a closing bracket, with nothing left to guess. Gives up at
+/// the first byte that doesn't fit, so asking at every result in a long line stays cheap.
 pub(crate) fn is_whole_tag(text: &[u8]) -> bool {
-    let mut lexer = Lexer::new(text);
-    if !matches!(lexer.next(), Some(Token::Tag { .. })) {
+    let Some(rest) = text.strip_prefix(b"[") else {
+        return false;
+    };
+    let mut rest = Lexer::mid_line(rest);
+    let is_space = |b| matches!(b, b' ' | b'\t');
+    rest.cut_until(|b| !is_space(b));
+    let name = rest.cut_until(|b| !b.is_ascii_alphanumeric() && b != b'_');
+    rest.cut_until(|b| !is_space(b));
+    if name.is_empty() || rest.rest.first() != Some(&b'"') {
         return false;
     }
-    let tag = &text[..text.len() - lexer.rest.len()];
-    tag.strip_suffix(b"]")
-        .and_then(|inside| inside.trim_ascii_end().strip_suffix(b"\""))
-        .is_some_and(|before| before.contains(&b'"'))
+    rest.cut(0, 1);
+    rest.quoted();
+    if rest.rest.first() != Some(&b'"') {
+        return false;
+    }
+    rest.cut(0, 1);
+    rest.cut_until(|b| !is_space(b));
+    rest.rest.first() == Some(&b']')
 }
 
 fn ends_word(b: u8) -> bool {
