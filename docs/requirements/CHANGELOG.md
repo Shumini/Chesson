@@ -10,6 +10,26 @@ Section 3.6 of the requirements sets the rules:
 - **IDs.** An ID is never reused or renumbered. A dropped requirement keeps its row, its statement starts with
   "Withdrawn:" and says why, and the entry here names it.
 
+## 1.2 (2026-12-22)
+
+The project owner approved the recommended answers of the
+[Phase 1 plan](https://claude.ai/artifact/AsMC93N33zYJJaTpsbdwiA) on 22 December 2026 ("Yes let's go with the
+recommended plan start", in the project thread). Pull request: PRLINK.
+
+- Must changes:
+  - NFR-I18N-02, FR-APP-02 and FR-APP-09: the beta ships in English. French, Spanish and Arabic, and the choice of
+    language, move to phase 2. NFR-I18N-02 moves to phase 2 with them, so phase 1 has 160 requirements and phase 2
+    has 68. UF-01 step 1 follows.
+  - NFR-I18N-04: gains the mirrored layout, so that phase 1 still prepares for Arabic.
+  - NFR-FLEX-01: the oldest macOS is 13.3 instead of 13, because Tailwind CSS 4 needs Safari 16.4.
+  - NFR-FUNC-06: the FSRS check starts in phase 2, with the feature it checks. Glicko-2 stays in phase 1.
+- Should change: NFR-PERF-08 no longer sets 40 MB for the desktop installer. Stockfish ships inside it, and the
+  limit is set once the first such build is measured
+  ([#5](https://github.com/Shumini/Chesson/issues/5)).
+- Decided: Q-7, Q-9, Q-10, Q-12, Q-13, Q-14, Q-18, Q-19, Q-20 and Q-23, each with its recommended answer.
+- Dependencies: D-2 no longer lists pgn-reader, which ADR 0012 replaces
+  ([#66](https://github.com/Shumini/Chesson/issues/66)).
+
 ## 1.1 (2026-12-22)
 
 The project owner approved the layout rules of the art direction, with the nine requirement changes they propose,
