@@ -26,6 +26,7 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "mark_my_name",
     "watch_accounts",
     "add_account",
+    "cancel_lookup",
     "change_account",
     "remove_account",
     "sync_account",

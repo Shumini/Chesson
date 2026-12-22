@@ -19,6 +19,7 @@
 		ondetails: fn(),
 		oninterval: fn()
 	};
+	const oncancel = fn();
 	const onclose = fn();
 
 	const report: SyncReport = {
@@ -40,7 +41,8 @@
 		name: 'Anna_L77',
 		filters: { ...NO_FILTERS, speeds: ['blitz', 'rapid'], rated: true },
 		syncedAt: NOW - 5 * 60_000,
-		sync: { kind: 'done', report }
+		sync: { kind: 'done', report },
+		ended: 1
 	};
 	const lichess: Account = { ...ann, id: 2, site: 'lichess', name: 'anna_l77', filters: NO_FILTERS };
 
@@ -141,7 +143,7 @@
 <!-- Verifies: FR-IMP-05, UF-02 -->
 <Story
 	name="Add"
-	args={{ open: true, onsave: fn(async () => null), onclose }}
+	args={{ open: true, onsave: fn(async () => null), oncancel, onclose }}
 	template={dialog}
 	play={async ({ args }) => {
 		const view = await openDialog('Add an account');
@@ -167,7 +169,7 @@
 
 <Story
 	name="No such player"
-	args={{ open: true, onsave: async () => 'Chess.com has no player named “anna”.', onclose }}
+	args={{ open: true, onsave: async () => 'Chess.com has no player named “anna”.', oncancel, onclose }}
 	template={dialog}
 	play={async () => {
 		const view = await openDialog('Add an account');
@@ -178,17 +180,48 @@
 />
 
 <Story
+	name="Closed while the name is looked up"
+	args={{
+		open: true,
+		onsave: () => new Promise((resolve) => setTimeout(() => resolve(null), 200)),
+		oncancel,
+		onclose
+	}}
+	template={dialog}
+	play={async () => {
+		oncancel.mockClear();
+		const view = await openDialog('Add an account');
+		await userEvent.type(view.getByRole('textbox', { name: 'Your name at Chess.com' }), 'anna{Enter}');
+		await expect(view.getByRole('button', { name: 'Looking up your name…' })).toBeDisabled();
+		await userEvent.click(view.getByRole('button', { name: 'Cancel' }));
+		await expect(oncancel).toHaveBeenCalledOnce();
+		await expect(onclose).toHaveBeenCalledOnce();
+		// The answer comes too late to close whatever is open by then.
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		await expect(onclose).toHaveBeenCalledOnce();
+	}}
+/>
+
+<Story
 	name="Edit"
-	args={{ open: true, account: ann, onsave: fn(async () => null), onclose }}
+	args={{ open: true, account: ann, onsave: fn(async () => null), oncancel, onclose }}
 	template={dialog}
 	play={async ({ args }) => {
 		const view = await openDialog('Edit account');
 		await expect(view.getByRole('checkbox', { name: 'Bullet' })).not.toBeChecked();
 		await userEvent.click(view.getByRole('checkbox', { name: 'Blitz' }));
 		await userEvent.click(view.getByRole('checkbox', { name: 'Rapid' }));
-		await expect(view.getByText('Choose at least one.')).toBeVisible();
-		await expect(view.getByRole('button', { name: 'Save' })).toBeDisabled();
+		await userEvent.click(view.getByText('Which games'));
+		await userEvent.click(view.getByRole('button', { name: 'Save' }));
+		await expect(view.getByRole('alert')).toHaveTextContent('Choose at least one time control.');
 		await userEvent.click(view.getByRole('checkbox', { name: 'Daily' }));
+		await userEvent.type(view.getByLabelText('From'), '2026-02-01');
+		await userEvent.type(view.getByLabelText('Until'), '2026-01-01');
+		await userEvent.click(view.getByRole('button', { name: 'Save' }));
+		await expect(view.getByRole('alert')).toHaveTextContent('The first day is after the last one.');
+		await expect(args.onsave).not.toHaveBeenCalled();
+		await userEvent.clear(view.getByLabelText('From'));
+		await userEvent.clear(view.getByLabelText('Until'));
 		await userEvent.click(view.getByRole('button', { name: 'Save' }));
 		await expect(args.onsave).toHaveBeenCalledWith('chesscom', 'Anna_L77', {
 			...ann.filters,

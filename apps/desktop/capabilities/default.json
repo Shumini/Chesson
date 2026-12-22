@@ -6,6 +6,7 @@
 	"permissions": [
 		"allow-add-account",
 		"allow-cancel-import",
+		"allow-cancel-lookup",
 		"allow-change-account",
 		"allow-choose-import-files",
 		"allow-delete-game",

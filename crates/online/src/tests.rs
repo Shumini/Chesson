@@ -39,7 +39,9 @@ impl Setup {
     pub(crate) fn new(site: Site, server: Server) -> Self {
         let client = server.client(site);
         let mut store = Store::open_in_memory().unwrap();
-        let account = link(&mut store, site, "Ann", &Filters::default()).unwrap();
+        let account = link(&mut store, site, "Ann", &Filters::default())
+            .unwrap()
+            .unwrap();
         Self {
             server,
             client,
@@ -240,7 +242,9 @@ fn a_sync_ends_when_its_account_is_removed_or_gets_other_filters() {
         });
         let mut setup = Setup::new(Site::Lichess, server);
         setup.store = Store::open(&path).unwrap();
-        setup.account = link(&mut setup.store, Site::Lichess, "Ann", &Filters::default()).unwrap();
+        setup.account = link(&mut setup.store, Site::Lichess, "Ann", &Filters::default())
+            .unwrap()
+            .unwrap();
         assert!(matches!(setup.sync().1, Some(OnlineError::Cancelled)));
         let account = setup.store.account(setup.account).unwrap();
         assert!(account.is_none_or(|a| a.progress == "{}" && a.synced_at.is_none()));
@@ -272,7 +276,9 @@ fn names_that_no_site_has_are_not_asked_for() {
     assert_eq!(server.received(), []);
 
     let mut setup = Setup::new(Site::Lichess, server);
-    setup.account = link(&mut setup.store, Site::Lichess, "a/b", &Filters::default()).unwrap();
+    setup.account = link(&mut setup.store, Site::Lichess, "a/b", &Filters::default())
+        .unwrap()
+        .unwrap();
     let error = setup.sync().1;
     assert!(matches!(error, Some(OnlineError::NoSuchPlayer { .. })));
     assert_eq!(setup.server.received(), []);

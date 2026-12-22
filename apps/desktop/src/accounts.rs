@@ -1,6 +1,14 @@
 //! The commands of the player's accounts at Chess.com and Lichess.
+#![allow(
+    clippy::needless_pass_by_value,
+    reason = "Tauri commands receive owned arguments"
+)]
 
-use std::{sync::Arc, thread, time::Duration};
+use std::{
+    sync::{Arc, Mutex},
+    thread,
+    time::Duration,
+};
 
 use chesson_import::Cancel;
 use chesson_jobs::{
@@ -18,7 +26,7 @@ use crate::{
     commands::{AppError, run_blocking},
     library::{Library, SpeedDto, TotalsDto, capitalized, count},
     store::SharedStore,
-    watch::{Page, Waker},
+    watch::{Page, Waker, lock},
 };
 
 /// How often to see whether the accounts are due. The syncs themselves are hours apart.
@@ -33,6 +41,8 @@ pub(crate) struct Accounts {
     pub(crate) client: Client,
     pub(crate) page: Page<AccountsDto>,
     pub(crate) changed: Waker,
+    /// Stops the request for a name that is under way.
+    pub(crate) lookup: Mutex<Cancel>,
 }
 
 impl Accounts {
@@ -74,13 +84,14 @@ impl Accounts {
 
     /// The name as the site writes it.
     fn find(&self, site: Site, name: &str) -> Result<String, AppError> {
-        // It is one request with its own time limit. The player can go on meanwhile.
-        Ok(chesson_online::find_player(
-            &self.client,
-            site,
-            name,
-            &Cancel::default(),
-        )?)
+        let cancel = Cancel::default();
+        // There is one window to look up a name in, so the one before is no longer waited for.
+        std::mem::replace(&mut *lock(&self.lookup), cancel.clone()).cancel();
+        let found = chesson_online::find_player(&self.client, site, name, &cancel)?;
+        if cancel.is_cancelled() {
+            return Err(OnlineError::Cancelled.into());
+        }
+        Ok(found)
     }
 
     fn add(&self, site: Site, name: &str, filters: &Filters) -> Result<AccountId, AppError> {
@@ -88,11 +99,13 @@ impl Accounts {
         let id = self
             .store
             .with(|store| chesson_online::link(store, site, &name, filters))?;
-        self.sync(&self.account(AccountId(id))?)?;
-        Ok(AccountId(id))
+        let id = AccountId(id.ok_or_else(|| in_list(&name))?);
+        self.sync(&self.account(id)?)?;
+        Ok(id)
     }
 
-    fn change(&self, id: AccountId, name: &str, filters: &Filters) -> Result<(), AppError> {
+    /// Returns whether that started a sync.
+    fn change(&self, id: AccountId, name: &str, filters: &Filters) -> Result<bool, AppError> {
         let before = self.account(id)?;
         let name = match Site::from_id(&before.site) {
             Some(site) if name.trim() != before.name => self.find(site, name)?,
@@ -102,14 +115,16 @@ impl Accounts {
             .store
             .with(|store| chesson_online::change(store, id.0, &name, filters))?;
         if !changed {
-            let reason = format!("{name} is in your list already.");
-            return Err(AppError::InvalidInput(reason));
+            return Err(in_list(&name));
         }
-        let account = self.account(id)?;
-        if account.is_unread() {
-            self.sync(&account)?;
+        let after = self.account(id)?;
+        if (&after.name, &after.filters) == (&before.name, &before.filters) {
+            return Ok(false);
         }
-        Ok(())
+        // One that is under way still asks for the games as they were chosen before.
+        let job = self.jobs.add(Work::sync(&after), WorkReport::Nothing)?;
+        self.jobs.restart(job);
+        Ok(true)
     }
 
     fn remove(&self, id: AccountId) -> Result<(), AppError> {
@@ -122,6 +137,10 @@ impl Accounts {
         }
         Ok(())
     }
+}
+
+fn in_list(name: &str) -> AppError {
+    AppError::InvalidInput(format!("{name} is in your list already."))
 }
 
 /// Syncs the accounts by themselves, for as long as the app runs (FR-IMP-04).
@@ -237,6 +256,9 @@ pub(crate) struct AccountDto {
     #[specta(type = Option<specta_typescript::Number>)]
     pub(crate) synced_at: Option<i64>,
     pub(crate) sync: SyncDto,
+    /// Another number each time its sync is done or has failed. `None` if none has since the app started.
+    #[specta(type = Option<specta_typescript::Number>)]
+    pub(crate) ended: Option<u64>,
 }
 
 /// What the sync of an account does, or did since the app started.
@@ -297,6 +319,7 @@ impl AccountDto {
             filters: Filters::from_json(&account.filters).into(),
             synced_at: account.synced_at.map(|seconds| seconds * 1000),
             sync: job.map_or(SyncDto::None, SyncDto::of),
+            ended: job.and_then(|job| job.ended),
         })
     }
 }
@@ -386,14 +409,21 @@ pub(crate) async fn add_account(
     .await
 }
 
-/// Gives an account another name or other filters. If anything is different, its games are fetched again.
+/// Gives up on a name that is being looked up, because the player closed the window.
+#[tauri::command]
+pub(crate) fn cancel_lookup(library: State<'_, Library>) {
+    lock(&library.accounts.lookup).cancel();
+}
+
+/// Gives an account another name or other filters. If anything is different, its games are fetched again. Returns
+/// whether they are.
 #[tauri::command]
 pub(crate) async fn change_account(
     library: State<'_, Library>,
     id: AccountId,
     name: String,
     filters: FiltersDto,
-) -> Result<(), AppError> {
+) -> Result<bool, AppError> {
     let filters = filters.try_into()?;
     with_accounts(&library, move |accounts| {
         accounts.change(id, &name, &filters)
@@ -518,9 +548,15 @@ mod tests {
             speeds: vec![SpeedDto::Rapid],
             ..all()
         };
-        block_on(change_account(app.state(), id, "Ann".into(), rapid)).unwrap();
+        let again = |name: &str, filters: &FiltersDto| {
+            let changed = change_account(app.state(), id, name.into(), filters.clone());
+            block_on(changed).unwrap()
+        };
+        assert!(add("ANN").is_err(), "it is there already");
+        assert!(!again("Ann", &all()), "nothing changed");
+        assert!(again("Ann", &rapid));
         while wait_for(&events, "done")["sync"]["report"]["filtered"] != 1 {}
-        block_on(change_account(app.state(), id, "anna".into(), all())).unwrap();
+        assert!(again("anna", &all()));
         while wait_for(&events, "done")["name"] != "Anna" {}
         let twice = add("ann").unwrap();
         let taken = change_account(app.state(), twice, "anna".into(), all());

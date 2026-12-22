@@ -32,6 +32,7 @@ const account = (rest: Partial<Account> = {}): Account => ({
 	filters: NO_FILTERS,
 	syncedAt: null,
 	sync: { kind: 'none' },
+	ended: null,
 	...rest
 });
 
@@ -83,12 +84,17 @@ describe('account', () => {
 	});
 
 	it('tells a sync that has ended from the one before', () => {
-		const done = account({ syncedAt: 5, sync: { kind: 'done', report: report() } });
-		const failed = account({ sync: { kind: 'failed', reason: 'No.', report: report() } });
-		expect(hasEnded(undefined, account({ sync: { kind: 'queued' } }))).toBe(false);
+		const queued = account({ sync: { kind: 'queued' } });
+		const done = account({ ended: 5, sync: { kind: 'done', report: report() } });
+		const failed = account({ ended: 6, sync: { kind: 'failed', reason: 'No.', report: report() } });
+		expect(hasEnded(undefined, queued)).toBe(false);
 		expect(hasEnded(undefined, done)).toBe(true);
 		expect(hasEnded(done, done)).toBe(false);
-		expect(hasEnded(done, { ...done, syncedAt: 6 })).toBe(true);
-		expect(hasEnded(account({ sync: { kind: 'queued' } }), failed)).toBe(true);
+		expect(hasEnded(done, { ...queued, ended: 5 })).toBe(false);
+		expect(hasEnded(queued, failed)).toBe(true);
+		// It fails again, for the same reason.
+		expect(hasEnded(failed, { ...failed, ended: 7 })).toBe(true);
+		// The app was started again since it failed.
+		expect(hasEnded(undefined, { ...failed, ended: null })).toBe(false);
 	});
 });

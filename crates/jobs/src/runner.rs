@@ -90,6 +90,9 @@ pub struct Job<T: Task> {
     pub state: State,
     /// What was done so far.
     pub report: T::Report,
+    /// Counts the ends of all jobs since the app started, so that this one's last end can be told from the one before.
+    /// `None` until a run is done or fails.
+    pub ended: Option<u64>,
 }
 
 impl<T: Task> Clone for Job<T> {
@@ -99,6 +102,7 @@ impl<T: Task> Clone for Job<T> {
             task: Arc::clone(&self.task),
             state: self.state.clone(),
             report: self.report.clone(),
+            ended: self.ended,
         }
     }
 }
@@ -137,6 +141,8 @@ struct List<T: Task> {
     /// `None` until the saved jobs were loaded.
     store: Option<Store>,
     entries: Vec<Entry<T>>,
+    /// How many runs were done or have failed.
+    ends: u64,
 }
 
 struct Entry<T: Task> {
@@ -149,8 +155,11 @@ struct Entry<T: Task> {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Then {
+    /// It starts over, even if it was done.
+    Again,
     Cancel,
     Pause,
+    /// It goes on, unless it is done or has failed.
     Queue,
     Remove,
 }
@@ -179,6 +188,7 @@ impl<T: Task> Jobs<T> {
             list: Mutex::new(List {
                 store: None,
                 entries: Vec::new(),
+                ends: 0,
             }),
         }))
     }
@@ -233,6 +243,7 @@ impl<T: Task> Jobs<T> {
             task: Arc::new(task),
             state,
             report,
+            ended: None,
         };
         (self.0.on_change)(Change::Updated(&job));
         list.entries.push(Entry::new(job));
@@ -252,7 +263,7 @@ impl<T: Task> Jobs<T> {
             return;
         };
         match entry.job.state {
-            State::Running if entry.then != Then::Remove => {
+            State::Running if matches!(entry.then, Then::Pause | Then::Cancel) => {
                 entry.then = Then::Queue;
                 list.save(id);
             }
@@ -262,6 +273,27 @@ impl<T: Task> Jobs<T> {
             State::Running | State::Queued | State::Done => return,
         }
         self.start_next(&mut list);
+    }
+
+    /// Runs a job again, because what it works on has changed. One that is running is stopped first, and runs again even
+    /// if it was about to end.
+    pub fn restart(&self, id: i64) {
+        let mut list = self.lock();
+        let Some(entry) = list.entries.iter_mut().find(|e| e.job.id == id) else {
+            return;
+        };
+        match entry.job.state {
+            State::Running if entry.then == Then::Remove => {}
+            State::Running => {
+                entry.then = Then::Again;
+                entry.cancel.cancel();
+                list.save(id);
+            }
+            _ => {
+                self.set(&mut list, id, State::Queued);
+                self.start_next(&mut list);
+            }
+        }
     }
 
     /// Stops a job for good. What it did stays, and so does its place in the list.
@@ -411,12 +443,19 @@ impl<T: Task> Jobs<T> {
         }
         let state = match (finish, entry.then) {
             (_, Then::Remove) => None,
+            (_, Then::Again) | (Finish::Stopped, Then::Queue) => Some(State::Queued),
             (Finish::Done, _) => Some(State::Done),
             (_, Then::Cancel) => Some(State::Cancelled),
             (_, Then::Pause) => Some(State::Paused),
             (Finish::Failed(reason), Then::Queue) => Some(State::Failed(reason)),
-            (Finish::Stopped, Then::Queue) => Some(State::Queued),
         };
+        if matches!(state, Some(State::Done | State::Failed(_))) {
+            list.ends += 1;
+            let ends = list.ends;
+            if let Some(entry) = list.entries.iter_mut().find(|e| e.job.id == id) {
+                entry.job.ended = Some(ends);
+            }
+        }
         match state {
             Some(state) => self.set(&mut list, id, state),
             None => self.forget(&mut list, id),
@@ -475,7 +514,7 @@ impl<T: Task> List<T> {
         };
         let state = match (&entry.job.state, entry.then) {
             (State::Running, Then::Pause) => &State::Paused,
-            (State::Running, Then::Queue) => &State::Queued,
+            (State::Running, Then::Queue | Then::Again) => &State::Queued,
             (State::Running, Then::Cancel | Then::Remove) => &State::Cancelled,
             (other, _) => other,
         };
@@ -507,6 +546,7 @@ fn read<T: Task>(saved: &SavedJob) -> Option<Job<T>> {
         state: serde_json::from_str(&saved.state).ok()?,
         // Without it, the job starts over.
         report: serde_json::from_str(&saved.report).unwrap_or_default(),
+        ended: None,
     })
 }
 

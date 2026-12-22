@@ -5,7 +5,7 @@
 -->
 <script lang="ts">
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import type { SiteDto as Site, SpeedDto as Speed } from '#lib/bindings.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
@@ -21,10 +21,12 @@
 		account?: Account | null;
 		/** Saves it, and returns why that failed, if it did. */
 		onsave: (site: Site, name: string, filters: Filters) => Promise<string | null>;
+		/** Gives up on saving, because the window is closed. */
+		oncancel: () => void;
 		onclose: () => void;
 	}
 
-	let { open, account = null, onsave, onclose }: Props = $props();
+	let { open, account = null, onsave, oncancel, onclose }: Props = $props();
 
 	const sites: Site[] = ['chesscom', 'lichess'];
 	const allSpeeds = Object.keys(SPEEDS) as Speed[];
@@ -50,14 +52,40 @@
 		to: to || null
 	});
 
-	async function save(event: SubmitEvent) {
+	let showsFilters = $state(untrack(() => filtersText(before) !== ''));
+	const filterError = $derived.by(() => {
+		if (speeds.length === 0) return 'Choose at least one time control.';
+		return from && to && from > to ? 'The first day is after the last one.' : null;
+	});
+
+	async function save(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
 		event.preventDefault();
-		if (isSaving || name.trim() === '' || speeds.length === 0) return;
+		if (isSaving || name.trim() === '') return;
+		const form = event.currentTarget;
+		// A date that is half filled in counts as invalid too.
+		if (filterError !== null || !form.checkValidity()) {
+			showsFilters = true;
+			await tick();
+			// The browser's own hint would cover the error.
+			if (filterError === null) form.reportValidity();
+			return;
+		}
 		isSaving = true;
 		error = null;
-		error = await onsave(site, name, filters);
+		const problem = await onsave(site, name, filters);
+		// Closed meanwhile, it must not close the window that is open now.
+		if (!isSaving) return;
 		isSaving = false;
-		if (error === null) onclose();
+		error = problem;
+		if (problem === null) onclose();
+	}
+
+	function close() {
+		if (isSaving) {
+			isSaving = false;
+			oncancel();
+		}
+		onclose();
 	}
 </script>
 
@@ -68,7 +96,7 @@
 	</label>
 {/snippet}
 
-<Dialog.Root bind:open={() => open, (value) => !value && onclose()}>
+<Dialog.Root bind:open={() => open, (value) => !value && close()}>
 	<Dialog.Content>
 		<Dialog.Header>
 			<Dialog.Title>{account ? 'Edit account' : 'Add an account'}</Dialog.Title>
@@ -81,7 +109,7 @@
 				{/if}
 			</Dialog.Description>
 		</Dialog.Header>
-		<form class="grid gap-4" onsubmit={save}>
+		<form class="grid gap-4" novalidate onsubmit={save}>
 			{#if !account}
 				<RadioGroup.Root aria-label="Site" bind:value={() => site, (value) => (site = value as Site)}>
 					{#each sites as site (site)}
@@ -106,7 +134,7 @@
 					<p id="account-error" class="text-destructive" role="alert">{error}</p>
 				{/if}
 			</div>
-			<details class="group rounded-sm border" open={filtersText(before) !== ''}>
+			<details class="group rounded-sm border" bind:open={showsFilters}>
 				<summary
 					class="flex min-h-9 cursor-pointer items-center rounded-sm px-3 outline-none focus-visible:ring-3 focus-visible:ring-ring pointer-coarse:min-h-12"
 				>
@@ -115,7 +143,7 @@
 					<ChevronDownIcon class="size-4 shrink-0 group-open:rotate-180" aria-hidden="true" />
 				</summary>
 				<div class="grid gap-4 border-t p-3">
-					<fieldset aria-describedby={speeds.length === 0 ? 'no-speed' : undefined}>
+					<fieldset>
 						<legend class="sr-only">Time controls</legend>
 						<div class="flex flex-wrap gap-x-4 gap-y-1">
 							{#each allSpeeds as speed (speed)}
@@ -131,9 +159,6 @@
 								</label>
 							{/each}
 						</div>
-						{#if speeds.length === 0}
-							<p id="no-speed" class="text-destructive">Choose at least one.</p>
-						{/if}
 					</fieldset>
 					<RadioGroup.Root aria-label="Rated or casual" class="gap-x-4" bind:value={rated}>
 						{#each Object.entries(RATED) as [value, label] (value)}
@@ -150,12 +175,15 @@
 							<Input type="date" min={from || undefined} bind:value={to} />
 						</label>
 					</div>
+					{#if filterError}
+						<p class="text-destructive" role="alert">{filterError}</p>
+					{/if}
 					<p class="text-muted-foreground">Chess variants are always left out.</p>
 				</div>
 			</details>
 			<Dialog.Footer>
-				<Button variant="outline" onclick={onclose}>Cancel</Button>
-				<Button type="submit" disabled={isSaving || name.trim() === '' || speeds.length === 0}>
+				<Button variant="outline" onclick={close}>Cancel</Button>
+				<Button type="submit" disabled={isSaving || name.trim() === ''}>
 					{#if isSaving}
 						Looking up your name…
 					{:else}

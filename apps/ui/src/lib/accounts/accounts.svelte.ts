@@ -1,6 +1,7 @@
 /** The player's accounts at Chess.com and Lichess, kept in Rust. */
 
 import { Channel } from '@tauri-apps/api/core';
+import { toast } from 'svelte-sonner';
 import {
 	commands,
 	type AccountsDto_Serialize as Snapshot,
@@ -10,16 +11,18 @@ import {
 import { messageOf } from '#lib/errors.ts';
 import { gameList } from '#lib/library/games.svelte.ts';
 import { myNames } from '#lib/library/names.svelte.ts';
-import type { Account } from './format.ts';
+import type { Account, SyncReport } from './format.ts';
 
-/** The window that is open. */
+/** The window that is open. The details are those of the moment it was opened, whatever the account does next. */
 export type AccountWindow =
-	{ kind: 'add' } | { kind: 'edit'; account: Account } | { kind: 'details'; id: number };
+	| { kind: 'add' }
+	| { kind: 'edit'; account: Account }
+	| { kind: 'details'; account: Account; report: SyncReport };
 
 /** Whether a sync has ended since then. `before` is `undefined` for an account that is new since then. */
 export function hasEnded(before: Account | undefined, now: Account): boolean {
-	if (now.sync.kind !== 'done' && now.sync.kind !== 'failed') return false;
-	return before?.sync.kind !== now.sync.kind || before.syncedAt !== now.syncedAt;
+	const isOver = now.sync.kind === 'done' || now.sync.kind === 'failed';
+	return isOver && now.ended !== (before?.ended ?? null);
 }
 
 const imported = ({ sync }: Account): number =>
@@ -46,13 +49,8 @@ class Accounts {
 
 	/** Adds an account, and returns why that failed, if it did. */
 	add = async (site: Site, name: string, filters: Filters): Promise<string | null> => {
-		const before = this.all ?? [];
 		try {
-			const id = await commands.addAccount(site, name, filters);
-			this.#ask(
-				id,
-				before.find((account) => account.id === id)
-			);
+			this.#ask(await commands.addAccount(site, name, filters), undefined);
 			this.#namesChanged();
 			return null;
 		} catch (e) {
@@ -63,25 +61,42 @@ class Accounts {
 	/** Changes an account, and returns why that failed, if it did. */
 	change = async (account: Account, name: string, filters: Filters): Promise<string | null> => {
 		try {
-			await commands.changeAccount(account.id, name, filters);
-			this.#ask(account.id, account);
-			this.#namesChanged();
+			const before = this.all?.find(({ id }) => id === account.id);
+			if (await commands.changeAccount(account.id, name, filters)) {
+				this.#ask(account.id, before);
+				this.#namesChanged();
+			}
 			return null;
 		} catch (e) {
 			return messageOf(e);
 		}
 	};
 
+	/** Gives up on adding or changing an account whose name is still being looked up. */
+	cancelLookup = () => this.#run(() => commands.cancelLookup());
+
+	/** Opens the details of an account's last sync. */
+	showDetails = (account: Account) => {
+		if ('report' in account.sync) this.window = { kind: 'details', account, report: account.sync.report };
+	};
+
 	remove = ({ id }: Account) => this.#run(() => commands.removeAccount(id));
 
 	sync = (account: Account) =>
 		this.#run(async () => {
-			this.#ask(account.id, account);
 			await commands.syncAccount(account.id);
+			this.#ask(account.id, account);
 		});
 
-	syncAll = () => {
-		for (const account of this.all ?? []) void this.sync(account);
+	/** From any screen, so it says why when it can't. */
+	syncAll = async () => {
+		for (const account of this.all ?? []) {
+			await this.sync(account);
+			if (this.error !== null) {
+				toast.error(this.error);
+				return;
+			}
+		}
 	};
 
 	setInterval = (hours: number | null) => this.#run(() => commands.setSyncInterval(hours));
@@ -98,11 +113,13 @@ class Accounts {
 		this.syncEveryHours = syncEveryHours;
 		// New games show up when a sync ends, and the first ones of an empty library at once.
 		const added = accounts.some(
-			(account) =>
-				imported(account) > 0 &&
-				(gameList.empty || (account.sync.kind !== 'running' && hasEnded(before.get(account.id), account)))
+			(account) => imported(account) > 0 && (gameList.empty || hasEnded(before.get(account.id), account))
 		);
-		if (added) gameList.reload();
+		// The games of a removed account stay.
+		const removed = [...before.values()].some(
+			(account) => imported(account) > 0 && accounts.every(({ id }) => id !== account.id)
+		);
+		if (added || removed) gameList.reload();
 		this.#tellEnded();
 	}
 

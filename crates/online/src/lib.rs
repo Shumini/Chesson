@@ -168,7 +168,7 @@ fn is_name(name: &str) -> bool {
 }
 
 /// Adds the account of a player that [`find_player`] found. The name counts as the player's own from now on. Returns
-/// the account's id.
+/// the account's id, or `None` if it was added before, which keeps its filters.
 ///
 /// # Errors
 /// Fails if the library can't be written.
@@ -177,7 +177,7 @@ pub fn link(
     site: Site,
     name: &str,
     filters: &Filters,
-) -> Result<i64, StoreError> {
+) -> Result<Option<i64>, StoreError> {
     store.add_account(site.id(), name, &filters.to_json())
 }
 

@@ -55,7 +55,9 @@ fn an_account_is_synced_as_a_job_and_fails_with_a_reason() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = Store::open(dir.path().join("library.sqlite")).unwrap();
     let mut work = |name| Work::Sync {
-        account: link(&mut store, Site::ChessCom, name, &Filters::default()).unwrap(),
+        account: link(&mut store, Site::ChessCom, name, &Filters::default())
+            .unwrap()
+            .unwrap(),
         site: Site::ChessCom.id().to_owned(),
     };
     let (ann, bob) = (work("Ann"), work("Bob"));
@@ -84,7 +86,9 @@ fn new_filters_restart_a_sync_that_is_under_way() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("library.sqlite");
     let mut store = Store::open(&path).unwrap();
-    let account = link(&mut store, Site::Lichess, "Ann", &Filters::default()).unwrap();
+    let account = link(&mut store, Site::Lichess, "Ann", &Filters::default())
+        .unwrap()
+        .unwrap();
     let casual = Filters {
         rated: Some(false),
         ..Filters::default()

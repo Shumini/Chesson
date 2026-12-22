@@ -43,8 +43,13 @@ export const commands = {
 	watchAccounts: (events: Channel<AccountsDto_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<null>("watch_accounts", { events }, options),
 	/** Adds the account of the player with this name, if the site has one, and starts to fetch its games. */
 	addAccount: (site: SiteDto, name: string, filters: FiltersDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<AccountId>("add_account", { site, name, filters }, options),
-	/** Gives an account another name or other filters. If anything is different, its games are fetched again. */
-	changeAccount: (id: AccountId, name: string, filters: FiltersDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("change_account", { id, name, filters }, options),
+	/** Gives up on a name that is being looked up, because the player closed the window. */
+	cancelLookup: (options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_lookup", undefined, options),
+	/**
+	 * Gives an account another name or other filters. If anything is different, its games are fetched again. Returns
+	 * whether they are.
+	 */
+	changeAccount: (id: AccountId, name: string, filters: FiltersDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("change_account", { id, name, filters }, options),
 	/** Removes an account. Its games stay in the library. */
 	removeAccount: (id: AccountId, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_account", { id }, options),
 	/** Fetches the new games of an account now. */
@@ -105,6 +110,8 @@ export type AccountDto_Deserialize = {
 	/**  When all of its games were last fetched, in milliseconds of Unix time. */
 	syncedAt?: number | null,
 	sync: SyncDto_Deserialize,
+	/**  Another number each time its sync is done or has failed. `None` if none has since the app started. */
+	ended?: number | null,
 };
 
 export type AccountDto_Serialize = {
@@ -115,6 +122,8 @@ export type AccountDto_Serialize = {
 	/**  When all of its games were last fetched, in milliseconds of Unix time. */
 	syncedAt: number | null,
 	sync: SyncDto_Serialize,
+	/**  Another number each time its sync is done or has failed. `None` if none has since the app started. */
+	ended: number | null,
 };
 
 /**  The number of an account in the library. */

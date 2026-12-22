@@ -13,8 +13,9 @@
 	import SyncDialog from './SyncDialog.svelte';
 
 	onMount(() => {
-		void accounts.watch(({ id, site, name, sync }) => {
-			const details = { label: 'Details', onClick: () => (accounts.window = { kind: 'details', id }) };
+		void accounts.watch((account) => {
+			const { site, name, sync } = account;
+			const details = { label: 'Details', onClick: () => accounts.showDetails(account) };
 			if (sync.kind === 'failed') {
 				// It stays until the player has seen it.
 				toast.error(`${name}: ${sync.reason}`, { duration: Infinity, action: details });
@@ -31,25 +32,21 @@
 	});
 	const open = $derived(accounts.window !== null);
 	const close = () => (accounts.window = null);
-	const detailed = $derived(
-		shown?.kind === 'details'
-			? accounts.all?.find(({ id }) => shown?.kind === 'details' && id === shown.id)
-			: undefined
-	);
 </script>
 
 {#key shown}
 	{#if shown?.kind === 'add'}
-		<AccountDialog {open} onsave={accounts.add} onclose={close} />
+		<AccountDialog {open} onsave={accounts.add} oncancel={accounts.cancelLookup} onclose={close} />
 	{:else if shown?.kind === 'edit'}
 		{@const { account } = shown}
 		<AccountDialog
 			{open}
 			{account}
 			onsave={(_, name, filters) => accounts.change(account, name, filters)}
+			oncancel={accounts.cancelLookup}
 			onclose={close}
 		/>
-	{:else if detailed && 'report' in detailed.sync}
-		<SyncDialog {open} account={detailed} report={detailed.sync.report} onclose={close} />
+	{:else if shown?.kind === 'details'}
+		<SyncDialog {open} account={shown.account} report={shown.report} onclose={close} />
 	{/if}
 {/key}

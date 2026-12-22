@@ -29,7 +29,7 @@
 			{now}
 			onadd={() => (accounts.window = { kind: 'add' })}
 			onedit={(account) => (accounts.window = { kind: 'edit', account })}
-			ondetails={({ id }) => (accounts.window = { kind: 'details', id })}
+			ondetails={accounts.showDetails}
 			onremove={accounts.remove}
 			onsync={accounts.sync}
 			oninterval={accounts.setInterval}

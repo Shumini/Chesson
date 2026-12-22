@@ -9,7 +9,7 @@
 
 use std::{
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex},
     thread,
 };
 
@@ -93,6 +93,7 @@ impl Library {
             client,
             page: Page::default(),
             changed: accounts_changed,
+            lookup: Mutex::default(),
         });
         follow(account_wakes, Arc::downgrade(&accounts), Accounts::tell);
         Self {

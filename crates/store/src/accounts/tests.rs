@@ -23,9 +23,14 @@ fn insert_pgn(store: &mut Store, source: &str, pgn: &str) -> Inserted {
 #[test]
 fn an_account_is_added_once_and_its_name_is_the_players() {
     let mut store = Store::open_in_memory().unwrap();
-    let id = store.add_account("lichess", "Ann", "{}").unwrap();
-    assert_eq!(store.add_account("lichess", "ann", "{}").unwrap(), id);
-    assert_ne!(store.add_account("chesscom", "Ann", "{}").unwrap(), id);
+    let id = store.add_account("lichess", "Ann", "{}").unwrap().unwrap();
+    assert_eq!(store.add_account("lichess", "ann", "{}").unwrap(), None);
+    assert!(
+        store
+            .add_account("chesscom", "Ann", "{}")
+            .unwrap()
+            .is_some()
+    );
     assert_eq!(store.accounts().unwrap().len(), 2);
     assert!(store.my_names_set().unwrap().contains("ANN"));
 
@@ -38,7 +43,7 @@ fn an_account_is_added_once_and_its_name_is_the_players() {
 #[test]
 fn a_new_name_or_new_filters_start_the_account_afresh() {
     let mut store = Store::open_in_memory().unwrap();
-    let id = store.add_account("lichess", "Ann", "{}").unwrap();
+    let id = store.add_account("lichess", "Ann", "{}").unwrap().unwrap();
     let old = store.account(id).unwrap().unwrap();
     assert!(store.set_account_progress(&old, "{\"a\":1}").unwrap());
     assert!(store.set_account_synced(&old, 7).unwrap());
@@ -66,7 +71,7 @@ fn a_new_name_or_new_filters_start_the_account_afresh() {
     assert!(!store.set_account_progress(&account, "{\"a\":1}").unwrap());
 
     // The name of another account is taken.
-    let bob = store.add_account("lichess", "Bob", "{}").unwrap();
+    let bob = store.add_account("lichess", "Bob", "{}").unwrap().unwrap();
     assert!(!store.change_account(bob, "ANNA", "{}").unwrap());
     assert!(!store.change_account(99, "Cid", "{}").unwrap());
     assert!(!store.my_names_set().unwrap().contains("Cid"));
@@ -75,9 +80,9 @@ fn a_new_name_or_new_filters_start_the_account_afresh() {
 #[test]
 fn a_new_account_never_gets_the_id_of_a_removed_one() {
     let mut store = Store::open_in_memory().unwrap();
-    let id = store.add_account("lichess", "Bob", "{}").unwrap();
+    let id = store.add_account("lichess", "Bob", "{}").unwrap().unwrap();
     store.remove_account(id).unwrap();
-    assert_ne!(store.add_account("lichess", "Ann", "{}").unwrap(), id);
+    assert_ne!(store.add_account("lichess", "Ann", "{}").unwrap(), Some(id));
 }
 
 // Verifies: FR-APP-14

@@ -203,7 +203,8 @@
 						kind: 'failed',
 						reason: 'Chess.com can’t be read right now: it answered with error 503.',
 						report: sync
-					}
+					},
+					ended: 1
 				}
 			]}
 			syncEveryHours={6}
@@ -229,9 +230,11 @@
 			name: 'anna_l77',
 			filters: { speeds: ['rapid'], rated: null, from: null, to: null },
 			syncedAt: null,
-			sync: { kind: 'none' }
+			sync: { kind: 'none' },
+			ended: null
 		}}
 		onsave={async () => null}
+		oncancel={fn()}
 		onclose={fn()}
 	/>
 {/snippet}

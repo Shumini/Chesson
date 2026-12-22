@@ -311,6 +311,49 @@ fn what_the_player_asked_for_holds_when_the_app_is_closed_at_once() {
 }
 
 #[test]
+fn a_job_is_restarted_whatever_it_does() {
+    let setup = Setup::new();
+    let id = setup.add(0, 2);
+    let ended = || setup.jobs.list()[0].ended;
+    // Stopped in the middle, it goes on with what its task makes of the report.
+    setup.allow(1);
+    setup.wait_for(id, |_, steps| steps == 1);
+    setup.jobs.restart(id);
+    setup.jobs.resume(id);
+    setup.wait(id, &State::Queued);
+    assert_eq!(ended(), None);
+    setup.allow(1);
+    setup.wait(id, &State::Done);
+    assert_eq!(ended(), Some(1));
+    // Done already, it runs once more.
+    setup.jobs.restart(id);
+    setup.wait(id, &State::Running);
+    setup.wait(id, &State::Done);
+    assert_eq!((ended(), setup.saved()), (Some(2), 0));
+
+    let failing = setup.add(1, 13);
+    setup.allow(13);
+    setup.wait_for(failing, |state, _| matches!(state, State::Failed(_)));
+    assert_eq!(setup.jobs.list()[1].ended, Some(3));
+}
+
+#[test]
+fn a_job_restarted_while_it_takes_its_last_step_still_runs_again() {
+    let setup = Setup::new();
+    let id = setup.add(0, 1);
+    setup.wait(id, &State::Running);
+    let mut permits = setup.permits.lock().unwrap();
+    // By now the job has asked whether to stop, and waits for its last permit.
+    thread::sleep(Duration::from_millis(50));
+    setup.jobs.restart(id);
+    *permits = 1;
+    drop(permits);
+    setup.wait(id, &State::Queued);
+    setup.wait(id, &State::Done);
+    assert_eq!(setup.jobs.list()[0].ended, Some(1));
+}
+
+#[test]
 fn a_running_job_can_be_removed() {
     let setup = Setup::new();
     let id = setup.add(0, 1);

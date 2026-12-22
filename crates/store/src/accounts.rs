@@ -65,8 +65,8 @@ impl Store {
         Ok(rows.query_row([id], Account::from_row).optional()?)
     }
 
-    /// Adds an account and marks its name as the player's (FR-IMP-10). Returns its id. An account that is already
-    /// there stays as it is.
+    /// Adds an account and marks its name as the player's (FR-IMP-10). Returns its id, or `None` if it is there
+    /// already, which stays as it is.
     ///
     /// # Errors
     /// Fails on database errors.
@@ -75,14 +75,15 @@ impl Store {
         site: &str,
         name: &str,
         filters: &str,
-    ) -> Result<i64, StoreError> {
+    ) -> Result<Option<i64>, StoreError> {
         self.mark_my_name(name, true)?;
-        Ok(self.conn.query_row(
+        let id = self.conn.query_row(
             "INSERT INTO accounts (site, plain, name, filters) VALUES (?1, ?2, ?3, ?4)
-             ON CONFLICT (site, plain) DO UPDATE SET name = excluded.name RETURNING id",
+             ON CONFLICT (site, plain) DO NOTHING RETURNING id",
             params![site, plain_name(name), name, filters],
             |row| row.get(0),
-        )?)
+        );
+        Ok(id.optional()?)
     }
 
     /// Removes an account. Its games stay in the library, and its name stays the player's.

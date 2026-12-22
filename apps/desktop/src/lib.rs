@@ -44,6 +44,7 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         library::mark_my_name,
         accounts::watch_accounts,
         accounts::add_account,
+        accounts::cancel_lookup,
         accounts::change_account,
         accounts::remove_account,
         accounts::sync_account,
