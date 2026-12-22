@@ -8,6 +8,7 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+mod budget;
 mod engine;
 mod guard;
 mod live;
@@ -15,6 +16,7 @@ mod program;
 mod stderr;
 pub mod uci;
 
+pub use budget::Machine;
 pub use engine::{Engine, EngineError, EngineInfo, Limit, Question, SearchResult};
 pub use guard::guard_if_asked;
 pub use live::{Failure, Line, Live, News, Order, Settings, State};

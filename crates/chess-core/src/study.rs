@@ -8,14 +8,27 @@ const UNDO_LIMIT: usize = 100;
 /// The analysis on the board: a tree, and what it was before each change.
 #[derive(Debug, Clone, Default)]
 pub struct Study {
+    now: State,
+    before: Vec<(State, MoveId)>,
+    /// How many analyses were loaded so far.
+    loaded: u32,
+}
+
+#[derive(Debug, Clone, Default)]
+struct State {
     tree: GameTree,
-    before: Vec<(GameTree, MoveId)>,
+    analysis: u32,
 }
 
 impl Study {
     /// The tree as it is now.
     pub fn tree(&self) -> &GameTree {
-        &self.tree
+        &self.now.tree
+    }
+
+    /// Tells analyses apart: each one that is loaded gets another number, and keeps it through every change and undo.
+    pub fn analysis(&self) -> u32 {
+        self.now.analysis
     }
 
     /// Changes the tree. `at` is where the player is, and where an undo leads back to. A change that fails or changes
@@ -28,16 +41,28 @@ impl Study {
         at: MoveId,
         change: impl FnOnce(&mut GameTree) -> Result<T, CoreError>,
     ) -> Result<T, CoreError> {
-        let mut tree = self.tree.clone();
+        let mut tree = self.now.tree.clone();
         let done = change(&mut tree)?;
-        if tree != self.tree {
-            if self.before.len() == UNDO_LIMIT {
-                self.before.remove(0);
-            }
-            self.before
-                .push((std::mem::replace(&mut self.tree, tree), at));
+        if tree != self.now.tree {
+            let analysis = self.now.analysis;
+            self.replace(at, State { tree, analysis });
         }
         Ok(done)
+    }
+
+    /// Puts another analysis in the place of this one, which an undo brings back.
+    pub fn load(&mut self, at: MoveId, tree: GameTree) {
+        self.loaded += 1;
+        let analysis = self.loaded;
+        self.replace(at, State { tree, analysis });
+    }
+
+    fn replace(&mut self, at: MoveId, state: State) {
+        if self.before.len() == UNDO_LIMIT {
+            self.before.remove(0);
+        }
+        let before = std::mem::replace(&mut self.now, state);
+        self.before.push((before, at));
     }
 
     /// Whether there is a change to undo.
@@ -47,8 +72,8 @@ impl Study {
 
     /// Takes the last change back. Returns where the player was then, or `None` if there is nothing to undo.
     pub fn undo(&mut self) -> Option<MoveId> {
-        let (tree, at) = self.before.pop()?;
-        self.tree = tree;
+        let (state, at) = self.before.pop()?;
+        self.now = state;
         Some(at)
     }
 }
@@ -78,5 +103,22 @@ mod tests {
         assert_eq!(study.undo(), Some(MoveId::START));
         assert!(!study.can_undo());
         assert_eq!(study.undo(), None);
+    }
+
+    #[test]
+    fn an_undo_brings_the_analysis_before_back() {
+        let mut study = Study::default();
+        let first = study.analysis();
+        study.load(MoveId::START, GameTree::from_text("1. e4 *").unwrap());
+        let second = study.analysis();
+        assert_ne!(second, first);
+        let e4 = MoveId(1);
+        study.change(e4, |tree| tree.comment(e4, "Good")).unwrap();
+        assert_eq!(study.analysis(), second);
+        study.undo();
+        study.undo();
+        assert_eq!(study.analysis(), first);
+        study.load(MoveId::START, GameTree::default());
+        assert!(![first, second].contains(&study.analysis()));
     }
 }

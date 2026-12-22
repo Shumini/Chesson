@@ -70,6 +70,9 @@ pub enum StoreError {
     /// The file is a database, but not one of ours.
     #[error("the file is not a Chesson library")]
     NotAProfile,
+    /// An analysis can't be stored as a game.
+    #[error("the analysis can't be saved: {0}")]
+    Analysis(#[from] chesson_core::CoreError),
 }
 
 impl From<rusqlite::Error> for StoreError {

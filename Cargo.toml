@@ -49,6 +49,7 @@ license = "GPL-3.0-or-later"
 publish = false
 
 [workspace.dependencies]
+chesson-analysis = { path = "crates/analysis" }
 chesson-core = { path = "crates/chess-core" }
 chesson-engine = { path = "crates/engine" }
 chesson-import = { path = "crates/import" }
@@ -63,6 +64,7 @@ shakmaty = "0.30.3"
 rusqlite = { version = "0.43.0", features = ["bundled", "functions"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
 tempfile = "3.27.0"
 thiserror = "2.0.21"
 time = { version = "0.3.55", default-features = false, features = ["parsing", "serde-human-readable", "std"] }

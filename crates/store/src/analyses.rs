@@ -1,6 +1,6 @@
 //! Analyses that the player keeps as games (FR-ANA-08).
 
-use chesson_core::ParsedGame;
+use chesson_core::GameTree;
 use rusqlite::{OptionalExtension, TransactionBehavior};
 
 use crate::{NewGame, Store, StoreError, identity::Identity};
@@ -25,19 +25,25 @@ pub struct StoredGame {
 impl Store {
     /// Keeps an analysis as a game. With the key of one that was saved before it takes that one's place, unless that is
     /// gone. A new one is left out of statistics, because nobody played it. It is never taken for a copy of a real game,
-    /// nor the other way round.
+    /// nor the other way round. One that has no date gets today's, which is where the list of games shows it.
     ///
     /// # Errors
-    /// Fails on database errors. Then nothing has changed.
+    /// Fails on database errors, and if the analysis is longer than a game can be. Then nothing has changed.
     pub fn save_analysis(
         &mut self,
         key: Option<AnalysisKey>,
-        pgn: &str,
-        parsed: &ParsedGame,
+        tree: &GameTree,
     ) -> Result<(i64, AnalysisKey), StoreError> {
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut tree = tree.clone();
+        if !tree.has_date() {
+            // Of all that is at hand, only SQLite knows the player's time zone on every system.
+            let sql = "SELECT strftime('%Y.%m.%d', 'now', 'localtime')";
+            tree.set_date(tx.query_row(sql, [], |row| row.get(0))?);
+        }
+        let (pgn, parsed) = tree.to_game()?;
         let before: Option<(i64, bool)> = match key {
             Some(AnalysisKey(key)) => tx
                 .query_row(
@@ -57,12 +63,12 @@ impl Store {
         let identity = Identity {
             site_id: None,
             content_key: key.0,
-            ..Identity::of(parsed)
+            ..Identity::of(&parsed)
         };
         let game = NewGame {
             source: ANALYSIS,
-            pgn,
-            parsed,
+            pgn: &pgn,
+            parsed: &parsed,
         };
         let id = Self::write_game(&tx, id, &game, &identity)?;
         tx.execute(
@@ -103,7 +109,7 @@ mod tests {
     use chesson_core::GameTree;
 
     use super::*;
-    use crate::{BY_HAND, GameQuery, GameSummary, Inserted};
+    use crate::{GameQuery, GameSummary, Inserted};
 
     const GAME: &str = r#"[Event "?"]
 [Site "https://lichess.org/abcdefgh"]
@@ -115,11 +121,6 @@ mod tests {
 
 1. e4 { Good } 1... e5 (1... c5 2. Nf3) 2. Nf3 1-0
 "#;
-
-    fn parse(pgn: &str) -> ParsedGame {
-        let game = chesson_core::PgnGames::new(pgn.as_bytes()).next();
-        game.unwrap().unwrap().parse().unwrap()
-    }
 
     fn games(store: &Store) -> Vec<GameSummary> {
         let query = GameQuery {
@@ -134,16 +135,14 @@ mod tests {
     fn a_saved_analysis_is_in_the_list_with_its_tree() {
         let mut store = Store::open_in_memory().unwrap();
         let played = NewGame {
-            source: BY_HAND,
+            source: "lichess",
             pgn: GAME,
-            parsed: &parse(GAME),
+            parsed: &GameTree::from_pgn(GAME).unwrap().to_game().unwrap().1,
         };
         store.insert_games(std::slice::from_ref(&played)).unwrap();
 
         let mut tree = GameTree::from_pgn(GAME).unwrap();
-        let (id, key) = store
-            .save_analysis(None, &tree.to_pgn(), &parse(&tree.to_pgn()))
-            .unwrap();
+        let (id, key) = store.save_analysis(None, &tree).unwrap();
         let list = games(&store);
         assert_eq!(list.len(), 2, "the game it is about stays as it was");
         let saved = list.iter().find(|game| game.id == id).unwrap();
@@ -154,11 +153,7 @@ mod tests {
         store.exclude_game(id, false).unwrap();
         let first = tree.moves().nth(1).unwrap().0;
         tree.comment(first, "Better").unwrap();
-        let pgn = tree.to_pgn();
-        assert_eq!(
-            store.save_analysis(Some(key), &pgn, &parse(&pgn)).unwrap(),
-            (id, key)
-        );
+        assert_eq!(store.save_analysis(Some(key), &tree).unwrap(), (id, key));
         let list = games(&store);
         assert_eq!(list.len(), 2);
         assert!(!list.iter().any(|game| game.excluded));
@@ -176,10 +171,13 @@ mod tests {
     #[test]
     fn an_analysis_that_was_deleted_meanwhile_is_saved_as_a_new_one() {
         let mut store = Store::open_in_memory().unwrap();
-        let (id, key) = store.save_analysis(None, GAME, &parse(GAME)).unwrap();
+        let tree = GameTree::from_text("1. d4").unwrap();
+        let (id, key) = store.save_analysis(None, &tree).unwrap();
+        let today = games(&store)[0].played_on.clone();
+        assert!(today.is_some_and(|date| date.as_str() > "2026-12-01"));
         store.delete_game(id).unwrap();
         assert_eq!(store.game(id).unwrap(), None);
-        let (other, new_key) = store.save_analysis(Some(key), GAME, &parse(GAME)).unwrap();
+        let (other, new_key) = store.save_analysis(Some(key), &tree).unwrap();
         assert_ne!(new_key, key);
         // Undoing the deletion then brings the old one back beside it.
         assert!(store.restore_game(id).unwrap());

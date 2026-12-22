@@ -64,6 +64,36 @@ pub struct Draft {
     pub en_passant: Option<String>,
 }
 
+impl Draft {
+    /// The draft of a position given as FEN, legal or not.
+    ///
+    /// # Errors
+    /// Fails if the text is not a FEN.
+    pub fn from_fen(fen: &str) -> Result<Self, CoreError> {
+        let setup = read_setup(fen)?;
+        let may = |rook: Square| setup.castling_rights.contains(rook);
+        Ok(Self {
+            board: setup.board.board_fen().to_string(),
+            is_white_to_move: setup.turn.is_white(),
+            castling: Castling {
+                white_short: may(Square::H1),
+                white_long: may(Square::A1),
+                black_short: may(Square::H8),
+                black_long: may(Square::A8),
+            },
+            en_passant: setup.ep_square.map(|square| square.to_string()),
+        })
+    }
+}
+
+fn read_setup(fen: &str) -> Result<Setup, CoreError> {
+    let fen: Fen = fen
+        .trim()
+        .parse()
+        .map_err(|e: shakmaty::fen::ParseFenError| CoreError::InvalidFen(e.to_string()))?;
+    Ok(fen.into_setup())
+}
+
 /// What can be made of a [`Draft`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DraftCheck {
@@ -147,11 +177,7 @@ pub fn check_draft(draft: &Draft) -> Result<DraftCheck, CoreError> {
 /// # Errors
 /// Fails if the text is not a FEN.
 pub fn position_problems(fen: &str) -> Result<Vec<PositionProblem>, CoreError> {
-    let setup = fen
-        .trim()
-        .parse::<Fen>()
-        .map_err(|e| CoreError::InvalidFen(e.to_string()))?
-        .into_setup();
+    let setup = read_setup(fen)?;
     Ok(
         match setup.clone().position::<Chess>(CastlingMode::Standard) {
             Ok(_) => Vec::new(),
@@ -295,5 +321,21 @@ mod tests {
         assert_eq!(two_kings.fen, None);
         assert_eq!(two_kings.problems, [PositionProblem::TooManyWhiteKings]);
         assert!(check_draft(&draft("nonsense")).is_err());
+    }
+
+    #[test]
+    fn a_draft_comes_from_any_fen() {
+        for fen in [
+            STARTING_FEN,
+            "rnbqkbnr/ppp1pppp/8/8/3pP3/8/PPPP1PPP/RNBQKBNR b Kq e3 0 3",
+        ] {
+            let draft = Draft::from_fen(fen).unwrap();
+            let checked = check_draft(&draft).unwrap().fen.unwrap();
+            // The counters start again, because a position that is set up has no past.
+            let fields = |fen: &str| fen.split(' ').take(4).collect::<Vec<_>>().join(" ");
+            assert_eq!(fields(&checked), fields(fen));
+        }
+        assert!(Draft::from_fen("4KK2/8/8/8/8/8/8/8 b").is_ok());
+        assert!(Draft::from_fen("nothing").is_err());
     }
 }

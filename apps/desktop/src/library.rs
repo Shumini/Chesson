@@ -31,6 +31,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::{
     accounts::{self, Accounts},
+    analyze::{Analyze, bundled_engine},
     background::{Background, JobId},
     commands::{AppError, run_blocking},
     store::SharedStore,
@@ -46,7 +47,7 @@ const MAX_PAGE: u32 = 500;
 
 /// The open library and the work in the background that feeds it.
 pub(crate) struct Library {
-    store: SharedStore,
+    pub(crate) store: SharedStore,
     imports: Arc<Imports>,
     pub(crate) accounts: Arc<Accounts>,
     pub(crate) background: Arc<Background>,
@@ -267,6 +268,7 @@ pub(crate) fn set_up<R: Runtime>(app: &tauri::App<R>) -> Result<(), Box<dyn std:
     // Opening the library goes on with the jobs that the last run left.
     accounts::keep_current(Arc::clone(&library.accounts));
     accounts::load_token(Arc::clone(&library.accounts));
+    app.manage(Analyze::new(library.store.clone(), bundled_engine()?));
     app.manage(library);
     Ok(())
 }

@@ -23,6 +23,9 @@ pub enum CoreError {
     /// A game in PGN text could not be read.
     #[error("unreadable PGN: {0}")]
     InvalidPgn(String),
+    /// The text holds more than one game where one is wanted.
+    #[error("there is more than one game in it")]
+    SeveralGames,
     /// A game in PGN text is longer than the reader accepts.
     #[error("the game is longer than {max_bytes} bytes")]
     GameTooLong {

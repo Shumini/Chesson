@@ -5,7 +5,7 @@ use std::fmt::Write;
 use shakmaty::{CastlingMode, Chess, Position, san::SanPlus, uci::UciMove};
 
 use crate::{
-    CoreError, GameStatus, PgnGames, STARTING_FEN,
+    CoreError, GameStatus, ParsedGame, PgnGames, RawGame, STARTING_FEN,
     pgn::{damaged, find_header, is_standard_chess, text_of, unescape},
     pgn_lexer::{Lexer, Token, Word},
     position::{outcome_text, parse_position, resolve_move, status_of, to_fen},
@@ -142,17 +142,23 @@ impl GameTree {
     /// Fails if the text holds no game or more than one, isn't standard chess, or has a move that can't be read or
     /// isn't legal.
     pub fn from_pgn(text: &str) -> Result<Self, CoreError> {
-        let mut games = PgnGames::new(text.as_bytes());
-        let game = match games.next() {
-            Some(game) => game.map_err(|e| damaged(&e.to_string()))?,
-            None => return Err(damaged("there is no game in it")),
-        };
-        if games.next().is_some() {
-            return Err(damaged("there is more than one game in it"));
-        }
+        let game = only_game(text)?;
         // The same checks as for an import, so that what opens here can also be stored.
         game.parse()?;
         Reader::read(game.text.as_ref().map_err(Clone::clone)?)
+    }
+
+    /// Reads a position in FEN or one game in PGN, whichever the text is.
+    ///
+    /// # Errors
+    /// Fails if it is neither, and as [`Self::from_fen`] and [`Self::from_pgn`] do.
+    pub fn from_text(text: &str) -> Result<Self, CoreError> {
+        let text = text.trim();
+        if is_like_fen(text) {
+            Self::from_fen(text)
+        } else {
+            Self::from_pgn(text)
+        }
     }
 
     /// Everything in the tree, with each move after the one before it and the side lines after the main line.
@@ -308,6 +314,29 @@ impl GameTree {
         })
     }
 
+    /// Whether the `Date` tag has at least a year in it.
+    pub fn has_date(&self) -> bool {
+        find_header(&self.tags, "Date")
+            .is_some_and(|date| date.contains(|c: char| c.is_ascii_digit()))
+    }
+
+    /// Writes the `Date` tag, as in `2026.12.31`.
+    pub fn set_date(&mut self, date: String) {
+        self.tags
+            .retain(|(name, _)| !name.eq_ignore_ascii_case("Date"));
+        self.tags.push(("Date".to_owned(), date));
+    }
+
+    /// The tree in PGN, and its main line as a game to store.
+    ///
+    /// # Errors
+    /// Fails if the text is longer than a game can be.
+    pub fn to_game(&self) -> Result<(String, ParsedGame), CoreError> {
+        let pgn = self.to_pgn();
+        let game = only_game(&pgn)?.parse()?;
+        Ok((pgn, game))
+    }
+
     /// The whole tree in PGN.
     pub fn to_pgn(&self) -> String {
         let mut pgn = String::new();
@@ -351,6 +380,27 @@ impl GameTree {
         writer.pgn.push('\n');
         writer.pgn
     }
+}
+
+fn only_game(text: &str) -> Result<RawGame, CoreError> {
+    let mut games = PgnGames::new(text.as_bytes());
+    let game = games
+        .next()
+        .ok_or_else(|| damaged("there is no game in it"))?
+        .map_err(|e| damaged(&e.to_string()))?;
+    if games.next().is_some() {
+        return Err(CoreError::SeveralGames);
+    }
+    Ok(game)
+}
+
+/// Whether the text begins with the pieces of a position, rank by rank. No PGN does.
+fn is_like_fen(text: &str) -> bool {
+    let board = text.split_whitespace().next().unwrap_or_default();
+    board.matches('/').count() == 7
+        && board
+            .chars()
+            .all(|c| matches!(c, '/' | '1'..='8') || shakmaty::Role::from_char(c).is_some())
 }
 
 fn tag(pgn: &mut String, name: &str, value: &str) {
@@ -756,6 +806,27 @@ mod tests {
                 ..m.clone()
             })
             .collect()
+    }
+
+    // Verifies: FR-ANA-04
+    #[test]
+    fn a_text_is_a_position_or_a_game() {
+        let fen = "4k3/8/8/8/8/8/4P3/4K3 b - - 0 9";
+        let tree = GameTree::from_text(&format!("\n {fen}\n")).unwrap();
+        assert_eq!(tree.start_fen(), fen);
+        // Some programs leave the counters out.
+        assert!(GameTree::from_text("4k3/8/8/8/8/8/4P3/4K3 b - -").is_ok());
+        assert_eq!(GameTree::from_text("1. e4 e5").unwrap().moves().count(), 3);
+        assert!(matches!(
+            GameTree::from_text("4k3/8/8/8/8/8/4P3/4KK2 w - - 0 1"),
+            Err(CoreError::IllegalPosition(_))
+        ));
+        assert_eq!(
+            GameTree::from_text("1. e4 1-0\n\n1. d4 0-1"),
+            Err(CoreError::SeveralGames)
+        );
+        assert!(GameTree::from_text("Good morning").is_err());
+        assert!(GameTree::from_text("").is_err());
     }
 
     proptest! {
