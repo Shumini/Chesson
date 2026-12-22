@@ -1,6 +1,7 @@
-// ESLint runs only the Tailwind class rules (eslint-plugin-better-tailwindcss); oxlint stays the main linter.
-// It enforces the design tokens in src/app.css: classes that the theme does not generate are unknown,
-// arbitrary values and off-scale durations are restricted. See docs/adr/0003-design-system.md.
+// ESLint runs the Tailwind class rules (eslint-plugin-better-tailwindcss) and one import rule; oxlint stays the
+// main linter. The class rules enforce the design tokens in src/app.css: classes that the theme does not generate
+// are unknown, arbitrary values and off-scale durations are restricted. See docs/adr/0003-design-system.md.
+// The import rule keeps every call into Rust in the generated bindings (ADR 0001, NFR-MNT-01).
 import tsParser from '@typescript-eslint/parser';
 import betterTailwindcss from 'eslint-plugin-better-tailwindcss';
 import svelteParser from 'svelte-eslint-parser';
@@ -25,6 +26,9 @@ const restrictedClasses = [
 	}
 ];
 
+const INVOKE_MESSAGE =
+	'Call Rust through the generated commands in #lib/bindings.ts (`just bindings`), never with invoke directly.';
+
 export default [
 	{
 		ignores: [
@@ -46,6 +50,20 @@ export default [
 	{
 		files: ['src/**/*.ts', '.storybook/**/*.ts'],
 		languageOptions: { parser: tsParser }
+	},
+	{
+		files: ['src/**/*.{svelte,ts}', '.storybook/**/*.{svelte,ts}'],
+		rules: {
+			'no-restricted-imports': [
+				'error',
+				{
+					paths: [
+						{ name: '@tauri-apps/api/core', importNames: ['invoke'], message: INVOKE_MESSAGE },
+						{ name: '@tauri-apps/api', importNames: ['core'], message: INVOKE_MESSAGE }
+					]
+				}
+			]
+		}
 	},
 	{
 		files: ['src/**/*.{svelte,ts}', '.storybook/**/*.{svelte,ts}'],

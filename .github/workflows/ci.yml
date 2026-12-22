@@ -51,11 +51,21 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm --filter @chesson/ui build
       - run: cargo fmt --all -- --check
+      # Verifies: NFR-MNT-01
+      - name: Crate dependency rules (Cargo.toml, ADR 0001)
+        if: runner.os == 'Linux'
+        run: node tools/crate-rules/src/cli.ts
       # Verifies: NFR-MNT-03
       - run: cargo clippy --workspace --all-targets --locked
       - name: Clippy with the dev-only inspection bridge (devtools feature)
         if: runner.os == 'Linux'
         run: cargo clippy -p chesson-desktop --features devtools --all-targets --locked
+      # Verifies: NFR-MNT-04
+      - name: Public API documented (missing_docs) and rustdoc builds without warnings
+        if: runner.os == 'Linux'
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --workspace --no-deps --all-features --locked
       - run: cargo test --workspace --locked
       - name: Generated TypeScript bindings are up to date
         if: runner.os == 'Linux'
