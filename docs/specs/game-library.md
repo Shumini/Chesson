@@ -30,7 +30,7 @@ storage that online import, review and Today build on.
 | ID | Acceptance criteria this slice meets | Test that proves it |
 | --- | --- | --- |
 | FR-IMP-06 | 100,000 games import within the memory budget, with the count shown first | Generated file read as a stream, with peak memory measured |
-| FR-IMP-07 | A file with 5% broken games imports the other 95% and lists the broken ones | TD-2 import: index, line and reason of each broken game |
+| FR-IMP-07 | A file with 5% broken games imports the other 95% and lists the broken ones | Generated file: index, line and reason of each broken game |
 | FR-IMP-08 | The same 500 games by API and as PGN leave 500 games | The same games in Lichess, Chess.com and stripped headers |
 | FR-IMP-10 | Games under a second name show the player's side | Two names marked "me", checked in the games list |
 | FR-IMP-12 | Clock comments give the time spent on each move | Stored clocks compared with the PGN |
@@ -39,9 +39,9 @@ storage that online import, review and Today build on.
 | FR-DAT-07 | A forced migration failure leaves the database untouched | Failing migration on a copy of a version 1 file |
 | FR-DAT-09 | One SQLite file holds the profile | Files in the app-data folder after an import |
 | FR-APP-14 | Undo restores a deleted game | Delete, undo and compare every row |
-| NFR-FUNC-03 | 1,000,000 Lichess games round-trip | Scheduled workflow; TD-2 on every pull request |
-| NFR-COMP-02 | Lichess, Chess.com, ChessBase and SCID samples import without loss | One fixture per program |
-| NFR-REL-03 | No corruption after 1,000 forced kills | Scheduled soak test; a short run on every pull request |
+| NFR-FUNC-03 | 1,000,000 Lichess games round-trip | Monthly run on the Lichess database; a file per program on every pull request |
+| NFR-COMP-02 | Lichess, Chess.com, ChessBase and SCID samples import without loss | One file per program, SCID's made by SCID itself |
+| NFR-REL-03 | No corruption after 1,000 forced kills | Monthly run; 10 kills on every pull request |
 | NFR-REL-04 | Every earlier schema version migrates | Fixture database per version |
 | NFR-PERF-12 | 2,000 games a second | Benchmark on the reference machine |
 
@@ -100,12 +100,16 @@ At most five pull requests, in this order:
    the app has written a library yet, so migration 1 changes in place. From the first test build on, migrations are
    only added. The tables for import reports, "me" names, and excluded and deleted games come with the pull requests
    that use them.
-3. **`import` (new crate, with an ADR):** read, parse on several threads and store in batches, with progress and
-   cancel. The file dialog and dropped paths are handled in Rust, so the page never passes a path.
-4. **UI:** the import sheet and the games list.
+3. **`import` (new crate, ADR 0014):** find the files, count the games, then check and store them in chunks, with
+   progress, cancel and a report. Also the monthly tests with 1,000 kills and 1,000,000 Lichess games.
+4. **UI:** the import sheet and the games list, with the commands they call. The file dialog and dropped paths are
+   handled in Rust, so the page never passes a path.
 5. **UI:** exclude, delete with undo, and "me" names.
 
 Storing 100,000 games with 80 different positions each was measured on the build container (4 cores). With an index
 on the position keys, storing slowed from 3,300 to under 1,000 games a second. Without it, it stayed above 7,500.
 Building the index afterwards took 4 seconds. So positions are stored without an index, and the search by position
-(FR-DB-02, Phase 2) adds it. The benchmark on the reference machine (NFR-PERF-12) comes with pull request 3.
+(FR-DB-02, Phase 2) adds it.
+
+`cargo run --release -p chesson-import --example import_benchmark` measures a whole import. On the build container it
+imports 7,600 games a second and uses 19 MB. The reference machine for NFR-PERF-12 is still to be chosen (Q-11).

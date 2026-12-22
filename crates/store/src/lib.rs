@@ -329,17 +329,21 @@ impl Store {
         game: &Identity,
         except: Option<i64>,
     ) -> Result<Option<i64>, StoreError> {
+        // Two games with ids were already compared by them.
+        let sql = if game.site_id.is_some() {
+            "SELECT id FROM games WHERE content_key = ?1 AND site_id IS NULL AND id IS NOT ?3
+             AND (started_at IS NULL OR ?2 IS NULL OR started_at = ?2)
+             ORDER BY started_at IS ?2 DESC, id LIMIT 1"
+        } else {
+            "SELECT id FROM games WHERE content_key = ?1 AND id IS NOT ?3
+             AND (started_at IS NULL OR ?2 IS NULL OR started_at = ?2)
+             ORDER BY started_at IS ?2 DESC, id LIMIT 1"
+        };
         Ok(tx
-            .prepare_cached(
-                "SELECT id FROM games WHERE content_key = ?1 AND id IS NOT ?4
-                 AND (site_id IS NULL OR ?2 IS NULL)
-                 AND (started_at IS NULL OR ?3 IS NULL OR started_at = ?3)
-                 ORDER BY started_at IS ?3 DESC, id LIMIT 1",
-            )?
-            .query_row(
-                params![game.content_key, game.site_id, game.started_at, except],
-                |r| r.get(0),
-            )
+            .prepare_cached(sql)?
+            .query_row(params![game.content_key, game.started_at, except], |r| {
+                r.get(0)
+            })
             .optional()?)
     }
 

@@ -1,0 +1,68 @@
+# Import tests that take too long for every pull request: docs/specs/game-library.md.
+name: Import soak
+
+on:
+  schedule:
+    - cron: '20 3 2 * *'
+  pull_request:
+    paths:
+      - .github/workflows/import-soak.yml
+      - crates/import/tests/**
+  workflow_dispatch:
+
+concurrency:
+  group: import-soak-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  # Verifies: NFR-REL-03
+  kills:
+    name: 1,000 forced kills during imports
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: '1.100.0'
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo test -p chesson-import --release --locked --test killed
+        env:
+          CHESSON_KILLS: 1000
+
+  # Verifies: NFR-FUNC-03
+  lichess:
+    name: 1,000,000 Lichess games round-trip
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      # A fixed month, so that every run reads the same games. They are CC0: https://database.lichess.org
+      MONTH: 2026-01
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: '1.100.0'
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo test -p chesson-import --release --locked --test lichess_database --no-run
+      # The month is about 30 GB. The test closes the pipe once it has read enough, which ends the download, and it
+      # fails when there are too few games.
+      - run: |
+          curl --fail --silent --show-error --location \
+            "https://database.lichess.org/standard/lichess_db_standard_rated_$MONTH.pgn.zst" |
+            zstd --decompress --stdout |
+            cargo test -p chesson-import --release --locked --test lichess_database -- --nocapture
+        env:
+          CHESSON_LICHESS_PGN: /dev/stdin
+          CHESSON_LICHESS_GAMES: 1000000

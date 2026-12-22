@@ -1,0 +1,48 @@
+[Event "Rated blitz game"]
+[Site "https://lichess.org/Aa1Bb2Cc"]
+[Date "2026.11.02"]
+[White "player_one"]
+[Black "Player-Two"]
+[Result "1-0"]
+[GameId "Aa1Bb2Cc"]
+[UTCDate "2026.11.02"]
+[UTCTime "18:04:11"]
+[WhiteElo "1532"]
+[BlackElo "1540"]
+[WhiteRatingDiff "+6"]
+[BlackRatingDiff "-6"]
+[Variant "Standard"]
+[TimeControl "180+2"]
+[ECO "C20"]
+[Opening "King's Pawn Game: Wayward Queen Attack"]
+[Termination "Normal"]
+[Annotator "lichess.org"]
+
+1. e4 { [%eval 0.18] [%clk 0:03:00] } 1... e5 { [%eval 0.25] [%clk 0:03:00] } 2. Qh5 { [%eval -0.35] [%clk 0:03:01] } 2... Nc6 { [%eval -0.31] [%clk 0:02:58] } 3. Bc4 { [%eval -0.33] [%clk 0:03:02] } 3... Nf6?? { (-0.33 → Mate in 1) Checkmate is now unavoidable. g6 was best. } { [%eval #1] [%clk 0:02:55] } (3... g6 4. Qf3 Nf6) 4. Qxf7# { [%clk 0:03:03] } { White wins by checkmate. } 1-0
+
+
+[Event "Chapter 1: \"Arrows\""]
+[Result "*"]
+[Variant "From Position"]
+[FEN "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"]
+[SetUp "1"]
+
+{ The king goes first. [%csl Gd6,Ge6,Gf6][%cal Ge1d2,Gd2d3] }
+1. Kd2! $14 (1. e4? Ke7) 1... Ke7 2. Kd3 *
+
+
+[Event "Casual correspondence game"]
+[Site "https://lichess.org/Dd3Ee4Ff"]
+[Date "2026.11.03"]
+[White "Anonymous"]
+[Black "lichess AI level 3"]
+[Result "0-1"]
+[UTCDate "2026.11.03"]
+[UTCTime "07:00:59"]
+[Variant "Standard"]
+[TimeControl "-"]
+[Termination "Abandoned"]
+
+0-1
+
+

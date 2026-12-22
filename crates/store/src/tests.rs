@@ -544,3 +544,28 @@ mod migrations {
         }
     }
 }
+
+// Verifies: NFR-PERF-12
+#[test]
+fn many_games_with_the_same_content_are_stored_quickly() {
+    let mut store = Store::open_in_memory().unwrap();
+    let games: Vec<String> = (0..20_000)
+        .map(|i| format!("[Site \"https://lichess.org/{i:08}\"]\n\n1. e4 *"))
+        .collect();
+    let parsed: Vec<_> = games.iter().map(|pgn| parse(pgn)).collect();
+    let new: Vec<_> = games
+        .iter()
+        .zip(&parsed)
+        .map(|(pgn, parsed)| NewGame {
+            source: "pgn",
+            pgn,
+            parsed,
+        })
+        .collect();
+    let started = std::time::Instant::now();
+    let inserted = store.insert_games(&new).unwrap();
+    assert!(inserted.iter().all(|i| matches!(i, Inserted::New(_))));
+    // Comparing each game with all others took far longer than this.
+    let seconds = started.elapsed().as_secs_f32();
+    assert!(seconds < 8.0, "took {seconds} s");
+}

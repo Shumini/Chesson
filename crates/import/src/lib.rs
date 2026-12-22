@@ -1,0 +1,124 @@
+//! Imports PGN files, folders and pasted text into the library.
+//!
+//! Games are read, checked and stored in chunks, so memory use doesn't grow with the size of a file. The calls here
+//! block until they are done, report their progress on the way and can be cancelled from another thread.
+
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+
+mod find;
+mod pipeline;
+
+use std::{
+    fs::File,
+    io::{self, BufRead, BufReader, Cursor},
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+
+use chesson_store::StoreError;
+
+pub use find::{Found, find_pgn_files};
+pub use pipeline::{count_games, import};
+
+/// Something to read games from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Source {
+    /// A PGN file, whatever its name ends in.
+    File(PathBuf),
+    /// PGN text, such as from the clipboard.
+    Text(String),
+}
+
+impl Source {
+    fn open(&self) -> io::Result<Box<dyn BufRead + '_>> {
+        Ok(match self {
+            Self::File(path) => Box::new(BufReader::with_capacity(64 * 1024, File::open(path)?)),
+            Self::Text(text) => Box::new(Cursor::new(text)),
+        })
+    }
+}
+
+/// Tells a running import to stop. Clones share the same signal.
+#[derive(Debug, Clone, Default)]
+pub struct Cancel(Arc<AtomicBool>);
+
+impl Cancel {
+    /// Asks the import to stop. It finishes the chunk it is storing, which takes well under a second.
+    pub fn cancel(&self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether [`cancel`](Self::cancel) was called.
+    pub fn is_cancelled(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+}
+
+/// How far an import has come.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Totals {
+    /// Games read so far, whatever became of them.
+    pub read: u64,
+    /// New games in the library.
+    pub stored: u64,
+    /// Unfinished games in the library that got new moves or a result.
+    pub continued: u64,
+    /// Games the library already had.
+    pub already_present: u64,
+    /// Games of a chess variant, which are skipped.
+    pub variants: u64,
+    /// Games that could not be read.
+    pub broken: u64,
+}
+
+/// A game that could not be read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BrokenGame {
+    /// Position of its source in the list that was imported, from 0.
+    pub source: usize,
+    /// Position of the game in its source, from 1.
+    pub number: u64,
+    /// The line the game starts on, from 1.
+    pub line: u64,
+    /// What is wrong with it.
+    pub reason: String,
+}
+
+/// A file or folder that could not be read, or not to its end.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unreadable {
+    /// The file or folder.
+    pub path: PathBuf,
+    /// What the system says.
+    pub reason: String,
+}
+
+/// How an import ended. The games counted in [`Report::totals`] are in the library in every case.
+#[derive(Debug)]
+pub enum End {
+    /// Every source was read.
+    Finished,
+    /// It was cancelled. Importing the same sources again adds the rest.
+    Cancelled,
+    /// The library could not take more games, for example because the disk is full.
+    Failed(StoreError),
+}
+
+/// What an import did.
+#[derive(Debug)]
+pub struct Report {
+    /// How it ended.
+    pub end: End,
+    /// How many games there were, and what became of them.
+    pub totals: Totals,
+    /// The first [`MAX_LISTED`] games that could not be read, in order. [`Totals::broken`] counts them all.
+    pub broken: Vec<BrokenGame>,
+    /// Files that could not be read. The games before the problem are imported.
+    pub unreadable: Vec<Unreadable>,
+}
+
+/// How many broken games a report lists, so that a file that isn't PGN at all doesn't fill the memory.
+pub const MAX_LISTED: usize = 10_000;

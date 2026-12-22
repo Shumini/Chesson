@@ -432,6 +432,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "chesson-import"
+version = "0.1.0"
+dependencies = [
+ "chesson-core",
+ "chesson-store",
+ "rusqlite",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "chesson-store"
 version = "0.1.0"
 dependencies = [

@@ -23,7 +23,8 @@ CREATE TABLE games (
 ) STRICT;
 
 CREATE UNIQUE INDEX games_site_id ON games (site_id) WHERE site_id IS NOT NULL;
-CREATE INDEX games_content_key ON games (content_key);
+-- With the site id, so that finding a copy without one stays fast among many games with the same content.
+CREATE INDEX games_content_key ON games (content_key, site_id);
 CREATE INDEX games_players ON games (white, black);
 CREATE INDEX games_played_on ON games (played_on);
 

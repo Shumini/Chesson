@@ -15,7 +15,8 @@ devices. Open source under the GPL-3.0.
 | `crates/chess-core` | Rules, FEN, SAN/UCI, PGN parsing with clock times, position keys. Pure, no I/O. |
 | `crates/engine` | UCI protocol parser and async driver for engines such as Stockfish. |
 | `crates/analysis` | Scoring model: win probability, move accuracy, labels, game accuracy. |
-| `crates/store` | SQLite storage with forward-only migrations and a position index. |
+| `crates/store` | SQLite storage with forward-only migrations; keeps each game once. |
+| `crates/import` | Imports PGN files, folders and pasted text into the store. |
 | `apps/desktop` | Tauri 2 shell. Thin commands that call the crates; exports typed TS bindings. |
 | `apps/ui` | Svelte 5 + SvelteKit 3 single-page UI with an accessible board. |
 | `docs/adr` | Architecture decision records. |
