@@ -1,0 +1,10 @@
+// `build.rs` includes this file as well, so it holds this one list and nothing else.
+
+/// The IPC name of every command the UI may call.
+///
+/// Tauri generates an `allow-<name>` and a `deny-<name>` permission for each name (underscores
+/// become hyphens), and `capabilities/default.json` grants the `allow-` ones to the main window.
+/// Once the app declares its commands this way, Tauri refuses any app command that no capability
+/// grants to the calling window. The tests in `command_grants.rs` check that this list, the
+/// commands registered in `specta_builder()` and the main window's grants are the same set.
+pub(crate) const COMMAND_NAMES: &[&str] = &["app_info", "legal_moves", "play_move", "preview_pgn"];

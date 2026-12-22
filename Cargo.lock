@@ -412,12 +412,14 @@ version = "0.1.0"
 dependencies = [
  "chesson-core",
  "serde",
+ "serde_json",
  "specta",
  "specta-typescript",
  "tauri",
  "tauri-build",
  "tauri-plugin-mcp-bridge",
  "tauri-specta",
+ "tempfile",
 ]
 
 [[package]]

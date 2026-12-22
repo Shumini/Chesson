@@ -19,6 +19,9 @@ record decisions.
   open a GitHub issue that says why and when it is done, and link it from the code comment. Prefer the proper fix.
 - **Business logic lives in `crates/`**, never in Tauri commands (`apps/desktop`) or Svelte components.
   Commands validate input, call a crate, map to a DTO.
+- **Every app command is granted per window.** List it in `apps/desktop/src/command_names.rs` and grant its
+  `allow-` permission only in the capabilities of the windows whose pages call it, once they do; Tauri refuses it
+  everywhere else (NFR-SEC-01, ADR 0010). The `add-ipc-command` skill has the steps.
 - **Every cross-boundary type is generated.** Change a command, then run `just bindings`; never hand-edit
   `apps/ui/src/lib/bindings.ts`.
 - **Scoring changes** (formula or threshold) bump `SCORING_VERSION` and update `docs/spec/scoring.md`.
