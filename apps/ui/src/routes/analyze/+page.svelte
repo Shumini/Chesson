@@ -21,6 +21,7 @@
 	import Undo2Icon from '@lucide/svelte/icons/undo-2';
 	import { tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
+	import { catalogue } from '#lib/actions/catalogue.ts';
 	import Keys from '#lib/actions/Keys.svelte';
 	import { ariaShortcut, keyLabels } from '#lib/actions/keys.ts';
 	import { offerActions } from '#lib/actions/registry.svelte.ts';
@@ -36,6 +37,7 @@
 	import { ScrollArea } from '#lib/components/ui/scroll-area/index.ts';
 	import { Separator } from '#lib/components/ui/separator/index.ts';
 	import { messageOf } from '#lib/errors.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	// Legal moves are kept with the position they belong to, so a stale answer is never shown.
 	let legal = $state.raw<{ fen: string; moves: MoveDto[] } | null>(null);
@@ -65,27 +67,29 @@
 	function statusText(played: PlayedDto | null): string {
 		switch (played?.status) {
 			case 'checkmate':
-				return 'Checkmate.';
+				return m.analysis_checkmate();
 			case 'stalemate':
-				return 'Stalemate.';
+				return m.analysis_stalemate();
 			case 'insufficientMaterial':
-				return 'Draw by insufficient material.';
+				return m.analysis_insufficient_material();
 			default:
-				return played?.isCheck ? 'Check.' : '';
+				return played?.isCheck ? m.analysis_check() : '';
 		}
 	}
 
 	/** The line shown above the moves: the result, or whose turn it is. */
 	function positionStatus({ fen, played }: HistoryEntry): string {
-		const toMove = sideToMove(fen) === 'w' ? 'White' : 'Black';
+		const isWhite = sideToMove(fen) === 'w';
 		switch (played?.status) {
 			case 'checkmate':
-				return `Checkmate. ${toMove === 'White' ? 'Black' : 'White'} wins.`;
+				return isWhite ? m.analysis_checkmate_black_wins() : m.analysis_checkmate_white_wins();
 			case 'stalemate':
 			case 'insufficientMaterial':
 				return statusText(played);
 			default:
-				return `${played?.isCheck ? 'Check. ' : ''}${toMove} to move.`;
+				if (played?.isCheck)
+					return isWhite ? m.analysis_check_white_to_move() : m.analysis_check_black_to_move();
+				return isWhite ? m.analysis_white_to_move() : m.analysis_black_to_move();
 		}
 	}
 
@@ -127,8 +131,10 @@
 			typedError = null;
 			// Check and checkmate are already in the SAN ("+", "#"); draws are added in words.
 			const draw = played.status === 'stalemate' || played.status === 'insufficientMaterial';
-			const side = sideToMove(before) === 'w' ? 'White' : 'Black';
-			say(`${side}: ${sanToSpeech(played.san)}.${draw ? ` ${statusText(played)}` : ''}`);
+			const spoken = { move: sanToSpeech(played.san) };
+			const text =
+				sideToMove(before) === 'w' ? m.analysis_white_played(spoken) : m.analysis_black_played(spoken);
+			say(draw ? m.analysis_played_and_drawn({ played: text, result: statusText(played) }) : text);
 			return true;
 		} catch (e) {
 			onError(messageOf(e));
@@ -148,26 +154,26 @@
 	function undo() {
 		const undone = history.length > 1 ? history.pop() : undefined;
 		typedError = null;
-		if (undone?.played) say(`Took back ${sanToSpeech(undone.played.san)}.`);
+		if (undone?.played) say(m.analysis_took_back({ move: sanToSpeech(undone.played.san) }));
 	}
 
 	function reset() {
 		history = [{ fen: START, played: null }];
 		typedError = null;
-		say('Board reset to the starting position.');
+		say(m.analysis_board_reset());
 	}
 
 	function flip() {
 		orientation = orientation === 'w' ? 'b' : 'w';
-		say(`Board flipped, ${orientation === 'w' ? 'white' : 'black'} at the bottom.`);
+		say(orientation === 'w' ? m.analysis_flipped_white() : m.analysis_flipped_black());
 	}
 
 	async function copyFen() {
 		try {
 			await navigator.clipboard.writeText(current.fen);
-			toast.success('Position copied as FEN.');
+			toast.success(m.analysis_fen_copied());
 		} catch {
-			toast.error('Could not copy the position. Allow clipboard access and try again.');
+			toast.error(m.analysis_fen_not_copied());
 		}
 	}
 
@@ -180,11 +186,11 @@
 </script>
 
 <svelte:head>
-	<title>Analyze · Chesson</title>
+	<title>{m.common_page_title({ page: m.screen_analyze() })}</title>
 </svelte:head>
 
 <!-- The board is the largest square that fits beside (or above) the panel: lib/layout/BoardScreen.svelte. -->
-<BoardScreen panelLabel="Game">
+<BoardScreen panelLabel={m.analysis_game()}>
 	{#snippet board()}
 		<Chessboard
 			fen={current.fen}
@@ -200,10 +206,15 @@
 	{#snippet panel()}
 		<Card.Root size="sm" class="min-h-min flex-1">
 			<Card.Header>
-				<h1 class="text-xl font-semibold">Analysis board</h1>
+				<h1 class="text-xl font-semibold">{m.analysis_title()}</h1>
 				<Card.Description>
-					Drag, click or type moves. Press <Keys keys={keyLabels('Mod+K')} /> for all commands, or
-					<Keys keys={['?']} /> for the keyboard shortcuts.
+					{#each m.analysis_help.parts() as part, i (i)}
+						{#if part.type === 'text'}{part.value}{:else if part.type === 'markup-standalone'}<Keys
+								keys={keyLabels(
+									catalogue[part.name === 'commands' ? 'show-commands' : 'show-shortcuts'].shortcut!
+								)}
+							/>{/if}
+					{/each}
 				</Card.Description>
 			</Card.Header>
 
@@ -217,14 +228,14 @@
 					<p class="text-sm text-destructive" role="alert">{error}</p>
 				{/if}
 
-				<h2 class="text-sm font-medium">Moves</h2>
+				<h2 class="text-sm font-medium">{m.analysis_moves()}</h2>
 				<ScrollArea
 					class="min-h-moves flex-1 contain-size"
-					viewportLabel="Moves"
+					viewportLabel={m.analysis_moves()}
 					bind:viewportRef={moveListViewport}
 				>
 					{#if movePairs.length === 0}
-						<p class="text-sm text-muted-foreground">No moves yet.</p>
+						<p class="text-sm text-muted-foreground">{m.analysis_no_moves()}</p>
 					{:else}
 						<ol class="grid max-w-xs grid-cols-move-pairs gap-x-4 gap-y-1 pr-3 text-sm tabular-nums">
 							{#each movePairs as pair (pair.n)}
@@ -254,16 +265,16 @@
 					disabled={history.length < 2}
 					aria-keyshortcuts={ariaShortcut('Mod+Z')}
 				>
-					<Undo2Icon data-icon="inline-start" />Undo
+					<Undo2Icon data-icon="inline-start" />{m.common_undo()}
 				</Button>
 				<Button variant="outline" onclick={flip}>
-					<FlipVerticalIcon data-icon="inline-start" />Flip
+					<FlipVerticalIcon data-icon="inline-start" />{m.analysis_flip()}
 				</Button>
 				<Button variant="outline" onclick={reset}>
-					<RotateCcwIcon data-icon="inline-start" />Reset
+					<RotateCcwIcon data-icon="inline-start" />{m.analysis_reset()}
 				</Button>
 				<Button variant="outline" onclick={copyFen}>
-					<CopyIcon data-icon="inline-start" />Copy FEN
+					<CopyIcon data-icon="inline-start" />{m.analysis_copy_fen()}
 				</Button>
 			</Card.Footer>
 		</Card.Root>

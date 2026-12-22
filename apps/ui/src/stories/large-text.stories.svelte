@@ -1,5 +1,6 @@
 <!-- Every screen and window with text at 200%, on the smallest phone and in the smallest desktop window. After each
-     story, `.storybook/cut-off.ts` checks that nothing is cut off. -->
+     story, `.storybook/cut-off.ts` checks that nothing is cut off. The tests run them once more with the normal text
+     size and texts that are 40% longer (`.storybook/long-texts.ts`), so they must not look for the app's own texts. -->
 <script module lang="ts">
 	import { defineMeta } from '@storybook/sveltekit';
 	import { toast } from 'svelte-sonner';
@@ -33,6 +34,7 @@
 
 	const { Story } = defineMeta({
 		title: 'Layout/Large text',
+		tags: ['screen'],
 		parameters: {
 			layout: 'fullscreen',
 			textSize: 200,
@@ -83,8 +85,8 @@
 		unreadable: []
 	};
 
-	async function opened(name: string) {
-		const dialog = await screen.findByRole('dialog', { name });
+	async function opened() {
+		const dialog = await screen.findByRole('dialog');
 		await animationsSettled(document.body);
 		return within(dialog);
 	}
@@ -97,7 +99,7 @@
 
 	async function playPalette() {
 		await userEvent.keyboard('{Control>}k{/Control}');
-		const palette = await opened('Commands');
+		const palette = await opened();
 		// The last command can be reached.
 		await userEvent.keyboard('{End}');
 		await expect(palette.getAllByRole('option').at(-1)).toBeVisible();
@@ -105,14 +107,14 @@
 
 	async function playShortcuts() {
 		await userEvent.keyboard('?');
-		await opened('Keyboard shortcuts');
+		await opened();
 	}
 
 	async function playPromotion({ canvasElement }: { canvasElement: HTMLElement }) {
 		const canvas = within(canvasElement);
 		canvas.getByRole('gridcell', { name: /^e7\b/ }).focus();
 		await userEvent.keyboard('{Enter}{ArrowUp}{Enter}');
-		const dialog = await canvas.findByRole('dialog', { name: 'Promote pawn to' });
+		const dialog = await canvas.findByRole('dialog');
 		await expect(dialog.scrollWidth).toBe(dialog.clientWidth);
 		for (const piece of within(dialog).getAllByRole('button')) {
 			await expect(piece.getBoundingClientRect().right).toBeLessThan(window.innerWidth);
@@ -325,45 +327,36 @@
 <Story name="Settings, phone" globals={phone} template={settings} />
 <Story name="Settings, desktop" globals={desktop} template={settings} />
 <Story name="Background and network, phone" globals={phone} template={background} />
-<Story name="Jobs, phone" globals={phone} template={jobs} play={async () => void (await opened('Jobs'))} />
-<Story
-	name="Jobs, desktop"
-	globals={desktop}
-	template={jobs}
-	play={async () => void (await opened('Jobs'))}
-/>
+<Story name="Jobs, phone" globals={phone} template={jobs} play={async () => void (await opened())} />
+<Story name="Jobs, desktop" globals={desktop} template={jobs} play={async () => void (await opened())} />
 <Story
 	name="Edit account, phone"
 	globals={phone}
 	template={account}
-	play={async () => void (await opened('Edit account'))}
+	play={async () => void (await opened())}
 />
-<Story
-	name="Import, phone"
-	globals={phone}
-	template={choose}
-	play={async () => void (await opened('Import games'))}
-/>
+<Story name="Import, phone" globals={phone} template={choose} play={async () => void (await opened())} />
 <Story
 	name="Import counted, phone"
 	globals={phone}
 	template={counted}
-	play={async () => void (await opened('Import games'))}
+	play={async () => void (await opened())}
 />
 <Story
 	name="Import counted, desktop"
 	globals={desktop}
 	template={counted}
-	play={async () => void (await opened('Import games'))}
+	play={async () => void (await opened())}
 />
 <Story
 	name="Importing, tablet"
 	globals={tablet}
 	template={importing}
-	play={async () => void (await opened('Importing games'))}
+	play={async () => void (await opened())}
 />
 <Story name="Promotion, phone" globals={phone} template={promotion} play={playPromotion} />
-<Story name="Message, phone" globals={phone} template={message} play={playMessage} />
+<!-- Its text is the story's own, and it checks sizes at 200%. -->
+<Story name="Message, phone" tags={['!screen']} globals={phone} template={message} play={playMessage} />
 <Story name="Command palette, phone" globals={phone} template={commands} play={playPalette} />
 <Story name="Command palette, desktop" globals={desktop} template={commands} play={playPalette} />
 <Story name="Shortcuts, phone" globals={phone} template={commands} play={playShortcuts} />

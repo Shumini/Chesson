@@ -4,6 +4,7 @@ apps/ui/build
 apps/ui/.svelte-kit
 apps/ui/storybook-static
 apps/ui/src/lib/bindings.ts
+apps/ui/src/lib/paraglide
 apps/desktop/gen
 apps/desktop/icons
 pnpm-lock.yaml

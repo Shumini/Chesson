@@ -49,6 +49,9 @@
 		type Color,
 		type Square
 	} from '#lib/chess/fen.ts';
+	import { joined } from '#lib/locale.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 
 	interface Props {
 		/** Position to show, as FEN. */
@@ -98,10 +101,10 @@
 
 	const uid = $props.id();
 	const ROLE_LABELS: Record<PromotionRole, string> = {
-		q: 'Queen',
-		r: 'Rook',
-		b: 'Bishop',
-		n: 'Knight'
+		q: m.board_queen(),
+		r: m.board_rook(),
+		b: m.board_bishop(),
+		n: m.board_knight()
 	};
 
 	let gridEl = $state<HTMLDivElement>();
@@ -266,7 +269,7 @@
 		if (!promotion) return;
 		promotion = null;
 		resync();
-		announce('Promotion cancelled.');
+		announce(m.board_promotion_cancelled());
 	}
 
 	function focusCell(square: Square) {
@@ -276,17 +279,17 @@
 	function clearSelection() {
 		api?.selectSquare(null);
 		syncSelection();
-		announce('Selection cleared.');
+		announce(m.board_selection_cleared());
 	}
 
 	function capitalized(text: string): string {
-		return text.charAt(0).toUpperCase() + text.slice(1);
+		return text.charAt(0).toLocaleUpperCase(getLocale()) + text.slice(1);
 	}
 
 	/** Enter or Space on a square: pick up a piece, or move the picked-up piece there. */
 	function activate(square: Square) {
 		if (!api || checking || promotion) return;
-		if (viewOnly) return announce('Moves are disabled on this board.');
+		if (viewOnly) return announce(m.board_moves_disabled());
 		const current = api.state.selected && isSquare(api.state.selected) ? api.state.selected : null;
 		if (current === square) return clearSelection();
 		if (current && targetsFrom(dests, current).includes(square)) {
@@ -301,13 +304,19 @@
 			api.selectSquare(square);
 			syncSelection();
 			return announce(
-				`${capitalized(pieceName(piece))} on ${square} selected. Moves to ${moves.join(', ')}.`
+				m.board_piece_selected({
+					piece: capitalized(pieceName(piece)),
+					square,
+					squares: joined(moves)
+				})
 			);
 		}
-		if (current) return announce(`${square} is not a legal move.`);
-		if (dests.length === 0) return announce('No legal moves are available.');
-		if (piece?.color === turn) return announce(`${capitalized(pieceName(piece))} on ${square} cannot move.`);
-		announce(`No ${turn === 'w' ? 'white' : 'black'} piece to move on ${square}.`);
+		if (current) return announce(m.board_not_legal({ square }));
+		if (dests.length === 0) return announce(m.board_no_legal_moves());
+		if (piece?.color === turn) {
+			return announce(m.board_piece_stuck({ piece: capitalized(pieceName(piece)), square }));
+		}
+		announce(turn === 'w' ? m.board_no_white_piece({ square }) : m.board_no_black_piece({ square }));
 	}
 
 	function onCellKeydown(event: KeyboardEvent, square: Square) {
@@ -329,10 +338,10 @@
 	function cellLabel(square: Square): string {
 		const marks = [
 			describeSquare(square, pieces.get(square)),
-			selected === square ? 'selected' : '',
-			targets.has(square) ? 'legal move' : ''
+			selected === square ? m.board_selected() : '',
+			targets.has(square) ? m.board_legal_move() : ''
 		];
-		return marks.filter(Boolean).join(', ');
+		return joined(marks.filter(Boolean));
 	}
 </script>
 
@@ -358,7 +367,7 @@
 		<div
 			bind:this={gridEl}
 			role="grid"
-			aria-label="Chessboard, {turn === 'w' ? 'white' : 'black'} to move"
+			aria-label={turn === 'w' ? m.board_label_white() : m.board_label_black()}
 			aria-describedby="{uid}-help"
 			class="pointer-events-none absolute inset-0 z-10 flex flex-col"
 		>
@@ -383,8 +392,7 @@
 		</div>
 
 		<p id="{uid}-help" class="sr-only">
-			Use the arrow keys to move between squares. Press Enter or Space on a piece to pick it up, then on a
-			square to move it there. Escape puts it back.
+			{m.board_help()}
 		</p>
 		<p class="sr-only" role="status" aria-live="polite">{feedback}</p>
 
@@ -395,7 +403,7 @@
 			onclose={cancelPromotion}
 		>
 			{#if promotion}
-				<h2 id="{uid}-promotion" class="mb-3 text-sm font-semibold">Promote pawn to</h2>
+				<h2 id="{uid}-promotion" class="mb-3 text-sm font-semibold">{m.board_promote()}</h2>
 				<div class="flex flex-wrap gap-2">
 					{#each promotion.choices as role (role)}
 						<Button

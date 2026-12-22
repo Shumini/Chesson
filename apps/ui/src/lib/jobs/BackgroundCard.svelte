@@ -6,6 +6,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import SettingSwitch from '#lib/design/SettingSwitch.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 	import type { Activity } from './format.ts';
 
 	interface Props {
@@ -18,29 +19,29 @@
 	let { activity, notifications, onjobs, onnotifications }: Props = $props();
 
 	const words: Record<Activity, string> = {
-		failed: 'A job has failed.',
-		running: 'Working on it.',
-		paused: 'Paused.'
+		failed: m.jobs_card_failed(),
+		running: m.jobs_card_running(),
+		paused: m.jobs_card_paused()
 	};
 </script>
 
 <Card.Root>
 	<Card.Header>
-		<Card.Title>Background work</Card.Title>
+		<Card.Title>{m.jobs_card_title()}</Card.Title>
 	</Card.Header>
 	<Card.Content class="grid gap-4 compact:gap-3">
 		<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
 			<div class="mr-auto">
-				<p class="font-medium">Imports and new games</p>
+				<p class="font-medium">{m.jobs_card_work()}</p>
 				<p class={activity === 'failed' ? 'text-destructive' : 'text-muted-foreground'}>
-					{activity ? words[activity] : 'Nothing is running.'}
+					{activity ? words[activity] : m.jobs_card_none()}
 				</p>
 			</div>
-			<Button variant="outline" onclick={onjobs}>Show jobs</Button>
+			<Button variant="outline" onclick={onjobs}>{m.jobs_card_show()}</Button>
 		</div>
 		<SettingSwitch
-			name="Notifications"
-			help="Tells you when long work ends while you do something else."
+			name={m.jobs_notifications()}
+			help={m.jobs_notifications_help()}
 			checked={notifications}
 			onchange={onnotifications}
 		/>

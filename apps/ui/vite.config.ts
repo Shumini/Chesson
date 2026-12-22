@@ -1,4 +1,5 @@
 import adapter from '@sveltejs/adapter-static';
+import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
@@ -7,6 +8,12 @@ import { defineConfig } from 'vite';
 // Test projects (unit and Storybook) live in vitest.config.ts.
 export default defineConfig({
 	plugins: [
+		// Writes the functions for the texts in messages/. `prepare` and `check` in package.json do the same.
+		paraglideVitePlugin({
+			project: './project.inlang',
+			outdir: './src/lib/paraglide',
+			strategy: ['baseLocale']
+		}),
 		tailwindcss(),
 		sveltekit({
 			compilerOptions: {

@@ -17,7 +17,9 @@
 	import { Progress } from '#lib/components/ui/progress/index.ts';
 	import { ScrollArea } from '#lib/components/ui/scroll-area/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
-	import { formatNumber, games, place, reportText, summary } from './report.ts';
+	import { joined } from '#lib/locale.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { games, place, reportText, summary } from './report.ts';
 
 	interface Props {
 		state: ImportState;
@@ -66,19 +68,19 @@
 	const title = $derived.by(() => {
 		switch (current.kind) {
 			case 'importing':
-				return 'Importing games';
+				return m.import_title_running();
 			case 'done':
-				return current.report.end.kind === 'finished' ? 'Import finished' : 'Import stopped';
+				return current.report.end.kind === 'finished' ? m.import_title_finished() : m.import_title_stopped();
 			default:
-				return 'Import games';
+				return m.import_title();
 		}
 	});
 	const source = $derived.by(() => {
 		if (current.kind !== 'ready' && current.kind !== 'importing') return '';
 		const { names, fileCount } = current.offer;
-		if (fileCount === 0) return 'Pasted text';
+		if (fileCount === 0) return m.import_pasted_text();
 		const more = fileCount - names.length;
-		return names.join(', ') + (more > 0 ? ` and ${formatNumber(more)} more` : '');
+		return more > 0 ? m.common_count_and_more({ names: joined(names), count: more }) : joined(names);
 	});
 	const problems = $derived.by(() => {
 		if (current.kind === 'ready')
@@ -102,16 +104,16 @@
 		if (current.kind !== 'done') return;
 		try {
 			await navigator.clipboard.writeText(reportText(current.report));
-			toast.success('Report copied.');
+			toast.success(m.common_report_copied());
 		} catch {
-			toast.error('Could not copy the report. Allow clipboard access and try again.');
+			toast.error(m.common_report_not_copied());
 		}
 	}
 </script>
 
 {#snippet problemList()}
 	{#if problems.length > 0}
-		<ScrollArea class="flex max-h-72 flex-col rounded-sm border" viewportLabel="Problems">
+		<ScrollArea class="flex max-h-72 flex-col rounded-sm border" viewportLabel={m.common_problems()}>
 			<ul class="grid gap-2 p-3">
 				{#each problems.slice(0, MAX_SHOWN) as { where, reason }, i (i)}
 					<li>
@@ -121,7 +123,7 @@
 				{/each}
 				{#if problemCount > MAX_SHOWN}
 					<li class="text-muted-foreground">
-						And {formatNumber(problemCount - MAX_SHOWN)} more.
+						{m.import_more_problems({ count: problemCount - MAX_SHOWN })}
 					</li>
 				{/if}
 			</ul>
@@ -135,12 +137,11 @@
 			<Dialog.Title>{title}</Dialog.Title>
 			<Dialog.Description>
 				{#if current.kind === 'idle'}
-					From your accounts, or from PGN files, which every chess program can export. You can also drop files
-					or folders anywhere on the window.
+					{m.import_about()}
 				{:else if current.kind === 'counting'}
-					Counting the games…
+					{m.import_counting()}
 				{:else if current.kind === 'done'}
-					{summary(current.report)}.
+					{m.common_sentence({ text: summary(current.report) })}
 				{:else}
 					<span class="wrap-anywhere">{source}</span>
 				{/if}
@@ -155,13 +156,13 @@
 			<div class="@container">
 				<div class="grid gap-2 @2xs:grid-cols-2">
 					<Button variant="outline" class="@2xs:col-span-2" onclick={onaccount}>
-						<GlobeIcon data-icon="inline-start" />Chess.com or Lichess
+						<GlobeIcon data-icon="inline-start" />{m.import_accounts()}
 					</Button>
 					<Button variant="outline" onclick={() => onchoose?.(false)}>
-						<FileIcon data-icon="inline-start" />Choose files
+						<FileIcon data-icon="inline-start" />{m.import_choose_files()}
 					</Button>
 					<Button variant="outline" onclick={() => onchoose?.(true)}>
-						<FolderIcon data-icon="inline-start" />Choose a folder
+						<FolderIcon data-icon="inline-start" />{m.import_choose_folder()}
 					</Button>
 				</div>
 			</div>
@@ -173,29 +174,29 @@
 					text = '';
 				}}
 			>
-				<label for="import-text" class="font-medium">Or paste games</label>
+				<label for="import-text" class="font-medium">{m.import_or_paste()}</label>
 				<Textarea
 					id="import-text"
 					class="max-h-72 resize-none"
-					placeholder="1. e4 e5 2. Nf3 Nc6"
+					placeholder={m.import_paste_example()}
 					spellcheck={false}
 					bind:value={text}
 				/>
 				<Button type="submit" variant="outline" class="justify-self-end" disabled={text.trim() === ''}>
-					Use this text
+					{m.import_use_text()}
 				</Button>
 			</form>
 		{:else if current.kind === 'counting'}
 			<Dialog.Footer>
-				<Button variant="outline" onclick={oncancel}>Cancel</Button>
+				<Button variant="outline" onclick={oncancel}>{m.common_cancel()}</Button>
 			</Dialog.Footer>
 		{:else if current.kind === 'ready'}
 			<p class="text-xl font-semibold tabular-nums" role="status">
-				{current.offer.games === 0 ? 'No games found' : games(current.offer.games)}
+				{current.offer.games === 0 ? m.import_no_games() : games(current.offer.games)}
 			</p>
 			{#if current.offer.regulars.length > 0}
 				<fieldset>
-					<legend class="font-medium">Which of these is you?</legend>
+					<legend class="font-medium">{m.import_which_is_you()}</legend>
 					{#each current.offer.regulars as { name, games: played } (name)}
 						<label class="flex min-h-7 items-center gap-2 pointer-coarse:mt-2 pointer-coarse:min-h-12">
 							<Checkbox bind:checked={() => mine.includes(name), (checked) => onmark?.(name, checked)} />
@@ -206,56 +207,51 @@
 				</fieldset>
 			{/if}
 			{#if problems.length > 0}
-				<p>{problems.length === 1 ? 'This' : 'These'} could not be opened:</p>
+				<p>{m.import_not_opened({ count: problems.length })}</p>
 				{@render problemList()}
 			{/if}
 			<Dialog.Footer>
 				<Button variant="outline" onclick={oncancel}>
-					{current.offer.games === 0 ? 'Choose something else' : 'Back'}
+					{current.offer.games === 0 ? m.import_choose_else() : m.import_back()}
 				</Button>
 				{#if current.offer.games > 0}
-					<Button {@attach focus} onclick={onstart}>Import {games(current.offer.games)}</Button>
+					<Button {@attach focus} onclick={onstart}>{m.import_start({ count: current.offer.games })}</Button>
 				{/if}
 			</Dialog.Footer>
 		{:else if current.kind === 'importing'}
 			<div class="grid gap-2">
 				<Progress
-					aria-label="Games read"
+					aria-label={m.import_games_read()}
 					max={Math.max(current.offer.games, 1)}
 					value={current.totals.read}
 				/>
 				<p class="text-muted-foreground tabular-nums">
-					{formatNumber(current.totals.read)} of {games(current.offer.games)}
+					{m.import_read_of({ read: current.totals.read, count: current.offer.games })}
 				</p>
 			</div>
 			<Dialog.Footer>
-				<Button variant="outline" onclick={oncancel}>Cancel import</Button>
-				<Button {@attach focus} onclick={onclose}>Continue in the background</Button>
+				<Button variant="outline" onclick={oncancel}>{m.import_cancel()}</Button>
+				<Button {@attach focus} onclick={onclose}>{m.import_continue()}</Button>
 			</Dialog.Footer>
 		{:else}
 			{#if current.report.end.kind === 'failed'}
 				<p class="text-destructive" role="alert">{current.report.end.reason}</p>
 			{/if}
 			{#if current.report.end.kind !== 'finished'}
-				<p>The imported games are kept. Import the same files again to add the rest.</p>
+				<p>{m.import_kept()}</p>
 			{/if}
 			{#if current.report.totals.variants > 0}
-				<p>
-					{games(current.report.totals.variants)} of a chess variant
-					{current.report.totals.variants === 1 ? 'was' : 'were'} skipped. Chesson reads standard chess.
-				</p>
+				<p>{m.import_variants({ count: current.report.totals.variants })}</p>
 			{/if}
 			{#if problems.length > 0}
-				<p>
-					{problemCount === 1 ? 'This' : `These ${formatNumber(problemCount)}`} could not be read:
-				</p>
+				<p>{m.import_not_read({ count: problemCount })}</p>
 				{@render problemList()}
 			{/if}
 			<Dialog.Footer>
 				{#if problems.length > 0}
-					<Button variant="outline" onclick={copyReport}>Copy report</Button>
+					<Button variant="outline" onclick={copyReport}>{m.common_copy_report()}</Button>
 				{/if}
-				<Button {@attach focus} onclick={onclose}>Done</Button>
+				<Button {@attach focus} onclick={onclose}>{m.common_done()}</Button>
 			</Dialog.Footer>
 		{/if}
 	</Dialog.Content>

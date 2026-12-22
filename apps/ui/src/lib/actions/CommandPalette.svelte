@@ -5,7 +5,8 @@
 <script lang="ts">
 	import { flushSync } from 'svelte';
 	import * as Command from '#lib/components/ui/command/index.ts';
-	import { actionIds, catalogue } from './catalogue.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { actionIds, catalogue, GROUPS } from './catalogue.ts';
 	import Keys from './Keys.svelte';
 	import { keyLabels, matches } from './keys.ts';
 	import type { ActionRegistry } from './registry.svelte.ts';
@@ -36,8 +37,8 @@
 <Command.Dialog
 	bind:open
 	bind:value={highlighted}
-	title="Commands"
-	description="Type to find a command, then press Enter."
+	title={m.action_show_commands()}
+	description={m.action_find_help()}
 	vimBindings={false}
 	onkeydown={(event) => {
 		// The keys that open it close it as well.
@@ -46,10 +47,10 @@
 		if (!event.repeat) open = false;
 	}}
 >
-	<Command.Input placeholder="Find a command" aria-label="Find a command" aria-controls={listId} />
-	<Command.List id={listId} aria-label="Commands">
+	<Command.Input placeholder={m.action_find()} aria-label={m.action_find()} aria-controls={listId} />
+	<Command.List id={listId} aria-label={m.action_show_commands()}>
 		{#each groups as { group, ids } (group)}
-			<Command.Group heading={group}>
+			<Command.Group heading={GROUPS[group]}>
 				{#each ids as id (id)}
 					{@const { label, shortcut, keywords } = catalogue[id]}
 					<Command.Item
@@ -74,5 +75,5 @@
 		{/each}
 	</Command.List>
 	<!-- Outside the list, where it would be a list entry that isn't an option. -->
-	<Command.Empty>No matching commands.</Command.Empty>
+	<Command.Empty>{m.action_none_found()}</Command.Empty>
 </Command.Dialog>

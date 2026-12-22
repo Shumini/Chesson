@@ -12,6 +12,7 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { m } from '#lib/paraglide/messages.js';
 	import { panelWidthAt } from './board-size.ts';
 	import { remembered } from './remembered.svelte.ts';
 
@@ -26,7 +27,7 @@
 		panelLabel?: string;
 	}
 
-	let { board, panel, boardLabel = 'Board', panelLabel = 'Panel' }: Props = $props();
+	let { board, panel, boardLabel = m.board_name(), panelLabel = m.board_panel() }: Props = $props();
 
 	/** How far an arrow key moves the divider. The board changes in steps of 8 px. */
 	const STEP = 16;
@@ -105,13 +106,13 @@
 			role="separator"
 			tabindex="0"
 			aria-orientation="vertical"
-			aria-label="Divider between board and panel"
+			aria-label={m.board_divider()}
 			aria-controls={panelId}
 			aria-valuenow={Math.round(panelWidth)}
 			aria-valuemin={least}
 			aria-valuemax={most}
-			aria-valuetext="Panel {Math.round(panelWidth)} pixels wide"
-			title="Drag to resize. Double-click for the largest board."
+			aria-valuetext={m.board_panel_width({ pixels: Math.round(panelWidth) })}
+			title={m.board_divider_help()}
 			data-slot="board-screen-divider"
 			class="group place-items-center outline-none"
 			onmousedown={keepSelection}

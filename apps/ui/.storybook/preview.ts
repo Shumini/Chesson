@@ -29,6 +29,9 @@ const initialTheme: Theme = isTheme(import.meta.env.VITE_STORYBOOK_THEME)
 	? import.meta.env.VITE_STORYBOOK_THEME
 	: 'light';
 
+/** The run in which every text is 40% longer, at the normal text size (NFR-I18N-04). */
+const longTexts = import.meta.env.VITE_STORYBOOK_LONG_TEXTS === 'true';
+
 const preview: Preview = {
 	globalTypes: {
 		theme: {
@@ -47,9 +50,10 @@ const preview: Preview = {
 	beforeEach: ({ parameters }) => {
 		remembered.panel = null;
 		// `parameters: { textSize: 200 }` draws a story as with that text size in Settings, in percent.
-		document.documentElement.style.fontSize = `${(parameters.textSize as number | undefined) ?? 100}%`;
+		const textSize = longTexts ? 100 : ((parameters.textSize as number | undefined) ?? 100);
+		document.documentElement.style.fontSize = `${textSize}%`;
 	},
-	// Verifies: NFR-A11Y-05, NFR-A11Y-06
+	// Verifies: NFR-A11Y-05, NFR-A11Y-06, NFR-I18N-04
 	afterEach: async ({ parameters }) => {
 		await expectTargetSizes();
 		if (parameters.textSize !== undefined) await expectNothingCutOff();

@@ -7,6 +7,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	interface Props {
 		/** `null` while they are being read. */
@@ -22,9 +23,9 @@
 
 <Card.Root>
 	<Card.Header>
-		<Card.Title>Your names</Card.Title>
+		<Card.Title>{m.names_title()}</Card.Title>
 		<Card.Description>
-			Your accounts, and the names you play under at a club or a tournament. In your games they show as “You”.
+			{m.names_about()}
 		</Card.Description>
 	</Card.Header>
 	<Card.Content class="grid gap-4 compact:gap-3">
@@ -39,7 +40,7 @@
 						<Button
 							variant="ghost"
 							size="icon-xs"
-							aria-label="Remove {mine}"
+							aria-label={m.names_remove({ name: mine })}
 							onclick={() => onmark(mine, false)}
 						>
 							<XIcon />
@@ -57,8 +58,8 @@
 				name = '';
 			}}
 		>
-			<Input aria-label="Name" placeholder="Name" spellcheck={false} bind:value={name} />
-			<Button type="submit" variant="outline">Add</Button>
+			<Input aria-label={m.names_name()} placeholder={m.names_name()} spellcheck={false} bind:value={name} />
+			<Button type="submit" variant="outline">{m.names_add()}</Button>
 		</form>
 	</Card.Content>
 </Card.Root>
