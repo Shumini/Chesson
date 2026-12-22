@@ -62,6 +62,12 @@ export function readRules(table: unknown): Rules {
 /** Standard library modules a pure crate's library code may not use. */
 const IO_MODULES = new Set(['fs', 'net', 'process', 'thread', 'env']);
 
+/**
+ * The console handles in `std::io`. The rest of `std::io` stays allowed: its traits (`Read`, `BufRead`, `Write`)
+ * let a pure crate read from or write to whatever the caller passes in, such as a PGN file the shell opened (#30).
+ */
+const CONSOLE = new Set(['stdin', 'stdout', 'stderr']);
+
 const RAW_STRING = /^b?r(#*)"/;
 const CHAR_LITERAL = /^'(?:\\.[^']*|[^'\\\n])'/;
 
@@ -111,47 +117,62 @@ export function code(text: string): string {
 	return out.join('');
 }
 
-/** The first path segment of each top-level item of a use group's body, such as `fs::File, io::{self, Read}`. */
-function groupHeads(body: string): string[] {
-	const items: string[] = [];
-	let depth = 0;
-	let item = '';
-	for (const ch of body) {
-		if (ch === '{') depth++;
-		if (ch === '}') depth--;
-		if (ch === ',' && depth === 0) {
-			items.push(item);
-			item = '';
-		} else item += ch;
-	}
-	items.push(item);
-	return items.map((h) => h.split('::')[0]!.trim()).filter(Boolean);
-}
+const IDENTIFIER = /^(?:[A-Za-z_][A-Za-z0-9_]*|\*)/;
+
+const skipSpace = (text: string, i: number) => {
+	while (i < text.length && /\s/.test(text[i]!)) i++;
+	return i;
+};
 
 /**
- * Places in a pure crate's `src/` that use an I/O module of the standard library, written as `std::fs` or inside
- * a `use std::{...}` group. Comments and string literals do not count. Tests that need files belong in the crate's
- * `tests/` folder, which is not scanned.
+ * Reads the path or use tree that starts at `i`, such as `io::{self, Read}` or `{fmt, io::stdin}`, and returns each
+ * full path it names (`self` dropped, so `io::{self, Read}` names `io` and `io::Read`) and where it ends.
+ */
+function useTree(text: string, i: number): { paths: string[][]; end: number } {
+	i = skipSpace(text, i);
+	if (text[i] === '{') {
+		const paths: string[][] = [];
+		i++;
+		for (;;) {
+			i = skipSpace(text, i);
+			if (i >= text.length || text[i] === '}') return { paths, end: i + 1 };
+			const item = useTree(text, i);
+			paths.push(...item.paths);
+			i = skipSpace(text, item.end);
+			if (text[i] === ',') i++;
+			else if (text[i] !== '}') return { paths, end: i };
+		}
+	}
+	const segment = IDENTIFIER.exec(text.slice(i, i + 128))?.[0];
+	if (segment === undefined) return { paths: [], end: i };
+	const after = skipSpace(text, i + segment.length);
+	if (!text.startsWith('::', after))
+		return { paths: [segment === 'self' ? [] : [segment]], end: i + segment.length };
+	const rest = useTree(text, after + 2);
+	return { paths: rest.paths.map((path) => [segment, ...path]), end: rest.end };
+}
+
+/** Whether a path inside `std` is I/O that a pure crate may not do. */
+const isIo = ([module, item]: string[]) =>
+	IO_MODULES.has(module ?? '') || (module === 'io' && CONSOLE.has(item ?? ''));
+
+/**
+ * Places in a pure crate's `src/` that use an I/O module of the standard library or the console: `std::fs` and
+ * the other `IO_MODULES`, and `std::io::stdin`, `stdout` and `stderr`, written out, inside a `use std::{...}` group,
+ * or as `io::stdout` after `use std::io`. Comments and string literals do not count. Tests that need files belong
+ * in the crate's `tests/` folder, which is not scanned.
  */
 export function ioInSource(file: string, text: string): string[] {
 	const stripped = code(text);
 	const lines = text.split('\n');
+	const lineOf = (offset: number) => stripped.slice(0, offset).split('\n').length;
 	const hits = new Set<number>();
-	for (const match of stripped.matchAll(/\bstd\s*::\s*(\{|[A-Za-z_]+)/g)) {
-		let heads = [match[1]!];
-		if (match[1] === '{') {
-			const start = match.index + match[0].length;
-			let depth = 1;
-			let end = start;
-			for (; end < stripped.length && depth > 0; end++) {
-				if (stripped[end] === '{') depth++;
-				if (stripped[end] === '}') depth--;
-			}
-			heads = groupHeads(stripped.slice(start, end - 1));
-		}
-		if (heads.some((h) => IO_MODULES.has(h))) hits.add(stripped.slice(0, match.index).split('\n').length);
+	for (const match of stripped.matchAll(/\bstd\s*::/g)) {
+		if (useTree(stripped, match.index + match[0].length).paths.some(isIo)) hits.add(lineOf(match.index));
 	}
-	return [...hits].map((line) => `${file}:${line}: ${lines[line - 1]!.trim()}`);
+	for (const match of stripped.matchAll(/\bio\s*::\s*(stdin|stdout|stderr)\b/g))
+		hits.add(lineOf(match.index));
+	return [...hits].sort((a, b) => a - b).map((line) => `${file}:${line}: ${lines[line - 1]!.trim()}`);
 }
 
 /** Every rule a workspace crate breaks, as readable sentences. */

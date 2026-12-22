@@ -158,4 +158,33 @@ describe('ioInSource', () => {
 			'src/lib.rs:3: let t = std::thread::spawn(f);'
 		]);
 	});
+
+	// Verifies: NFR-MNT-01
+	it('finds the console handles, written out, in a group or through an imported io', () => {
+		const text = [
+			'let mut out = std::io::stdout();',
+			'use std::io::{self, BufRead, stdin};',
+			'use std::{fmt, io::{Write, stderr}};',
+			'use std::io;',
+			'writeln!(io::stdout(), "x")?;',
+			'let lock = io :: stderr ().lock();'
+		].join('\n');
+		expect(ioInSource('src/lib.rs', text)).toEqual([
+			'src/lib.rs:1: let mut out = std::io::stdout();',
+			'src/lib.rs:2: use std::io::{self, BufRead, stdin};',
+			'src/lib.rs:3: use std::{fmt, io::{Write, stderr}};',
+			'src/lib.rs:5: writeln!(io::stdout(), "x")?;',
+			'src/lib.rs:6: let lock = io :: stderr ().lock();'
+		]);
+	});
+
+	it('allows the std::io traits and types that read or write what the caller passes in', () => {
+		const text = [
+			'use std::io::{self, BufRead, BufReader, Read};',
+			'pub fn games<R: std::io::BufRead>(input: R) -> io::Result<()> { todo!() }',
+			'use std::{fmt, io::Write};',
+			'let stdout_lines = my_io::stdout_count; let s = "std::io::stdout()";'
+		].join('\n');
+		expect(ioInSource('src/lib.rs', text)).toEqual([]);
+	});
 });

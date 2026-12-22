@@ -33,6 +33,13 @@ The other half of NFR-MNT-01, "Tauri commands and UI hold no business logic", st
   dependency tree, and no `std::fs`, `net`, `process`, `thread` or `env` in its `src/`, whether written out or in a
   `use std::{...}` group. Comments and string literals do not count. Tests that need files go in the crate's
   `tests/` folder.
+- **No console.** A pure crate does not touch the console either. The check bans `std::io::stdin`, `stdout` and
+  `stderr`, written out, in a `use` group or as `io::stdout` after `use std::io`. Both pure crates deny Clippy's
+  `print_stdout`, `print_stderr` and `dbg_macro` lints, which catch `print!`, `println!`, `eprint!`, `eprintln!`
+  and `dbg!`.
+- **The `std::io` traits stay allowed.** `Read`, `BufRead`, `Write` and `io::Result` do no I/O by themselves: they
+  read or write whatever the caller passes in. Streaming PGN import ([#30](https://github.com/Shumini/Chesson/issues/30))
+  needs `chesson-core` to read games from a `BufRead` that the shell opened.
 - **Complete.** Every workspace crate needs an entry, so a new crate cannot skip the rules.
 - **UI.** The UI calls Rust only through the generated `bindings.ts`. ESLint rejects an `invoke` import anywhere else.
 

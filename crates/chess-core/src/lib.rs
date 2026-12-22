@@ -6,6 +6,9 @@
 
 // Perft check of move generation in CI: https://github.com/Shumini/Chesson/issues/18
 
+// A pure crate prints nothing: it returns what it has to say. The crate-rules check also bans
+// the console handles in `std::io` (docs/specs/crate-rules.md).
+#![deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod error;
