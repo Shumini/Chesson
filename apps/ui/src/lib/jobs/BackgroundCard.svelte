@@ -27,7 +27,7 @@
 
 <Card.Root>
 	<Card.Header>
-		<Card.Title>{m.jobs_card_title()}</Card.Title>
+		<Card.Title><h2>{m.jobs_card_title()}</h2></Card.Title>
 	</Card.Header>
 	<Card.Content class="grid gap-4 compact:gap-3">
 		<div class="flex flex-wrap items-center gap-x-4 gap-y-2">

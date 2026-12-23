@@ -96,6 +96,11 @@
 	--height-nav: min(4rem, 83px);
 	--width-sidebar: 14rem;
 
+	/* Settings (lib/settings/SettingsScreen.svelte): the index beside the open section, which is never narrower there
+	   than on the smallest phone, and the width that both need. */
+	--grid-template-columns-settings: minmax(11rem, 14rem) minmax(22.5rem, 1fr);
+	--width-settings-both: 33.5rem;
+
 	/* Type: six sizes with line heights, four weights. */
 	--font-*: initial;
 	--font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;

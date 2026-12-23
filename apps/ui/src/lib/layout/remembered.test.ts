@@ -34,6 +34,13 @@ it('remembers the panel and the screen for the next start', async () => {
 	expect((await start()).panel).toBeNull();
 });
 
+// Verifies: FR-APP-11
+it('remembers the section of Settings', async () => {
+	expect((await start()).settingsSection).toBeNull();
+	(await start()).settingsSection = 'sounds';
+	expect((await start()).settingsSection).toBe('sounds');
+});
+
 it.each(['', 'wide', '-5', '0', 'Infinity'])('ignores a stored width of "%s"', async (width) => {
 	stored.set('chesson.panel-width', width);
 	expect((await start()).panel).toBeNull();

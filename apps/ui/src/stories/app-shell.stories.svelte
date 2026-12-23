@@ -210,7 +210,10 @@
 	template={app}
 	play={async ({ canvasElement }) => {
 		const nav = within(canvasElement).getByRole('navigation', { name: 'Main' });
-		await expect(within(nav).getByRole('link', { name: 'Offline' })).toBeVisible();
+		const offline = within(nav).getByRole('link', { name: 'Offline' });
+		await expect(offline).toBeVisible();
+		// Straight to the switch.
+		await expect(offline).toHaveAttribute('href', '/settings/network');
 		await userEvent.click(within(nav).getByRole('button', { name: 'Jobs (jobs are running)' }));
 		await expect(onjobs).toHaveBeenCalled();
 	}}

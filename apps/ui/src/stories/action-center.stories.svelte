@@ -38,14 +38,15 @@
 	play={async () => {
 		// The palette itself is open already.
 		const offered = actions.available.filter((id) => id !== 'show-commands');
-		const labels = offered.map((id) => catalogue[id].label);
+		const expected = offered.map((id) => [catalogue[id].label, ...(shortcuts.keys(id) ?? [])].join(''));
 		const all = (await openPalette()).getAllByRole('option').map((option) => option.textContent);
-		await expect(labels.length).toBeGreaterThan(20);
-		for (const label of labels) await expect(all.filter((text) => text.includes(label))).toHaveLength(1);
+		await expect(expected.length).toBeGreaterThan(20);
+		const withoutSpaces = (texts: string[]) => texts.map((text) => text.replaceAll(/\s/g, ''));
+		await expect(withoutSpaces(all)).toEqual(withoutSpaces(expected));
 		await userEvent.keyboard('{Escape}');
 		await closed();
 		// One of each group does what it says.
-		const ids: ActionId[] = ['go-train', 'import-games', 'flip-board'];
+		const ids: ActionId[] = ['go-train', 'settings-sounds', 'import-games', 'flip-board'];
 		for (const id of ids) {
 			const palette = await openPalette();
 			await userEvent.click(palette.getByRole('option', { name: new RegExp(`^${catalogue[id].label}`) }));

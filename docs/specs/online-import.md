@@ -119,9 +119,10 @@ has one as well.
 is in front (ADR 0017). They can be turned off in Settings. Seeing them
 on real computers is [#87](https://github.com/Shumini/Chesson/issues/87).
 
-**Offline** is a switch on the Network card in Settings, below the list of hosts. Rust reads it before the first job
-runs, so nothing is sent after a restart either. Turning it on ends the requests under way, and their syncs fail with
-that reason. Turning it off lets the failed syncs go on. While it is on, the rail and the sidebar say so.
+**Offline** is a switch in Settings under Network and background, below the list of hosts. Rust reads it before the
+first job runs, so nothing is sent after a restart either. Turning it on ends the requests under way, and their syncs
+fail with that reason. Turning it off lets the failed syncs go on. While it is on, the rail and the sidebar say so, and
+that leads to the switch.
 
 ![Background work and the network in Settings](../screenshots/settings-network-light.png)
 

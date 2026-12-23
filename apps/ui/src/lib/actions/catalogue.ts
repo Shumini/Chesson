@@ -1,5 +1,6 @@
 /** Everything a player can do by a shortcut or from the command palette (FR-APP-04, FR-APP-05). */
 
+import { sections, type SectionId } from '#lib/settings/sections.ts';
 import { destinations, type Destination } from '#lib/shell/navigation.ts';
 import { m } from '#lib/paraglide/messages.js';
 
@@ -26,6 +27,7 @@ export interface ActionInfo {
 
 export type ActionId =
 	| `go-${Destination['id']}`
+	| `settings-${SectionId}`
 	| 'import-games'
 	| 'add-account'
 	| 'sync-accounts'
@@ -48,16 +50,24 @@ export type ActionId =
 	| 'show-commands'
 	| 'show-shortcuts';
 
+/** A message with search words, which a translation may have more or fewer of. */
+const words = (message: string): string[] => message.split(' ');
+
 const goTo = Object.fromEntries(
 	destinations.map(({ id, label, shortcut }) => [`go-${id}`, { label, group: 'goTo', shortcut }])
 ) as Record<`go-${Destination['id']}`, ActionInfo>;
 
-/** A message with search words, which a translation may have more or fewer of. */
-const words = (message: string): string[] => message.split(' ');
+const toSettings = Object.fromEntries(
+	sections.map(({ id, label, keywords }): [string, ActionInfo] => [
+		`settings-${id}`,
+		{ label: m.action_settings_section({ section: label }), group: 'goTo', keywords: words(keywords) }
+	])
+) as Record<`settings-${SectionId}`, ActionInfo>;
 
 /** In the order in which they are shown. */
 export const catalogue: Readonly<Record<ActionId, ActionInfo>> = {
 	...goTo,
+	...toSettings,
 	'import-games': {
 		label: m.action_import_games(),
 		group: 'games',

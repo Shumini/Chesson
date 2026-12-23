@@ -1,0 +1,87 @@
+<!--
+	@component
+	What is in one section of Settings, with what it shows read from Rust when it opens.
+-->
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { accounts } from '#lib/accounts/accounts.svelte.ts';
+	import AccountsSetting from '#lib/accounts/AccountsSetting.svelte';
+	import ShortcutsCard from '#lib/actions/ShortcutsCard.svelte';
+	import { engineOptions } from '#lib/analyze/analyze.svelte.ts';
+	import EngineCard from '#lib/analyze/EngineCard.svelte';
+	import BoardCard from '#lib/board/BoardCard.svelte';
+	import DisplayCard from '#lib/design/DisplayCard.svelte';
+	import BackgroundCard from '#lib/jobs/BackgroundCard.svelte';
+	import { jobs } from '#lib/jobs/jobs.svelte.ts';
+	import { data } from '#lib/library/data-file.svelte.ts';
+	import DataCard from '#lib/library/DataCard.svelte';
+	import { network } from '#lib/network/network.svelte.ts';
+	import NetworkCard from '#lib/network/NetworkCard.svelte';
+	import { profile } from '#lib/profile/profile.svelte.ts';
+	import ProfileCard from '#lib/profile/ProfileCard.svelte';
+	import SoundsCard from '#lib/sounds/SoundsCard.svelte';
+	import type { SectionId } from './sections.ts';
+
+	interface Props {
+		section: SectionId;
+	}
+
+	let { section }: Props = $props();
+
+	let now = $state(Date.now());
+
+	onMount(() => {
+		if (section === 'profile') void profile.load();
+		if (section === 'engine') void engineOptions.load();
+		if (section === 'data') void data.load();
+		const clock = setInterval(() => (now = Date.now()), 1000);
+		return () => clearInterval(clock);
+	});
+</script>
+
+{#if section === 'profile'}
+	<ProfileCard profile={profile.current} error={profile.error} onname={profile.setName} onmark={profile.mark}>
+		<AccountsSetting
+			accounts={accounts.all}
+			syncEveryHours={accounts.syncEveryHours}
+			token={accounts.token}
+			error={accounts.error}
+			{now}
+			onadd={() => (accounts.window = { kind: 'add' })}
+			onedit={(account) => (accounts.window = { kind: 'edit', account })}
+			ondetails={accounts.showDetails}
+			onremove={accounts.remove}
+			onsync={accounts.sync}
+			oninterval={accounts.setInterval}
+			ontoken={() => (accounts.window = { kind: 'token' })}
+			ontokenretry={accounts.retryToken}
+			ontokenremove={accounts.removeToken}
+		/>
+	</ProfileCard>
+{:else if section === 'display'}
+	<DisplayCard />
+{:else if section === 'board'}
+	<BoardCard />
+{:else if section === 'sounds'}
+	<SoundsCard />
+{:else if section === 'shortcuts'}
+	<ShortcutsCard />
+{:else if section === 'engine'}
+	<EngineCard settings={engineOptions.settings} error={engineOptions.error} onchange={engineOptions.set} />
+{:else if section === 'network'}
+	{#if network.error}
+		<p class="text-destructive" role="alert">{network.error}</p>
+	{/if}
+	{#if network.settings}
+		{@const { offline, notifications, hosts } = network.settings}
+		<NetworkCard {offline} {hosts} onoffline={network.setOffline} />
+		<BackgroundCard
+			activity={jobs.activity}
+			{notifications}
+			onjobs={jobs.show}
+			onnotifications={network.setNotifications}
+		/>
+	{/if}
+{:else if section === 'data'}
+	<DataCard file={data.file} error={data.error} onopen={data.openFolder} />
+{/if}

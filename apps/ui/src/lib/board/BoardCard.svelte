@@ -62,7 +62,7 @@
 
 <Card.Root>
 	<Card.Header>
-		<Card.Title>{m.board_settings_title()}</Card.Title>
+		<Card.Title><h2>{m.board_settings_title()}</h2></Card.Title>
 	</Card.Header>
 	<Card.Content class="grid gap-4 compact:gap-3">
 		<fieldset class="min-w-0">

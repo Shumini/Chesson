@@ -30,7 +30,7 @@
 
 <Card.Root>
 	<Card.Header>
-		<Card.Title>{m.display_title()}</Card.Title>
+		<Card.Title><h2>{m.display_title()}</h2></Card.Title>
 	</Card.Header>
 	<Card.Content class="gap-4 compact:gap-3">
 		<SettingMenu

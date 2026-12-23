@@ -21,7 +21,7 @@ play under at clubs and tournaments. It replaces the separate Accounts and "Your
 
 ## Flow, screens and states
 
-1. **Settings > Your profile** starts with the player's name. Save or Enter keeps it, and an empty one removes it.
+1. **Settings > Profile** starts with the player's name. Save or Enter keeps it, and an empty one removes it.
 2. **Chess.com and Lichess accounts** is the list of accounts as it was, with the site beside each name. An account is
    linked by its name, without a login, and there can be several.
 3. **Names at clubs and tournaments** are for games from files. The text says so, and points to the accounts for a name

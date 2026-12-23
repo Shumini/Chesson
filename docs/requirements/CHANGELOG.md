@@ -18,6 +18,9 @@ names" box for a Chess.com or Lichess name ([#96](https://github.com/Shumini/Che
 - New Must requirement for phase 1, which now has 163 requirements: FR-APP-18, one section with the player's name,
   their accounts and the names they play under at clubs and tournaments.
 - UF-02 and the glossary's "Profile" follow.
+- Must change: FR-APP-09 gains an index of the sections in Settings, from which each opens with one click, tap or key
+  press. The project owner [asked for it](https://github.com/Shumini/Chesson/issues/96#issuecomment-7988500917) on the
+  same day, because the right section was hard to find on one long page.
 - Unchanged: several profiles stay a decision for phase 3 (Q-13), and there is no online Chesson account.
 
 ## 1.4 (2026-12-22)

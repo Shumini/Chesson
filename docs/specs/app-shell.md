@@ -126,8 +126,8 @@ open there too. `pnpm dev` keeps the browser's menu everywhere, for Inspect Elem
 
 ### Text size and density
 
-Settings has a Display card with both, below the colour theme ([settings.md](settings.md)). They change the app at once and belong to this computer, so the webview keeps
-them, like the layout below.
+Settings has both under Display, below the colour theme ([settings.md](settings.md)). They change the app at once and
+belong to this computer, so the webview keeps them, like the layout below.
 
 - **Text size**: 100, 110, 125, 150, 175 or 200%, or the same as the system. It sets the root's font size. Every size
   of a control or a gap is in rem, so they grow with the text.

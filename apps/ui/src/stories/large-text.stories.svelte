@@ -31,6 +31,8 @@
 	import { PROMOTION } from './chessboard-positions.ts';
 	import { animationsSettled } from './helpers.ts';
 	import { mockAnalysis } from './mock-analysis.ts';
+	import { mockSettings } from './mock-settings.ts';
+	import SettingsDemo from './SettingsDemo.svelte';
 	import { SIDE_LINES } from './studies.ts';
 
 	const phone = { viewport: { value: 'phone' } };
@@ -415,6 +417,18 @@
 />
 <Story name="Settings, phone" globals={phone} template={settings} />
 <Story name="Settings, desktop" globals={desktop} template={settings} />
+<Story name="Index of Settings, phone" globals={phone} beforeEach={mockSettings}>
+	<SettingsDemo />
+</Story>
+<Story name="Index of Settings, desktop" globals={desktop} beforeEach={mockSettings}>
+	<SettingsDemo />
+</Story>
+<Story name="Section of Settings, phone" globals={phone} beforeEach={mockSettings}>
+	<SettingsDemo start="/settings/network" />
+</Story>
+<Story name="Section of Settings, desktop" globals={desktop} beforeEach={mockSettings}>
+	<SettingsDemo start="/settings/network" />
+</Story>
 <Story
 	name="Change shortcuts, phone"
 	globals={phone}

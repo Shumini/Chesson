@@ -21,7 +21,7 @@
 
 <Card.Root>
 	<Card.Header>
-		<Card.Title>{m.sounds_title()}</Card.Title>
+		<Card.Title><h2>{m.sounds_title()}</h2></Card.Title>
 	</Card.Header>
 	<Card.Content class="grid gap-4 compact:gap-3">
 		<SettingSwitch

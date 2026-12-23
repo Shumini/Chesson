@@ -21,6 +21,7 @@
 	import type { Activity } from '#lib/jobs/format.ts';
 	import { remembered } from '#lib/layout/remembered.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { sectionOf } from '#lib/settings/sections.ts';
 	import { destinationOf, destinations, navigationForm, type Destination } from './navigation.ts';
 
 	interface Props {
@@ -174,7 +175,7 @@
 				{#if offline}
 					{@const state = { form, current: false, last: true }}
 					<a
-						href="/settings"
+						href={sectionOf('network')?.href}
 						class={look.link(state)}
 						draggable="false"
 						{...holding({ icon: CloudOffIcon, colour: '', label: m.shell_offline() })}

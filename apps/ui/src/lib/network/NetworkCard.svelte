@@ -20,7 +20,7 @@
 
 <Card.Root>
 	<Card.Header>
-		<Card.Title>{m.network_title()}</Card.Title>
+		<Card.Title><h2>{m.network_title()}</h2></Card.Title>
 		<Card.Description>
 			{m.network_about()}
 		</Card.Description>

@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import { appTest, message, type App } from '../src/app.ts';
 import { until } from '../src/webdriver.ts';
 
-const openSettings = async (app: App) => (await app.get('link', message('screen_settings'))).click();
+/** Opens a section of Settings by its name in the index. */
+async function openSettings(app: App, section: string): Promise<void> {
+	await (await app.get('link', message('screen_settings'))).click();
+	await (await app.get('link', message(section))).click();
+}
 
 /** Opens the choices of a setting, whose button says what is chosen now, and takes one. */
 async function choose(app: App, setting: string, now: string, choice: string): Promise<void> {
@@ -19,14 +23,15 @@ async function choose(app: App, setting: string, now: string, choice: string): P
 	await until('the menu to close', async () => (await app.session.find('//*[@role="menu"]')).length === 0);
 }
 
-// Verifies: FR-APP-09, FR-UI-01
+// Verifies: FR-APP-09, FR-APP-11, FR-UI-01
 appTest('settings work at once and survive a restart', async (app) => {
-	await openSettings(app);
+	await openSettings(app, 'board_settings_title');
 	const theme = message('board_theme_maple');
 	const maple = await until('the Maple board to choose', async () => {
 		return (await app.session.find(`//label[normalize-space()=${JSON.stringify(theme)}]`))[0];
 	});
 	await maple.click();
+	await openSettings(app, 'engine_title');
 	await choose(app, message('engine_time_limit'), message('engine_no_time_limit'), '30 seconds');
 	await app.get(
 		'button',
@@ -44,7 +49,8 @@ appTest('settings work at once and survive a restart', async (app) => {
 	await app.restart();
 	await app.openBoard();
 	await onMaple();
-	await openSettings(app);
+	// Settings opens at the section that was open last, also after a restart.
+	await (await app.get('link', message('screen_settings'))).click();
 	await app.get(
 		'button',
 		`${message('common_name_of_setting', { name: message('engine_time_limit') })} 30 seconds`
@@ -53,7 +59,7 @@ appTest('settings work at once and survive a restart', async (app) => {
 
 // Verifies: FR-DAT-09
 appTest('Settings names the file with all of the data', async (app) => {
-	await openSettings(app);
+	await openSettings(app, 'data_title');
 	const path = await until('the path', async () => {
 		const [found] = await app.session.find(`//dt[.="${message('data_file')}"]/following-sibling::dd`);
 		return found && (await found.text());

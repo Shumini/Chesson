@@ -13,7 +13,7 @@
 
 <Card.Root>
 	<Card.Header>
-		<Card.Title>{m.action_show_shortcuts()}</Card.Title>
+		<Card.Title><h2>{m.action_show_shortcuts()}</h2></Card.Title>
 		<Card.Description>{m.shortcuts_about()}</Card.Description>
 	</Card.Header>
 	<Card.Content>
