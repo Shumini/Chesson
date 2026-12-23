@@ -14,6 +14,8 @@ export const commands = {
 	previewPgn: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<PgnPreviewDto>("preview_pgn", { text }, options),
 	/** Sends the state of the import to the page, now and whenever it changes. Replaces the page that listened before. */
 	watchImport: (events: Channel<ImportEvent_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<void>("watch_import", { events }, options),
+	/** The report of an import in the jobs panel. `None` if it is gone or runs again. */
+	importReport: (id: JobId, options?: InvokeOptions) => __TAURI_INVOKE<ImportStateDto_Serialize | null>("import_report", { id }, options),
 	/** Lets the player choose PGN files, or a folder with PGN files, and offers them for import. */
 	chooseImportFiles: (folder: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("choose_import_files", { folder }, options),
 	/** Offers pasted PGN text for import. */
@@ -21,7 +23,7 @@ export const commands = {
 	/** Starts the import that was offered. */
 	startImport: (options?: InvokeOptions) => __TAURI_INVOKE<null>("start_import", undefined, options),
 	/** Stops a running import, or closes the offer or report. */
-	cancelImport: (options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_import", undefined, options),
+	cancelImport: (options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_import", undefined, options),
 	/** A window of the games list. */
 	listGames: (query: GameQueryDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<GamePageDto_Serialize>("list_games", { query }, options),
 	/** Deletes a game. `restore_game` brings it back while the page offers to undo. */
@@ -36,6 +38,36 @@ export const commands = {
 	whichAreMine: (names: string[], options?: InvokeOptions) => __TAURI_INVOKE<string[]>("which_are_mine", { names }, options),
 	/** Marks a name as the player's, or no longer. */
 	markMyName: (name: string, mine: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("mark_my_name", { name, mine }, options),
+	/**
+	 * Sends the accounts to the page, now and whenever something about them changes. Replaces the page that listened
+	 * before.
+	 */
+	watchAccounts: (events: Channel<AccountsDto_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<null>("watch_accounts", { events }, options),
+	/** Adds the account of the player with this name, if the site has one, and starts to fetch its games. */
+	addAccount: (site: SiteDto, name: string, filters: FiltersDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<AccountId>("add_account", { site, name, filters }, options),
+	/** Gives up on a name that is being looked up, because the player closed the window. */
+	cancelLookup: (options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_lookup", undefined, options),
+	/**
+	 * Gives an account another name or other filters. If anything is different, its games are fetched again. Returns
+	 * whether they are.
+	 */
+	changeAccount: (id: AccountId, name: string, filters: FiltersDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("change_account", { id, name, filters }, options),
+	/** Removes an account. Its games stay in the library. */
+	removeAccount: (id: AccountId, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_account", { id }, options),
+	/** Fetches the new games of an account now. */
+	syncAccount: (id: AccountId, options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_account", { id }, options),
+	/** Changes how often the accounts sync by themselves, or turns that off. */
+	setSyncInterval: (hours: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_sync_interval", { hours }, options),
+	/** Sends the jobs to the page, now and whenever one changes. Replaces the page that listened before. */
+	watchJobs: (events: Channel<JobDto_Serialize[]>, options?: InvokeOptions) => __TAURI_INVOKE<void>("watch_jobs", { events }, options),
+	/** Pauses, resumes, cancels or removes a job. */
+	changeJob: (id: JobId, change: JobChangeDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("change_job", { id, change }, options),
+	/** The settings of the network and the notifications. */
+	backgroundSettings: (options?: InvokeOptions) => __TAURI_INVOKE<BackgroundSettingsDto>("background_settings", undefined, options),
+	/** Keeps the app off the network, or lets it on again. */
+	setOffline: (offline: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_offline", { offline }, options),
+	/** Turns the notifications on or off. */
+	setNotifications: (wanted: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_notifications", { wanted }, options),
 	/**
 	 * How much bigger than normal the system draws text, or nothing where it doesn't say. From then on the page applies
 	 * it, not the webview. Sync, because GTK answers on the main thread only.
@@ -80,16 +112,70 @@ export const tauriEvents = {
 };
 
 /* Types */
+export type AccountDto = AccountDto_Serialize | AccountDto_Deserialize;
+
+export type AccountDto_Deserialize = {
+	id: AccountId,
+	site: SiteDto,
+	name: string,
+	filters: FiltersDto_Deserialize,
+	/**  When all of its games were last fetched, in milliseconds of Unix time. */
+	syncedAt?: number | null,
+	sync: SyncDto_Deserialize,
+	/**  Another number each time its sync is done or has failed. `None` if none has since the app started. */
+	ended?: number | null,
+};
+
+export type AccountDto_Serialize = {
+	id: AccountId,
+	site: SiteDto,
+	name: string,
+	filters: FiltersDto_Serialize,
+	/**  When all of its games were last fetched, in milliseconds of Unix time. */
+	syncedAt: number | null,
+	sync: SyncDto_Serialize,
+	/**  Another number each time its sync is done or has failed. `None` if none has since the app started. */
+	ended: number | null,
+};
+
+/**  The number of an account in the library. */
+export type AccountId = number;
+
+export type AccountsDto = AccountsDto_Serialize | AccountsDto_Deserialize;
+
+export type AccountsDto_Deserialize = {
+	accounts: AccountDto_Deserialize[],
+	/**  `None` when they sync only when the player asks. */
+	syncEveryHours?: number | null,
+};
+
+export type AccountsDto_Serialize = {
+	accounts: AccountDto_Serialize[],
+	/**  `None` when they sync only when the player asks. */
+	syncEveryHours: number | null,
+};
+
 /**  Error sent to the UI. Messages are already user-readable. */
 export type AppError = { kind: "invalidInput"; message: string } | 
 /**  The library could not be read or written. */
 { kind: "library"; message: string } | 
+/**  A site can't be asked now. */
+{ kind: "online"; message: string } | 
 /**  A bug on our side, such as a panic in a background task. */
 { kind: "internal"; message: string };
 
 export type AppInfo = {
 	version: string,
 	startingFen: string,
+};
+
+export type BackgroundSettingsDto = {
+	/**  Nothing is sent to the network. */
+	offline: boolean,
+	/**  The system tells when long work ends while the window is not in front. */
+	notifications: boolean,
+	/**  Every host that the app can contact. */
+	hosts: HostDto[],
 };
 
 export type BrokenGameDto = BrokenGameDto_Serialize | BrokenGameDto_Deserialize;
@@ -111,6 +197,31 @@ export type BrokenGameDto_Serialize = {
 };
 
 export type EndDto = { kind: "finished" } | { kind: "cancelled" } | { kind: "failed"; reason: string };
+
+/**  Which games to fetch. */
+export type FiltersDto = FiltersDto_Serialize | FiltersDto_Deserialize;
+
+/**  Which games to fetch. */
+export type FiltersDto_Deserialize = {
+	/**  Empty for all. */
+	speeds: SpeedDto[],
+	rated?: boolean | null,
+	/**  The first day, such as `2026-12-01`. */
+	from?: string | null,
+	/**  The last day. */
+	to?: string | null,
+};
+
+/**  Which games to fetch. */
+export type FiltersDto_Serialize = {
+	/**  Empty for all. */
+	speeds: SpeedDto[],
+	rated: boolean | null,
+	/**  The first day, such as `2026-12-01`. */
+	from: string | null,
+	/**  The last day. */
+	to: string | null,
+};
 
 export type GameDto = GameDto_Serialize | GameDto_Deserialize;
 
@@ -193,6 +304,12 @@ export type GameQueryDto_Serialize = {
 
 export type GameSortDto = "date" | "white" | "black" | "result" | "speed";
 
+export type HostDto = {
+	host: string,
+	site: SiteDto,
+	purpose: string,
+};
+
 /**  What the page is told about the import. */
 export type ImportEvent = ImportEvent_Serialize | ImportEvent_Deserialize;
 
@@ -202,6 +319,8 @@ export type ImportEvent_Deserialize =
 { kind: "state"; data: ImportStateDto_Deserialize } | 
 /**  The player drags files over the window, or stopped doing so. */
 { kind: "dragging"; data: boolean } | 
+/**  The player dropped files, which are offered for import now. */
+{ kind: "dropped" } | 
 /**  Dropped files were refused, for this reason. */
 { kind: "refused"; data: string };
 
@@ -211,6 +330,8 @@ export type ImportEvent_Serialize =
 { kind: "state"; data: ImportStateDto_Serialize } | 
 /**  The player drags files over the window, or stopped doing so. */
 { kind: "dragging"; data: boolean } | 
+/**  The player dropped files, which are offered for import now. */
+{ kind: "dropped" } | 
 /**  Dropped files were refused, for this reason. */
 { kind: "refused"; data: string };
 
@@ -219,6 +340,43 @@ export type ImportStateDto = ImportStateDto_Serialize | ImportStateDto_Deseriali
 export type ImportStateDto_Deserialize = { kind: "idle" } | { kind: "counting" } | { kind: "ready"; offer: OfferDto } | { kind: "importing"; offer: OfferDto; totals: TotalsDto } | { kind: "done"; offer: OfferDto; report: ReportDto_Deserialize };
 
 export type ImportStateDto_Serialize = { kind: "idle" } | { kind: "counting" } | { kind: "ready"; offer: OfferDto } | { kind: "importing"; offer: OfferDto; totals: TotalsDto } | { kind: "done"; offer: OfferDto; report: ReportDto_Serialize };
+
+/**  What the player can do with a job. */
+export type JobChangeDto = "pause" | 
+/**  Goes on with a paused, failed or cancelled job where it was. */
+"resume" | "cancel" | 
+/**  Takes it off the list. */
+"remove";
+
+/**  A job in the panel. */
+export type JobDto = JobDto_Serialize | JobDto_Deserialize;
+
+/**  A job in the panel. */
+export type JobDto_Deserialize = {
+	id: JobId,
+	work: WorkDto_Deserialize,
+	state: JobStateDto,
+	/**  How far it is, when that is known. */
+	progress?: ProgressDto | null,
+	/**  How much longer it runs, in seconds. `None` while that can't be told. */
+	secondsLeft?: number | null,
+};
+
+/**  A job in the panel. */
+export type JobDto_Serialize = {
+	id: JobId,
+	work: WorkDto_Serialize,
+	state: JobStateDto,
+	/**  How far it is, when that is known. */
+	progress: ProgressDto | null,
+	/**  How much longer it runs, in seconds. `None` while that can't be told. */
+	secondsLeft: number | null,
+};
+
+/**  The number of a job. */
+export type JobId = number;
+
+export type JobStateDto = { kind: "queued" } | { kind: "running" } | { kind: "paused" } | { kind: "done" } | { kind: "failed"; reason: string } | { kind: "cancelled" };
 
 export type MoveDto = MoveDto_Serialize | MoveDto_Deserialize;
 
@@ -268,6 +426,11 @@ export type PlayedDto = {
 	status: StatusDto,
 };
 
+export type ProgressDto = {
+	done: number,
+	of: number,
+};
+
 export type RegularDto = {
 	name: string,
 	games: number,
@@ -293,9 +456,93 @@ export type ReportDto_Serialize = {
 
 export type SideDto = "white" | "black";
 
+export type SiteDto = "chesscom" | "lichess";
+
 export type SpeedDto = "bullet" | "blitz" | "rapid" | "classical" | "daily";
 
 export type StatusDto = "ongoing" | "checkmate" | "stalemate" | "insufficientMaterial";
+
+/**  What the sync of an account does, or did since the app started. */
+export type SyncDto = SyncDto_Serialize | SyncDto_Deserialize;
+
+/**  What the sync of an account does, or did since the app started. */
+export type SyncDto_Deserialize = 
+/**  There was none. */
+{ kind: "none" } | 
+/**  Another account of the site has its turn. */
+{ kind: "queued" } | { kind: "running"; report: SyncReportDto_Deserialize } | { kind: "paused"; report: SyncReportDto_Deserialize } | { kind: "done"; report: SyncReportDto_Deserialize } | { kind: "failed"; reason: string; report: SyncReportDto_Deserialize };
+
+/**  What the sync of an account does, or did since the app started. */
+export type SyncDto_Serialize = 
+/**  There was none. */
+{ kind: "none" } | 
+/**  Another account of the site has its turn. */
+{ kind: "queued" } | { kind: "running"; report: SyncReportDto_Serialize } | { kind: "paused"; report: SyncReportDto_Serialize } | { kind: "done"; report: SyncReportDto_Serialize } | { kind: "failed"; reason: string; report: SyncReportDto_Serialize };
+
+export type SyncProblemDto = {
+	/**  The game's address, or the month. */
+	what: string,
+	reason: string,
+};
+
+export type SyncReportDto = SyncReportDto_Serialize | SyncReportDto_Deserialize;
+
+export type SyncReportDto_Deserialize = {
+	totals: TotalsDto,
+	/**  Games that the filters left out. */
+	filtered: number,
+	/**  The first games and months that can't be read. */
+	problems: SyncProblemDto[],
+	/**  How much was read: months at Chess.com, games at Lichess. */
+	done: number,
+	/**  How much there is to read, when known. */
+	of?: number | null,
+	/**  When the site is asked again, in milliseconds of Unix time, while the sync waits for that. */
+	waitingUntil?: number | null,
+};
+
+export type SyncReportDto_Serialize = {
+	totals: TotalsDto,
+	/**  Games that the filters left out. */
+	filtered: number,
+	/**  The first games and months that can't be read. */
+	problems: SyncProblemDto[],
+	/**  How much was read: months at Chess.com, games at Lichess. */
+	done: number,
+	/**  How much there is to read, when known. */
+	of: number | null,
+	/**  When the site is asked again, in milliseconds of Unix time, while the sync waits for that. */
+	waitingUntil: number | null,
+};
+
+/**  What a sync did so far, without the list of its problems, which can be long. */
+export type SyncSoFarDto = SyncSoFarDto_Serialize | SyncSoFarDto_Deserialize;
+
+/**  What a sync did so far, without the list of its problems, which can be long. */
+export type SyncSoFarDto_Deserialize = {
+	totals: TotalsDto,
+	/**  Games that the filters left out. */
+	filtered: number,
+	/**  How much was read: months at Chess.com, games at Lichess. */
+	done: number,
+	/**  How much there is to read, when known. */
+	of?: number | null,
+	/**  When the site is asked again, in milliseconds of Unix time, while the sync waits for that. */
+	waitingUntil?: number | null,
+};
+
+/**  What a sync did so far, without the list of its problems, which can be long. */
+export type SyncSoFarDto_Serialize = {
+	totals: TotalsDto,
+	/**  Games that the filters left out. */
+	filtered: number,
+	/**  How much was read: months at Chess.com, games at Lichess. */
+	done: number,
+	/**  How much there is to read, when known. */
+	of: number | null,
+	/**  When the site is asked again, in milliseconds of Unix time, while the sync waits for that. */
+	waitingUntil: number | null,
+};
 
 export type TotalsDto = {
 	read: number,
@@ -310,6 +557,12 @@ export type UnreadableDto = {
 	path: string,
 	reason: string,
 };
+
+export type WorkDto = WorkDto_Serialize | WorkDto_Deserialize;
+
+export type WorkDto_Deserialize = { kind: "import"; offer: OfferDto; totals: TotalsDto } | { kind: "sync"; account: AccountId; site: SiteDto; report: SyncSoFarDto_Deserialize };
+
+export type WorkDto_Serialize = { kind: "import"; offer: OfferDto; totals: TotalsDto } | { kind: "sync"; account: AccountId; site: SiteDto; report: SyncSoFarDto_Serialize };
 
 /* Tauri Specta runtime */
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;

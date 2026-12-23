@@ -2,9 +2,10 @@
      it. Each story draws the app in a box of that window's size. -->
 <script module lang="ts">
 	import { defineMeta } from '@storybook/sveltekit';
-	import { expect, fireEvent, waitFor, within } from 'storybook/test';
+	import { expect, fireEvent, fn, userEvent, waitFor, within } from 'storybook/test';
 	import Chessboard from '#lib/board/Chessboard.svelte';
 	import * as Card from '#lib/components/ui/card/index.ts';
+	import type { Activity } from '#lib/jobs/format.ts';
 	import BoardScreen from '#lib/layout/BoardScreen.svelte';
 	import { remembered } from '#lib/layout/remembered.svelte.ts';
 	import AppShell from '#lib/shell/AppShell.svelte';
@@ -16,7 +17,11 @@
 		width: number;
 		height: number;
 		path?: string;
+		activity?: Activity;
+		offline?: boolean;
 	}
+
+	const onjobs = fn();
 
 	const { Story } = defineMeta({
 		title: 'Layout/App shell',
@@ -50,7 +55,7 @@
 
 {#snippet app(args: Window)}
 	<div style:width="{args.width}px" style:height="{args.height}px" class="bg-background">
-		<AppShell path={args.path ?? '/analyze'}>
+		<AppShell path={args.path ?? '/analyze'} activity={args.activity} offline={args.offline} {onjobs}>
 			<BoardScreen panelLabel="Game">
 				{#snippet board()}
 					<Chessboard fen={START.fen} viewOnly />
@@ -171,6 +176,20 @@
 	}}
 />
 
+<!-- Verifies: NFR-A11Y-05 -->
+<Story
+	name="Jobs held down, text at 200%"
+	args={{ width: 960, height: 640, activity: 'paused' } as Window}
+	template={app}
+	parameters={{ textSize: 200 }}
+	play={async ({ canvasElement }) => {
+		const button = within(canvasElement).getByRole('button', { name: 'Jobs (jobs are paused)' });
+		const large = () => canvasElement.querySelector('[data-slot="app-shell-held"]');
+		await fireEvent.pointerDown(button);
+		await waitFor(() => expect(large()).toHaveTextContent('Jobs'), { timeout: 2000 });
+	}}
+/>
+
 <!-- Verifies: FR-APP-06 -->
 <Story name="Screen without content">
 	{#snippet template()}
@@ -181,3 +200,37 @@
 		</div>
 	{/snippet}
 </Story>
+
+<!-- Verifies: FR-APP-07 -->
+<Story
+	name="Rail, jobs running while offline"
+	args={{ width: 960, height: 640, activity: 'running', offline: true } as Window}
+	template={app}
+	play={async ({ canvasElement }) => {
+		const nav = within(canvasElement).getByRole('navigation', { name: 'Main' });
+		await expect(within(nav).getByRole('link', { name: 'Offline' })).toBeVisible();
+		await userEvent.click(within(nav).getByRole('button', { name: 'Jobs (jobs are running)' }));
+		await expect(onjobs).toHaveBeenCalled();
+	}}
+/>
+
+<Story
+	name="Sidebar, a job has failed"
+	args={{ width: 1920, height: 1000, activity: 'failed' } as Window}
+	template={app}
+	play={async ({ canvasElement }) => {
+		await expect(
+			within(canvasElement).getByRole('button', { name: 'Jobs (a job has failed)' })
+		).toBeVisible();
+	}}
+/>
+
+<Story
+	name="Bottom bar, a job has failed"
+	args={{ width: 393, height: 852, activity: 'failed' } as Window}
+	template={app}
+	play={async ({ canvasElement }) => {
+		const settings = within(canvasElement).getByRole('link', { name: 'Settings (a job has failed)' });
+		await expect(settings.querySelector('[data-slot="app-shell-dot"]')).toBeVisible();
+	}}
+/>

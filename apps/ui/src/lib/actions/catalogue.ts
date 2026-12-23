@@ -22,10 +22,13 @@ export interface ActionInfo {
 export type ActionId =
 	| `go-${Destination['id']}`
 	| 'import-games'
+	| 'add-account'
+	| 'sync-accounts'
 	| 'undo-move'
 	| 'flip-board'
 	| 'reset-board'
 	| 'copy-fen'
+	| 'show-jobs'
 	| 'show-commands'
 	| 'show-shortcuts';
 
@@ -41,6 +44,16 @@ export const catalogue: Readonly<Record<ActionId, ActionInfo>> = {
 		group: 'Games',
 		shortcut: 'Mod+O',
 		keywords: ['open', 'PGN', 'file', 'folder', 'paste']
+	},
+	'add-account': {
+		label: 'Add a Chess.com or Lichess account',
+		group: 'Games',
+		keywords: ['link', 'username', 'online']
+	},
+	'sync-accounts': {
+		label: 'Fetch new games from my accounts',
+		group: 'Games',
+		keywords: ['sync', 'update', 'refresh', 'Chess.com', 'Lichess']
 	},
 	'undo-move': {
 		label: 'Take back the last move',
@@ -62,6 +75,11 @@ export const catalogue: Readonly<Record<ActionId, ActionInfo>> = {
 		label: 'Copy the position as FEN',
 		group: 'Board',
 		shortcut: 'Mod+Shift+C'
+	},
+	'show-jobs': {
+		label: 'Show background jobs',
+		group: 'App',
+		keywords: ['progress', 'pause', 'cancel', 'imports', 'syncs']
 	},
 	'show-commands': { label: 'Commands', group: 'App', shortcut: 'Mod+K' },
 	'show-shortcuts': {

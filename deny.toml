@@ -37,6 +37,8 @@ allow = [
 multiple-versions = "allow"
 wildcards = "deny"
 allow-wildcard-paths = true
+# Every request goes through chesson-net, which knows the allowed hosts (NFR-SEC-02, ADR 0015).
+deny = [{ crate = "ureq", wrappers = ["chesson-net"] }]
 
 [sources]
 unknown-registry = "deny"
