@@ -110,8 +110,9 @@ Each position is searched on its own by Stockfish with one thread, an empty hash
 nodes. So the same game gets the same review on every computer. A position in which the game is over is not searched.
 
 Measured on 4 cores with 3 engines, a game of 40 moves (81 positions): 4.9 to 6.3 seconds. With 100,000 nodes it takes
-2.7 to 3.3. The budget is 10 seconds on a computer with 4 cores and 4 seconds on one with 8 (NFR-PERF-02). The reference
-machines are still to be measured ([#91](https://github.com/Shumini/Chesson/issues/91)).
+2.7 to 3.3. On an Apple M5 with 10 cores and 8 engines, the 50 reference games take 1.4 to 3.4 seconds for each 40 moves,
+half of them less than 1.8. The budget is 10 seconds on a computer with 4 cores and 4 seconds on one with 8
+(NFR-PERF-02). The reference machines are still to be measured ([#91](https://github.com/Shumini/Chesson/issues/91)).
 
 ## Changes
 
