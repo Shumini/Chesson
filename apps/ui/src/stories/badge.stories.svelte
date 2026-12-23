@@ -16,6 +16,7 @@
 <Story name="Badge">Blitz</Story>
 
 <Story name="Badge as link" args={{ href: '#openings', variant: 'outline' }}>Najdorf</Story>
+<Story name="Short badge as link" args={{ href: '#move', variant: 'outline' }}>1</Story>
 
 <Story name="All badges" parameters={{ controls: { disable: true } }} asChild>
 	<div class="flex flex-wrap gap-2">

@@ -24,6 +24,6 @@
 	navigate={(href) => run(`go-${destinations.find((destination) => destination.href === href)!.id}`)}
 />
 <div class="grid max-w-xs gap-4">
-	<div data-slot="chessboard"><button type="button">Square</button></div>
+	<div data-slot="chessboard"><button type="button" class="size-12">Square</button></div>
 	<Input aria-label="Text" />
 </div>

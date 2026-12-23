@@ -22,8 +22,8 @@
 			<p>Accuracy <span class="font-semibold tabular-nums">87.4</span></p>
 		</Card.Content>
 		<Card.Footer class="gap-2">
-			<Button size="sm">Review</Button>
-			<Button size="sm" variant="ghost">Skip</Button>
+			<Button>Review</Button>
+			<Button variant="ghost">Skip</Button>
 		</Card.Footer>
 	</Card.Root>
 {/snippet}
@@ -39,7 +39,7 @@
 				<Card.Title>Daily puzzle</Card.Title>
 				<Card.Description>White to move and win material</Card.Description>
 				<Card.Action>
-					<Button size="sm" variant="outline">Solve</Button>
+					<Button variant="outline">Solve</Button>
 				</Card.Action>
 			</Card.Header>
 			<Card.Content>

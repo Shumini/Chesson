@@ -20,7 +20,7 @@
 		index += 1;
 	}
 
-	// Like the page's shortcuts, this listens on the window, so it also works while a modal is open.
+	// Like the page's shortcuts, this listens on the window, so it also works while the promotion chooser is open.
 	function onKeydown(event: KeyboardEvent) {
 		if (event.key === 'n') next();
 	}
@@ -30,5 +30,5 @@
 
 <div class="flex w-md flex-col items-start gap-2">
 	<Chessboard {...board} fen={position.fen} dests={position.dests} />
-	<Button variant="outline" size="sm" onclick={next}>Next position</Button>
+	<Button variant="outline" onclick={next}>Next position</Button>
 </div>

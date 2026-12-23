@@ -16,6 +16,7 @@
 		"allow-play-move",
 		"allow-restore-game",
 		"allow-start-import",
+		"allow-take-over-text-scale",
 		"allow-watch-import",
 		"allow-which-are-mine"
 	]

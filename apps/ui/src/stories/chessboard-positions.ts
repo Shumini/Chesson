@@ -25,6 +25,20 @@ export const PROMOTION = {
 	dests: moves('e7e8q e7e8r e7e8b e7e8n e1d1 e1d2 e1e2 e1f1 e1f2')
 };
 
+/** White pawns on b7 and g7 that can promote by taking the rooks in the corners, at both edges of the board. */
+export const PROMOTION_CAPTURE = {
+	fen: 'r6r/1P4P1/8/8/8/8/k7/4K3 w - - 0 1',
+	dests: moves(
+		'b7b8q b7b8r b7b8b b7b8n b7a8q b7a8r b7a8b b7a8n g7g8q g7g8r g7g8b g7g8n g7h8q g7h8r g7h8b g7h8n e1d1 e1d2 e1e2 e1f1 e1f2'
+	)
+};
+
+/** Black pawn on c2, one step from promoting. */
+export const BLACK_PROMOTION = {
+	fen: '4k3/8/8/8/8/8/K1p5/8 b - - 0 1',
+	dests: moves('c2c1q c2c1r c2c1b c2c1n e8d7 e8d8 e8e7 e8f7 e8f8')
+};
+
 /** 1. e4 f6 2. Qh5+: black is in check and g6 is the only move. */
 export const CHECK = {
 	fen: 'rnbqkbnr/ppppp1pp/5p2/7Q/4P3/8/PPPP1PPP/RNB1KBNR b KQkq - 1 2',
