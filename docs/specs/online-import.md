@@ -159,7 +159,7 @@ written, anything that looks like a token or a key is removed (ADR 0019). Nothin
 
 `.github/workflows/sites.yml` runs the tests in `crates/online/tests/live.rs` every night. They ask both sites for a few
 games of players that the sites name in their own documentation, and look for everything a sync relies on. When a
-site is busy, they wait as the app does, at most three times, because the computers of GitHub share their addresses with
+site is busy, they wait as the app does, at most four times, because the computers of GitHub share their addresses with
 others. When a test fails, an issue is opened, or the open one stays. No player's own data is involved.
 
 ## Edge cases

@@ -6,7 +6,7 @@
 
 #![allow(clippy::unwrap_used)]
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use chesson_import::Cancel;
 use chesson_net::{Client, Request, Site};
@@ -20,17 +20,20 @@ const LICHESS: &str = "thibault";
 
 /// How often a test waits for a busy site. The computers of GitHub share their addresses, so a site can be busy with
 /// somebody else's requests, which says nothing about its answers.
-const WAITS: usize = 3;
+const WAITS: u32 = 4;
 
-/// Looks a player up, and again when a busy site wants to be asked later.
+/// Looks a player up, and again while the site is busy, after a minute at first and then twice as long each time, as a
+/// sync does.
 fn find(client: &Client, site: Site, player: &str) -> Result<String, OnlineError> {
-    for _ in 0..WAITS {
+    for failures in 0..WAITS {
         let found = find_player(client, site, player, &Cancel::default());
         let rest = client
             .rests_until(site)
             .map(|until| until.saturating_duration_since(Instant::now()));
         match rest {
-            Some(rest) if found.is_err() && !rest.is_zero() => std::thread::sleep(rest),
+            Some(rest) if found.is_err() && !rest.is_zero() => {
+                std::thread::sleep(rest.max(Duration::from_mins(1) * 2_u32.pow(failures)));
+            }
             _ => return found,
         }
     }
