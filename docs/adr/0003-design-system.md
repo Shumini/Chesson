@@ -76,8 +76,8 @@ tokens now follow it. The structure above is unchanged; the scales change as fol
   high-contrast appearance always uses the High contrast board. Piece palettes are baked into the piece SVGs, which
   are generated from `design/pieces/chesson-regular/`.
 
-Not added yet: Source Serif 4 (decision 2), the move-quality badge colours (decision 5) and the tab colours. Their
-art decisions were settled on 22 December 2026; each arrives with the screens that use it.
+Not added yet: Source Serif 4 (decision 2) and the move-quality badge colours (decision 5). Their art decisions were
+settled on 22 December 2026; each arrives with the screens that use it. The tab colours came with the navigation.
 
 ## Amendment, 2026-12-22: a board without a frame
 
@@ -86,5 +86,6 @@ corners didn't match, and the dark line drew more attention than the position. N
 
 - The squares go right to the edge. The board has 6 px corners (`rounded-sm`), a hairline in the border colour, and
   elevation 2, the same as the panel beside it. `--board-edge` is gone.
-- Screens share one margin: 24 px, or 16 px on phones. The games list stands on a card inside it.
+- Screens share one margin: 24 px, or 16 px on phones. Board screens had 32 px from 1600 px wide, which made the board
+  smaller for no gain. The games list stands on a card inside the margin.
 - The sidebar is 224 px wide instead of 256 px, so that more windows have room for it beside the largest board.

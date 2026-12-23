@@ -19,7 +19,7 @@ export function boardSize(
 	height: number,
 	{ rem, panelMin, chosen, hasBar }: BoardSizes
 ): number {
-	const margin = rem * (width < 600 || height < 480 ? 1 : width >= 1600 ? 2 : 1.5);
+	const margin = rem * (width < 600 || height < 480 ? 1 : 1.5);
 	const gap = gapOf(rem);
 	const isAbove = height >= width && width < 600;
 	const innerWidth = width - 2 * margin - (hasBar && !isAbove ? 2 * rem : 0);

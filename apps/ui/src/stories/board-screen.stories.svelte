@@ -126,8 +126,7 @@
 	args={{ width: 2560, height: 1360 }}
 	template={screen}
 	play={async ({ canvasElement }) => {
-		// 32 px margins from 1600 px wide.
-		await expectLayout(canvasElement, { board: 1296, panel: 560, beside: true, top: 32 });
+		await expectLayout(canvasElement, { board: 1312, panel: 560, beside: true, top: 24 });
 	}}
 />
 

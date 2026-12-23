@@ -4,8 +4,8 @@
 	NFR-USE-06): the board is the largest square that fits, beside a panel of 320 to 560 px in landscape
 	windows or above a panel at least 320 px tall in portrait ones, whichever gives the bigger board. Width
 	past the panel's maximum goes to the margins. The board snaps down to a multiple of 8 px, so every
-	square is a whole pixel. Margins are 16 px in windows under 600 px wide or 480 px tall,
-	32 px from 1600 px wide and 24 px otherwise; windows under 480 px tall (phones held sideways) let the
+	square is a whole pixel. Margins are 16 px in windows under 600 px wide or 480 px tall
+	and 24 px otherwise; windows under 480 px tall (phones held sideways) let the
 	panel shrink to 240 px. In landscape windows the player can drag the divider between the two, and the app
 	remembers it (FR-APP-11). The layout follows its own box, not the device, so it works in any window,
 	split screen or story.
@@ -301,12 +301,6 @@
 				block-size: var(--spacing-2);
 				inline-size: 100%;
 			}
-		}
-	}
-
-	@container (width >= 1600px) {
-		[data-slot='board-screen-grid'] {
-			--margin: var(--spacing-8);
 		}
 	}
 </style>

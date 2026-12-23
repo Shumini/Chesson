@@ -35,7 +35,7 @@ The layout follows its own box, not the device. So it works the same in any wind
   - The panel is at least 320 px tall and grows with its content. This doesn't grow with the text.
   - The panel is as wide as the board, or wider where large text makes it need more.
   - The screen then scrolls.
-- **Margins.** 16 px in boxes under 600 px wide or 480 px tall, 32 px from 1600 px wide, and 24 px otherwise. The
+- **Margins.** 16 px in boxes under 600 px wide or 480 px tall, and 24 px otherwise, as on every other screen. The
   gap between board and panel is 24 px.
 - **Short windows** (under 480 px tall, such as phones held sideways): the panel may shrink to 240 px. Content that
   does not fit scrolls.
@@ -57,7 +57,7 @@ Reference boards, without navigation or an eval bar:
 | 960 × 640 | 568 | 320 |
 | 1280 × 640 | 592 | 560 |
 | 1470 × 920 | 872 | 526 |
-| 2560 × 1360 | 1296 | 560 |
+| 2560 × 1360 | 1312 | 560 |
 | 820 × 1180 (portrait) | 768 | under it |
 | 852 × 393 | 360 | 436 |
 

@@ -58,7 +58,7 @@ squares, cburnett pieces) and closes [#25](https://github.com/Shumini/Chesson/is
 
 - Settings to choose board, piece set and palette (FR-APP-09): the settings slice.
 - The small optical size for thumbnails (FR-UI-05): a later issue, before the paid 1.0.
-- Figurines (FR-UI-04), move-quality badges (FR-UI-03), Source Serif 4 (FR-UI-06), tab colours, sounds (FR-UI-08):
+- Figurines (FR-UI-04), move-quality badges (FR-UI-03), Source Serif 4 (FR-UI-06), sounds (FR-UI-08):
   their own slices. Their art decisions were settled on 22 December 2026.
 - Diagram export (FR-UI-10): Phase 2.
 - Arrow and circle brush colours: they keep chessground's defaults until the analysis slice styles them.
