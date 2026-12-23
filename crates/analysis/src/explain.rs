@@ -189,7 +189,8 @@ pub fn insights(game: &ParsedGame, review: &GameReview) -> Result<Vec<Insight>, 
 fn lately(now: usize, took: &[(Square, i32)]) -> usize {
     let mut from = now.saturating_sub(RECENT);
     while let (Some(before), Some(next)) = (from.checked_sub(1), took.get(from)) {
-        let is_taken_back = took[before].0 == next.0 && took[before].1 > 0 && next.1 > 0;
+        // Whoever goes where the other side has just gone takes back.
+        let is_taken_back = took[before].0 == next.0 && took[before].1 > 0;
         if !is_taken_back {
             break;
         }
@@ -229,6 +230,7 @@ impl Win {
         }
         self.gain = match self.gain {
             Gain::Pawns(pawns) => Gain::Pawns(pawns.min(left.unsigned_abs())),
+            Gain::Back => Gain::Back,
             // Less than two thirds of it is something else.
             _ if 3 * left < 2 * self.amount => Gain::Material,
             gain => gain,
@@ -367,8 +369,8 @@ impl Turn<'_> {
     /// A win that explains what the move cost, or `None`. `for_white` says who wins it.
     fn checked(&self, mut win: Win, for_white: bool) -> Option<Win> {
         let [was, is] = [self.before, self.then].map(|position| position.found.score);
-        // Before the move it was the player's turn, and after it the other side's.
-        let cost = was.to_cp(self.is_white) - is.to_cp(!self.is_white);
+        // Whose turn it is only matters after mate, and no mistake gives that.
+        let cost = was.to_cp(self.is_white) - is.to_cp(self.is_white);
         let cost = if self.is_white { cost } else { -cost };
         if cost < LEAST_COST * f64::from(win.amount) {
             return None;
@@ -444,10 +446,11 @@ fn with_outcome(tactics: impl Iterator<Item = Tactic>, outcome: Outcome) -> Vec<
 
 /// In how many moves this side mates.
 fn mates(score: Eval, is_white: bool) -> Option<u32> {
-    match score {
-        Eval::Mate(n) if n != 0 && (n > 0) == is_white => Some(n.unsigned_abs()),
-        _ => None,
-    }
+    let Eval::Mate(for_white) = score else {
+        return None;
+    };
+    let moves = if is_white { for_white } else { -for_white };
+    u32::try_from(moves).ok().filter(|&moves| moves != 0)
 }
 
 /// What both sides take in a line, without what is only traded.
@@ -602,16 +605,11 @@ impl Tally {
                 Gain::Promotion
             }
             (Some(Role::Pawn), None) => Gain::Pawns(amount.unsigned_abs()),
-            (Some(role), None) if role != Role::Pawn => self.piece(role),
+            (Some(role), None) => self.piece(role),
             // For a pawn or two. For more it is something else.
-            (Some(role), Some(Role::Pawn)) if role != Role::Pawn && value(role) - amount <= 2 => {
-                self.piece(role)
-            }
-            (Some(won), Some(lost))
-                if value(won) > value(lost)
-                    && lost != Role::Pawn
-                    && (value(won) - value(lost) - amount).abs() <= 1 =>
-            {
+            (Some(role), Some(Role::Pawn)) if value(role) - amount <= 2 => self.piece(role),
+            // With a pawn more or less.
+            (Some(won), Some(lost)) if (value(won) - value(lost) - amount).abs() <= 1 => {
                 Gain::Trade { won, lost }
             }
             _ => Gain::Material,
@@ -820,6 +818,16 @@ mod tests {
         // Still far ahead, and far behind before.
         assert_eq!(swing(600, 200), Swing::Worse);
         assert_eq!(swing(-200, -600), Swing::Worse);
+        let fen = "4k3/pppp4/8/8/8/8/4PPPP/4K3 b - - 0 1";
+        let best = (Eval::Cp(-600), "e8d8 e1d2");
+        let black = insight(fen, "1... a5", best, (Eval::Cp(-50), "h2h4 a5a4"));
+        assert_eq!(
+            said(&black),
+            &Explanation::Weakens {
+                swing: Swing::NoLongerWinning,
+                reply: Some("h2h4".to_owned()),
+            }
+        );
         assert_eq!(swing(100, -50), Swing::Worse);
     }
 
@@ -898,6 +906,19 @@ mod tests {
         );
         // To take back is no tactic.
         assert_eq!(outcomes(&left), []);
+        // White has just won a knight, and now loses one.
+        let fen = "1r2k3/8/8/3n4/8/8/5PPP/1N1Q2K1 w - - 0 1";
+        let best = (Eval::Cp(1000), "b1c3 b8b2");
+        let answer = (Eval::Cp(600), "e7f8 g1h2 b8b1");
+        let back = insight(fen, "1. Qxd5 Ke7 2. h3", best, answer);
+        assert_eq!(
+            said(&back),
+            &Explanation::Allows {
+                reply: "e7f8".to_owned(),
+                tactic: None,
+                gain: Gain::Back,
+            }
+        );
     }
 
     // Verifies: FR-REV-07
@@ -979,8 +1000,215 @@ mod tests {
         assert_eq!(left(rook, 5, 4), Some(rook));
         assert_eq!(left(rook, 5, 3), Some(Gain::Material));
         assert_eq!(left(rook, 5, 0), None);
+        let knight = Gain::Piece {
+            role: Role::Knight,
+            square: None,
+        };
+        assert_eq!(left(knight, 3, 2), Some(knight));
         assert_eq!(left(Gain::Pawns(2), 2, 1), Some(Gain::Pawns(1)));
         assert_eq!(left(Gain::Pawns(1), 1, 3), Some(Gain::Pawns(1)));
+        // What is left of it is still won back.
+        assert_eq!(left(Gain::Back, 5, 1), Some(Gain::Back));
+    }
+
+    #[test]
+    fn a_win_is_named_after_what_both_sides_take() {
+        use Role::{Bishop, Knight, Pawn, Queen, Rook};
+        let pieces = |roles: &[Role]| -> Vec<Placed> {
+            let squares = Square::ALL.into_iter();
+            let placed = roles.iter().zip(squares);
+            placed
+                .map(|(&role, square)| Placed { role, square })
+                .collect()
+        };
+        let tally = |won: &[Role], lost: &[Role]| Tally {
+            won: pieces(won),
+            lost: pieces(lost),
+            ..Tally::default()
+        };
+        let gain = |won: &[Role], lost: &[Role]| tally(won, lost).gain();
+        let piece = |role| {
+            Some(Gain::Piece {
+                role,
+                square: Some(Square::A1),
+            })
+        };
+        let trade = |won, lost| Some(Gain::Trade { won, lost });
+        let material = Some(Gain::Material);
+        assert_eq!(gain(&[Pawn, Pawn], &[]), Some(Gain::Pawns(2)));
+        assert_eq!(gain(&[], &[]), None);
+        // A rook is won for one pawn or two, but not for three.
+        assert_eq!(gain(&[Rook], &[Pawn]), piece(Rook));
+        assert_eq!(gain(&[Rook], &[Pawn, Pawn]), piece(Rook));
+        assert_eq!(gain(&[Rook], &[Pawn, Pawn, Pawn]), material);
+        // A pawn more or less doesn't matter in a trade, but two do.
+        assert_eq!(gain(&[Queen], &[Rook]), trade(Queen, Rook));
+        assert_eq!(gain(&[Queen], &[Rook, Pawn]), trade(Queen, Rook));
+        assert_eq!(gain(&[Queen, Pawn], &[Rook]), trade(Queen, Rook));
+        assert_eq!(gain(&[Queen], &[Rook, Pawn, Pawn]), material);
+        assert_eq!(gain(&[Queen, Pawn, Pawn], &[Rook]), material);
+        // Two pieces for a rook, and two for a queen.
+        assert_eq!(gain(&[Knight, Bishop], &[Rook]), material);
+        assert_eq!(gain(&[Queen], &[Knight, Bishop]), material);
+        assert_eq!(tally(&[Rook], &[Bishop]).amount(), 2);
+
+        let promoted = |won: &[Role], ours: &[Role], theirs: &[Role]| Tally {
+            promoted: ours.to_vec(),
+            promoted_against: theirs.to_vec(),
+            ..tally(won, &[])
+        };
+        assert_eq!(promoted(&[], &[Queen], &[]).gain(), Some(Gain::Promotion));
+        assert_eq!(
+            promoted(&[Pawn], &[Queen], &[]).gain(),
+            Some(Gain::Promotion)
+        );
+        assert_eq!(promoted(&[], &[Queen], &[Queen]).amount(), 0);
+        assert_eq!(promoted(&[Queen], &[], &[Knight]).amount(), 7);
+        assert_eq!(promoted(&[Queen], &[], &[Knight]).gain(), material);
+    }
+
+    #[test]
+    fn the_tactic_that_wins_the_most_comes_first() {
+        let knight = placed(Role::Knight, "d5");
+        let rook = placed(Role::Rook, "a8");
+        let queen = placed(Role::Queen, "d8");
+        let tactic = |motif, targets: &[Placed]| Tactic {
+            motif,
+            by: placed(Role::Bishop, "b2"),
+            targets: targets.to_vec(),
+            is_new: true,
+        };
+        let named = |won: &[Placed], lost: &[Placed], tactics: &[Tactic]| {
+            let tally = Tally {
+                won: won.to_vec(),
+                lost: lost.to_vec(),
+                ..Tally::default()
+            };
+            let win = tally.win(tactics.to_vec(), |square| square).unwrap();
+            let motifs = win.tactics.iter().map(|tactic| tactic.motif);
+            (motifs.collect::<Vec<_>>(), win.gain)
+        };
+        let piece = |role, square: Option<&str>| Gain::Piece {
+            role,
+            square: square.map(|square| square.parse().unwrap()),
+        };
+        let fork = tactic(Motif::Fork, &[rook, knight]);
+        let hanging = tactic(Motif::HangingPiece, &[knight]);
+        let skewer = tactic(Motif::Skewer, &[queen, rook]);
+        let threat = tactic(Motif::MateThreat, &[placed(Role::King, "g8")]);
+        let pin = tactic(Motif::Pin, &[knight, placed(Role::King, "g8")]);
+        // What is taken at once comes before what wins more, and that before what wins less.
+        assert_eq!(
+            named(&[knight, rook], &[], &[pin.clone(), fork, hanging.clone()]),
+            (
+                vec![Motif::HangingPiece, Motif::Fork, Motif::Pin],
+                piece(Role::Knight, None)
+            )
+        );
+        // The queen gets away, and nothing else is aimed at what falls.
+        assert_eq!(
+            named(&[rook], &[], &[skewer, pin.clone()]),
+            (vec![Motif::Skewer], piece(Role::Rook, None))
+        );
+        // A threat to mate wins what falls elsewhere.
+        assert_eq!(
+            named(&[rook], &[], &[threat]),
+            (vec![Motif::MateThreat], piece(Role::Rook, Some("a8")))
+        );
+        // The knight was taken by a rook that was lost for it, and a queen fell. It was not left hanging.
+        let traded = named(&[queen, knight], &[rook], &[hanging.clone(), pin.clone()]);
+        assert_eq!(traded, (vec![Motif::Pin], Gain::Material));
+        // It is not among what fell.
+        assert_eq!(
+            named(&[rook], &[], &[hanging]),
+            (vec![], piece(Role::Rook, Some("a8")))
+        );
+    }
+
+    #[test]
+    fn a_mate_belongs_to_one_side() {
+        assert_eq!(mates(Eval::Mate(3), true), Some(3));
+        assert_eq!(mates(Eval::Mate(3), false), None);
+        assert_eq!(mates(Eval::Mate(-2), false), Some(2));
+        assert_eq!(mates(Eval::Mate(-2), true), None);
+        // The game is over.
+        assert_eq!(mates(Eval::Mate(0), true), None);
+        assert_eq!(mates(Eval::Cp(900), true), None);
+    }
+
+    #[test]
+    fn outcomes_have_the_names_that_are_stored() {
+        let names = [Outcome::Found, Outcome::Missed, Outcome::Allowed].map(Outcome::as_str);
+        assert_eq!(names, ["found", "missed", "allowed"]);
+    }
+
+    // Verifies: FR-REV-21
+    #[test]
+    fn a_quiet_threat_to_mate_counts_if_the_engine_mates() {
+        // The queen goes to h6 and mates on g7.
+        let white = "r5k1/5p1p/8/8/8/2B5/3Q1PPP/6K1 w - - 0 1";
+        let line = "d2h6 a8a1 c3a1 f7f6 a1f6";
+        let threat = |outcome| vec![(Motif::MateThreat, outcome)];
+        let after = (Eval::Cp(300), "a8a5 c3a5");
+        let missed = insight(white, "1. h3", (Eval::Mate(3), line), after);
+        assert_eq!(outcomes(&missed), threat(Outcome::Missed));
+        assert_eq!(said(&missed), &Explanation::MissesMate { moves: 3 });
+        let black = "r5k1/5p1p/8/8/8/2B5/3Q1PPP/6K1 b - - 0 1";
+        let before = (Eval::Cp(300), "f7f6 c3f6");
+        let allowed = insight(black, "1... h5", before, (Eval::Mate(2), "d2h6 a8e8 h6g7"));
+        assert_eq!(outcomes(&allowed), threat(Outcome::Allowed));
+        // Without a forced mate, and nothing won, the threat comes to nothing.
+        let quiet = "d2h6 f7f6 h6d2";
+        let nothing = insight(white, "1. h3", (Eval::Cp(900), quiet), after);
+        assert_eq!(outcomes(&nothing), []);
+    }
+
+    // Verifies: FR-REV-21
+    #[test]
+    fn to_take_back_is_no_tactic_unless_it_wins_more() {
+        let quiet = "d1d5 e8e7";
+        let even = (Eval::Cp(0), quiet);
+        // The knight has taken a bishop on d5, and nothing covers it there.
+        let bishop = "4k3/8/5n2/3B4/8/8/6PP/3Q2K1 b - - 0 1";
+        let back = insight(bishop, "1... Nxd5 2. Qxd5", even, even);
+        assert_eq!(outcomes(&back), []);
+        let pawn = "4k3/8/5n2/3P4/8/8/6PP/3Q2K1 b - - 0 1";
+        let wins = insight(pawn, "1... Nxd5 2. Qxd5", even, even);
+        assert_eq!(outcomes(&wins), [(Motif::HangingPiece, Outcome::Found)]);
+        // It takes back and forks the king and the rook.
+        let fork = "r5k1/8/5n2/3B4/8/8/6PP/3Q2K1 b - - 0 1";
+        let forks = insight(fork, "1... Nxd5 2. Qxd5+", even, even);
+        assert_eq!(outcomes(&forks), [(Motif::Fork, Outcome::Found)]);
+    }
+
+    // Verifies: FR-REV-07
+    #[test]
+    fn a_piece_is_the_reason_only_if_the_move_cost_enough() {
+        let fen = "4k3/8/8/r7/8/8/6PP/R5K1 w - - 0 1";
+        let misses = |now: i32| {
+            let best = (Eval::Cp(100), "a1a5 e8e7");
+            let after = (Eval::Cp(now), "a5b5 g1f2");
+            matches!(
+                said(&insight(fen, "1. h3", best, after)),
+                Explanation::Misses { .. }
+            )
+        };
+        // 0.35 for each of the five pawns that a rook is worth.
+        assert!(misses(-75));
+        assert!(!misses(-74));
+    }
+
+    // Verifies: FR-REV-07
+    #[test]
+    fn what_happens_comes_before_what_could_have() {
+        // A pawn on either side of the board.
+        let fen = "1r2k3/8/8/p7/8/8/1P4PP/R5K1 w - - 0 1";
+        let best = (Eval::Cp(200), "a1a5 e8e7");
+        let both = insight(fen, "1. h3", best, (Eval::Cp(0), "b8b2 g1h1"));
+        let Explanation::Allows { reply, gain, .. } = said(&both) else {
+            panic!("{both:?}");
+        };
+        assert_eq!((reply.as_str(), gain), ("b8b2", &Gain::Pawns(1)));
     }
 
     // Verifies: FR-REV-07
@@ -1003,6 +1231,9 @@ mod tests {
         assert_eq!(lately(5, &took), 0);
         // Here the two captures have nothing to do with each other.
         took[0] = (Square::F6, 3);
+        assert_eq!(lately(5, &took), 1);
+        // The knight only went to c3, and was taken there.
+        took[0] = (Square::C3, 0);
         assert_eq!(lately(5, &took), 1);
         assert_eq!(lately(0, &[]), 0);
     }

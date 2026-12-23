@@ -153,13 +153,13 @@ it.each<[Explanation, Partial<Situation>, string, string | null]>([
 	[
 		tactic('allows', 'hangingPiece', ['bg4', 'ng4']),
 		{ answer: 'Bxg4' },
-		'Leaves the knight on g4 without protection, so that it can be taken with Bxg4.',
+		'Leaves the knight on g4 without enough protection, so that it can be taken with Bxg4.',
 		'Loses the knight'
 	],
 	[
 		tactic('misses', 'hangingPiece', ['be5', 'ne5']),
 		{ best: 'Bxe5' },
-		'Misses that the knight on e5 has no protection and can be taken with Bxe5.',
+		'Misses that the knight on e5 has too little protection and can be taken with Bxe5.',
 		'Could have won the knight'
 	],
 	[
@@ -247,6 +247,6 @@ it('has a name for every trade that is told', () => {
 it('has moves that a screen reader can say', () => {
 	const explanation = tactic('allows', 'hangingPiece', ['bg4', 'ng4']);
 	expect(explain(explanation, { ...HERE, answer: 'Bxg4+' }, sanToSpeech)).toBe(
-		'Leaves the knight on g4 without protection, so that it can be taken with bishop takes g4, check.'
+		'Leaves the knight on g4 without enough protection, so that it can be taken with bishop takes g4, check.'
 	);
 });

@@ -22,6 +22,7 @@ export interface Situation {
 	after: number;
 }
 
+// Tracked in #122: the names of pieces and of what is won are parts of a sentence, which other languages can't use.
 const the = ({ role }: Pick<PlacedDto, 'role'>) => m.explain_piece({ role });
 const theOn = (piece: PlacedDto) => m.explain_piece_on(piece);
 

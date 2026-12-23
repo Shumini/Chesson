@@ -66,6 +66,8 @@ now on, and those slices read them.
 
 - Why a quiet move is weak (king safety, pawn structure): not asked for. The review says how far the chance to win fell.
 - Themes of puzzles from the player's own mistakes: slice 9 ([#95](https://github.com/Shumini/Chesson/issues/95)).
+- Sentences that can be translated: they are put together from parts, which works in English only. Before the first
+  translation ([#122](https://github.com/Shumini/Chesson/issues/122)).
 - Practising the critical moments again: UF-03, step 5, with the puzzles.
 
 ## Plan
@@ -75,5 +77,5 @@ now on, and those slices read them.
 - `store`: the table `motifs`. `review`: works both out when a game is saved or opened.
 - `apps/desktop`: the explanation goes to the page as data. `apps/ui`: the sentences.
 
-The explanations themselves are not stored. They follow from the stored lines in less than a millisecond for a game, and
+The explanations themselves are not stored. They follow from the stored lines in a millisecond or two for a game, and
 a better sentence then reaches old reviews too.

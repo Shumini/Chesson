@@ -61,8 +61,8 @@ named only if the move cost at least 0.35 for each pawn that it is worth.
 
 The win also has to last. When the whole line is over, gifts included, and both sides have gone on taking where the last
 move took something for as long as it pays off, its side must still be ahead of where the line began. If it isn't,
-nothing was won. If less than two thirds is left, the win is called "material". Of several pawns, only those that are
-left count.
+nothing was won. If less than two thirds is left, the win is called "material", unless it is won back. Of several pawns,
+only those that are left count.
 
 ## The explanation
 

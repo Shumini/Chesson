@@ -491,9 +491,6 @@ fn is_pinned(
     side: Color,
     occupied: Bitboard,
 ) -> bool {
-    if from == king || attacks::aligned(king, from, to) {
-        return false;
-    }
     let open = occupied.without(from);
     let lines = board.by_color(side.other()) & board.sliders() & open.without(to);
     lines.into_iter().any(|line| {
@@ -734,6 +731,11 @@ mod tests {
         // A check from the rook keeps the pawn from taking the knight.
         let checked = found("1r1qk3/1p6/8/4N3/8/8/8/4RK2 w - - 0 1", "Nc6+");
         assert_eq!(checked[0], "fork n:c6 -> q:d8 r:b8");
+        // The black king covers the queen's square, so the white one couldn't take back.
+        let kings = found("2q5/3Q4/8/7K/8/5k2/8/8 w - - 0 1", "Qg4+");
+        assert_eq!(kings, NOTHING);
+        let rooks = found("8/1k6/8/r7/8/8/1B1K4/r7 w - - 0 1", "Bc3");
+        assert_eq!(rooks, ["fork b:c3 -> r:a1 r:a5"]);
         // The rook attacked both of them before.
         let old = found("6k1/8/8/8/n2R3n/8/8/6K1 w - - 0 1", "Re4");
         assert_eq!(old, NOTHING);
@@ -755,6 +757,24 @@ mod tests {
         // It was pinned before.
         let old = found("4k3/8/2n5/1B6/8/8/8/4K3 w - - 0 1", "Kd1");
         assert_eq!(old, NOTHING);
+        // The rook could take the one that holds it.
+        let even = found("8/8/8/8/4K3/8/3R4/kr6 w - - 0 1", "Rd1");
+        assert_eq!(even, NOTHING);
+        // Rooks again, with a knight before the one behind.
+        let knight = found("8/8/8/6r1/1k1K4/6n1/4R3/8 w - - 0 1", "Rg2");
+        assert_eq!(knight, NOTHING);
+        // The bishop is pinned itself, so it doesn't attack the queen.
+        let bishop = "1k2r3/8/1q6/8/3n4/8/5P2/2B1K3 w - - 0 1";
+        assert_eq!(found(bishop, "Be3"), NOTHING);
+        let covered = found("4b3/kq6/6K1/8/8/5R2/8/5R2 w - - 0 1", "Rf7");
+        assert_eq!(covered, ["pin r:f7 -> q:b7 k:a7"]);
+        // The queen attacked the knight before, but not with the king behind it.
+        let aims = found("1K6/8/3n1Q2/8/1k6/8/8/8 w - - 0 1", "Qe7+");
+        assert_eq!(aims, ["pin q:e7 -> n:d6 k:b4"]);
+        // The queen that is taken stood in the same line, but she was not White's.
+        let theirs = found("8/8/8/3k4/3b4/8/K7/R2q4 w - - 0 1", "Rxd1");
+        let expected = ["hanging_piece r:d1 -> q:d1", "pin r:d1 -> b:d4 k:d5"];
+        assert_eq!(theirs, expected);
         // The queen can take the rook, but is lost all the same.
         let lost = found("4k3/8/8/4q3/8/8/3P4/1K5R w - - 0 1", "Re1");
         assert_eq!(lost, ["pin r:e1 -> q:e5 k:e8"]);
@@ -774,9 +794,57 @@ mod tests {
         // Castling and a piece that clears the line make new ones.
         assert!(is_new("3k4/3n4/8/8/8/8/8/R3K3 w Q - 0 1", "O-O-O"));
         assert!(is_new("3k4/3n4/8/8/3N4/8/8/3RK3 w - - 0 1", "Nb3"));
-        // Without the bishop on b3 it could.
+        // The king stood between the rook and the knight.
+        assert!(is_new("8/8/8/8/k3K1nR/8/8/8 w - - 0 1", "Kf3"));
+        // The king leaves the bishop on b3, which the one on f7 could take.
+        let left = found("5R2/5b2/8/8/K7/1B6/8/5k2 w - - 0 1", "Ka5");
+        assert_eq!(left, ["pin r:f8 -> b:f7 k:f1"]);
+        // The king leaves the rook on b4, which the queen could take.
+        let rook = found("8/k7/8/qK6/1R6/8/8/R7 w - - 0 1", "Kc6");
+        let expected = ["pin r:a1 -> q:a5 k:a7", "mate_threat r:a1 -> k:a7"];
+        assert_eq!(rook, expected);
+        // The king opens the way to the knight on c4.
+        let knight = found("8/8/8/4b1k1/2N1K1q1/6Q1/8/8 w - - 0 1", "Kxe5");
+        let expected = ["hanging_piece k:e5 -> b:e5", "pin q:g3 -> q:g4 k:g5"];
+        assert_eq!(knight, expected);
+        // Each is said once, and a fork of the same piece is something else.
+        let once = found("8/8/8/1RK1n1k1/8/8/8/8 w - - 0 1", "Kd6");
+        let expected = ["pin r:b5 -> n:e5 k:g5", "discovered_attack r:b5 -> n:e5"];
+        assert_eq!(once, expected);
+        let fork = found("8/8/R7/K7/b1b5/8/k7/8 w - - 0 1", "Kb4");
+        let expected = [
+            "fork k:b4 -> b:a4 b:c4",
+            "pin r:a6 -> b:a4 k:a2",
+            "discovered_attack r:a6 -> b:a4",
+        ];
+        assert_eq!(fork, expected);
+        // Without the bishop on b3, the pawn could take the knight.
         let nothing = found("6k1/5p2/7p/8/3B1N2/8/8/6K1 w - - 0 1", "Ng6");
         assert_eq!(nothing, NOTHING);
+    }
+
+    // Verifies: FR-REV-21
+    #[test]
+    fn a_pin_that_the_move_does_not_use_does_not_count() {
+        // The queen holds nothing of her own side.
+        let own = found("8/8/1kr2q2/8/8/1N6/8/1K6 w - - 0 1", "Nd4");
+        assert_eq!(own, NOTHING);
+        // Nor does the rook hold its own king, or the bishop a knight in a file.
+        let king = found("8/R7/2R5/8/8/2K5/8/2k5 w - - 0 1", "Ra3");
+        assert_eq!(king, NOTHING);
+        let file = found("3k4/8/3n4/1K1B4/8/8/8/8 w - - 0 1", "Kc5");
+        assert_eq!(file, NOTHING);
+        // The rook on b8 can take the queen that aims at it.
+        let queen = found("1r2k3/8/8/8/8/8/Q6K/8 w - - 0 1", "Qa8");
+        assert_eq!(queen, NOTHING);
+        // The rook on c3 can still go along the file, and take there.
+        let along = found("8/8/8/2R5/1K6/2r5/2k5/8 w - - 0 1", "Rc4");
+        assert_eq!(along, NOTHING);
+        // The bishops would have taken the same pieces before.
+        let knight = found("8/8/8/1Q1N3K/2b5/3k4/8/8 w - - 0 1", "Kg5");
+        assert_eq!(knight, NOTHING);
+        let bishop = found("6k1/1K4b1/8/8/8/8/1B6/6Q1 w - - 0 1", "Qg4");
+        assert_eq!(bishop, NOTHING);
     }
 
     // Verifies: FR-REV-21
@@ -797,6 +865,15 @@ mod tests {
         assert_eq!(pawn, ["skewer b:d4 -> k:f6 p:g7"]);
         // The rook gets away.
         assert_eq!(found(king, "Bb2+ Kd6 Kd2 Rh2+ Kc3"), NOTHING);
+        // The rook aimed at both knights before.
+        let old = "8/8/5K2/7k/3R4/8/3n4/3n4 w - - 0 1";
+        assert_eq!(found(old, "Ke7 Nf3 Rxd1"), NOTHING);
+        // The rook that was attacked is what falls in the end, and not the pawn behind it.
+        let front = "8/8/6P1/8/8/6r1/1R6/K6k w - - 0 1";
+        assert_eq!(found(front, "Rg2 Rxg6 Rxg6"), NOTHING);
+        // It is the other side that takes.
+        let theirs = "8/2P5/8/4k3/5b2/5K2/8/8 w - - 0 1";
+        assert_eq!(found(theirs, "Ke2 Kd4 Kf1 Bxc7"), NOTHING);
     }
 
     // Verifies: FR-REV-21
@@ -814,6 +891,11 @@ mod tests {
         assert_eq!(found(bishops, "Ng5 Qc3 Kh2"), NOTHING);
         let taken = found(bishops, "Ng5 Qg7 Bxb7");
         assert_eq!(taken, ["discovered_attack b:g2 -> b:b7"]);
+        // A king who leaves opens the line of the other side, or none at all.
+        let theirs = found("8/8/3r4/8/3K4/8/8/3k4 w - - 0 1", "Ke3");
+        assert_eq!(theirs, NOTHING);
+        let none = found("R7/8/2K5/8/8/5k2/8/8 w - - 0 1", "Kc5");
+        assert_eq!(none, NOTHING);
         // It has moved, so it is not what the move attacked.
         assert_eq!(found(bishops, "Ng5 Ba8 Bxa8"), NOTHING);
     }
@@ -831,6 +913,9 @@ mod tests {
         // The king can't protect it, because the rook would take him.
         let king = found("8/4k3/3n4/8/8/8/3Q4/3RK3 w - - 0 1", "Qxd6+");
         assert_eq!(king, ["hanging_piece q:d6 -> n:d6"]);
+        // Here he can.
+        let covered = found("8/1K6/8/8/3k4/4r3/5B2/8 w - - 0 1", "Bxe3+");
+        assert_eq!(covered, NOTHING);
     }
 
     // Verifies: FR-REV-21
@@ -842,6 +927,8 @@ mod tests {
         assert_eq!(new, NOTHING, "the king has no way out before either");
         let bishop = found("r5k1/5p1p/8/8/8/2B5/3Q1PPP/6K1 w - - 0 1", "Qh6");
         assert_eq!(bishop, ["mate_threat q:h6 -> k:g8"]);
+        let stalemate = found("5Q2/8/8/8/8/8/7k/5K2 w - - 0 1", "Qf3");
+        assert_eq!(stalemate, NOTHING);
         let threat = "6k1/5ppp/8/8/8/8/5PPP/3RR1K1 b - - 0 1";
         // There are two ways to mate, and each of them counts.
         for mv in ["d1d8", "e1e8"] {
@@ -929,12 +1016,19 @@ mod tests {
         );
         let taken = ["b5b4", "c3b5", "b4b3", "b5c7"];
         assert_eq!(until_a_gift(attacked, &taken, false).unwrap(), taken);
+        // The king attacks the pawn, so it is lost anyway.
+        let pawn = "8/8/8/8/k2p4/3K4/8/8 w - - 0 1";
+        let line = ["d3c4", "d4d3"];
+        assert_eq!(until_a_gift(pawn, &line, false).unwrap(), line);
         // There is a check to answer, and the first move is what the line is about.
         let check = "4k3/7p/8/8/7b/8/3N4/4K1R1 w - - 0 1";
         assert_eq!(
             until_a_gift(check, &["g1g3", "h4g3"], true).unwrap().len(),
             2
         );
+        let later = "8/P1K5/8/8/8/1b3k2/8/8 w - - 0 1";
+        let line = ["a7a8b", "b3d5"];
+        assert_eq!(until_a_gift(later, &line, false).unwrap(), line);
         let first = "4k3/2p5/8/1N6/8/8/8/4K3 w - - 0 1";
         assert_eq!(
             until_a_gift(first, &["b5d6", "c7d6"], true).unwrap().len(),

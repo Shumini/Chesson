@@ -215,6 +215,9 @@ mod tests {
         assert_eq!(in_the_end(&["c4f7"]), -2);
         assert_eq!(in_the_end(&["c4f7", "e8f7"]), -2);
         assert_eq!(in_the_end(&["c4f7", "e8e7"]), 1);
+        // The pawn could take the knight, but nobody has begun to take.
+        let quiet = "4k3/8/p7/8/8/2N5/8/4K3 w - - 0 1";
+        assert_eq!(material_won_in_the_end(quiet, &["c3b5"]).unwrap(), 0);
     }
 
     #[test]
