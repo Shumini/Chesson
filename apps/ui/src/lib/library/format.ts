@@ -1,6 +1,11 @@
 /** How the games list writes the values of a game. */
 
-import type { GameSortDto as GameSort, SideDto as Side, SpeedDto as Speed } from '#lib/bindings.ts';
+import type {
+	GameSortDto as GameSort,
+	OutcomeDto as Outcome,
+	SideDto as Side,
+	SpeedDto as Speed
+} from '#lib/bindings.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 
@@ -23,21 +28,17 @@ export const RESULTS: Record<string, string> = {
 export const winnerOf = (result: string): Side | null =>
 	result === '1-0' ? 'white' : result === '0-1' ? 'black' : null;
 
-export type Outcome = 'won' | 'lost' | 'drawn';
-
+/** How a game ended for the player. */
 export const OUTCOMES: Record<Outcome, string> = {
 	won: m.games_won(),
-	lost: m.games_lost(),
-	drawn: m.games_drawn()
+	drawn: m.games_drawn(),
+	lost: m.games_lost()
 };
 
-/** How the game ended for the player on this side. `null` if it has no result, or neither side is the player. */
-export function outcomeFor(side: Side | null, result: string): Outcome | null {
-	if (side === null || !(result in RESULTS)) return null;
-	const winner = winnerOf(result);
-	if (winner === null) return 'drawn';
-	return winner === side ? 'won' : 'lost';
-}
+const whole = new Intl.NumberFormat(getLocale());
+
+/** `1,240` */
+export const formatCount = (count: number): string => whole.format(count);
 
 /** What the list can be sorted by. */
 export const SORTS: Record<GameSort, string> = {
@@ -49,13 +50,25 @@ export const SORTS: Record<GameSort, string> = {
 };
 
 /** What comes first in each order, for the two ways round. */
-export const ORDERS: Record<GameSort, { ascending: string; descending: string }> = {
+const ORDERS: Record<GameSort, { ascending: string; descending: string }> = {
 	date: { ascending: m.games_oldest_first(), descending: m.games_newest_first() },
 	white: { ascending: m.games_a_to_z(), descending: m.games_z_to_a() },
 	black: { ascending: m.games_a_to_z(), descending: m.games_z_to_a() },
-	result: { ascending: m.games_black_wins_first(), descending: m.games_draws_first() },
+	result: { ascending: m.games_wins_first(), descending: m.games_losses_first() },
 	speed: { ascending: m.games_fastest_first(), descending: m.games_slowest_first() }
 };
+
+/** Results in a library without a game of the player, where nobody won or lost for them. */
+const RESULTS_OF_OTHERS = {
+	ascending: m.games_white_wins_first(),
+	descending: m.games_black_wins_first()
+};
+
+/** What comes first in the list, such as "Newest first". `anyMine` tells whether a game in the library is the player's. */
+export function formatOrder(sort: GameSort, ascending: boolean, anyMine: boolean): string {
+	const order = sort === 'result' && !anyMine ? RESULTS_OF_OTHERS : ORDERS[sort];
+	return ascending ? order.ascending : order.descending;
+}
 
 const SOURCES: Record<string, string> = {
 	pgn: 'PGN',

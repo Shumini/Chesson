@@ -26,7 +26,10 @@ use thiserror::Error;
 
 pub use accounts::Account;
 pub use analyses::{ANALYSIS, AnalysisKey, StoredGame};
-pub use games::{GamePage, GameQuery, GameSort, GameSummary, Side};
+pub use games::{
+    GameCounts, GamePage, GameQuery, GameSort, GameSummary, Outcome, OutcomeCounts, PACES, Side,
+    SpeedCount, TimeCounts,
+};
 use identity::Identity;
 pub use identity::plain_name;
 pub use jobs::SavedJob;
@@ -150,7 +153,7 @@ impl Store {
     /// Every connection is set up here.
     fn init(mut conn: Connection, path: Option<&Path>, steps: &[&str]) -> Result<Self, StoreError> {
         conn.busy_timeout(BUSY_TIMEOUT)?;
-        games::add_fold(&conn)?;
+        games::add_functions(&conn)?;
         // First, so that a file that isn't ours is refused before anything in it changes.
         migrate::migrate(&mut conn, path, steps)?;
         use_wal(&conn)?;

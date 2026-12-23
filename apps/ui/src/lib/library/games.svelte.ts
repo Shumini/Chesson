@@ -4,6 +4,7 @@ import { untrack } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 import {
 	commands,
+	type GameCountsDto as GameCounts,
 	type GameDto_Serialize as Game,
 	type GamePageDto_Serialize as GamePage,
 	type GameQueryDto_Serialize as GameQuery,
@@ -16,15 +17,22 @@ export type Filters = Omit<GameQuery, 'offset' | 'limit'>;
 
 const PAGE_SIZE = 100;
 
-const UNFILTERED: Filters = { player: '', speed: null, result: null, sort: 'date', ascending: false };
+const UNFILTERED: Filters = {
+	player: '',
+	speed: null,
+	pace: null,
+	outcome: null,
+	sort: 'date',
+	ascending: false
+};
 
 export class GameList {
 	/** What is listed, and in which order. */
 	filters = $state.raw(UNFILTERED);
 	/** How many games match. `null` until the first answer. */
 	total = $state<number | null>(null);
-	/** The library holds no games at all. */
-	empty = $state(false);
+	/** How many games each choice of a filter leaves. `null` until the first answer. */
+	counts = $state.raw<GameCounts | null>(null);
 	/** Why the games could not be read. */
 	error = $state<string | null>(null);
 
@@ -57,8 +65,15 @@ export class GameList {
 		return this.empty || this.total === null;
 	}
 
-	get #filtered(): boolean {
-		return this.filters.player.trim() !== '' || this.filters.speed !== null || this.filters.result !== null;
+	/** The library holds no games at all. */
+	get empty(): boolean {
+		return this.counts?.library === 0;
+	}
+
+	/** Some games may be left out. */
+	get filtered(): boolean {
+		const { player, speed, pace, outcome } = this.filters;
+		return player.trim() !== '' || [speed, pace, outcome].some((filter) => filter !== null);
 	}
 
 	/** The game in this row, or `undefined` while it is being read. */
@@ -94,8 +109,8 @@ export class GameList {
 	}
 
 	clearFilters(): void {
-		const { player, speed, result } = UNFILTERED;
-		this.change({ player, speed, result });
+		const { player, speed, pace, outcome } = UNFILTERED;
+		this.change({ player, speed, pace, outcome });
 	}
 
 	/** Reads the games in view again, such as after an import. They stay on screen meanwhile. */
@@ -112,7 +127,7 @@ export class GameList {
 		for (let page = this.#missing(); page !== null; page = this.#missing()) {
 			const revision = this.#revision;
 			try {
-				const { total, games } = await this.#read({
+				const { total, games, counts } = await this.#read({
 					...this.filters,
 					offset: page * PAGE_SIZE,
 					limit: PAGE_SIZE
@@ -123,7 +138,7 @@ export class GameList {
 				this.#pages.set(page, games);
 				this.#fresh.add(page);
 				this.total = total;
-				this.empty = total === 0 && !this.#filtered;
+				this.counts = counts;
 				this.error = null;
 			} catch (e) {
 				if (revision !== this.#revision) continue;

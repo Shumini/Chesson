@@ -12,6 +12,7 @@
 	import { GameList } from '#lib/library/games.svelte.ts';
 	import GamesScreen from '#lib/library/GamesScreen.svelte';
 	import { animationsSettled } from './helpers.ts';
+	import { mockLibrary } from './mock-library.ts';
 
 	interface Args {
 		width: number;
@@ -42,35 +43,29 @@
 			playedOn: id % 9 === 8 ? null : new Date(Date.UTC(2026, 11, 20 - id)).toISOString().slice(0, 10),
 			moves: 12 + (id % 60),
 			mySide: id % 4 === 0 ? 'white' : id % 4 === 3 ? 'black' : null,
+			outcome: id % 4 === 0 ? 'won' : null,
 			excluded: id === 2
 		};
 	}
 
-	/** A library of this many games. A player filter matches nothing. */
-	const library =
-		(total: number) =>
-		async ({ player, ascending, offset, limit }: GameQuery): Promise<GamePage> => {
-			if (player !== '') return { total: 0, games: [] };
-			const length = Math.max(0, Math.min(limit, total - offset));
-			const row = (i: number) => (ascending ? total - 1 - offset - i : offset + i);
-			return { total, games: Array.from({ length }, (_, i) => game(row(i))) };
-		};
+	const library = (total: number) => mockLibrary(Array.from({ length: total }, (_, id) => game(id)));
 
 	/** One game for each way it can end for the player, one of other people, and one of each kind of time control. */
 	const endings: Game[] = (
 		[
-			['white', '1-0', 'bullet', '60'],
-			['black', '1-0', 'blitz', '180+2'],
-			['white', '1/2-1/2', 'rapid', '600'],
-			['black', '*', 'classical', '40/7200:3600'],
-			[null, '0-1', 'daily', '1/86400']
+			['white', '1-0', 'won', 'bullet', '60'],
+			['black', '1-0', 'lost', 'blitz', '180+2'],
+			['white', '1/2-1/2', 'drawn', 'rapid', '600'],
+			['black', '*', null, 'classical', '40/7200:3600'],
+			[null, '0-1', null, 'daily', '1/86400']
 		] as const
-	).map(([mySide, result, speed, timeControl], id) => ({
+	).map(([mySide, result, outcome, speed, timeControl], id) => ({
 		...game(0),
 		id,
 		source: ['chesscom', 'lichess', 'pgn'][id % 3]!,
 		mySide,
 		result,
+		outcome,
 		speed,
 		timeControl
 	}));
@@ -83,6 +78,36 @@
 
 	const kept = new GameList(library(300));
 	let away = $state(false);
+
+	/** Games of the player with both colours, and two of other people. */
+	const mixed = mockLibrary(
+		(
+			[
+				['white', '1-0', 'won', 'blitz', '180+2'],
+				['black', '1-0', 'lost', 'blitz', '180'],
+				['black', '0-1', 'won', 'rapid', '600+5'],
+				['white', '0-1', 'lost', 'blitz', '180+2'],
+				['white', '1/2-1/2', 'drawn', 'rapid', '600'],
+				['black', '0-1', 'won', 'blitz', '180+2'],
+				['white', '*', null, 'daily', '1/86400'],
+				[null, '1-0', null, 'classical', '40/7200:3600'],
+				[null, '1/2-1/2', null, 'classical', '1800+20']
+			] as const
+		).map(([mySide, result, outcome, speed, timeControl], id) => ({
+			...game(0),
+			id,
+			mySide,
+			result,
+			outcome,
+			speed,
+			timeControl
+		}))
+	);
+
+	/** A collection of other people's games. */
+	const others = mockLibrary(
+		Array.from({ length: 40 }, (_, id) => ({ ...game(id), mySide: null, outcome: null }))
+	);
 
 	const { Story } = defineMeta({
 		title: 'Library/Games',
@@ -135,17 +160,39 @@
 			expect((await loadedCards(canvasElement)).at(-1)).toHaveAttribute('aria-posinset', '50000')
 		);
 
-		// Another order starts at the top. The menu stays open, to turn the order round as well.
-		const sort = (by: string) => within(canvasElement).findByRole('button', { name: `Sort by: ${by}` });
-		await userEvent.click(await sort('Date Newest first'));
+		// Another order starts at the top.
+		const canvas = within(canvasElement);
+		await userEvent.click(canvas.getByRole('button', { name: 'Sort by: Date' }));
 		await userEvent.click(await screen.findByRole('menuitemradio', { name: 'White' }));
-		await expect(await sort('White A to Z')).toBeVisible();
+		await expect(await canvas.findByRole('button', { name: 'Sort by: White' })).toBeVisible();
 		await waitFor(() => expect(viewport.scrollTop).toBe(0));
-		await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Z to A' }));
-		await expect(await sort('White Z to A')).toBeVisible();
-		await userEvent.keyboard('{Escape}');
 		await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
 		await loadedCards(canvasElement);
+	}}
+/>
+
+<!-- Each order is in the menu once, and the arrow beside it turns it round. -->
+<!-- Verifies: FR-DB-01 -->
+<Story
+	name="Sort"
+	args={{ ...windows.small, read: mixed } as Args}
+	template={app}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		const first = async () => (await loadedCards(canvasElement))[0]!;
+		await expect(await first()).toHaveTextContent('Won');
+		await userEvent.click(canvas.getByRole('button', { name: 'Sort by: Date' }));
+		const options = (await screen.findAllByRole('menuitemradio')).map((option) => option.textContent.trim());
+		await expect(options).toEqual(['Date', 'White', 'Black', 'Result', 'Time control']);
+		await userEvent.keyboard('{Escape}');
+		await animationsSettled(document.body);
+		const arrow = (now: string) => canvas.getByRole('button', { name: `${now}. Turn the order round.` });
+		await userEvent.click(arrow('Newest first'));
+		await expect(arrow('Oldest first')).toHaveFocus();
+		await waitFor(async () => expect(await first()).not.toHaveTextContent('Won'));
+		await userEvent.keyboard('{Enter}');
+		await waitFor(async () => expect(await first()).toHaveTextContent('Won'));
+		await expect(arrow('Newest first')).toBeVisible();
 	}}
 />
 
@@ -153,7 +200,7 @@
 <!-- Verifies: FR-ACC-05 -->
 <Story
 	name="Results and time controls"
-	args={{ ...windows.small, read: async () => ({ total: endings.length, games: endings }) } as Args}
+	args={{ ...windows.small, read: mockLibrary(endings) } as Args}
 	template={app}
 	play={async ({ canvasElement }) => {
 		const cards = await loadedCards(canvasElement);
@@ -284,19 +331,147 @@
 	}}
 />
 
+<!-- Verifies: FR-DB-01, FR-ACC-05 -->
+<Story
+	name="Filter by your result"
+	args={{ ...windows.small, read: mixed } as Args}
+	template={app}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await loadedCards(canvasElement);
+		const results = canvas.getByRole('radiogroup', { name: 'Result' });
+		const choice = (name: string) => within(results).getByRole('radio', { name });
+		await expect(choice('All')).toBeChecked();
+		// Wins with White and with Black, and nothing else.
+		await userEvent.click(choice('Won'));
+		await expect(choice('Won')).toBeChecked();
+		await expect(await canvas.findByText('3 of 9 games')).toBeVisible();
+		const words = async () =>
+			(await loadedCards(canvasElement)).map(
+				(card) => within(card).queryByText(/^(Won|Lost|Drawn)$/)?.textContent
+			);
+		await expect(await words()).toEqual(['Won', 'Won', 'Won']);
+		// Another result takes the place of the first one. The arrow keys choose too.
+		await userEvent.keyboard('{ArrowRight}{ArrowRight}');
+		await expect(choice('Lost')).toHaveFocus();
+		await expect(choice('Lost')).toBeChecked();
+		await expect(await canvas.findByText('2 of 9 games')).toBeVisible();
+		await expect(await words()).toEqual(['Lost', 'Lost']);
+		await userEvent.click(canvas.getByRole('button', { name: 'Clear filters' }));
+		await expect(await canvas.findByText('9 games')).toBeVisible();
+		await expect(canvas.getByRole('heading', { name: 'Review' })).toHaveFocus();
+		await expect(choice('All')).toBeChecked();
+	}}
+/>
+
+<!-- A kind of time control, or one exact time in it with the seconds that each move adds. -->
 <!-- Verifies: FR-DB-01 -->
 <Story
 	name="Filter by time control"
-	args={{ ...windows.small, read: library(300) } as Args}
+	args={{ ...windows.small, read: mixed } as Args}
 	template={app}
 	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
 		await loadedCards(canvasElement);
-		await userEvent.click(within(canvasElement).getByRole('button', { name: /Time control/ }));
-		await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Rapid' }));
+		const choose = async (now: string, name: string) => {
+			await userEvent.click(canvas.getByRole('button', { name: `Time control: ${now}` }));
+			await userEvent.click(await screen.findByRole('menuitemradio', { name }));
+			await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+		};
+		await choose('Any time', 'Blitz 4');
+		await expect(await canvas.findByText('4 of 9 games')).toBeVisible();
+		await choose('Blitz', '3+2');
+		await expect(await canvas.findByText('3 of 9 games')).toBeVisible();
+		for (const card of await loadedCards(canvasElement)) await expect(card).toHaveTextContent('3+2');
+		// The same time without added seconds is another choice.
+		await choose('Blitz 3+2', '3+0');
+		await expect(await canvas.findByText('1 of 9 games')).toBeVisible();
+
+		// The menu tells how many games there are with the chosen result. Where there are none, there is nothing to press.
+		await userEvent.click(canvas.getByRole('radio', { name: 'Lost' }));
+		await expect(canvas.getByRole('radio', { name: 'Won' })).toBeDisabled();
+		await userEvent.click(canvas.getByRole('button', { name: 'Time control: Blitz 3+0' }));
+		const option = (name: string) => screen.findByRole('menuitemradio', { name });
+		await expect(await option('3+0')).toBeChecked();
+		await expect(await option('Blitz 2')).not.toHaveAttribute('aria-disabled', 'true');
+		await expect(await option('Rapid 0')).toHaveAttribute('aria-disabled', 'true');
+		await expect(await option('10+5')).toHaveAttribute('aria-disabled', 'true');
+		// The library has no bullet, and a time with stages has no choice of its own.
+		await expect(screen.queryByRole('menuitemradio', { name: /^Bullet/ })).toBeNull();
+		await expect(screen.getAllByRole('menuitemradio', { name: /\+/ })).toHaveLength(5);
+		await userEvent.click(await option('Any time 2'));
+		await expect(await canvas.findByText('2 of 9 games')).toBeVisible();
+		await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+
+		// Even where nothing is left, both filters can be lifted.
+		await userEvent.type(canvas.getByRole('searchbox', { name: 'Find a player' }), 'nobody');
+		await expect(await canvas.findByText('0 of 9 games')).toBeVisible();
+		await expect(canvas.getByRole('radio', { name: 'All' })).toBeEnabled();
+		await userEvent.click(canvas.getByRole('button', { name: 'Time control: Any time' }));
+		await expect(await option('Any time 0')).not.toHaveAttribute('aria-disabled', 'true');
 		await animationsSettled(document.body);
-		await expect(
-			await within(canvasElement).findByRole('button', { name: 'Time control: Rapid' })
-		).toBeVisible();
+	}}
+/>
+
+<!-- Everything that changes the list stands in the row of the heading. -->
+<Story
+	name="Wide window"
+	args={{ width: 1200, height: 640, read: mixed } as Args}
+	template={app}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await loadedCards(canvasElement);
+		const { top, bottom } = canvasElement.querySelector('header')!.getBoundingClientRect();
+		for (const control of [
+			canvas.getByRole('radiogroup', { name: 'Result' }),
+			...within(canvasElement.querySelector('header')!).getAllByRole('button'),
+			canvas.getByRole('searchbox')
+		]) {
+			const box = control.getBoundingClientRect();
+			const middle = (box.top + box.bottom) / 2;
+			await expect(Math.abs(middle - (top + bottom) / 2)).toBeLessThan(8);
+		}
+	}}
+/>
+
+<!-- Verifies: FR-DB-01 -->
+<Story
+	name="Filters on a phone"
+	args={{ ...windows.phone, read: mixed } as Args}
+	template={app}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await loadedCards(canvasElement);
+		await userEvent.click(canvas.getByRole('button', { name: 'Time control: Any time' }));
+		await userEvent.click(await screen.findByRole('menuitemradio', { name: '10+5' }));
+		await expect(await canvas.findByRole('button', { name: 'Time control: Rapid 10+5' })).toBeVisible();
+		await expect(await canvas.findByText('1 of 9 games')).toBeVisible();
+		const app = canvasElement.querySelector<HTMLElement>('.bg-background')!;
+		await expect(app.scrollWidth).toBe(app.clientWidth);
+		await animationsSettled(document.body);
+	}}
+/>
+
+<!-- Until Chesson knows which player the user is, nobody won or lost. The screen says what to do (FR-APP-06). -->
+<!-- Verifies: FR-APP-06, FR-IMP-10 -->
+<Story
+	name="Games of other people"
+	args={{ ...windows.small, read: others } as Args}
+	template={app}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await loadedCards(canvasElement);
+		await expect(canvas.queryByRole('radiogroup', { name: 'Result' })).toBeNull();
+		await expect(canvas.getByRole('link', { name: 'Tell Chesson your name' })).toHaveAttribute(
+			'href',
+			'/settings/profile'
+		);
+		await expect(canvas.getByRole('button', { name: 'Time control: Any time' })).toBeVisible();
+		// The order by result goes by the colours then, and says so.
+		await userEvent.click(canvas.getByRole('button', { name: 'Sort by: Date' }));
+		await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Result' }));
+		await expect(await canvas.findByRole('button', { name: /^White’s wins first/ })).toBeVisible();
+		await animationsSettled(document.body);
 	}}
 />
 
@@ -305,14 +480,16 @@
 	args={{ ...windows.small, read: library(300) } as Args}
 	template={app}
 	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
 		await loadedCards(canvasElement);
-		const player = within(canvasElement).getByRole('searchbox', { name: 'Player' });
+		const player = canvas.getByRole('searchbox', { name: 'Find a player' });
 		await userEvent.type(player, 'nobody');
-		await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Clear filters' }));
+		await expect(await canvas.findByText('No games match these filters.')).toBeVisible();
+		await userEvent.click(canvas.getByRole('button', { name: 'Clear filters' }));
 		await loadedCards(canvasElement);
 		await expect(player).toHaveValue('');
 		await userEvent.type(player, 'nobody');
-		await expect(await within(canvasElement).findByText('No games match these filters.')).toBeVisible();
+		await expect(await canvas.findByText('0 of 300 games')).toBeVisible();
 	}}
 />
 

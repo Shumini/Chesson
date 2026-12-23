@@ -7,7 +7,7 @@
 	import { DEFAULT_PALETTE, DEFAULT_PIECE_SET, pieceImage } from '#lib/board/theme.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { OUTCOMES, RESULTS, formatDate, outcomeFor } from './format.ts';
+	import { OUTCOMES, RESULTS, formatDate } from './format.ts';
 	import type { Game } from './games.svelte.ts';
 
 	interface Props {
@@ -43,7 +43,7 @@
 		</div>
 		<ul class="flex flex-col gap-2">
 			{#each games as game (game.id)}
-				{@const outcome = outcomeFor(game.mySide, game.result)}
+				{@const { outcome } = game}
 				{@const players = m.games_players({ white: nameOf(game.white), black: nameOf(game.black) })}
 				{@const side = game.mySide === 'black' ? 'b' : 'w'}
 				<li>

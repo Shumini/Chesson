@@ -429,6 +429,18 @@ export type FiltersDto_Serialize = {
 	to: string | null,
 };
 
+/**  How many games each filter leaves. */
+export type GameCountsDto = {
+	/**  Every game in the library, without any filter. */
+	library: number,
+	/**  Whether any game in the library is one of the person using the app. */
+	anyMine: boolean,
+	/**  With the other filters as they are. */
+	outcomes: OutcomeCountsDto,
+	/**  With the other filters as they are. */
+	times: TimeCountsDto,
+};
+
 export type GameDto = GameDto_Serialize | GameDto_Deserialize;
 
 export type GameDto_Deserialize = {
@@ -445,6 +457,8 @@ export type GameDto_Deserialize = {
 	moves: number,
 	/**  The side the person using the app played, if they marked one of the names as theirs. */
 	mySide?: SideDto | null,
+	/**  How it ended for them, if it has a result and is their game. */
+	outcome?: OutcomeDto | null,
 	/**  Statistics leave the game out. */
 	excluded: boolean,
 };
@@ -463,6 +477,8 @@ export type GameDto_Serialize = {
 	moves: number,
 	/**  The side the person using the app played, if they marked one of the names as theirs. */
 	mySide: SideDto | null,
+	/**  How it ended for them, if it has a result and is their game. */
+	outcome: OutcomeDto | null,
 	/**  Statistics leave the game out. */
 	excluded: boolean,
 };
@@ -476,12 +492,14 @@ export type GamePageDto_Deserialize = {
 	/**  How many games match, in and outside this window. */
 	total: number,
 	games: GameDto_Deserialize[],
+	counts: GameCountsDto,
 };
 
 export type GamePageDto_Serialize = {
 	/**  How many games match, in and outside this window. */
 	total: number,
 	games: GameDto_Serialize[],
+	counts: GameCountsDto,
 };
 
 export type GameQueryDto = GameQueryDto_Serialize | GameQueryDto_Deserialize;
@@ -489,7 +507,10 @@ export type GameQueryDto = GameQueryDto_Serialize | GameQueryDto_Deserialize;
 export type GameQueryDto_Deserialize = {
 	player: string,
 	speed?: SpeedDto | null,
-	result?: string | null,
+	/**  Only games with exactly this time, as a PGN `TimeControl` tag such as `180+2`. */
+	pace?: string | null,
+	/**  Leaves out the games of other people. */
+	outcome?: OutcomeDto | null,
 	sort: GameSortDto,
 	ascending: boolean,
 	offset: number,
@@ -500,7 +521,10 @@ export type GameQueryDto_Deserialize = {
 export type GameQueryDto_Serialize = {
 	player: string,
 	speed: SpeedDto | null,
-	result: string | null,
+	/**  Only games with exactly this time, as a PGN `TimeControl` tag such as `180+2`. */
+	pace: string | null,
+	/**  Leaves out the games of other people. */
+	outcome: OutcomeDto | null,
 	sort: GameSortDto,
 	ascending: boolean,
 	offset: number,
@@ -691,6 +715,23 @@ export type OrderDto = {
 	isThreat: boolean,
 };
 
+export type OutcomeCountsDto = {
+	/**  Also those of other people and those without a result. */
+	all: number,
+	won: number,
+	drawn: number,
+	lost: number,
+};
+
+/**  How a game ended for the person using the app. */
+export type OutcomeDto = "won" | "drawn" | "lost";
+
+export type PaceCountDto = {
+	/**  As a PGN `TimeControl` tag: `180`, `180+2` or `1/86400`. */
+	pace: string,
+	games: number,
+};
+
 export type PgnGameDto = {
 	white: string,
 	black: string,
@@ -768,6 +809,13 @@ export type ScoreDto =
 export type SideDto = "white" | "black";
 
 export type SiteDto = "chesscom" | "lichess";
+
+export type SpeedCountDto = {
+	speed: SpeedDto,
+	games: number,
+	/**  The times that the library has most of in this kind, shortest first. */
+	paces: PaceCountDto[],
+};
 
 export type SpeedDto = "bullet" | "blitz" | "rapid" | "classical" | "daily";
 
@@ -958,6 +1006,13 @@ export type SyncSoFarDto_Serialize = {
 	of: number | null,
 	/**  When the site is asked again, in milliseconds of Unix time, while the sync waits for that. */
 	waitingUntil: number | null,
+};
+
+export type TimeCountsDto = {
+	/**  Also those whose time control is not known. */
+	all: number,
+	/**  The kinds that the library has, fastest first. */
+	speeds: SpeedCountDto[],
 };
 
 /**  How it is going with the player's personal token for Lichess. The page never gets the token itself. */

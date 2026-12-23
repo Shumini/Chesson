@@ -30,13 +30,19 @@
 		playedOn: '2026-12-20',
 		moves: 34,
 		mySide: 'white',
+		outcome: 'won',
 		excluded: false,
 		...more
 	});
 	const games = [
 		game(1, {}),
-		game(2, { mySide: 'black', white: 'van der Berg, Willem-Alexander Johannes', playedOn: null }),
-		game(3, { mySide: null, result: '1/2-1/2' })
+		game(2, {
+			mySide: 'black',
+			outcome: 'lost',
+			white: 'van der Berg, Willem-Alexander Johannes',
+			playedOn: null
+		}),
+		game(3, { mySide: null, outcome: null, result: '1/2-1/2' })
 	];
 
 	const onopen = fn();

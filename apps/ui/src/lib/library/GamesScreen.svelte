@@ -7,18 +7,19 @@
 	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import SearchIcon from '@lucide/svelte/icons/search';
-	import type { ImportStateDto_Serialize as ImportState, SpeedDto as Speed } from '#lib/bindings.ts';
+	import type { ImportStateDto_Serialize as ImportState } from '#lib/bindings.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import * as InputGroup from '#lib/components/ui/input-group/index.ts';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
 	import EmptyScreen from '#lib/shell/EmptyScreen.svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ORDERS, RESULTS, SORTS, SPEEDS } from './format.ts';
+	import { SORTS, formatOrder } from './format.ts';
 	import type { Game, GameList, GameSort } from './games.svelte.ts';
 	import GameCards from './GameCards.svelte';
+	import OutcomeFilter from './OutcomeFilter.svelte';
 	import { games } from './report.ts';
-	import SpeedIcon from './SpeedIcon.svelte';
+	import TimeFilter from './TimeFilter.svelte';
 
 	interface Props {
 		list: GameList;
@@ -35,6 +36,14 @@
 	let { list, importState, onimport, onanalyse, onexclude, ondelete }: Props = $props();
 
 	$effect(() => list.show(0, 0));
+
+	let heading = $state<HTMLElement>();
+
+	function clearFilters() {
+		list.clearFilters();
+		// The button goes away, so the focus needs another place.
+		heading?.focus();
+	}
 
 	const progress = $derived.by(() => {
 		if (importState.kind !== 'importing') return null;
@@ -53,77 +62,42 @@
 	{/if}
 {/snippet}
 
-{#snippet filter(
-	name: string,
-	all: string,
-	options: Record<string, string>,
-	value: string | null,
-	change: (value: string | null) => void
-)}
-	<DropdownMenu.Root>
-		<DropdownMenu.Trigger>
-			{#snippet child({ props })}
-				<Button size="lg" variant="outline" {...props}>
-					<span class="sr-only">{m.common_name_of_setting({ name })}</span>
-					<!-- Results such as `1–0` read from left to right in every language. -->
-					<span dir="auto">{value === null ? all : options[value]}</span>
-					<ChevronDownIcon data-icon="inline-end" />
-				</Button>
-			{/snippet}
-		</DropdownMenu.Trigger>
-		<DropdownMenu.Content align="end">
-			<DropdownMenu.RadioGroup
-				bind:value={() => value ?? '', (chosen) => change(chosen === '' ? null : chosen)}
-			>
-				<DropdownMenu.RadioItem value="">{all}</DropdownMenu.RadioItem>
-				{#each Object.entries(options) as [option, label] (option)}
-					<DropdownMenu.RadioItem value={option}>
-						{#if option in SPEEDS}<SpeedIcon speed={option as Speed} />{/if}
-						<span dir="auto">{label}</span>
-					</DropdownMenu.RadioItem>
-				{/each}
-			</DropdownMenu.RadioGroup>
-		</DropdownMenu.Content>
-	</DropdownMenu.Root>
-{/snippet}
-
 {#snippet order()}
 	{@const { sort, ascending } = list.filters}
 	{@const Arrow = ascending ? ArrowUpIcon : ArrowDownIcon}
-	<DropdownMenu.Root>
-		<DropdownMenu.Trigger>
-			{#snippet child({ props })}
-				<Button size="lg" variant="outline" {...props}>
-					<span class="sr-only">{m.common_name_of_setting({ name: m.games_sort() })}</span>
-					{SORTS[sort]}
-					<span class="sr-only">{ORDERS[sort][ascending ? 'ascending' : 'descending']}</span>
-					<Arrow data-icon="inline-end" />
-				</Button>
-			{/snippet}
-		</DropdownMenu.Trigger>
-		<DropdownMenu.Content align="end" class="w-auto">
-			<DropdownMenu.RadioGroup
-				aria-label={m.games_sort()}
-				bind:value={() => sort, (chosen) => list.sortBy(chosen as GameSort)}
-			>
-				{#each Object.entries(SORTS) as [option, label] (option)}
-					<DropdownMenu.RadioItem value={option}>{label}</DropdownMenu.RadioItem>
-				{/each}
-			</DropdownMenu.RadioGroup>
-			<DropdownMenu.Separator />
-			<DropdownMenu.RadioGroup
-				aria-label={m.games_order()}
-				bind:value={() => String(ascending), (chosen) => list.change({ ascending: chosen === 'true' })}
-			>
-				<DropdownMenu.RadioItem value={String(sort !== 'date')}>
-					{ORDERS[sort][sort === 'date' ? 'descending' : 'ascending']}
-				</DropdownMenu.RadioItem>
-				<DropdownMenu.RadioItem value={String(sort === 'date')}>
-					{ORDERS[sort][sort === 'date' ? 'ascending' : 'descending']}
-				</DropdownMenu.RadioItem>
-			</DropdownMenu.RadioGroup>
-		</DropdownMenu.Content>
-	</DropdownMenu.Root>
+	{@const now = formatOrder(sort, ascending, list.counts?.anyMine !== false)}
+	<div class="flex items-center gap-1 pointer-coarse:gap-2">
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger>
+				{#snippet child({ props })}
+					<Button size="lg" variant="outline" {...props}>
+						<span class="sr-only">{m.common_name_of_setting({ name: m.games_sort() })}</span>
+						{SORTS[sort]}
+						<ChevronDownIcon data-icon="inline-end" />
+					</Button>
+				{/snippet}
+			</DropdownMenu.Trigger>
+			<DropdownMenu.Content align="end" class="w-auto">
+				<DropdownMenu.RadioGroup
+					aria-label={m.games_sort()}
+					bind:value={() => sort, (chosen) => list.sortBy(chosen as GameSort)}
+				>
+					{#each Object.entries(SORTS) as [option, label] (option)}
+						<DropdownMenu.RadioItem value={option} closeOnSelect>{label}</DropdownMenu.RadioItem>
+					{/each}
+				</DropdownMenu.RadioGroup>
+			</DropdownMenu.Content>
+		</DropdownMenu.Root>
+		<Button
+			size="icon-lg"
+			variant="outline"
+			title={now}
+			aria-label={m.games_turn_round({ order: now })}
+			onclick={() => list.change({ ascending: !ascending })}
+		>
+			<Arrow />
+		</Button>
+	</div>
 {/snippet}
 
 {#if list.error !== null}
@@ -137,34 +111,63 @@
 {:else}
 	<!-- With large text in a small window the filters take most of it, so the screen scrolls as well. -->
 	<main class="@container flex size-full flex-col gap-4 overflow-y-auto pt-6 compact:gap-3">
-		<header class="flex flex-col gap-4 px-4 compact:gap-3 @xl:px-6">
-			<div class="flex flex-wrap items-center justify-between gap-2">
-				<div>
-					<h1 class="text-2xl font-bold">{m.screen_review()}</h1>
+		<!-- The heading, and beside it or under it one row with everything that changes the list. -->
+		<header class="flex flex-wrap items-center gap-2 px-4 @xl:px-6">
+			<div class="w-full @6xl:w-auto @6xl:flex-1">
+				<h1 class="text-2xl font-bold outline-none" tabindex="-1" bind:this={heading}>
+					{m.screen_review()}
+				</h1>
+				<!-- As tall without the button, so that nothing moves when a filter is chosen. -->
+				<div class="flex min-h-7 flex-wrap items-center gap-x-3 pointer-coarse:min-h-12">
+					<!-- Both numbers are of the last answer, so they fit together while the next one is read. -->
 					<p class="text-sm text-muted-foreground tabular-nums" role="status">
-						{list.total === null ? m.games_loading() : games(list.total)}
+						{#if list.total === null || list.counts === null}
+							{m.games_loading()}
+						{:else if list.total < list.counts.library}
+							{m.games_of_library({ count: list.total, library: list.counts.library })}
+						{:else}
+							{games(list.total)}
+						{/if}
 					</p>
+					{#if list.filtered && list.total !== 0}
+						<Button variant="link" class="min-h-7 px-0" onclick={clearFilters}>
+							{m.games_clear_filters()}
+						</Button>
+					{/if}
 				</div>
-				{@render importButton()}
 			</div>
-			<div class="flex flex-wrap items-center gap-2">
-				<InputGroup.Root class="h-10 min-w-32 flex-1 @xl:max-w-xs">
-					<InputGroup.Input
-						type="search"
-						placeholder={m.games_player()}
-						aria-label={m.games_player()}
-						bind:value={() => list.filters.player, (player: string) => list.change({ player })}
-					/>
-					<InputGroup.Addon><SearchIcon aria-hidden="true" /></InputGroup.Addon>
-				</InputGroup.Root>
-				{@render filter(m.games_speed(), m.games_all_speeds(), SPEEDS, list.filters.speed, (speed) =>
-					list.change({ speed: speed as Speed | null })
-				)}
-				{@render filter(m.games_result(), m.games_all_results(), RESULTS, list.filters.result, (result) =>
-					list.change({ result })
-				)}
-				<div class="ms-auto">{@render order()}</div>
-			</div>
+			{#if list.counts?.anyMine === false}
+				<!-- Nobody won or lost for the player until Chesson knows which player they are. -->
+				<p class="w-full text-sm @6xl:w-auto">
+					{m.games_nobody_is_you()}
+					<Button variant="link" class="min-h-7 px-0" href="/settings/profile">
+						{m.games_say_who_you_are()}
+					</Button>
+				</p>
+			{:else}
+				<OutcomeFilter
+					value={list.filters.outcome}
+					counts={list.counts?.outcomes ?? null}
+					onchange={(outcome) => list.change({ outcome })}
+				/>
+			{/if}
+			<TimeFilter
+				speed={list.filters.speed}
+				pace={list.filters.pace}
+				counts={list.counts?.times ?? null}
+				onchange={(speed, pace) => list.change({ speed, pace })}
+			/>
+			<InputGroup.Root class="h-10 w-search flex-auto @6xl:flex-none">
+				<InputGroup.Input
+					type="search"
+					placeholder={m.games_player()}
+					aria-label={m.games_player()}
+					bind:value={() => list.filters.player, (player: string) => list.change({ player })}
+				/>
+				<InputGroup.Addon><SearchIcon aria-hidden="true" /></InputGroup.Addon>
+			</InputGroup.Root>
+			{@render order()}
+			{@render importButton()}
 		</header>
 		{#if list.total === null}
 			<div class="grid gap-4 px-4 @xl:px-6" aria-hidden="true">
@@ -175,7 +178,7 @@
 		{:else if list.total === 0}
 			<div class="flex flex-1 flex-col items-center justify-center gap-4 text-center">
 				<p class="text-muted-foreground">{m.games_none_match()}</p>
-				<Button variant="outline" onclick={() => list.clearFilters()}>{m.games_clear_filters()}</Button>
+				<Button variant="outline" onclick={clearFilters}>{m.games_clear_filters()}</Button>
 			</div>
 		{:else}
 			<GameCards {list} {onanalyse} {onexclude} {ondelete} />

@@ -35,7 +35,7 @@ pub use position::{
 pub use setup::{Castling, Draft, DraftCheck, PositionProblem, check_draft, position_problems};
 /// Re-export of the underlying rules engine for crates that need full access.
 pub use shakmaty;
-pub use speed::Speed;
+pub use speed::{Pace, Speed};
 pub use study::Study;
 pub use suggest::suggest_moves;
 pub use time_spent::time_spent;
