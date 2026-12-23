@@ -2,9 +2,11 @@
  * Adapters between the legal moves the Rust core reports and what chessground expects.
  * Nothing here decides legality: it only reshapes Rust's answer.
  */
+import type { Config } from '@lichess-org/chessground/config';
 import type { Dests, Key } from '@lichess-org/chessground/types';
 import type { MoveDto_Serialize as MoveDto } from '#lib/bindings.ts';
 import { isSquare, type Color, type Square } from '#lib/chess/fen.ts';
+import type { MoveMethod } from './look.svelte.ts';
 
 /** The part of a Rust `MoveDto` the board needs. */
 export type LegalMove = Pick<MoveDto, 'from' | 'to' | 'promotion'>;
@@ -20,6 +22,14 @@ export type CgColor = 'white' | 'black';
 
 export function toCgColor(color: Color): CgColor {
 	return color === 'w' ? 'white' : 'black';
+}
+
+/**
+ * What a mouse or a finger can do on the board for the player's way to move pieces (FR-APP-09). A move from the
+ * keyboard is forced past this.
+ */
+export function inputOf(method: MoveMethod): Pick<Config, 'draggable' | 'selectable'> {
+	return { draggable: { enabled: method !== 'click' }, selectable: { enabled: method !== 'drag' } };
 }
 
 /** Group Rust's legal moves into chessground's `movable.dests` map (origin square to target squares). */

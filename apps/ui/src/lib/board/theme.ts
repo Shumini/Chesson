@@ -28,23 +28,46 @@ export const BOARD_THEME_NAMES: Record<BoardTheme, string> = {
 	contrast: m.board_theme_contrast()
 };
 
+export const PIECE_SET_NAMES: Record<PieceSet, string> = {
+	'chesson-regular': m.board_pieces_chesson_regular(),
+	cburnett: m.board_pieces_cburnett()
+};
+
 export const PALETTE_NAMES: Record<PiecePalette, string> = {
 	'ivory-walnut': m.board_palette_ivory_walnut(),
 	'pearl-graphite': m.board_palette_pearl_graphite(),
 	'cream-burgundy': m.board_palette_cream_burgundy()
 };
 
-/** How arrows look: the engine's, where the strongest move has the widest one, and the player's own. */
+/** The look of an arrow or a circle: CSS colours, and the opacity of all of it. */
+export interface Brush {
+	color: string;
+	edge: string;
+	opacity: string;
+}
+
+/** The engine's arrows. All have one shape: the best move has a colour of its own, and so has a threat. */
 export const BRUSHES = {
-	best: { color: 'var(--board-arrow)', opacity: 0.8, width: 0.13 },
-	other: { color: 'var(--board-arrow)', opacity: 0.4, width: 0.085 },
-	threat: { color: 'var(--board-arrow-threat)', opacity: 0.8, width: 0.13 },
-	otherThreat: { color: 'var(--board-arrow-threat)', opacity: 0.4, width: 0.085 }
-};
-const PLAYER_BRUSH = { opacity: 0.8, width: 0.13 };
+	best: {
+		color: 'var(--board-arrow-best)',
+		edge: 'var(--board-arrow-best-edge)',
+		opacity: 'var(--board-arrow-opacity)'
+	},
+	threat: {
+		color: 'var(--board-arrow-threat)',
+		edge: 'var(--board-arrow-threat-edge)',
+		opacity: 'var(--board-arrow-opacity)'
+	},
+	other: {
+		color: 'var(--board-arrow-other)',
+		edge: 'var(--board-arrow-other-edge)',
+		opacity: 'var(--board-arrow-other-opacity)'
+	}
+} satisfies Record<string, Brush>;
+const PLAYER_BRUSH = { edge: 'var(--board-arrow-edge)', opacity: 'var(--board-arrow-opacity)' };
 
 /** The look of an arrow with this brush. The player's have the colours that chessground gives them. */
-export function brushOf(name: string): { color: string; opacity: number; width: number } {
+export function brushOf(name: string): Brush {
 	if (Object.hasOwn(BRUSHES, name)) return BRUSHES[name as keyof typeof BRUSHES];
 	const { green, ...others } = defaults().drawable.brushes;
 	return { ...PLAYER_BRUSH, color: (others[name] ?? green).color };

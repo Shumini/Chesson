@@ -8,7 +8,8 @@
 	import ChartLineIcon from '@lucide/svelte/icons/chart-line';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import EyeOffIcon from '@lucide/svelte/icons/eye-off';
-	import { DEFAULT_PALETTE, DEFAULT_PIECE_SET, pieceImage } from '#lib/board/theme.ts';
+	import { boardLook } from '#lib/board/look.svelte.ts';
+	import { pieceImage } from '#lib/board/theme.ts';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
@@ -16,8 +17,11 @@
 		RESULTS,
 		SPEEDS,
 		formatDate,
+		formatPlayer,
+		formatPlayers,
 		formatSource,
 		formatTimeControl,
+		isSavedAnalysis,
 		outcomeFor,
 		winnerOf
 	} from './format.ts';
@@ -35,11 +39,10 @@
 
 	let { game, menuOpen, onopen, onmenu }: Props = $props();
 
+	const look = $derived(boardLook.current);
 	const outcome = $derived(outcomeFor(game.mySide, game.result));
 	const time = $derived(game.timeControl ? formatTimeControl(game.timeControl) : '');
-	/** An analysis that the player saved. It has no review. */
-	const isAnalysis = $derived(game.source === 'analysis');
-	const players = $derived(m.games_players({ white: game.white, black: game.black }));
+	const players = $derived(formatPlayers(game));
 	/** Shows on hover: the names in full, and what the pictures mean. */
 	const details = $derived(
 		[players, game.opening, game.speed && SPEEDS[game.speed], game.excluded && m.games_excluded()]
@@ -56,7 +59,7 @@
 	<div class="flex min-w-0 items-center gap-2">
 		<!-- On a square of the other colour each king stands out, in every theme. -->
 		<img
-			src={pieceImage(DEFAULT_PIECE_SET, DEFAULT_PALETTE, side === 'white' ? 'w' : 'b', 'k')}
+			src={pieceImage(look.pieceSet, look.palette, side === 'white' ? 'w' : 'b', 'k')}
 			alt={side === 'white' ? m.games_white() : m.games_black()}
 			class={[
 				'size-6 shrink-0 rounded-sm @3xl:size-7 compact:size-6',
@@ -73,7 +76,7 @@
 				(me || (game.mySide === null && winnerOf(game.result) === side)) && 'font-semibold'
 			]}
 		>
-			{me ? m.common_you() : name === '?' ? m.games_unknown_player() : name}
+			{me ? m.common_you() : formatPlayer(name)}
 		</span>
 		{#if elo !== null}
 			<span class="shrink-0 text-sm text-muted-foreground tabular-nums">{elo}</span>
@@ -103,12 +106,14 @@
 	<button
 		type="button"
 		class="absolute inset-0 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring"
-		aria-label={isAnalysis ? m.games_open_analysis({ game: players }) : m.games_open({ game: players })}
+		aria-label={isSavedAnalysis(game)
+			? m.games_open_analysis({ game: players })
+			: m.games_open({ game: players })}
 		onclick={onopen}
 	></button>
 
 	<div
-		class="hidden h-12 w-16 flex-col items-center justify-center rounded-md bg-card text-card-foreground shadow-1 @xs:flex @3xl:h-16 @3xl:gap-1 compact:h-12 compact:gap-0"
+		class="hidden h-12 w-16 flex-col items-center justify-center rounded-md bg-card text-card-foreground @xs:flex @3xl:h-16 @3xl:gap-1 compact:h-12 compact:gap-0"
 	>
 		{#if game.speed}
 			<SpeedIcon speed={game.speed} class="size-5 @3xl:size-6 compact:size-5" />
@@ -124,11 +129,15 @@
 	</div>
 
 	<div class="col-start-2 flex min-w-0 flex-col gap-1 compact:gap-0">
-		{@render player('white')}
-		{@render player('black')}
-		{#if game.opening}
-			<!-- Where there is no room for it, it shows on hover. -->
-			<span class="hidden truncate text-sm text-muted-foreground @3xl:block">{game.opening}</span>
+		{#if isSavedAnalysis(game)}
+			<span class="truncate font-semibold">{players}</span>
+		{:else}
+			{@render player('white')}
+			{@render player('black')}
+			{#if game.opening}
+				<!-- Where there is no room for it, it shows on hover. -->
+				<span class="hidden truncate text-sm text-muted-foreground @3xl:block">{game.opening}</span>
+			{/if}
 		{/if}
 	</div>
 
@@ -175,7 +184,7 @@
 				class={[buttonVariants({ variant: 'outline' }), 'pointer-events-none text-foreground']}
 			>
 				<ChartLineIcon data-icon="inline-start" />
-				{isAnalysis ? m.review_analyze() : m.games_open_short()}
+				{isSavedAnalysis(game) ? m.review_analyze() : m.games_open_short()}
 			</span>
 			<Button
 				variant="ghost"
@@ -196,7 +205,7 @@
 	[data-slot='game-card'] {
 		background: var(--outcome);
 		box-shadow:
-			inset 0 -3px 0 var(--outcome-lip),
+			inset 0 -4px 0 var(--outcome-lip),
 			var(--elevation-1);
 		transition:
 			translate var(--duration-fast) var(--ease-out),
@@ -207,7 +216,7 @@
 		[data-slot='game-card']:hover {
 			translate: 0 -1px;
 			box-shadow:
-				inset 0 -3px 0 var(--outcome-lip),
+				inset 0 -4px 0 var(--outcome-lip),
 				var(--elevation-2);
 		}
 	}
@@ -215,6 +224,6 @@
 	/* Pressed like a button: it sinks, and the lip gets as much thinner. */
 	[data-slot='game-card']:has(> button:active) {
 		translate: 0 var(--press-depth);
-		box-shadow: inset 0 -1px 0 var(--outcome-lip);
+		box-shadow: inset 0 -2px 0 var(--outcome-lip);
 	}
 </style>

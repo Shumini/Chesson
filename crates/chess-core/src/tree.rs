@@ -15,7 +15,7 @@ use crate::{
 const LINE_WIDTH: usize = 80;
 
 /// A place in a tree: a move, or [`MoveId::START`]. It stays the same for as long as the move is there.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct MoveId(pub u32);
 
 impl MoveId {
@@ -252,6 +252,18 @@ impl GameTree {
         Ok(line)
     }
 
+    /// The move that these moves in UCI notation lead to from the start, as [`Self::line_to`] gives them. It ends where
+    /// the tree doesn't have the next one.
+    pub fn follow(&self, line: &[String]) -> MoveId {
+        line.iter()
+            .try_fold(MoveId::START, |at, uci| {
+                let children = self.get(at).map_err(|_| at)?.children.iter().copied();
+                let mut found = children.filter(|&id| self.get(id).is_ok_and(|mv| mv.uci == *uci));
+                found.next().ok_or(at)
+            })
+            .unwrap_or_else(|last| last)
+    }
+
     /// The start position and the moves of the main line.
     pub fn main_line(&self) -> Vec<MoveId> {
         let mut line = vec![MoveId::START];
@@ -322,6 +334,16 @@ impl GameTree {
         // Goes through the same door as a comment from a file, so that it comes back from one unchanged.
         about.add_comment(text);
         Ok(())
+    }
+
+    /// Whether the game itself says its result, and [`Self::result`] doesn't follow from how the main line ends.
+    pub fn says_result(&self) -> bool {
+        self.result.is_some()
+    }
+
+    /// Forgets what the game says about its result. PGN always has one, also where it only follows from the moves.
+    pub fn forget_result(&mut self) {
+        self.result = None;
     }
 
     /// Judges a move by one of PGN's numeric codes, such as 4 for `??`, in the place of the judgement it had.
@@ -912,6 +934,33 @@ mod tests {
         let loaded = GameTree::from_pgn("1. e4 e5 (1... c5 2. -- -- 3. Nf3) 2. Nc3 *").unwrap();
         assert_eq!(sans(&loaded.tree), ["e4", "e5", "Nc3", "c5"]);
         assert!(loaded.has_cut_lines);
+    }
+
+    // Verifies: FR-APP-11
+    #[test]
+    fn a_place_is_found_again_by_the_moves_to_it() {
+        let tree = GameTree::from_pgn(ANNOTATED).unwrap().tree;
+        for (id, _) in tree.moves() {
+            assert_eq!(tree.follow(&tree.line_to(id).unwrap()), id);
+        }
+
+        // A line that the tree has only the beginning of ends there.
+        let line = ["e2e4", "c7c5", "a2a3", "d7d6"].map(str::to_owned);
+        let c5 = tree.follow(&line[..2]);
+        assert_eq!(tree.get(c5).unwrap().san, "c5");
+        assert_eq!(tree.follow(&line), c5);
+    }
+
+    // Verifies: FR-APP-11
+    #[test]
+    fn a_result_can_be_forgotten() {
+        let mut tree = GameTree::from_pgn("[Result \"1-0\"]\n\n1. e4")
+            .unwrap()
+            .tree;
+        assert!(tree.says_result());
+        tree.forget_result();
+        assert!(!tree.says_result());
+        assert_eq!(tree.result(), "*");
     }
 
     #[test]

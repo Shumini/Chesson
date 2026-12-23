@@ -289,11 +289,15 @@ impl GameReview {
     }
 
     /// The moves that decided the game, the largest swing first (FR-REV-06): Mistakes, Blunders, and the first mate in
-    /// sight that each player missed. At most five.
-    pub fn moments(&self) -> Vec<Moment> {
+    /// sight that each player missed. At most five. `game` is the one that was reviewed.
+    pub fn moments(&self, game: &ParsedGame) -> Vec<Moment> {
         let mut has_missed_mate = BothSides::<bool>::default();
         let mut moments = Vec::new();
-        for (ply, pair) in (1_u32..).zip(self.positions.windows(2)) {
+        let moves = game.moves.iter().zip(self.positions.windows(2));
+        for (ply, (mv, pair)) in (1_u32..).zip(moves) {
+            let Some(played) = &pair[1].played else {
+                continue;
+            };
             let is_white = ply.is_multiple_of(2) != self.is_white_first;
             let win = |position: &ReviewedPosition| {
                 if is_white {
@@ -314,11 +318,15 @@ impl GameReview {
             } else {
                 &mut has_missed_mate.black
             };
+            // Where the engine would have played the same, a later look only changed its mind.
+            let is_best = played.best == mv.uci;
             let misses_mate = !*has_missed
+                && !is_best
                 && mates(&pair[0]).is_some_and(|n| n <= VISIBLE_MATE)
                 && mates(&pair[1]).is_none();
             *has_missed |= misses_mate;
-            if loss >= Thresholds::CURRENT.inaccuracy || misses_mate {
+            let is_bad = matches!(played.label, Label::Mistake | Label::Blunder);
+            if is_bad || misses_mate {
                 moments.push(Moment {
                     ply,
                     loss,
@@ -508,7 +516,7 @@ mod tests {
         ];
         let all: Vec<Found> = scores.iter().map(|&cp| found(&[(cp, "a1a1")])).collect();
         let review = review(&game, &all).unwrap();
-        let moments = review.moments();
+        let moments = review.moments(&game);
         let mut swings: Vec<(u32, f64)> = (1..)
             .zip(review.positions.windows(2))
             .map(|(ply, pair)| {
@@ -550,8 +558,28 @@ mod tests {
             mate(1),
         ];
         let review = review(&game, &all).unwrap();
-        let moments = review.moments();
+        let moments = review.moments(&game);
         assert_eq!(moments.len(), 1);
         assert_eq!((moments[0].ply, moments[0].is_missed_win), (1, true));
+    }
+
+    // Verifies: FR-REV-06
+    #[test]
+    fn a_move_that_the_engine_would_have_played_is_no_moment() {
+        let game = game("1. a3 a6 2. b3 *");
+        let line = |score, first: &str| Line {
+            score,
+            moves: vec![first.to_owned()],
+        };
+        // A second look at the position found less, once a mate and once five pawns.
+        let all = [
+            Found::from_lines(vec![line(Eval::Mate(3), "a2a3")]).unwrap(),
+            found(&[(500, "b7b6")]),
+            found(&[(500, "b2b3")]),
+            found(&[(0, "a1a1")]),
+        ];
+        let review = review(&game, &all).unwrap();
+        assert_eq!(labels(&review), [Label::Best, Label::Best, Label::Best]);
+        assert_eq!(review.moments(&game), []);
     }
 }

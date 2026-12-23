@@ -48,6 +48,8 @@ export const LINES: Analysis['lines'] = [
 
 export interface Mock {
 	study?: Study;
+	/** The move and the side from which the player looked at it last. */
+	left?: { at?: number; fromBlack?: boolean };
 	/** What the engine says to every order. */
 	news?: Partial<Analysis>;
 	/** The engine has nothing to look for. */
@@ -73,6 +75,7 @@ export const asked = fn<(command: string, args: unknown) => void>();
 
 export function mockAnalysis(mock: Mock = {}): () => void {
 	const {
+		left,
 		news,
 		nothingToFind = false,
 		change,
@@ -104,7 +107,7 @@ export function mockAnalysis(mock: Mock = {}): () => void {
 				return true;
 			}
 			case 'study':
-				return study;
+				return { study, at: 0, fromBlack: false, ...left };
 			case 'save_study':
 				return { ...study, revision: (revision += 1), isSaved: true };
 			case 'study_pgn':

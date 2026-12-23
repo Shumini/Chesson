@@ -135,6 +135,7 @@ impl Store {
             .prepare_cached(&format!("SELECT count(*) FROM games WHERE {filter}"))?
             .query_row(params_from_iter(&values), |row| row.get(0))?;
 
+        let mine = self.my_names_set()?;
         let direction = if query.ascending { "ASC" } else { "DESC" };
         let order = match query.sort {
             GameSort::Date => {
@@ -149,9 +150,11 @@ impl Store {
             ),
             GameSort::Opening => format!("opening {direction} NULLS LAST"),
             GameSort::Accuracy => {
-                let is_me = |name| {
-                    format!("EXISTS (SELECT 1 FROM my_names WHERE plain = plain_name({name}))")
-                };
+                let names = vec!["?"; mine.plain().count()].join(", ");
+                for _side in ["white", "black"] {
+                    values.extend(mine.plain().map(|name| name as &dyn ToSql));
+                }
+                let is_me = |side| format!("plain_name({side}) IN ({names})");
                 format!(
                     "CASE WHEN {} THEN white_accuracy WHEN {} THEN black_accuracy
                      ELSE (white_accuracy + black_accuracy) / 2 END {direction} NULLS LAST",
@@ -161,7 +164,6 @@ impl Store {
             }
         };
         values.extend([&query.limit as &dyn ToSql, &query.offset]);
-        let mine = self.my_names_set()?;
         let mut rows = self.conn.prepare_cached(&format!(
             "SELECT {COLUMNS} WHERE {filter} ORDER BY {order}, games.id DESC LIMIT ? OFFSET ?"
         ))?;

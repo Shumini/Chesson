@@ -13,8 +13,8 @@
 	import type { DrawShape } from '@lichess-org/chessground/draw';
 	import { onMount, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
-	import { shortcutOf } from '#lib/actions/catalogue.ts';
 	import { offerActions } from '#lib/actions/registry.svelte.ts';
+	import { shortcuts } from '#lib/actions/shortcuts.svelte.ts';
 	import { changeAnalysis } from '#lib/analyze/actions.ts';
 	import type { Step } from '#lib/analyze/analyze.svelte.ts';
 	import { Announcer } from '#lib/analyze/announcer.svelte.ts';
@@ -258,7 +258,7 @@
 			{:else}
 				<p dir="ltr" class="font-semibold tabular-nums"><San text={numbered(board.moves, current)} /></p>
 				<p class="text-muted-foreground">{m.review_side_line()}</p>
-				<Button class="ms-auto" aria-keyshortcuts={shortcutOf('back-to-game')} onclick={backToGame}>
+				<Button class="ms-auto" aria-keyshortcuts={shortcuts.aria('back-to-game')} onclick={backToGame}>
 					<Undo2Icon data-icon="inline-start" class="rtl:-scale-x-100" />
 					{m.review_back()}
 				</Button>
@@ -293,7 +293,7 @@
 				aria-pressed={false}
 				aria-label={m.engine_threat()}
 				title={m.engine_threat()}
-				aria-keyshortcuts={shortcutOf('show-threat')}
+				aria-keyshortcuts={shortcuts.aria('show-threat')}
 				onclick={showThreat}
 			>
 				<SwordsIcon />
@@ -320,7 +320,7 @@
 						bind:this={heading}
 						tabindex="-1"
 						dir="auto"
-						class="text-base font-semibold wrap-break-word outline-none"
+						class="text-base font-bold wrap-break-word outline-none"
 					>
 						{title}
 					</h1>
@@ -400,7 +400,7 @@
 						class="flex-1 px-0"
 						aria-label={m.review_next_mistake()}
 						title={m.review_next_mistake()}
-						aria-keyshortcuts={shortcutOf('next-mistake')}
+						aria-keyshortcuts={shortcuts.aria('next-mistake')}
 						disabled={review.nextMistake === null}
 						onclick={nextMistake}
 					>
@@ -414,7 +414,7 @@
 					size="icon"
 					aria-label={m.analysis_flip()}
 					title={m.analysis_flip()}
-					aria-keyshortcuts={shortcutOf('flip-board')}
+					aria-keyshortcuts={shortcuts.aria('flip-board')}
 					onclick={flip}
 				>
 					<FlipVerticalIcon />

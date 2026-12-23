@@ -17,6 +17,10 @@ It covers the artwork drawn for Chesson, wherever it is stored:
 
 Copyright 2026 the Chesson authors.
 
+The sounds of the beta, `apps/ui/src/lib/sounds/*.wav`, are under
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (SPDX `CC0-1.0`) instead, as FR-UI-08 asks: anyone may
+use them for anything. `design/sounds/make_sounds.py` computes them, without recordings.
+
 CC BY-SA 4.0 is one-way compatible with GPLv3 (see the
 [Creative Commons compatibility list](https://creativecommons.org/share-your-work/licensing-considerations/compatible-licenses/)),
 so the art can ship inside the GPL-3.0-or-later app, and anyone can reuse it with attribution under the same terms.

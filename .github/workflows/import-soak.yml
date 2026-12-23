@@ -1,13 +1,19 @@
-# Import tests that take too long for every pull request: docs/specs/game-library.md.
+# Tests of the library that take too long for every pull request: docs/specs/game-library.md. The one that reads the
+# Lichess database is in lichess-soak.yml, because fewer changes need it.
 name: Import soak
 
 on:
   schedule:
     - cron: '20 3 2 * *'
+  # On pull requests that change what these tests are about.
   pull_request:
     paths:
       - .github/workflows/import-soak.yml
+      # A new version of SQLite, among others.
+      - Cargo.lock
+      - crates/import/src/**
       - crates/import/tests/**
+      - crates/store/**
   workflow_dispatch:
 
 concurrency:
@@ -35,18 +41,18 @@ jobs:
         with:
           toolchain: '1.100.0'
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Only main's caches are kept: see ci.yml.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo test -p chesson-import --release --locked --test killed
         env:
           CHESSON_KILLS: 1000
 
-  # Verifies: NFR-FUNC-03
-  lichess:
-    name: 1,000,000 Lichess games round-trip
+  # Verifies: FR-DB-01
+  list:
+    name: Pages of the games list with 50,000 games
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    env:
-      # A fixed month, so that every run reads the same games. They are CC0: https://database.lichess.org
-      MONTH: 2026-01
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,14 +61,9 @@ jobs:
         with:
           toolchain: '1.100.0'
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo test -p chesson-import --release --locked --test lichess_database --no-run
-      # The month is about 30 GB. The test closes the pipe once it has read enough, which ends the download, and it
-      # fails when there are too few games.
-      - run: |
-          curl --fail --silent --show-error --location \
-            "https://database.lichess.org/standard/lichess_db_standard_rated_$MONTH.pgn.zst" |
-            zstd --decompress --stdout |
-            cargo test -p chesson-import --release --locked --test lichess_database -- --nocapture
+        with:
+          # Only main's caches are kept: see ci.yml.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo test -p chesson-store --release --locked --test games_list -- --nocapture
         env:
-          CHESSON_LICHESS_PGN: /dev/stdin
-          CHESSON_LICHESS_GAMES: 1000000
+          CHESSON_LIST_GAMES: 50000

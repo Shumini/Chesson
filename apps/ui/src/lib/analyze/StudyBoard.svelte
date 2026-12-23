@@ -4,11 +4,13 @@
 -->
 <script lang="ts">
 	import type { DrawShape } from '@lichess-org/chessground/draw';
+	import { untrack } from 'svelte';
 	import { commands, type MoveDto_Serialize as Move } from '#lib/bindings.ts';
 	import Chessboard from '#lib/board/Chessboard.svelte';
 	import { toUci, type PromotionRole } from '#lib/board/moves.ts';
 	import type { Square } from '#lib/chess/fen.ts';
 	import { messageOf } from '#lib/errors.ts';
+	import { sounds } from '#lib/sounds/sounds.svelte.ts';
 	import type { Analyze } from './analyze.svelte.ts';
 
 	interface Props {
@@ -38,6 +40,15 @@
 			.catch((e: unknown) => (error = messageOf(e)));
 	});
 
+	/** Where the player was before, or `null` while the moves are not there yet. */
+	let before = untrack(() => (analyze.isLoaded ? current.id : null));
+	$effect(() => {
+		const { id, parent, san, isCheck } = current;
+		// A move that was played, or one step forward. Jumps and steps back are silent.
+		if (parent !== null && parent === before) untrack(() => sounds.playMove({ san, isCheck }));
+		before = analyze.isLoaded ? id : null;
+	});
+
 	async function play(orig: Square, dest: Square, promotion?: PromotionRole) {
 		try {
 			await analyze.play(toUci(orig, dest, promotion));
@@ -55,6 +66,6 @@
 	{lastMove}
 	{shapes}
 	check={current.isCheck}
-	viewOnly={current.status !== 'ongoing'}
+	viewOnly={current.status !== 'ongoing' || !analyze.isLoaded}
 	onmove={play}
 />

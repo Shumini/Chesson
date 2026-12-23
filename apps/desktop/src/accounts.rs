@@ -654,8 +654,8 @@ mod tests {
         assert_eq!(done["name"], "Ann");
         assert_eq!(done["sync"]["report"]["totals"]["stored"], 1);
         assert!(done["syncedAt"].is_number());
-        let mine = app.state::<Library>().accounts.store.with(|s| s.my_names());
-        assert_eq!(mine.unwrap(), ["Ann"]);
+        let store = &app.state::<Library>().accounts.store;
+        assert!(store.with(|s| s.my_names_set()).unwrap().contains("Ann"));
 
         let rapid = FiltersDto {
             speeds: vec![SpeedDto::Rapid],
@@ -706,11 +706,17 @@ mod tests {
             .store
             .with(|store| chesson_online::link(store, Site::ChessCom, "Ann", &Filters::default()));
         let id = linked.unwrap().unwrap();
+        let account = library.accounts.account(AccountId(id)).unwrap();
+        let was_synced = library
+            .accounts
+            .store
+            .with(|store| store.set_account_synced(&account, 1));
+        assert!(was_synced.unwrap());
 
         let library = start();
         keep_current(Arc::clone(&library.accounts));
         let begin = std::time::Instant::now();
-        while library.accounts.account(AccountId(id)).unwrap().is_unread() {
+        while library.accounts.account(AccountId(id)).unwrap().synced_at == Some(1) {
             assert!(begin.elapsed() < Duration::from_secs(20), "no sync");
             thread::sleep(Duration::from_millis(5));
         }

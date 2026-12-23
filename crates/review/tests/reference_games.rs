@@ -7,7 +7,7 @@
 
 use std::fmt::Write;
 
-use chesson_analysis::{Eval, GameReview, Label};
+use chesson_analysis::{Eval, Label};
 use chesson_core::PgnGames;
 use chesson_engine::{Machine, Pool, Program, Recipe, Urgency};
 use chesson_review::{QUICK, Reviewer, Sheet};
@@ -38,7 +38,7 @@ fn the_reference_games_are_reviewed_exactly_as_before() {
             .unwrap();
         games += 1;
         writeln!(reviews, "game {games}").unwrap();
-        write(&mut reviews, &sheet.review().unwrap());
+        write(&mut reviews, &sheet);
     }
     assert_eq!(games, 50);
     if std::env::var_os("CHESSON_UPDATE").is_some() {
@@ -58,10 +58,11 @@ fn the_reference_games_are_reviewed_exactly_as_before() {
 
 /// One line for the game and its critical moments, and one for each position: White's chance to win, the lines with their
 /// first move, and how the move that led there was judged. Rounded, because systems differ in the last digit of `exp`.
-fn write(text: &mut String, review: &GameReview) {
+fn write(text: &mut String, sheet: &Sheet) {
+    let review = sheet.review().unwrap();
     let (accuracy, rating) = (review.accuracy, review.rating);
     let moments: Vec<String> = review
-        .moments()
+        .moments(sheet.game())
         .iter()
         .map(|m| format!("{}{}", m.ply, if m.is_missed_win { "!" } else { "" }))
         .collect();

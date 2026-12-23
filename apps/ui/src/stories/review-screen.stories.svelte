@@ -119,7 +119,7 @@
 		await userEvent.click(moments[0]!);
 		await expect(moments[0]).toHaveAttribute('aria-current', 'step');
 		await expect(canvasElement.querySelector('[data-slot=board-mark]')).toHaveTextContent('??');
-		await waitFor(() => expect(arrows(canvasElement)).toEqual(['c4b5', 'e2e3']));
+		await waitFor(() => expect(arrows(canvasElement)).toEqual(['e2e3', 'c4b5']));
 		await expect(canvas.getByText('Better was')).toHaveTextContent('Better was Qb5');
 		await expect(canvas.getByRole('meter', { name: 'Evaluation' })).toHaveAttribute(
 			'aria-valuetext',
@@ -293,7 +293,7 @@
 		await expect(threat).toHaveAttribute('aria-pressed', 'true');
 		await waitFor(() => expect(arrows(canvasElement)).toEqual(['d8d5']));
 		await userEvent.click(threat);
-		await waitFor(() => expect(arrows(canvasElement)).toEqual(['a4c4', 'h2h4']));
+		await waitFor(() => expect(arrows(canvasElement)).toEqual(['h2h4', 'a4c4']));
 	}}
 />
 

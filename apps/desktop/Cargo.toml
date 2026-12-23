@@ -27,6 +27,7 @@ chesson-review.workspace = true
 chesson-secrets.workspace = true
 chesson-store.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 specta = { version = "=2.0.0-rc.29", features = ["derive"] }
 specta-typescript = "0.0.16"
 time.workspace = true
@@ -42,7 +43,6 @@ tauri-plugin-mcp-bridge = { version = "=0.13.3", optional = true }
 chesson-net = { workspace = true, features = ["testing"] }
 chesson-review = { workspace = true, features = ["testing"] }
 chesson-secrets = { workspace = true, features = ["testing"] }
-serde_json.workspace = true
 tempfile.workspace = true
 # The mock runtime, for tests of the IPC grants.
 tauri = { version = "2.13.1", features = ["test"] }
@@ -61,6 +61,8 @@ workspace = true
 tauri-plugin-window-state = "2"
 # Shows the system's notifications (FR-APP-08, ADR 0017).
 notify-rust = "4.19"
+# Opens the library's folder in the system's file manager (FR-DAT-09, ADR 0024).
+open = "5.4.5"
 
 # These two read the system's text size (FR-ACC-06). Tauri uses the same versions.
 [target.'cfg(target_os = "linux")'.dependencies]

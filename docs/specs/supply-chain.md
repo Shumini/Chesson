@@ -1,5 +1,5 @@
 ---
-requirements: [NFR-SEC-05]
+requirements: [NFR-SEC-05, NFR-MNT-07]
 ---
 
 # Supply-chain checks
@@ -17,6 +17,7 @@ check on every version a change adds to a lockfile, and CycloneDX SBOMs. It clos
 | NFR-SEC-05 | Dependency cooldown enforced | `tools/supply-chain/test/release-age.test.ts`; the `Added dependency versions` step |
 | NFR-SEC-05 | A CycloneDX SBOM ships with each release | The `SBOMs (CycloneDX)` job builds them on every change; the release workflow attaches them (`docs/specs/release-drafts.md`) |
 | NFR-SEC-05 | No known critical vulnerability at release | Both advisory checks fail on any advisory, whatever its severity |
+| NFR-MNT-07 | No dependency more than one major version behind for over 90 days without an issue | `tools/supply-chain/test/dependency-health.test.ts`; the monthly `Dependency health` workflow |
 
 ## Rules
 
@@ -35,6 +36,19 @@ check on every version a change adds to a lockfile, and CycloneDX SBOMs. It clos
 - **Pins.** `cn`, a young pre-1.0 package every UI component uses, is pinned to an exact version.
 - **What ships.** Code that ends up in the UI bundle is a `dependency` of `apps/ui`; build and test tools are
   `devDependencies`. `svelte`, `@sveltejs/kit` and `tailwindcss` moved to `dependencies` for this reason.
+
+## Dependencies that fall behind
+
+`pnpm deps:health` looks at every package that a crate or a `package.json` of this repository names. It fails when one
+has been two or more major versions behind for over 90 days. Before 1.0, the minor version counts as the major one.
+Prereleases and yanked versions do not count. The 90 days start at the first release of the second later major version.
+
+It runs once a month, because time makes it fail and not a change. When it finds one, it opens an issue. Dependabot could open a pull request for each new
+version instead, but each one would run all of CI, and at most two pull requests wait for review at once
+(requirements, section 3.3).
+
+A dependency that has to stay behind goes in `tools/supply-chain/health-exceptions.json` with the reason and an issue.
+The check also fails on an exception that is no longer needed.
 
 ## SBOMs
 

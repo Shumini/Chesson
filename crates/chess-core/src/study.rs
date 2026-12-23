@@ -23,6 +23,15 @@ struct State {
 }
 
 impl Study {
+    /// The analysis that was open when the app was closed. What came before it can't be undone any more.
+    pub fn reopened(tree: GameTree) -> Self {
+        Self {
+            now: State { tree, analysis: 1 },
+            loaded: 1,
+            ..Self::default()
+        }
+    }
+
     /// A game to review. Side lines can be added to it and changed, but not the game itself.
     pub fn of_game(tree: GameTree) -> Self {
         Self {
@@ -120,6 +129,23 @@ mod tests {
         assert_eq!(study.undo(), Some(MoveId::START));
         assert!(!study.can_undo());
         assert_eq!(study.undo(), None);
+    }
+
+    // Verifies: FR-APP-11
+    #[test]
+    fn a_reopened_analysis_is_the_first_one() {
+        let mut tree = GameTree::default();
+        tree.play(MoveId::START, "e4").unwrap();
+        let mut study = Study::reopened(tree.clone());
+        assert_eq!(study.tree(), &tree);
+        assert!(!study.can_undo());
+
+        let reopened = study.analysis();
+        study.load(MoveId::START, GameTree::default());
+        assert_ne!(study.analysis(), reopened);
+        study.undo();
+        assert_eq!(study.analysis(), reopened);
+        assert_eq!(study.tree(), &tree);
     }
 
     #[test]

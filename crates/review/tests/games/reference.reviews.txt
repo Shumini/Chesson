@@ -572,7 +572,7 @@ accuracy 93.77 94.19, rating 3000 3000, phases 24 57, moments 104
 159 49.91 f4e2=-1 f3g3=0 f4g2=0 | best 99.59 e7c6
 160 50.00 c6d4=0 c6e5=0 c6a7=-1 | best 99.59 f4e2
 game 5
-accuracy 82.52 88.04, rating 1850 2400, phases 23 58, moments 41 45 31 35 40
+accuracy 82.52 88.04, rating 1850 2400, phases 23 58, moments 41 45 31 35 28
 0 52.76 e2e4=30 d2d4=6 c2c4=5
 1 50.64 d7d5=7 g8f6=12 c7c6=27 | good 90.93 e2e4
 2 51.47 e2e3=16 g1f3=14 c1f4=13 | best 96.35 d7d5
@@ -713,7 +713,7 @@ accuracy 82.52 88.04, rating 1850 2400, phases 23 58, moments 41 45 31 35 40
 137 2.46 h4b4=#-1 c1c6=#-1 c1c4=#-1 | best 100.00 c5b5
 138 2.46 | best 100.00 h4b4
 game 6
-accuracy 82.87 90.61, rating 1900 2650, phases 20 42, moments 21 18 17 16 68!
+accuracy 82.87 90.61, rating 1900 2650, phases 20 42, moments 21 18 16 68!
 0 52.76 e2e4=30 d2d4=6 c2c4=5
 1 50.64 d7d5=7 g8f6=12 c7c6=27 | good 90.93 e2e4
 2 51.20 c1f4=13 c2c4=11 g1f3=11 | excellent 97.55 d7d5
@@ -1017,7 +1017,7 @@ accuracy 84.10 91.00, rating 2000 2700, phases 23 74, moments 59 43 54 27 56
 117 2.46 b4f4=#-1 b4b8=#-5 g7f8=-1258 | best 100.00 d4e5
 118 2.46 | best 100.00 b4f4
 game 9
-accuracy 84.09 87.05, rating 2000 2300, phases 18 95, moments 71 82 81 119 74
+accuracy 84.09 87.05, rating 2000 2300, phases 18 95, moments 71 81 119 74 103
 0 52.76 e2e4=30 d2d4=6 c2c4=5
 1 51.01 g8f6=11 d7d5=13 e7e6=22 | excellent 92.45 e2e4
 2 52.12 e2e3=23 d2d4=23 c2c4=16 | excellent 95.16 g8f6
@@ -1176,7 +1176,7 @@ accuracy 84.09 87.05, rating 2000 2300, phases 18 95, moments 71 82 81 119 74
 155 2.46 g1e3=#-1 g1d4=#-1 b3e3=#-2 | best 100.00 f4g5
 156 2.46 | best 100.00 g1e3
 game 10
-accuracy 87.39 82.53, rating 2350 1850, phases 25 103, moments 64 54 18 22 60
+accuracy 87.39 82.53, rating 2350 1850, phases 25 103, moments 64 54 22 60 19
 0 52.76 e2e4=30 d2d4=6 c2c4=5
 1 51.75 c7c5=19 e7e5=32 d7d5=51 | best 95.56 e2e4
 2 53.58 e4d5=39 e4e5=-9 b1c3=-10 | excellent 92.07 c7c5
@@ -1580,7 +1580,7 @@ accuracy 82.56 87.41, rating 1850 2350, phases 21 52, moments 147 91 11 10 124
 159 3.70 f2g3=-885 g8e7=-853 f2g2=-842 | best 95.59 f5g6
 160 4.71 g6h7=-817 g6h5=#-1 | excellent 95.59 f2g3
 game 13
-accuracy 88.83 84.73, rating 2500 2050, phases 23 45, moments 29 48 44 42 28
+accuracy 88.83 84.73, rating 2500 2050, phases 23 45, moments 29 48 44 42 35
 0 52.76 e2e4=30 d2d4=6 c2c4=5
 1 51.75 c7c5=19 e7e5=32 d7d5=51 | best 95.56 e2e4
 2 53.22 d2d4=35 g1f3=23 b1c3=22 | excellent 93.61 c7c5
@@ -1782,7 +1782,7 @@ accuracy 89.47 83.33, rating 2550 1950, phases 32 67, moments 28 58 41 42
 80 97.54 f8b8=#1 e2d4=#2 f8c8=#2 | best 100.00 g6g5
 81 97.54 | best 100.00 f8b8
 game 15
-accuracy 81.14 65.16, rating 1700 100, phases 33 56, moments 34 29 25 26 33
+accuracy 81.14 65.16, rating 1700 100, phases 33 56, moments 34 29 25 26
 0 52.76 e2e4=30 d2d4=6 c2c4=5
 1 50.64 d7d5=7 g8f6=12 c7c6=27 | good 90.93 e2e4
 2 51.47 e2e3=16 g1f3=14 c1f4=13 | best 96.35 d7d5
@@ -1852,7 +1852,7 @@ accuracy 81.14 65.16, rating 1700 100, phases 33 56, moments 34 29 25 26 33
 66 97.54 f6g7=#1 e7e8=#2 f6g6=#2 | best 100.00 h8g8
 67 97.54 | best 100.00 f6g7
 game 16
-accuracy 73.81 70.29, rating 1000 650, phases 25 0, moments 43! 48 35 34 30
+accuracy 73.81 70.29, rating 1000 650, phases 25 0, moments 43! 48 34 30 33
 0 52.76 e2e4=30 d2d4=6 c2c4=5
 1 50.64 d7d5=7 g8f6=12 c7c6=27 | good 90.93 e2e4
 2 51.20 c1f4=13 c2c4=11 g1f3=11 | excellent 97.55 d7d5
@@ -2362,7 +2362,7 @@ accuracy 79.63 80.40, rating 1550 1650, phases 20 60, moments 32 56 68 55 63
 92 50.00 d8d6=0 d8b6=0 d8d7=-750 | best 100.00 c7c8
 93 50.00 b8a8=0 b8a7=0 c8c7=0 | best 100.00 d8d6
 game 21
-accuracy 54.90 66.46, rating 100 250, phases 16 0, moments 15 19 16! 12 13
+accuracy 54.90 66.46, rating 100 250, phases 16 0, moments 15 19 12 13 14
 0 52.76 e2e4=30 d2d4=6 c2c4=5
 1 51.75 c7c5=19 e7e5=32 d7d5=51 | best 95.56 e2e4
 2 53.03 b1c3=33 g1f3=25 f1c4=17 | excellent 94.38 c7c5
@@ -2603,7 +2603,7 @@ accuracy 91.87 79.89, rating 2800 1600, phases 29 59, moments 16 18
 72 97.54 a1a6=#1 e2f3=#1 h1h8=#1 | best 100.00 d4d3
 73 97.54 | best 100.00 a1a6
 game 24
-accuracy 89.70 86.15, rating 2550 2200, phases 33 59, moments 41 34 27 47 42
+accuracy 89.70 86.15, rating 2550 2200, phases 33 59, moments 41 34 47 42 29
 0 52.76 e2e4=30 d2d4=6 c2c4=5
 1 51.75 c7c5=19 e7e5=32 d7d5=51 | best 95.56 e2e4
 2 52.21 d2d4=24 g1f3=20 b1c3=20 | best 97.96 c7c5
@@ -2909,7 +2909,7 @@ accuracy 90.45 83.17, rating 2650 1900, phases 25 66, moments 16 71
 106 97.54 g8g4=#1 g8g6=#2 g8h7=#2 | best 100.00 g5f5
 107 97.54 | best 100.00 g8g4
 game 27
-accuracy 75.03 85.75, rating 1100 2150, phases 18 46, moments 23 19 22
+accuracy 75.03 85.75, rating 1100 2150, phases 18 46, moments 23 19
 0 52.76 e2e4=30 d2d4=6 c2c4=5
 1 50.64 d7d5=7 g8f6=12 c7c6=27 | good 90.93 e2e4
 2 51.20 c1f4=13 c2c4=11 g1f3=11 | excellent 97.55 d7d5
@@ -3225,7 +3225,7 @@ accuracy 91.03 84.90, rating 2700 2100, phases 33 79, moments 62 36 38
 108 97.54 f4e6=#1 g6e8=#1 e5e8=#1 | best 100.00 g8f8
 109 97.54 | best 100.00 f4e6
 game 30
-accuracy 90.76 85.11, rating 2700 2100, phases 25 47, moments 26 17 14 44
+accuracy 90.76 85.11, rating 2700 2100, phases 25 47, moments 26 14 44
 0 52.76 e2e4=30 d2d4=6 c2c4=5
 1 51.75 c7c5=19 e7e5=32 d7d5=51 | best 95.56 e2e4
 2 53.58 e4d5=39 e4e5=-9 b1c3=-10 | excellent 92.07 c7c5
@@ -3621,7 +3621,7 @@ accuracy 91.79 84.63, rating 2800 2050, phases 30 51, moments 34 31
 64 97.54 h7h8=#1 g5c5=#3 g5g7=#3 | best 100.00 f8e8
 65 97.54 | best 100.00 h7h8
 game 34
-accuracy 83.20 87.57, rating 1900 2350, phases 30 80, moments 67 65 79
+accuracy 83.20 87.57, rating 1900 2350, phases 30 80, moments 67 79
 0 52.76 e2e4=30 d2d4=6 c2c4=5
 1 51.75 c7c5=19 e7e5=32 d7d5=51 | best 95.56 e2e4
 2 52.21 d2d4=24 g1f3=20 b1c3=20 | best 97.96 c7c5
@@ -4457,7 +4457,7 @@ accuracy 90.90 82.61, rating 2700 1850, phases 23 75, moments 52 50
 94 97.54 d5e6=#1 c8e6=#1 b4f8=#1 | best 100.00 f6f5
 95 97.54 | best 100.00 d5e6
 game 41
-accuracy 77.90 86.81, rating 1400 2300, phases 24 48, moments 39 38 33 43 31
+accuracy 77.90 86.81, rating 1400 2300, phases 24 48, moments 33 43 31 42 15
 0 52.76 e2e4=30 d2d4=6 c2c4=5
 1 51.75 c7c5=19 e7e5=32 d7d5=51 | best 95.56 e2e4
 2 53.03 b1c3=33 g1f3=25 f1c4=17 | excellent 94.38 c7c5
@@ -4522,7 +4522,7 @@ accuracy 77.90 86.81, rating 1400 2300, phases 24 48, moments 39 38 33 43 31
 61 2.46 h3h2=#-1 h3f1=#-1 d8g8=#-2 | best 100.00 b2b3
 62 2.46 | best 100.00 h3h2
 game 42
-accuracy 79.08 88.17, rating 1500 2400, phases 17 58, moments 52 55 51 53 35
+accuracy 79.08 88.17, rating 1500 2400, phases 17 58, moments 55 51 53 35 57
 0 52.76 e2e4=30 d2d4=6 c2c4=5
 1 51.75 c7c5=19 e7e5=32 d7d5=51 | best 95.56 e2e4
 2 51.66 g1f3=18 b1c3=16 f1e2=10 | best 100.00 c7c5
@@ -4910,7 +4910,7 @@ accuracy 77.94 85.63, rating 1400 2150, phases 34 46, moments 17 18 20 25 11
 75 2.46 d3g3=#-1 g1h1=-1596 d3e2=-1573 | best 100.00 h3h2
 76 2.46 | best 100.00 d3g3
 game 47
-accuracy 75.61 64.90, rating 1150 100, phases 30 73, moments 44 39! 28 38 43
+accuracy 75.61 64.90, rating 1150 100, phases 30 73, moments 44 39! 28 43 24
 0 52.76 e2e4=30 d2d4=6 c2c4=5
 1 50.64 d7d5=7 g8f6=12 c7c6=27 | good 90.93 e2e4
 2 51.20 c1f4=13 c2c4=11 g1f3=11 | excellent 97.55 d7d5
@@ -5008,7 +5008,7 @@ accuracy 75.61 64.90, rating 1150 100, phases 30 73, moments 44 39! 28 38 43
 94 97.54 g8e8=#1 b6a4=1498 b7c8=1371 | best 100.00 e7e6
 95 97.54 | best 100.00 g8e8
 game 48
-accuracy 67.87 71.30, rating 400 750, phases 33 0, moments 67 39 64 42! 36
+accuracy 67.87 71.30, rating 400 750, phases 33 0, moments 67 64 36 60 47
 0 52.76 e2e4=30 d2d4=6 c2c4=5
 1 50.55 e7e6=6 e7e5=9 c7c5=17 | good 90.55 e2e4
 2 52.30 b1c3=25 g1f3=22 a2a3=8 | excellent 92.44 e7e6

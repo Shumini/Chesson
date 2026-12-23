@@ -8,6 +8,7 @@ import {
 	commands,
 	type BoardDto as Board,
 	type AnalysisDto_Serialize as Analysis,
+	type EngineChoiceDto_Serialize as EngineChoice,
 	type EngineSettingsDto_Serialize as EngineSettings,
 	type RefusalDto as Refusal,
 	type StudyAnswerDto_Serialize as Answer,
@@ -21,7 +22,7 @@ import { alternative, lastOf, movesById, type Study, type StudyMove } from './mo
 import { START } from './setup.svelte.ts';
 import { evaluationOf, outcomeOf, type Evaluation } from './score.ts';
 
-export type { Analysis, Answer, Change, EngineSettings, Refusal };
+export type { Analysis, Answer, Change, EngineChoice, EngineSettings, Refusal };
 
 const start: StudyMove = {
 	id: 0,
@@ -82,6 +83,8 @@ export class Analyze {
 	/** In check there is no threat to look for. */
 	readonly nothingToFind = $derived(this.threat && this.#nothingToFind);
 
+	/** Rust has told what the analysis is. */
+	readonly isLoaded = $derived(this.study.revision > 0);
 	/** Nothing was played, written or set up yet. */
 	readonly isBlank = $derived(
 		this.study.moves.length === 1 && this.study.moves[0]!.fen === START && !this.study.moves[0]!.comment
@@ -102,10 +105,24 @@ export class Analyze {
 	watch = async (): Promise<void> => {
 		try {
 			await commands.watchAnalysis(new Channel<Analysis>((news) => this.#hear(news)));
-			this.#show(await commands.study(this.board));
+			await this.load();
 		} catch (e) {
 			this.engineError = messageOf(e);
 		}
+	};
+
+	/** Reads the board. The first time it is seen as the player left it, the analysis also before the app was closed. */
+	load = async (): Promise<void> => {
+		const isFirst = !this.isLoaded;
+		const { study, at, fromBlack } = await commands.study(this.board);
+		if (!this.#show(study) || !isFirst) return;
+		this.at = at;
+		this.orientation = fromBlack ? 'b' : 'w';
+	};
+
+	/** Notes where the player is in the analysis, for the next start of the app. */
+	keepPlace = (): void => {
+		if (this.isLoaded) void commands.lookAtMove(this.at, this.orientation === 'b').catch(() => {});
 	};
 
 	#nextWish(): number {
@@ -212,8 +229,7 @@ class EngineOptions {
 
 	load = () => this.#run(async () => {});
 
-	set = (threads: number | null, hashMb: number | null) =>
-		this.#run(() => commands.setEngineSettings(threads, hashMb));
+	set = (choice: EngineChoice) => this.#run(() => commands.setEngineSettings(choice));
 
 	/** Reads them again after each change, so that the page never shows one that wasn't saved. */
 	async #run(change: () => Promise<unknown>): Promise<void> {

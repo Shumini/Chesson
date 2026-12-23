@@ -1,4 +1,4 @@
-//! What an engine made of the games (FR-REV-02, FR-REV-03, ADR 0022).
+//! What an engine made of the games (FR-REV-02, FR-REV-03, ADR 0026).
 
 use chesson_analysis::{
     BothSides, Eval, Found, GameReview, Insight, Label, Line, ReviewedMove, ReviewedPosition,
@@ -469,7 +469,7 @@ mod tests {
         store.save_analysis(None, &tree).unwrap();
 
         assert_eq!(store.unreviewed(3).unwrap(), [games[1], games[2], games[0]]);
-        assert_eq!(store.unreviewed(0).unwrap(), []);
+        assert_eq!(store.unreviewed(0).unwrap(), [0_i64; 0]);
         let review = reviewed(MATE, &SCORES);
         store
             .save_review(games[2], &made_with(), &review, &[])
@@ -511,7 +511,7 @@ mod tests {
         );
 
         // Only the player's own accuracy counts: White's here, Black's there.
-        for (game, white, black) in [(berlin, 70.0, 99.0), (dutch, 95.0, 80.0)] {
+        for (game, white, black) in [(berlin, 70.0, 99.0), (dutch, 60.0, 80.0)] {
             let accuracy =
                 "INSERT INTO reviews (game_id, scoring_version, engine, nodes, lines, hash_mb,
                 white_accuracy, black_accuracy) VALUES (?1, 3, '', 1, 1, 1, ?2, ?3)";
@@ -520,8 +520,7 @@ mod tests {
                 .execute(accuracy, params![game, white, black])
                 .unwrap();
         }
-        store.mark_my_name("Ann", true).unwrap();
-        let sorted = |sort, ascending| {
+        let sorted = |store: &Store, sort, ascending| {
             let limit = 9;
             let query = GameQuery {
                 sort,
@@ -532,9 +531,28 @@ mod tests {
             let games = store.games(&query).unwrap().games;
             games.iter().map(|game| game.id).collect::<Vec<_>>()
         };
-        assert_eq!(sorted(GameSort::Opening, true), [dutch, berlin, none]);
-        assert_eq!(sorted(GameSort::Opening, false), [berlin, dutch, none]);
-        assert_eq!(sorted(GameSort::Accuracy, false), [dutch, berlin, none]);
-        assert_eq!(sorted(GameSort::Accuracy, true), [berlin, dutch, none]);
+        let by_opening = |ascending| sorted(&store, GameSort::Opening, ascending);
+        assert_eq!(by_opening(true), [dutch, berlin, none]);
+        assert_eq!(by_opening(false), [berlin, dutch, none]);
+
+        // Games of others go by the average of both players.
+        let by_accuracy = |store: &Store, asc| sorted(store, GameSort::Accuracy, asc);
+        assert_eq!(by_accuracy(&store, true), [dutch, berlin, none]);
+        // The name is the player's in each of the three ways.
+        for way in 0..3 {
+            match way {
+                0 => store.set_profile_name("Ann").unwrap(),
+                1 => {
+                    store.set_profile_name("").unwrap();
+                    store.mark_my_name("Ann", true).unwrap();
+                }
+                _ => {
+                    store.mark_my_name("Ann", false).unwrap();
+                    store.add_account("lichess", "ann", "{}").unwrap();
+                }
+            }
+            assert_eq!(by_accuracy(&store, false), [dutch, berlin, none], "{way}");
+            assert_eq!(by_accuracy(&store, true), [berlin, dutch, none], "{way}");
+        }
     }
 }

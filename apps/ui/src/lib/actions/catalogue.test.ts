@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { actionIds, catalogue } from './catalogue.ts';
+import { isShortcut } from './keys.ts';
 
 // Verifies: FR-APP-05
 it('gives every shortcut to one action only', () => {
@@ -9,10 +10,11 @@ it('gives every shortcut to one action only', () => {
 	expect(new Set(shortcuts).size).toBe(shortcuts.length);
 });
 
-it('keeps single keys away from text fields', () => {
-	const single = actionIds.filter((id) => /^.$/.test(catalogue[id].shortcut ?? ''));
-	expect(single.length).toBeGreaterThan(0);
-	for (const id of single) expect(catalogue[id].where, id).toBeDefined();
+it('has only shortcuts that a player could choose as well', () => {
+	for (const id of actionIds) {
+		const { shortcut } = catalogue[id];
+		if (shortcut !== undefined) expect(isShortcut(shortcut), id).toBe(true);
+	}
 });
 
 it('gives every action a name of its own', () => {

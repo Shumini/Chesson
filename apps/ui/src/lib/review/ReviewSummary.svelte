@@ -5,8 +5,9 @@
 	(FR-UI-03).
 -->
 <script lang="ts">
+	import { boardLook } from '#lib/board/look.svelte.ts';
+	import { pieceImage } from '#lib/board/theme.ts';
 	import San from '#lib/chess/San.svelte';
-	import { DEFAULT_PALETTE, DEFAULT_PIECE_SET, pieceImage } from '#lib/board/theme.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import type { Game } from '#lib/library/games.svelte.ts';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -30,6 +31,7 @@
 	let { game, report, ply, nameOf, textOf, onselect }: Props = $props();
 
 	const uid = $props.id();
+	const look = $derived(boardLook.current);
 	const tenths = new Intl.NumberFormat(getLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 	/** Before the end of the review, the numbers would still change with every move. */
@@ -47,7 +49,7 @@
 	<div class="grid min-w-0 content-start gap-1 rounded-md bg-muted p-3 compact:p-2">
 		<div class="flex min-w-0 items-center gap-2">
 			<img
-				src={pieceImage(DEFAULT_PIECE_SET, DEFAULT_PALETTE, side === 'white' ? 'w' : 'b', 'k')}
+				src={pieceImage(look.pieceSet, look.palette, side === 'white' ? 'w' : 'b', 'k')}
 				alt={side === 'white' ? m.games_white() : m.games_black()}
 				class={['size-6 shrink-0 rounded-sm', side === 'white' ? 'bg-board-dark' : 'bg-board-light']}
 				draggable="false"
@@ -78,7 +80,7 @@
 	</div>
 
 	<section aria-labelledby="{uid}-moments" class="grid grid-cols-1 gap-1">
-		<h2 id="{uid}-moments" class="font-semibold">{m.review_moments()}</h2>
+		<h2 id="{uid}-moments" class="font-bold">{m.review_moments()}</h2>
 		{#if report.moments.length > 0}
 			<ol class="grid grid-cols-1">
 				{#each report.moments as moment (moment.ply)}
@@ -97,7 +99,7 @@
 							<span dir="ltr" class="font-medium tabular-nums">
 								<San text={nameOf(moment.ply)} />{#if mark}<MarkSign {mark} />{/if}
 							</span>
-							<span class="ms-auto text-muted-foreground">
+							<span class={['ms-auto', moment.ply !== ply && 'text-muted-foreground']}>
 								{textOf(moment)}
 							</span>
 						</button>
@@ -110,7 +112,7 @@
 	</section>
 
 	<section aria-labelledby="{uid}-opening" class="grid grid-cols-1 gap-1">
-		<h2 id="{uid}-opening" class="font-semibold">{m.review_opening()}</h2>
+		<h2 id="{uid}-opening" class="font-bold">{m.review_opening()}</h2>
 		<p dir="auto">
 			{game.eco && game.opening
 				? m.review_opening_name({ eco: game.eco, name: game.opening })
@@ -131,7 +133,7 @@
 
 	{#if isKnown}
 		<table class="w-full tabular-nums">
-			<caption class="pb-1 text-start font-semibold">{m.review_moves_by_quality()}</caption>
+			<caption class="pb-1 text-start font-bold">{m.review_moves_by_quality()}</caption>
 			<thead class="sr-only">
 				<tr>
 					<th scope="col">{m.review_quality()}</th>

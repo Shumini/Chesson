@@ -14,6 +14,7 @@
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
 	import { formatSource, SPEEDS } from '#lib/library/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import DateInput from './DateInput.svelte';
 	import { filtersText, NO_FILTERS, type Account, type Filters } from './format.ts';
 
 	interface Props {
@@ -42,6 +43,7 @@
 	let from = $state(before.from ?? '');
 	let to = $state(before.to ?? '');
 
+	let nameField = $state<HTMLElement | null>(null);
 	let isSaving = $state(false);
 	let error = $state<string | null>(null);
 
@@ -98,7 +100,12 @@
 {/snippet}
 
 <Dialog.Root bind:open={() => open, (value) => !value && close()}>
-	<Dialog.Content>
+	<Dialog.Content
+		onOpenAutoFocus={(event) => {
+			event.preventDefault();
+			nameField?.focus();
+		}}
+	>
 		<Dialog.Header>
 			<Dialog.Title>{account ? m.accounts_edit_title() : m.accounts_add()}</Dialog.Title>
 			<Dialog.Description>
@@ -123,6 +130,7 @@
 					{m.accounts_your_name_at({ site: formatSource(site) })}
 				</label>
 				<Input
+					bind:ref={nameField}
 					id="account-name"
 					autocapitalize="off"
 					autocomplete="off"
@@ -171,14 +179,8 @@
 						{/each}
 					</RadioGroup.Root>
 					<div class="grid grid-cols-2 gap-2">
-						<label class="grid gap-1">
-							{m.accounts_from()}
-							<Input type="date" max={to || undefined} bind:value={from} />
-						</label>
-						<label class="grid gap-1">
-							{m.accounts_until()}
-							<Input type="date" min={from || undefined} bind:value={to} />
-						</label>
+						<DateInput label={m.accounts_from()} max={to} bind:value={from} />
+						<DateInput label={m.accounts_until()} min={from} bind:value={to} />
 					</div>
 					{#if filterError}
 						<p class="text-destructive" role="alert">{filterError}</p>

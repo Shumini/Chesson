@@ -3,15 +3,9 @@
 import type { DrawShape } from '@lichess-org/chessground/draw';
 import { isSquare, orderedSquares, piecesFromFen, type Color, type Square } from '#lib/chess/fen.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { arrowShape } from './arrow-shape.ts';
-import {
-	brushOf,
-	DEFAULT_PALETTE,
-	DEFAULT_PIECE_SET,
-	pieceImage,
-	squareTone,
-	type PieceRole
-} from './theme.ts';
+import { ARROW_EDGE, ARROW_WIDTH, arrowShape } from './arrow-shape.ts';
+import { boardLook } from './look.svelte.ts';
+import { brushOf, pieceImage, squareTone, type PieceRole } from './theme.ts';
 
 /** The side of the PNG in pixels. */
 const PNG_SIZE = 1200;
@@ -30,10 +24,14 @@ export interface Look {
 	coordOnLight: string;
 	coordOnDark: string;
 	highlight: string;
+	/** Whether the letters and numbers are shown. */
+	coordinates: boolean;
 	/** The fonts of the coordinates, the best one first. */
 	font: string;
 	/** The colour of a CSS colour or variable, as other programs can read it. */
 	color: (css: string) => string;
+	/** The opacity that a CSS variable holds. */
+	opacity: (css: string) => string;
 	/** The SVG of a piece. */
 	piece: (color: Color, role: PieceRole) => string;
 }
@@ -60,8 +58,8 @@ export function drawBoard({ fen, orientation, lastMove, shapes }: Scene, look: L
 		if (square === lastMove?.from || square === lastMove?.to) parts.push(rect(look.highlight));
 		const fill = isLight ? look.coordOnLight : look.coordOnDark;
 		const label = (dx: number, dy: number, text: string) => tag('text', { x: x + dx, y: y + dy, fill }, text);
-		if (x === 0) parts.push(label(0.06, 0.22, square[1]!));
-		if (y === 7) parts.push(label(0.06, 0.92, square[0]!));
+		if (look.coordinates && x === 0) parts.push(label(0.06, 0.22, square[1]!));
+		if (look.coordinates && y === 7) parts.push(label(0.06, 0.92, square[0]!));
 	});
 	squares.forEach((square, i) => {
 		const piece = pieces.get(square);
@@ -73,13 +71,18 @@ export function drawBoard({ fen, orientation, lastMove, shapes }: Scene, look: L
 	});
 	for (const { orig, dest, brush } of shapes) {
 		if (!dest || !brush || !isSquare(orig) || !isSquare(dest)) continue;
-		const { color, opacity, width } = brushOf(brush);
-		const { shaft, head, rounding } = arrowShape(orig as Square, dest as Square, orientation, width);
-		const ink = look.color(color);
-		const line = { d: shaft, fill: 'none', 'stroke-width': width, 'stroke-linecap': 'round' };
-		const tip = { d: head, fill: ink, 'stroke-width': rounding };
+		const { color, edge, opacity } = brushOf(brush);
+		const { shaft, head, rounding } = arrowShape(orig as Square, dest as Square, orientation, ARROW_WIDTH);
+		// As `BoardArrows.svelte` draws it: the edge first, and the arrow on top of it.
+		const arrow = (ink: string, wider: number) =>
+			tag('path', { d: shaft, fill: 'none', stroke: ink, 'stroke-width': ARROW_WIDTH + wider }) +
+			tag('path', { d: head, fill: ink, stroke: ink, 'stroke-width': rounding + wider });
 		parts.push(
-			tag('g', { stroke: ink, 'stroke-linejoin': 'round', opacity }, tag('path', line) + tag('path', tip))
+			tag(
+				'g',
+				{ 'stroke-linejoin': 'round', 'stroke-linecap': 'round', opacity: look.opacity(opacity) },
+				arrow(look.color(edge), 2 * ARROW_EDGE) + arrow(look.color(color), 0)
+			)
 		);
 	}
 	return tag(
@@ -97,14 +100,21 @@ export function drawBoard({ fen, orientation, lastMove, shapes }: Scene, look: L
 	);
 }
 
-/** Turns the colours of the stylesheet into ones that every program reads. */
-function colorReader(element: Element): (css: string) => string {
-	const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+/** Reads what the CSS variables stand for at this element. Anything else stays as it is. */
+function valueReader(element: Element): (css: string) => string {
 	const style = getComputedStyle(element);
 	return (css) => {
 		const name = /^var\((--[\w-]+)\)$/.exec(css)?.[1];
+		return name ? style.getPropertyValue(name).trim() : css;
+	};
+}
+
+/** Turns the colours of the stylesheet into ones that every program reads. */
+function colorReader(valueOf: (css: string) => string): (css: string) => string {
+	const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+	return (css) => {
 		context.clearRect(0, 0, 1, 1);
-		context.fillStyle = name ? style.getPropertyValue(name).trim() : css;
+		context.fillStyle = valueOf(css);
 		context.fillRect(0, 0, 1, 1);
 		const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
 		return `rgba(${r}, ${g}, ${b}, ${(a! / 255).toFixed(2)})`;
@@ -113,13 +123,15 @@ function colorReader(element: Element): (css: string) => string {
 
 /** The SVG of this scene with the look that the board on the page has. */
 export async function boardSvg(scene: Scene, board: Element): Promise<string> {
-	const color = colorReader(board);
+	const { pieceSet, palette, coordinates } = boardLook.current;
+	const opacity = valueReader(board);
+	const color = colorReader(opacity);
 	const files = new Map<string, string>();
 	const keys = new Set(Array.from(piecesFromFen(scene.fen).values(), ({ color, role }) => `${color}${role}`));
 	await Promise.all(
 		Array.from(keys, async (key) => {
 			const [side, role] = [key[0] as Color, key[1]!.toLowerCase() as PieceRole];
-			const file = await fetch(pieceImage(DEFAULT_PIECE_SET, DEFAULT_PALETTE, side, role));
+			const file = await fetch(pieceImage(pieceSet, palette, side, role));
 			files.set(`${side}${role}`, await file.text());
 		})
 	);
@@ -129,8 +141,10 @@ export async function boardSvg(scene: Scene, board: Element): Promise<string> {
 		coordOnLight: color('var(--board-coord-on-light)'),
 		coordOnDark: color('var(--board-coord-on-dark)'),
 		highlight: color('var(--board-highlight)'),
+		coordinates,
 		font: getComputedStyle(board).fontFamily,
 		color,
+		opacity,
 		piece: (side, role) => files.get(`${side}${role}`) ?? ''
 	});
 }

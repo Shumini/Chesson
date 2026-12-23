@@ -239,14 +239,18 @@ pub(crate) async fn change_job(
     id: JobId,
     change: JobChangeDto,
 ) -> Result<(), AppError> {
-    let jobs = library.background.jobs.clone();
-    run_blocking(move || match change {
-        JobChangeDto::Pause => jobs.pause(id.0),
-        JobChangeDto::Resume => jobs.resume(id.0),
-        JobChangeDto::Cancel => jobs.cancel(id.0),
-        JobChangeDto::Remove => jobs.remove(id.0),
+    let background = Arc::clone(&library.background);
+    run_blocking(move || {
+        let Background { store, jobs, .. } = &*background;
+        match change {
+            JobChangeDto::Pause => jobs.pause(id.0),
+            JobChangeDto::Resume => jobs.resume(id.0),
+            JobChangeDto::Cancel => store.with(|store| chesson_jobs::cancel(store, jobs, id.0))?,
+            JobChangeDto::Remove => store.with(|store| chesson_jobs::remove(store, jobs, id.0))?,
+        }
+        Ok(())
     })
-    .await
+    .await?
 }
 
 /// The settings of the network and the notifications.
@@ -302,7 +306,7 @@ pub(crate) async fn set_automatic_reviews(
     run_blocking(move || {
         background
             .store
-            .with(|store| chesson_review::set_automatic_reviews(store, games))?;
+            .with(|store| chesson_jobs::set_automatic_reviews(store, games))?;
         background.games_changed.wake();
         Ok(())
     })
@@ -365,18 +369,13 @@ mod tests {
         let account = background.store.with(|store| store.account(id?.unwrap()));
         let sync = Work::sync(&account.unwrap().unwrap());
         let id = JobId(background.jobs.add(sync, WorkReport::Nothing).unwrap());
-        let failed = next("failed");
-        assert_eq!(failed["work"]["kind"], "sync");
-        assert_eq!(
-            failed["state"]["reason"],
-            "Chesson is set to stay offline. Turn that off in Settings to fetch games."
-        );
+        assert_eq!(next("queued")["work"]["kind"], "sync");
         block_on(change_job(app.state(), id, JobChangeDto::Cancel)).unwrap();
         next("cancelled");
         block_on(change_job(app.state(), id, JobChangeDto::Resume)).unwrap();
-        next("failed");
+        next("queued");
 
-        // It is still offline after a restart, where the failed job is taken up again by nobody.
+        // It is still offline after a restart, and the fetch still waits.
         let app = start();
         assert!(app.state::<Library>().background.client.is_offline());
         block_on(set_notifications(app.state(), false)).unwrap();

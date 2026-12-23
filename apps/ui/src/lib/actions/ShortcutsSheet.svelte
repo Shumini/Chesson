@@ -5,9 +5,10 @@
 <script lang="ts">
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { actionIds, boardKeys, catalogue, GROUPS, type ActionInfo } from './catalogue.ts';
+	import { actionIds, boardKeys, catalogue, GROUPS, type ActionId } from './catalogue.ts';
 	import Keys from './Keys.svelte';
-	import { keyLabels } from './keys.ts';
+	import { whereOf } from './keys.ts';
+	import { shortcuts } from './shortcuts.svelte.ts';
 
 	interface Props {
 		open: boolean;
@@ -15,29 +16,28 @@
 
 	let { open = $bindable() }: Props = $props();
 
-	const infos = actionIds.map((id) => catalogue[id]).filter(({ shortcut }) => shortcut !== undefined);
-	const rowsOf = (part: ActionInfo[]) =>
-		part.map(({ label, shortcut }) => ({ label, keys: keyLabels(shortcut!) }));
+	const ids = $derived(actionIds.filter((id) => shortcuts.of(id) !== undefined));
+	const isOnBoard = (id: ActionId) => whereOf(shortcuts.of(id)!) === 'board';
+	const rowsOf = (part: ActionId[]) =>
+		part.map((id) => ({ label: catalogue[id].label, keys: shortcuts.keys(id)! }));
 
-	const groups = [
-		...[...new Set(infos.map(({ group }) => group))].map((id) => ({
-			name: GROUPS[id],
-			rows: rowsOf(infos.filter(({ group, where }) => group === id && where !== 'board'))
+	const groups = $derived([
+		...[...new Set(ids.map((id) => catalogue[id].group))].map((group) => ({
+			name: GROUPS[group],
+			rows: rowsOf(ids.filter((id) => catalogue[id].group === group && !isOnBoard(id)))
 		})),
-		{
-			name: m.action_group_on_board(),
-			rows: [...rowsOf(infos.filter(({ where }) => where === 'board')), ...boardKeys]
-		}
-	];
+		{ name: m.action_group_on_board(), rows: [...rowsOf(ids.filter(isOnBoard)), ...boardKeys] }
+	]);
 </script>
 
 <Dialog.Root bind:open>
 	<Dialog.Content class="sm:max-w-3xl">
 		<Dialog.Header>
 			<Dialog.Title>{m.action_show_shortcuts()}</Dialog.Title>
+			<Dialog.Description>{m.shortcuts_change_in_settings()}</Dialog.Description>
 		</Dialog.Header>
 		<div class="-mb-6 gap-12 sm:columns-2">
-			{#each groups as { name, rows } (name)}
+			{#each groups.filter(({ rows }) => rows.length > 0) as { name, rows } (name)}
 				<section class="grid break-inside-avoid gap-2 pb-6">
 					<h3 class="font-medium text-muted-foreground">{name}</h3>
 					<dl class="grid gap-2">

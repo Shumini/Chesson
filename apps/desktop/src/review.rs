@@ -256,7 +256,7 @@ impl From<&Opened> for ReviewDto {
             middlegame: review.phases.middlegame,
             endgame: review.phases.endgame,
             moments: review
-                .moments()
+                .moments(&opened.game)
                 .into_iter()
                 .map(|moment| MomentDto {
                     ply: moment.ply,

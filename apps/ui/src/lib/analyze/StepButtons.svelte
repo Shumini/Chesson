@@ -8,7 +8,7 @@
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import type { Snippet } from 'svelte';
-	import { shortcutOf } from '#lib/actions/catalogue.ts';
+	import { shortcuts } from '#lib/actions/shortcuts.svelte.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Analyze } from './analyze.svelte.ts';
@@ -36,7 +36,7 @@
 			class="flex-1 px-0"
 			aria-label={label}
 			title={label}
-			aria-keyshortcuts={shortcutOf(action)}
+			aria-keyshortcuts={shortcuts.aria(action)}
 			disabled={analyze.target(step) === null}
 			onclick={() => analyze.go(step)}
 		>

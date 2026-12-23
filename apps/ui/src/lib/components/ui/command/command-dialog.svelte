@@ -33,7 +33,7 @@
 		<Dialog.Description>{description}</Dialog.Description>
 	</Dialog.Header>
 	<Dialog.Content
-		class={cn('rounded-lg! top-1/3 flex max-h-3/5 translate-y-0 flex-col overflow-hidden p-0', className)}
+		class={cn('rounded-lg! top-1/3 flex max-h-3/5! translate-y-0 flex-col overflow-hidden p-0', className)}
 		{showCloseButton}
 		{portalProps}
 	>

@@ -68,6 +68,24 @@ impl Drop for TempDir {
 
 const PGN: &str = "[White \"Alice\"]\n[Black \"Bob\"]\n[WhiteElo \"1500\"]\n[Date \"2026.12.01\"]\n[Result \"1-0\"]\n\n1. e4 e5 2. Nf3 Nc6 1-0\n";
 
+// Verifies: FR-DAT-09
+#[test]
+fn the_size_counts_what_is_not_yet_in_the_file_itself() {
+    let folder = TempDir::new("size");
+    let path = folder.0.join("library.db");
+    assert!(crate::size_on_disk(&path).is_err());
+    let mut store = Store::open(&path).unwrap();
+    insert_new(&mut store, "1. e4 e5 *");
+    let size: u64 = std::fs::read_dir(&folder.0)
+        .unwrap()
+        .map(|file| file.unwrap())
+        .filter(|file| !file.file_name().to_string_lossy().ends_with("-shm"))
+        // Not the entry's own metadata: Windows updates that later, while the file is open.
+        .map(|file| std::fs::metadata(file.path()).unwrap().len())
+        .sum();
+    assert_eq!(crate::size_on_disk(&path).unwrap(), size);
+}
+
 #[test]
 fn games_are_listed_with_their_tags() {
     let mut store = Store::open_in_memory().unwrap();

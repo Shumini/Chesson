@@ -41,7 +41,7 @@ impl Sheet {
     }
 
     /// The game it is about.
-    pub(crate) fn game(&self) -> &ParsedGame {
+    pub fn game(&self) -> &ParsedGame {
         &self.game
     }
 

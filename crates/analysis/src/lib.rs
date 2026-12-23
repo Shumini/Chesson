@@ -331,6 +331,14 @@ mod tests {
     }
 
     #[test]
+    fn mates_have_the_published_centipawns() {
+        for (moves, cp) in [(1, 2000.0), (5, 1600.0), (10, 1100.0), (11, 1100.0)] {
+            assert!((Eval::Mate(moves).to_cp(true) - cp).abs() < 1e-9);
+            assert!((Eval::Mate(-moves).to_cp(true) + cp).abs() < 1e-9);
+        }
+    }
+
+    #[test]
     fn mate_in_zero_means_the_side_to_move_is_mated() {
         // Black to move and mated: White has won.
         assert!(Eval::Mate(0).to_cp(false) > Eval::Mate(1).to_cp(true));
@@ -364,6 +372,17 @@ mod tests {
         assert_eq!(label_for(20.0, false, t), Label::Blunder);
         assert_eq!(label_for(45.0, false, t), Label::Blunder);
         assert_eq!(label_for(45.0, true, t), Label::Best);
+    }
+
+    // Verifies: FR-REV-03
+    #[test]
+    fn a_loss_at_a_threshold_gets_the_worse_label() {
+        let t = Thresholds::CURRENT;
+        assert_eq!(label_for(0.5, false, t), Label::Excellent);
+        assert_eq!(label_for(t.excellent, false, t), Label::Good);
+        assert_eq!(label_for(t.good, false, t), Label::Inaccuracy);
+        assert_eq!(label_for(t.inaccuracy, false, t), Label::Mistake);
+        assert_eq!(label_for(t.blunder, false, t), Label::Blunder);
     }
 
     // Verifies: FR-UI-03
@@ -444,6 +463,47 @@ mod tests {
         let evals = vec![Eval::Cp(20); 41];
         let acc = game_accuracy(&evals, true);
         assert!(acc.white.unwrap() > 99.0 && acc.black.unwrap() > 99.0);
+    }
+
+    /// The expected numbers come from a separate program that follows `docs/spec/scoring.md`.
+    // Verifies: FR-REV-04
+    #[test]
+    fn game_accuracy_matches_the_published_formula() {
+        let check = |evals: &[i32], white: f64, black: f64| {
+            let evals: Vec<Eval> = evals.iter().copied().map(Eval::Cp).collect();
+            let accuracy = game_accuracy(&evals, true);
+            assert!(
+                (accuracy.white.unwrap() - white).abs() < 1e-3,
+                "{accuracy:?}"
+            );
+            assert!(
+                (accuracy.black.unwrap() - black).abs() < 1e-3,
+                "{accuracy:?}"
+            );
+        };
+        check(&[20, -80, 50, -300, -40, -600], 28.7236, 44.3600);
+        // Long enough for windows of 5, 8 and again 8 positions.
+        for (positions, white, black) in [
+            (51, 80.4778, 78.7761),
+            (81, 75.1476, 74.3775),
+            (121, 73.1616, 72.2676),
+        ] {
+            let evals: Vec<i32> = (0..positions).map(|i| i * i * 37 % 401 - 200).collect();
+            check(&evals, white, black);
+        }
+    }
+
+    #[test]
+    fn a_side_without_a_move_has_no_accuracy() {
+        let none = GameAccuracy {
+            white: None,
+            black: None,
+        };
+        assert_eq!(game_accuracy(&[], true), none);
+        assert_eq!(game_accuracy(&[Eval::Cp(20)], true), none);
+        let one_move = game_accuracy(&[Eval::Cp(20), Eval::Cp(20)], false);
+        assert_eq!(one_move.white, None);
+        assert!(one_move.black.is_some());
     }
 
     proptest! {

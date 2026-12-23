@@ -101,7 +101,7 @@ Single letters work while the focus is on the board or in the panel beside it (W
 ## The review
 
 **What the engine does.** `chesson-engine` keeps a pool of Stockfish processes with one thread each: as many as there
-are cores but one, at most eight, and only as many as fit into a quarter of the memory. Each position is searched on its
+are physical cores but one, at most eight, and only as many as fit into a quarter of the memory. Each position is searched on its
 own, from an empty hash table, with three lines and a fixed number of nodes. So a review is the same on every computer
 and in every order (NFR-FUNC-04), which one search with many threads never is. While the live engine thinks, the
 reviews in the background keep to one process.
@@ -109,7 +109,7 @@ reviews in the background keep to one process.
 **What comes of it.** `chesson-analysis` turns the lines into labels, accuracy, rating, phases and moments, by
 [`scoring.md`](../spec/scoring.md). It reads no file and starts no program.
 
-**What is stored.** One row for each review and one for each position (ADR 0022).
+**What is stored.** One row for each review and one for each position (ADR 0026).
 
 **Node count.** See `scoring.md`, "What the engine is asked".
 
@@ -117,6 +117,8 @@ reviews in the background keep to one process.
 
 - A game that got more moves, such as a daily game, loses its review and gets a new one.
 - A game that starts from its own position has an opening only if it reaches a known one.
+- Reviews that the player cancels in the jobs panel stay cancelled, also after a restart. New games, or another number of
+  games in Settings, start them again.
 - The game itself can't be changed in the review: its moves can't be deleted, and no side line can take their place.
 - A saved analysis opens in Analyze, not here.
 - Both players may have moved less than ten times. Then there is no estimated rating.

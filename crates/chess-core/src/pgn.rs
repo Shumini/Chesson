@@ -376,11 +376,28 @@ mod tests {
         assert_eq!(g.start_key, crate::position_key(&g.start_fen).unwrap());
     }
 
+    #[test]
+    fn a_missing_result_comes_from_the_tag_or_the_last_position() {
+        let result = |pgn: &str| parse_pgn(pgn)[0].as_ref().unwrap().result.clone();
+        let mate = "1. f3 e5 2. g4 Qh4#";
+        assert_eq!(result(mate), "0-1");
+        assert_eq!(result(&format!("[Result \"?\"]\n\n{mate}")), "0-1");
+        assert_eq!(result(&format!("[Result \"1-0\"]\n\n{mate}")), "1-0");
+        assert_eq!(result("1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7#"), "1-0");
+        let stalemate = "[FEN \"7k/8/5KQ1/8/8/8/8/8 w - - 0 1\"]\n\n1. Qf7";
+        assert_eq!(result(stalemate), "1/2-1/2");
+        assert_eq!(result("1. e4 e5"), "*");
+        assert_eq!(result("[Result \"0-1\"]\n\n1. e4 e5"), "0-1");
+    }
+
     // Verifies: FR-IMP-12
     #[test]
     fn clock_parser_handles_edge_cases() {
         assert_eq!(parse_clock("[%clk 1:00:00]"), Some(3_600_000));
         assert_eq!(parse_clock("text [%clk 0:00:09.9] more"), Some(9_900));
+        assert_eq!(parse_clock("[%clk 2:05]"), Some(125_000));
+        assert_eq!(parse_clock("[%clk 90:00]"), Some(5_400_000), "no hours");
+        assert_eq!(parse_clock("[%clk 7.5]"), Some(7_500));
         assert_eq!(parse_clock("[%clk 0:00:99]"), None);
         assert_eq!(parse_clock("no clock"), None);
     }

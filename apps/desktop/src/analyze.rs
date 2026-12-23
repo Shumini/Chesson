@@ -8,6 +8,7 @@
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, MutexGuard},
+    time::Duration,
 };
 
 use chesson_analysis::Eval;
@@ -16,19 +17,20 @@ use chesson_core::{
     position_problems,
 };
 use chesson_engine::{
-    Failure, Live, Machine, News, Order, Program, Question, Score, Settings, State as EngineState,
+    Engine, Failure, Live, Machine, News, Order, Program, Question, Score, Settings,
+    State as EngineState,
 };
 use chesson_review::Reviewer;
-use chesson_store::{AnalysisKey, Store, StoreError};
+use chesson_store::{AnalysisKey, OpenAnalysis, Store, StoreError};
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri::{State, ipc::Channel};
+use tauri::{AppHandle, Manager, Runtime, State, ipc::Channel};
 
 use crate::{
     commands::{AppError, MoveDto, StatusDto, run_blocking},
     library::GameId,
     store::SharedStore,
-    watch::{Page, lock},
+    watch::{Page, Waker, follow, lock},
 };
 
 /// The most lines at once (FR-ANA-01).
@@ -38,6 +40,11 @@ const MAX_LINE_MOVES: usize = 24;
 /// What the player chose for the engine, by their names in the library.
 const THREADS: &str = "engine_threads";
 const HASH_MB: &str = "engine_hash_mb";
+const TIME_LIMIT: &str = "engine_time_limit_seconds";
+/// How long the engine may think about one position, to choose from.
+const TIME_LIMITS_SECONDS: [u32; 5] = [10, 30, 60, 300, 900];
+/// How long after a change the analysis is written to the library. Who plays through a game quickly makes it write once.
+const KEEP_AFTER: Duration = Duration::from_millis(300);
 
 /// The analysis on the board and the engine that thinks about it. They belong to the app, so both are as they were
 /// after a look at another screen.
@@ -57,11 +64,18 @@ struct Desk {
     review: Mutex<Work>,
     /// Held while the analysis is saved, so that a second save finds the game of the first.
     saving: Mutex<()>,
+    /// Whether the analysis that was open when the app was closed is in `work`.
+    is_open: Mutex<bool>,
+    /// Held while the analysis is kept for the next start, so that an older one never comes after a newer.
+    keeping: Mutex<()>,
+    changed: Waker,
 }
 
 #[derive(Default)]
 struct EngineDesk {
     live: Option<Live>,
+    /// How long it thinks about a position at most. Read together with the settings that `live` starts with.
+    time_limit: Option<Duration>,
     /// The newest wish of the page. Older ones that arrive late are dropped.
     newest: u32,
 }
@@ -69,6 +83,11 @@ struct EngineDesk {
 #[derive(Default)]
 struct Work {
     study: Study,
+    /// The move that the player looks at, and whether from Black's side.
+    at: MoveId,
+    from_black: bool,
+    /// Whether all this is kept for the next start of the app.
+    is_kept: bool,
     /// Counts up with every answer, so that the page can tell which one is the newest.
     revision: u32,
     /// By [`Study::analysis`], what is in the library.
@@ -79,14 +98,16 @@ struct Work {
 
 struct Saved {
     key: AnalysisKey,
-    tree: GameTree,
+    /// The moves that it has there. `None` if that isn't known, only that they aren't those on the board.
+    tree: Option<GameTree>,
     /// Whether the library still had it when the page asked last.
     is_there: bool,
 }
 
 impl Analyze {
     pub(crate) fn new(store: SharedStore, program: Program, reviewer: Reviewer) -> Self {
-        Self(Arc::new(Desk {
+        let (changed, wakes) = Waker::new();
+        let desk = Arc::new(Desk {
             store,
             program,
             machine: Machine::this(),
@@ -96,9 +117,26 @@ impl Analyze {
             analysis: Mutex::default(),
             review: Mutex::default(),
             saving: Mutex::default(),
-        }))
+            is_open: Mutex::default(),
+            keeping: Mutex::default(),
+            changed,
+        });
+        follow(wakes, Arc::downgrade(&desk), |desk| {
+            std::thread::sleep(KEEP_AFTER);
+            desk.keep();
+        });
+        Self(desk)
     }
+}
 
+/// Keeps the last changes, which may be newer than what was written. Call it when the app ends.
+pub(crate) fn close<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(analyze) = app.try_state::<Analyze>() {
+        analyze.0.keep();
+    }
+}
+
+impl Analyze {
     /// Puts a game on the board of the review. If it is there already, the moves that the player tried stay.
     pub(crate) fn review(&self, id: GameId, pgn: &str) -> Result<StudyDto, AppError> {
         let mut work = self.0.work(BoardDto::Review);
@@ -155,11 +193,75 @@ impl Desk {
         })
     }
 
-    /// Hands `order` to the engine, which is started if need be.
-    fn analyse(&self, order: Order) -> Result<(), AppError> {
+    /// Puts the analysis that was open when the app was closed on its board, the first time.
+    fn open(&self, board: BoardDto) -> Result<(), AppError> {
+        let mut is_open = lock(&self.is_open);
+        if *is_open || board != BoardDto::Analysis {
+            return Ok(());
+        }
+        if let Some(open) = self.store.with(|store| store.open_analysis())? {
+            let mut work = self.work(BoardDto::Analysis);
+            let saved = open.key.map(|key| Saved {
+                key,
+                tree: open.is_saved.then(|| open.tree.clone()),
+                is_there: true,
+            });
+            work.study = Study::reopened(open.tree);
+            let analysis = work.study.analysis();
+            work.saved.extend(saved.map(|saved| (analysis, saved)));
+            work.at = open.at;
+            work.from_black = open.from_black;
+        }
+        // Until the player changes something. That also keeps what this version of the app can't read.
+        self.work(BoardDto::Analysis).is_kept = true;
+        *is_open = true;
+        Ok(())
+    }
+
+    /// Notes what the player looks at in the analysis.
+    fn look(&self, at: MoveId, from_black: bool) {
+        let mut work = self.work(BoardDto::Analysis);
+        if (work.at, work.from_black) != (at, from_black) {
+            work.at = at;
+            work.from_black = from_black;
+            self.note_change(&mut work);
+        }
+    }
+
+    fn note_change(&self, work: &mut Work) {
+        work.is_kept = false;
+        self.changed.wake();
+    }
+
+    /// Writes the analysis to the library, for the next start of the app, unless that was done.
+    fn keep(&self) {
+        let _keeping = lock(&self.keeping);
+        // Before that there is nothing new to keep, and what was kept must not be lost.
+        if !*lock(&self.is_open) {
+            return;
+        }
+        let open = {
+            let mut work = self.work(BoardDto::Analysis);
+            if work.is_kept {
+                return;
+            }
+            work.is_kept = true;
+            work.to_keep()
+        };
+        if let Err(e) = self.store.with(|store| store.keep_open_analysis(&open)) {
+            // The next change tries again.
+            self.work(BoardDto::Analysis).is_kept = false;
+            tracing::warn!("the open analysis was not kept: {e}");
+        }
+    }
+
+    /// Lets the engine think about `question`. It is started if need be.
+    fn analyse(&self, order: OrderDto, question: Question) -> Result<(), AppError> {
         if lock(&self.engine).live.is_none() {
             // Read before the engine is locked, because the library can take a while.
-            let settings = self.store.with(|store| settings(store, self.machine))?;
+            let (settings, time_limit) = self
+                .store
+                .with(|store| Ok((settings(store, self.machine)?, time_limit(store)?)))?;
             let mut engine = lock(&self.engine);
             if engine.live.is_none() {
                 let (page, reviewer) = (Arc::clone(&self.page), self.reviewer.clone());
@@ -173,13 +275,19 @@ impl Desk {
                 engine.live = Some(live.map_err(|e| {
                     AppError::Internal(format!("The engine could not be started: {e}"))
                 })?);
+                engine.time_limit = time_limit;
             }
         }
         let mut engine = lock(&self.engine);
         if order.id > engine.newest {
             engine.newest = order.id;
             if let Some(live) = &engine.live {
-                live.analyse(order);
+                live.analyse(Order {
+                    id: order.id,
+                    question,
+                    lines: order.lines.clamp(1, MAX_LINES),
+                    time: engine.time_limit,
+                });
             }
         }
         Ok(())
@@ -187,6 +295,7 @@ impl Desk {
 
     /// What `order` is about. `None` if there is no threat to look for, because the side to move is in check.
     fn question(&self, order: &OrderDto) -> Result<Option<Question>, AppError> {
+        self.open(order.board)?;
         let work = self.work(order.board);
         let tree = work.study.tree();
         let at = MoveId(order.at);
@@ -206,19 +315,12 @@ impl Desk {
         at: MoveId,
         change: StudyChangeDto,
     ) -> Result<StudyAnswerDto, AppError> {
-        if board == BoardDto::Review
-            && matches!(
-                change,
-                StudyChangeDto::Clear
-                    | StudyChangeDto::Load { .. }
-                    | StudyChangeDto::Open { .. }
-                    | StudyChangeDto::OpenReview { .. }
-            )
-        {
+        if board == BoardDto::Review && change.replaces_all() {
             return Err(AppError::InvalidInput(
                 "Another game is opened in the review from the games list.".to_owned(),
             ));
         }
+        self.open(board)?;
         // Read before the work is locked, because the library can take a while.
         let game = match &change {
             StudyChangeDto::Open { game } => Some(
@@ -285,7 +387,7 @@ impl Desk {
                         let is_there = true;
                         let saved = Saved {
                             key,
-                            tree,
+                            tree: Some(tree),
                             is_there,
                         };
                         work.saved.insert(analysis, saved);
@@ -301,6 +403,10 @@ impl Desk {
                 MoveId(from)
             }
         };
+        work.at = at;
+        if board == BoardDto::Analysis {
+            self.note_change(&mut work);
+        }
         let study = work.answer();
         Ok(StudyAnswerDto::Changed {
             study,
@@ -310,7 +416,8 @@ impl Desk {
     }
 
     /// The board as it is. Looks up which of the saved analyses the player has deleted from the library since.
-    fn study(&self, board: BoardDto) -> Result<StudyDto, AppError> {
+    fn study(&self, board: BoardDto) -> Result<OpenStudyDto, AppError> {
+        self.open(board)?;
         let keys: Vec<(u32, AnalysisKey)> = {
             let work = self.work(board);
             work.saved.iter().map(|(id, s)| (*id, s.key)).collect()
@@ -331,11 +438,16 @@ impl Desk {
                 saved.is_there = is_there;
             }
         }
-        Ok(work.answer())
+        Ok(OpenStudyDto {
+            study: work.answer(),
+            at: work.at.0,
+            from_black: work.from_black,
+        })
     }
 
     /// Keeps the analysis in the library, in the place of what was saved of it before.
     fn save(&self) -> Result<StudyDto, AppError> {
+        self.open(BoardDto::Analysis)?;
         let _saving = lock(&self.saving);
         let (analysis, tree, key) = {
             let work = self.work(BoardDto::Analysis);
@@ -345,13 +457,13 @@ impl Desk {
         };
         let (_, key) = self.store.with(|store| store.save_analysis(key, &tree))?;
         let mut work = self.work(BoardDto::Analysis);
-        let is_there = true;
         let saved = Saved {
             key,
-            tree,
-            is_there,
+            tree: Some(tree),
+            is_there: true,
         };
         work.saved.insert(analysis, saved);
+        self.note_change(&mut work);
         Ok(work.answer())
     }
 }
@@ -360,12 +472,39 @@ fn settings(store: &Store, machine: Machine) -> Result<Settings, StoreError> {
     Ok(machine.settings(chosen(store, THREADS)?, chosen(store, HASH_MB)?))
 }
 
+/// How long the engine may think about a position. `None` is without an end.
+fn time_limit(store: &Store) -> Result<Option<Duration>, StoreError> {
+    let seconds = chosen(store, TIME_LIMIT)?.filter(|limit| TIME_LIMITS_SECONDS.contains(limit));
+    Ok(seconds.map(|seconds| Duration::from_secs(seconds.into())))
+}
+
 /// `None` if the player left the choice to the app.
 fn chosen(store: &Store, name: &str) -> Result<Option<u32>, StoreError> {
     Ok(store.setting(name)?.and_then(|value| value.parse().ok()))
 }
 
 impl Work {
+    /// The game in the library that this is about, if any.
+    fn saved(&self) -> Option<&Saved> {
+        self.saved.get(&self.study.analysis())
+    }
+
+    /// Whether the library has it like this.
+    fn is_saved(&self) -> bool {
+        self.saved()
+            .is_some_and(|saved| saved.is_there && saved.tree.as_ref() == Some(self.study.tree()))
+    }
+
+    fn to_keep(&self) -> OpenAnalysis {
+        OpenAnalysis {
+            tree: self.study.tree().clone(),
+            at: self.at,
+            from_black: self.from_black,
+            key: self.saved().map(|saved| saved.key),
+            is_saved: self.is_saved(),
+        }
+    }
+
     fn answer(&mut self) -> StudyDto {
         self.revision += 1;
         let tree = self.study.tree();
@@ -383,10 +522,7 @@ impl Work {
             black: name("Black"),
             result: tree.result().to_owned(),
             can_undo: self.study.can_undo(),
-            is_saved: self
-                .saved
-                .get(&self.study.analysis())
-                .is_some_and(|saved| saved.is_there && saved.tree == *tree),
+            is_saved: self.is_saved(),
         }
     }
 }
@@ -399,6 +535,17 @@ pub(crate) enum BoardDto {
     Analysis,
     /// The game that is reviewed. Its own moves stay as they are.
     Review,
+}
+
+/// A board as the player left it. The analysis is so also after the app was closed.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct OpenStudyDto {
+    study: StudyDto,
+    /// The move whose position was on the board.
+    at: u32,
+    /// Whether Black was at the bottom.
+    from_black: bool,
 }
 
 /// The moves on a board as they are.
@@ -497,6 +644,16 @@ pub(crate) enum StudyChangeDto {
     OpenReview {
         from: u32,
     },
+}
+
+impl StudyChangeDto {
+    /// Whether it puts something else on the board.
+    fn replaces_all(&self) -> bool {
+        matches!(
+            self,
+            Self::Clear | Self::Load { .. } | Self::Open { .. } | Self::OpenReview { .. }
+        )
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Type)]
@@ -695,6 +852,8 @@ pub(crate) enum EngineStateDto {
     Thinking,
     /// It has nothing more to find out.
     Finished,
+    /// It has thought for as long as the player lets it.
+    TimeUp,
     /// There is nothing to think about: the game is over here.
     GameOver,
     Stopped,
@@ -764,6 +923,7 @@ impl From<News> for AnalysisDto {
                 EngineState::Starting => EngineStateDto::Starting,
                 EngineState::Thinking => EngineStateDto::Thinking,
                 EngineState::Finished => EngineStateDto::Finished,
+                EngineState::TimeUp => EngineStateDto::TimeUp,
                 EngineState::GameOver(_) => EngineStateDto::GameOver,
                 EngineState::Stopped => EngineStateDto::Stopped,
                 EngineState::Failed {
@@ -787,6 +947,16 @@ impl From<News> for AnalysisDto {
     }
 }
 
+/// What the player chooses for the engine. `null` leaves threads and memory to the app, and the time without an end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct EngineChoiceDto {
+    threads: Option<u32>,
+    hash_mb: Option<u32>,
+    /// One of [`EngineSettingsDto::time_limits_seconds`].
+    time_limit_seconds: Option<u32>,
+}
+
 /// What the engine may use, and what there is to choose from.
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -799,6 +969,9 @@ pub(crate) struct EngineSettingsDto {
     automatic_hash_mb: u32,
     max_threads: u32,
     hash_sizes_mb: Vec<u32>,
+    /// How long it may think about one position. `null` is until it is stopped.
+    time_limit_seconds: Option<u32>,
+    time_limits_seconds: Vec<u32>,
 }
 
 /// Sends what the engine finds out to the page from now on.
@@ -821,11 +994,7 @@ pub(crate) async fn start_analysis(
         let Some(question) = desk.question(&order)? else {
             return Ok(false);
         };
-        desk.analyse(Order {
-            id: order.id,
-            question,
-            lines: order.lines.clamp(1, MAX_LINES),
-        })?;
+        desk.analyse(order, question)?;
         Ok(true)
     })
     .await?
@@ -848,9 +1017,15 @@ pub(crate) fn stop_analysis(analyze: State<'_, Analyze>, id: u32) {
 pub(crate) async fn study(
     analyze: State<'_, Analyze>,
     board: BoardDto,
-) -> Result<StudyDto, AppError> {
+) -> Result<OpenStudyDto, AppError> {
     let desk = Arc::clone(&analyze.0);
     run_blocking(move || desk.study(board)).await?
+}
+
+/// Notes the move that the player looks at in the analysis, and from which side, for the next start of the app.
+#[tauri::command]
+pub(crate) fn look_at_move(analyze: State<'_, Analyze>, at: u32, from_black: bool) {
+    analyze.0.look(MoveId(at), from_black);
 }
 
 /// Changes the moves on a board. `at` is the move the player is at, where an undo leads back to.
@@ -909,6 +1084,17 @@ pub(crate) fn check_position(draft: DraftDto) -> Result<DraftCheckDto, AppError>
     })
 }
 
+/// What the engine calls itself, with its version (FR-APP-15).
+#[tauri::command]
+pub(crate) async fn engine_name(analyze: State<'_, Analyze>) -> Result<String, AppError> {
+    let desk = Arc::clone(&analyze.0);
+    let failed = |e| AppError::Internal(format!("The engine could not be started: {e}"));
+    let engine = Engine::start(&desk.program).await.map_err(failed)?;
+    let name = engine.info().name.clone();
+    engine.shutdown().await.map_err(failed)?;
+    Ok(name)
+}
+
 /// What the engine may use.
 #[tauri::command]
 pub(crate) async fn engine_settings(
@@ -916,9 +1102,13 @@ pub(crate) async fn engine_settings(
 ) -> Result<EngineSettingsDto, AppError> {
     let desk = Arc::clone(&analyze.0);
     run_blocking(move || {
-        let (threads, hash_mb) = desk
-            .store
-            .with(|store| Ok((chosen(store, THREADS)?, chosen(store, HASH_MB)?)))?;
+        let (threads, hash_mb, time_limit) = desk.store.with(|store| {
+            Ok((
+                chosen(store, THREADS)?,
+                chosen(store, HASH_MB)?,
+                time_limit(store)?,
+            ))
+        })?;
         let automatic = desk.machine.automatic();
         Ok(EngineSettingsDto {
             threads,
@@ -927,28 +1117,40 @@ pub(crate) async fn engine_settings(
             automatic_hash_mb: automatic.hash_mb,
             max_threads: desk.machine.cores,
             hash_sizes_mb: desk.machine.hash_sizes(),
+            time_limit_seconds: time_limit.and_then(|time| u32::try_from(time.as_secs()).ok()),
+            time_limits_seconds: TIME_LIMITS_SECONDS.to_vec(),
         })
     })
     .await?
 }
 
-/// Changes what the engine may use, at once (FR-APP-09). `null` leaves the choice to the app.
+/// Changes what the engine may use (FR-APP-09): threads and memory at once, the time from the next position on.
 #[tauri::command]
 pub(crate) async fn set_engine_settings(
     analyze: State<'_, Analyze>,
-    threads: Option<u32>,
-    hash_mb: Option<u32>,
+    choice: EngineChoiceDto,
 ) -> Result<(), AppError> {
+    let limit = choice.time_limit_seconds;
+    if limit.is_some_and(|limit| !TIME_LIMITS_SECONDS.contains(&limit)) {
+        let message = "This time limit can't be chosen.".to_owned();
+        return Err(AppError::InvalidInput(message));
+    }
     let desk = Arc::clone(&analyze.0);
     run_blocking(move || {
-        let settings = desk.store.with(|store| {
-            for (name, value) in [(THREADS, threads), (HASH_MB, hash_mb)] {
+        let (settings, time_limit) = desk.store.with(|store| {
+            for (name, value) in [
+                (THREADS, choice.threads),
+                (HASH_MB, choice.hash_mb),
+                (TIME_LIMIT, limit),
+            ] {
                 let value = value.map(|value| value.to_string());
                 store.set_setting(name, value.as_deref().unwrap_or_default())?;
             }
-            settings(store, desk.machine)
+            Ok((settings(store, desk.machine)?, time_limit(store)?))
         })?;
-        if let Some(live) = &lock(&desk.engine).live {
+        let mut engine = lock(&desk.engine);
+        engine.time_limit = time_limit;
+        if let Some(live) = &engine.live {
             live.set(settings);
         }
         Ok(())
@@ -1025,6 +1227,67 @@ mod tests {
         assert_eq!((sans(&cleared), at, cleared.can_undo), (vec![""], 0, true));
     }
 
+    // Verifies: FR-APP-11
+    #[test]
+    fn the_analysis_is_there_again_after_the_app_was_closed() {
+        let folder = tempfile::tempdir().unwrap();
+        let study =
+            |app: &App<MockRuntime>| block_on(study(app.state(), BoardDto::Analysis)).unwrap();
+        let app = start(folder.path(), "not-used");
+        let e4 = play(&app, 0, "e4");
+        play(&app, e4, "e5");
+        let c5 = play(&app, e4, "c5");
+        look_at_move(app.state(), e4, true);
+        close(app.handle());
+
+        // Opened as it was left. Then it is saved, and changed after that.
+        let app = start(folder.path(), "not-used");
+        let open = study(&app);
+        assert_eq!(sans(&open.study), ["", "e4", "e5", "c5"]);
+        assert_eq!((open.at, open.from_black), (e4, true));
+        assert!(!open.study.is_saved && !open.study.can_undo);
+        assert!(block_on(save_study(app.state())).unwrap().is_saved);
+        close(app.handle());
+
+        let app = start(folder.path(), "not-used");
+        assert!(study(&app).study.is_saved);
+        play(&app, c5, "Nf3");
+        close(app.handle());
+
+        // Saving again changes the same game.
+        let app = start(folder.path(), "not-used");
+        assert!(!study(&app).study.is_saved);
+        block_on(save_study(app.state())).unwrap();
+        let library = app.state::<Library>();
+        let query = chesson_store::GameQuery {
+            limit: 10,
+            ..Default::default()
+        };
+        let games = library.store.with(|store| store.games(&query)).unwrap();
+        assert_eq!(games.total, 1);
+    }
+
+    // Verifies: FR-APP-11
+    #[test]
+    fn a_change_is_kept_without_closing_the_app() {
+        let folder = tempfile::tempdir().unwrap();
+        let app = start(folder.path(), "not-used");
+        play(&app, 0, "e4");
+        let library = app.state::<Library>();
+        let is_kept = || {
+            let open = library.store.with(|store| store.open_analysis()).unwrap();
+            open.is_some_and(|open| open.tree.moves().count() == 2)
+        };
+        // The app may be killed at any time.
+        for _ in 0..500 {
+            if is_kept() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("it was never kept");
+    }
+
     // Verifies: FR-ANA-02, FR-ANA-04
     #[test]
     fn a_text_is_loaded_or_refused_with_the_reason() {
@@ -1069,6 +1332,7 @@ mod tests {
         assert_eq!(
             block_on(super::study(app.state(), BoardDto::Analysis))
                 .unwrap()
+                .study
                 .moves
                 .len(),
             4
@@ -1098,6 +1362,7 @@ mod tests {
         assert!(
             !block_on(super::study(app.state(), BoardDto::Analysis))
                 .unwrap()
+                .study
                 .is_saved
         );
         assert!(block_on(save_study(app.state())).unwrap().is_saved);
@@ -1122,12 +1387,14 @@ mod tests {
         assert!(
             !block_on(super::study(app.state(), BoardDto::Analysis))
                 .unwrap()
+                .study
                 .is_saved
         );
         store.with(|store| store.restore_game(newest)).unwrap();
         assert!(
             block_on(super::study(app.state(), BoardDto::Analysis))
                 .unwrap()
+                .study
                 .is_saved
         );
         let gone = StudyChangeDto::Open { game: GameId(99) };
@@ -1180,7 +1447,12 @@ mod tests {
         };
         let folder = tempfile::tempdir().unwrap();
         let app = start(folder.path(), &engine);
-        block_on(set_engine_settings(app.state(), Some(1), Some(16))).unwrap();
+        let choice = EngineChoiceDto {
+            threads: Some(1),
+            hash_mb: Some(16),
+            time_limit_seconds: None,
+        };
+        block_on(set_engine_settings(app.state(), choice)).unwrap();
         let next = follow(&app);
         // Black threatens mate on f2, and White is to move.
         let text = "rnb1k1nr/pppp1ppp/8/2b1p3/2B1P2q/2N5/PPPP1PPP/R1BQK1NR w KQkq - 0 4".to_owned();
@@ -1228,12 +1500,47 @@ mod tests {
         let before = read(&app);
         assert_eq!((before.threads, before.hash_mb), (None, None));
         assert!(before.hash_sizes_mb.contains(&before.automatic_hash_mb));
-        block_on(set_engine_settings(app.state(), Some(1), Some(32))).unwrap();
+        assert_eq!(
+            before.time_limit_seconds, None,
+            "it thinks until told to stop"
+        );
+        let set = |app: &App<MockRuntime>, threads, hash_mb, time_limit_seconds| {
+            let choice = EngineChoiceDto {
+                threads,
+                hash_mb,
+                time_limit_seconds,
+            };
+            block_on(set_engine_settings(app.state(), choice))
+        };
+        set(&app, Some(1), Some(32), Some(30)).unwrap();
         let app = start(folder.path(), "not-used");
         let after = read(&app);
         assert_eq!((after.threads, after.hash_mb), (Some(1), Some(32)));
-        block_on(set_engine_settings(app.state(), None, Some(32))).unwrap();
-        assert_eq!(read(&app).threads, None);
+        assert_eq!(after.time_limit_seconds, Some(30));
+        set(&app, None, Some(32), None).unwrap();
+        let last = read(&app);
+        assert_eq!((last.threads, last.time_limit_seconds), (None, None));
+        assert!(set(&app, None, None, Some(31)).is_err());
+    }
+
+    // Verifies: FR-APP-09
+    #[test]
+    fn a_new_time_limit_holds_from_the_next_position_on() {
+        let folder = tempfile::tempdir().unwrap();
+        let app = start(folder.path(), "not-used");
+        let limit = || lock(&app.state::<Analyze>().0.engine).time_limit;
+        let set = |time_limit_seconds| {
+            let choice = EngineChoiceDto {
+                threads: None,
+                hash_mb: None,
+                time_limit_seconds,
+            };
+            block_on(set_engine_settings(app.state(), choice)).unwrap();
+        };
+        set(Some(60));
+        assert_eq!(limit(), Some(Duration::from_secs(60)));
+        set(None);
+        assert_eq!(limit(), None);
     }
 
     // Verifies: FR-ANA-02

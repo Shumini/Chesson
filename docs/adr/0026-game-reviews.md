@@ -1,4 +1,4 @@
-# ADR 0022: Reviews search each position on its own, in a pool of engines, and are stored whole
+# ADR 0026: Reviews search each position on its own, in a pool of engines, and are stored whole
 
 Date: 2026-12-23. Status: accepted.
 
@@ -12,8 +12,8 @@ FR-REV-17).
 ## Decision
 
 - **A pool of engines with one thread each**, in `crates/engine`. Every position is searched on its own, from an empty
-  hash table, with a fixed number of nodes. There are as many engines as cores but one, at most eight, and only as many
-  as fit into a quarter of the memory. The game that is open goes before the games in the background, and while the
+  hash table, with a fixed number of nodes. There are as many engines as physical cores but one, at most
+  eight, and only as many as fit into a quarter of the memory. The game that is open goes before the games in the background, and while the
   live engine thinks, the background keeps to one.
 - **`crates/review` ties it together.** It asks the pool about the positions of a game, has `crates/analysis` judge
   them, and stores the result. `crates/analysis` stays pure: it is given what the engine found, and returns labels,

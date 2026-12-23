@@ -64,7 +64,7 @@
 			{/snippet}
 			{#snippet panel()}
 				<!-- The analysis board's panel: the move list scrolls inside the card, which never shrinks below
-				     its fixed parts and three rows of moves. -->
+				     its fixed parts and four rows of moves. -->
 				<Card.Root size="sm" class="min-h-min flex-1">
 					<Card.Header>
 						<Card.Title>Analysis board</Card.Title>
@@ -170,7 +170,7 @@
 	}}
 />
 
-<!-- A short window: the panel keeps three rows of moves and its footer, and the screen scrolls. -->
+<!-- A short window: the panel keeps four rows of moves and its footer, and the screen scrolls. -->
 <!-- Verifies: NFR-USE-06 -->
 <Story
 	name="Long game in a phone held sideways"

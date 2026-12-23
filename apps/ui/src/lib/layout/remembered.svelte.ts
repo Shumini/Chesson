@@ -1,11 +1,12 @@
 /**
- * How the player left the app, for the next start (FR-APP-11): the divider beside the board, the last screen and how
- * the engine is shown. The webview keeps it, not the library, because it belongs to this computer's screen. It is there
+ * How the player left the app, for the next start (FR-APP-11): the divider beside the board, the last screen,
+ * the last section of Settings and how the engine is shown. The webview keeps it, not the library, because it belongs to this computer's screen. It is there
  * before the first screen is drawn, so nothing jumps. The window's own size and place are kept in Rust.
  */
 
 const PANEL = 'chesson.panel-width';
 const SCREEN = 'chesson.screen';
+const SETTINGS_SECTION = 'chesson.settings-section';
 const ENGINE = 'chesson.engine';
 
 /** How the Analyze screen shows the engine. */
@@ -42,6 +43,7 @@ function readPanel(): number | null {
 class Remembered {
 	#panel = $state(readPanel());
 	#engine = $state.raw(readEngine());
+	#settingsSection = $state(localStorage.getItem(SETTINGS_SECTION));
 
 	/** The width in px that the player gave the panel, or `null` for the one that leaves the board its full size. */
 	get panel(): number | null {
@@ -70,6 +72,16 @@ class Remembered {
 
 	set screen(path: string) {
 		localStorage.setItem(SCREEN, path);
+	}
+
+	/** The id of the section of Settings that was open last. */
+	get settingsSection(): string | null {
+		return this.#settingsSection;
+	}
+
+	set settingsSection(id: string) {
+		this.#settingsSection = id;
+		localStorage.setItem(SETTINGS_SECTION, id);
 	}
 }
 

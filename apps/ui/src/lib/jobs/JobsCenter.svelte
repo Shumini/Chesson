@@ -7,6 +7,7 @@
 	import { accounts } from '#lib/accounts/accounts.svelte.ts';
 	import type { ImportStateDto_Serialize as ImportState } from '#lib/bindings.ts';
 	import ImportDialog from '#lib/library/ImportDialog.svelte';
+	import { network } from '#lib/network/network.svelte.ts';
 	import type { Job } from './format.ts';
 	import { jobs } from './jobs.svelte.ts';
 	import JobsSheet from './JobsSheet.svelte';
@@ -49,6 +50,7 @@
 	accounts={names}
 	error={jobs.error}
 	{now}
+	offline={network.settings?.offline}
 	onchange={jobs.change}
 	ondetails={showDetails}
 	onclose={() => (jobs.open = false)}

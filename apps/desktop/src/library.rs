@@ -37,7 +37,7 @@ use crate::{
     accounts::{self, Accounts},
     analyze::{Analyze, bundled_engine},
     background::{Background, JobId},
-    commands::{AppError, run_blocking},
+    commands::{AppError, open_outside, run_blocking},
     review::Reviews,
     store::SharedStore,
     watch::{Page, Waker, follow},
@@ -813,10 +813,72 @@ pub(crate) fn no_such_game() -> AppError {
     AppError::InvalidInput("This game is no longer in your library.".to_owned())
 }
 
-/// The names marked as the player's.
+/// The player, besides their accounts (FR-APP-18).
+#[derive(Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ProfileDto {
+    pub(crate) name: Option<String>,
+    /// The names they play under at clubs and tournaments, in order.
+    pub(crate) other_names: Vec<String>,
+}
+
+/// Where the player's data is, and how much there is of it.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DataFileDto {
+    path: String,
+    #[specta(type = specta_typescript::Number)]
+    bytes: u64,
+}
+
+/// The one file with all of the player's data (FR-DAT-09).
 #[tauri::command]
-pub(crate) async fn my_names(library: State<'_, Library>) -> Result<Vec<String>, AppError> {
-    with_store(&library, |store| store.my_names()).await
+pub(crate) async fn data_file(library: State<'_, Library>) -> Result<DataFileDto, AppError> {
+    let store = library.store.clone();
+    run_blocking(move || {
+        // The first to need the library makes it.
+        store.with(|_| Ok(()))?;
+        let bytes = chesson_store::size_on_disk(store.path())
+            .map_err(|e| AppError::Library(format!("The library could not be read: {e}")))?;
+        Ok(DataFileDto {
+            path: store.path().to_string_lossy().into_owned(),
+            bytes,
+        })
+    })
+    .await?
+}
+
+/// Opens the folder of that file in the system's file manager. The page can't say which folder.
+#[tauri::command]
+pub(crate) async fn open_data_folder(library: State<'_, Library>) -> Result<(), AppError> {
+    let store = library.store.clone();
+    run_blocking(move || {
+        let folder = store.path().parent().unwrap_or(store.path());
+        open_outside(folder.as_os_str())
+            .map_err(|e| AppError::Internal(format!("The folder could not be opened: {e}")))
+    })
+    .await?
+}
+
+/// The player's name and the names they play under at clubs and tournaments.
+#[tauri::command]
+pub(crate) async fn profile(library: State<'_, Library>) -> Result<ProfileDto, AppError> {
+    with_store(&library, |store| {
+        Ok(ProfileDto {
+            name: store.profile_name()?,
+            other_names: store.my_names()?,
+        })
+    })
+    .await
+}
+
+/// Changes the player's name. An empty one removes it.
+#[tauri::command]
+pub(crate) async fn set_profile_name(
+    library: State<'_, Library>,
+    name: String,
+) -> Result<(), AppError> {
+    with_store(&library, move |store| store.set_profile_name(&name)).await
 }
 
 /// Which of these names are the player's, however they are written.
@@ -832,7 +894,7 @@ pub(crate) async fn which_are_mine(
         .collect())
 }
 
-/// Marks a name as the player's, or no longer.
+/// Marks a name as the player's, or no longer. Their own name and those of their accounts stay theirs.
 #[tauri::command]
 pub(crate) async fn mark_my_name(
     library: State<'_, Library>,
@@ -919,6 +981,22 @@ mod tests {
             if event["kind"] == "state" && event["data"]["kind"] == kind {
                 return event["data"].clone();
             }
+        }
+    }
+
+    // Verifies: FR-DAT-09, FR-APP-09
+    #[test]
+    fn all_data_is_in_one_file_with_its_path_and_size() {
+        let (folder, app, _events) = app();
+        let before = block_on(data_file(app.state())).unwrap();
+        assert_eq!(before.path, folder.path().join(FILE_NAME).to_string_lossy());
+        block_on(set_profile_name(app.state(), "Anna".to_owned())).unwrap();
+        let after = block_on(data_file(app.state())).unwrap();
+        assert!(before.bytes > 0 && after.bytes >= before.bytes);
+        // SQLite keeps files of its own beside the library while it is open.
+        for file in std::fs::read_dir(folder.path()).unwrap() {
+            let name = file.unwrap().file_name().into_string().unwrap();
+            assert!(name.starts_with(FILE_NAME), "{name}");
         }
     }
 
@@ -1014,6 +1092,37 @@ mod tests {
             block_on(start_import(app.state())),
             Err(AppError::InvalidInput(_))
         ));
+    }
+
+    // Verifies: FR-APP-18
+    #[test]
+    fn the_profile_survives_a_restart() {
+        let folder = tempfile::tempdir().unwrap();
+        let start = || {
+            let app = mock_app();
+            let library = Library::for_test(folder.path(), Client::new(), Keychain::in_memory());
+            app.manage(library);
+            app
+        };
+        let read = |app: &tauri::App<MockRuntime>| block_on(profile(app.state())).unwrap();
+        let app = start();
+        let nobody = ProfileDto {
+            name: None,
+            other_names: Vec::new(),
+        };
+        assert_eq!(read(&app), nobody);
+        block_on(set_profile_name(app.state(), "Anna Lindqvist".into())).unwrap();
+        block_on(mark_my_name(app.state(), "A. Lindqvist".into(), true)).unwrap();
+        drop(app);
+
+        let app = start();
+        let anna = ProfileDto {
+            name: Some("Anna Lindqvist".into()),
+            other_names: vec!["A. Lindqvist".into()],
+        };
+        assert_eq!(read(&app), anna);
+        block_on(set_profile_name(app.state(), String::new())).unwrap();
+        assert_eq!(read(&app).name, None);
     }
 
     // Verifies: FR-IMP-13, NFR-REL-06

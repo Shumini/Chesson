@@ -15,6 +15,8 @@ export type { Game, GameSort };
 export type Filters = Omit<GameQuery, 'offset' | 'limit'>;
 
 const PAGE_SIZE = 100;
+/** How often the list is read again while games keep coming. */
+const GROWING_MS = 3000;
 
 const UNFILTERED: Filters = { player: '', speed: null, result: null, sort: 'date', ascending: false };
 
@@ -45,6 +47,7 @@ export class GameList {
 	/** The first and last row in view. */
 	#wanted: [number, number] = [0, 0];
 	#reading = false;
+	#growing: ReturnType<typeof setTimeout> | undefined;
 
 	constructor(read: (query: GameQuery) => Promise<GamePage> = (query) => commands.listGames(query)) {
 		this.#read = read;
@@ -55,9 +58,10 @@ export class GameList {
 		return this.#revision;
 	}
 
-	/** The library may have been empty when it was last read, or was not read yet. The first new games show at once. */
-	get mayBeEmpty(): boolean {
-		return this.empty || this.total === null;
+	/** Games were added, and more are coming. The first ones of an empty library show at once, the rest every few seconds. */
+	grow(): void {
+		if (this.empty || this.total === null) this.reload();
+		else this.#growing ??= setTimeout(() => this.reload(), GROWING_MS);
 	}
 
 	get #filtered(): boolean {
@@ -102,6 +106,8 @@ export class GameList {
 
 	/** Reads the games in view again, such as after an import. They stay on screen meanwhile. */
 	reload(): void {
+		clearTimeout(this.#growing);
+		this.#growing = undefined;
 		this.#revision += 1;
 		this.#fresh.clear();
 		void this.#fill();

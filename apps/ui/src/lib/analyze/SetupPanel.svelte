@@ -6,7 +6,8 @@
 <script lang="ts">
 	import EraserIcon from '@lucide/svelte/icons/eraser';
 	import HandIcon from '@lucide/svelte/icons/hand';
-	import { DEFAULT_PALETTE, DEFAULT_PIECE_SET, pieceImage, type PieceRole } from '#lib/board/theme.ts';
+	import { boardLook } from '#lib/board/look.svelte.ts';
+	import { pieceImage, type PieceRole } from '#lib/board/theme.ts';
 	import { pieceName, type Color, type Piece, type Role } from '#lib/chess/fen.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
@@ -38,7 +39,7 @@
 			: tool === setup.tool;
 
 	const imageOf = ({ color, role }: Piece) =>
-		pieceImage(DEFAULT_PIECE_SET, DEFAULT_PALETTE, color, role.toLowerCase() as PieceRole);
+		pieceImage(boardLook.current.pieceSet, boardLook.current.palette, color, role.toLowerCase() as PieceRole);
 </script>
 
 {#snippet tool(value: Tool, name: string)}
@@ -66,7 +67,7 @@
 
 <Card.Root size="sm" class="min-h-min flex-1">
 	<Card.Header>
-		<h1 class="text-xl font-semibold">{m.setup_title()}</h1>
+		<h1 class="text-xl font-bold">{m.setup_title()}</h1>
 		<Card.Description>{m.setup_help()}</Card.Description>
 	</Card.Header>
 

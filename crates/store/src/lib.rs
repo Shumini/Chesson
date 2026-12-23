@@ -11,6 +11,7 @@ mod identity;
 mod jobs;
 mod migrate;
 mod names;
+mod open_analysis;
 mod reviews;
 mod settings;
 
@@ -32,6 +33,7 @@ use identity::Identity;
 pub use identity::plain_name;
 pub use jobs::SavedJob;
 pub use names::MyNames;
+pub use open_analysis::OpenAnalysis;
 pub use reviews::{MadeWith, StoredReview};
 
 /// How long a connection waits for another one to finish writing.
@@ -111,6 +113,17 @@ pub enum Inserted {
     AlreadyPresent(i64),
     /// The player deleted this game, so fetching it from their account again leaves it out.
     LeftOut,
+}
+
+/// How many bytes the database at `path` takes up, with the changes that SQLite keeps in a file beside it for a while.
+///
+/// # Errors
+/// Fails if the database can't be found or read.
+pub fn size_on_disk(path: &Path) -> std::io::Result<u64> {
+    let mut waiting = path.as_os_str().to_owned();
+    waiting.push("-wal");
+    let waiting = std::fs::metadata(waiting).map_or(0, |file| file.len());
+    Ok(std::fs::metadata(path)?.len() + waiting)
 }
 
 /// Handle to one profile database.

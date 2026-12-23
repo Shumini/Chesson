@@ -2,11 +2,12 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/sveltekit';
 	import { toast } from 'svelte-sonner';
-	import { expect, screen, userEvent, waitFor, within } from 'storybook/test';
+	import { expect, screen, spyOn, userEvent, waitFor, within } from 'storybook/test';
 	import ActionCenter from '#lib/actions/ActionCenter.svelte';
 	import { Analyze } from '#lib/analyze/analyze.svelte.ts';
 	import AnalyzeScreen from '#lib/analyze/AnalyzeScreen.svelte';
-	import { Toaster } from '#lib/components/ui/sonner/index.ts';
+	import Messages from '#lib/layout/Messages.svelte';
+	import { sounds } from '#lib/sounds/sounds.svelte.ts';
 	import { START } from './chessboard-positions.ts';
 	import { animationsSettled } from './helpers.ts';
 	import { asked, LINES, mockAnalysis, type Mock } from './mock-analysis.ts';
@@ -84,7 +85,7 @@
 
 {#snippet app()}
 	<div class="h-screen bg-background">
-		<Toaster duration={Number.POSITIVE_INFINITY} />
+		<Messages duration={Number.POSITIVE_INFINITY} />
 		<ActionCenter navigate={() => {}} />
 		<AnalyzeScreen analyze={new Analyze()} />
 	</div>
@@ -179,7 +180,7 @@
 	}}
 />
 
-<!-- Verifies: FR-ANA-06 -->
+<!-- Verifies: FR-ANA-06, FR-ACC-05 -->
 <Story
 	name="Threat"
 	globals={desktop}
@@ -194,6 +195,9 @@
 		const threat = canvas.getByRole('button', { name: 'Show the threat' });
 		await userEvent.click(threat);
 		await expect(threat).toHaveAttribute('aria-pressed', 'true');
+		// A line around it, so that not only a colour says that it is on (FR-ACC-05).
+		await waitFor(() => expect(getComputedStyle(threat).borderTopColor).not.toBe('rgba(0, 0, 0, 0)'));
+		await expect(getComputedStyle(threat).borderTopWidth).toBe('1px');
 		await waitFor(() => expect(orders().at(-1)).toMatchObject({ isThreat: true }));
 		const lines = await canvas.findByRole('list', { name: 'Threats' });
 		await waitFor(() => expect(lines).toHaveTextContent('-M1 Qh4#'));
@@ -240,6 +244,24 @@
 		await expect(canvas.getByRole('meter')).toHaveAttribute('aria-valuenow', '0');
 		await expect(canvas.getByRole('meter')).toHaveAttribute('aria-valuetext', '0–1');
 		await expect(canvas.getByRole('combobox', { name: 'Type a move' })).toBeDisabled();
+	}}
+/>
+
+<!-- Verifies: FR-APP-09 -->
+<Story
+	name="Time limit reached"
+	globals={desktop}
+	template={app}
+	beforeEach={given({ news: { state: { kind: 'timeUp' } } })}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await expect(await canvas.findByText(/^Depth \d+, time limit reached$/)).toBeVisible();
+		await expect(
+			within(canvas.getByRole('list', { name: 'Best lines' })).getAllByRole('listitem')[0]
+		).toBeVisible();
+		const before = orders().length;
+		await userEvent.click(canvas.getByRole('button', { name: 'Think longer' }));
+		await waitFor(() => expect(orders()).toHaveLength(before + 1));
 	}}
 />
 
@@ -362,8 +384,40 @@
 		await expect(await canvas.findByRole('heading', { name: 'Anna Lindqvist – Marek Dvorak' })).toBeVisible();
 		await userEvent.click(canvas.getByRole('button', { name: 'Save' }));
 		await seen('Saved among your games.');
+		// The message lies on the moves, not on the controls that it came from, and not on the board.
+		await animationsSettled(document.body);
+		const message = screen.getByText('Saved among your games.').closest('li')!.getBoundingClientRect();
+		const field = canvas.getByRole('combobox', { name: 'Type a move' }).getBoundingClientRect();
+		const board = canvasElement.querySelector('[data-slot="chessboard"]')!.getBoundingClientRect();
+		await expect(message.bottom).toBeLessThanOrEqual(field.top);
+		await expect(message.left).toBeGreaterThanOrEqual(board.right);
 		await expect(canvas.getByRole('button', { name: 'Saved' })).toBeDisabled();
 		await withoutMessages();
+	}}
+/>
+
+<!-- After a start of the app the analysis is as the player left it: the move, and the side it is seen from. -->
+<!-- Verifies: FR-APP-11, FR-APP-05 -->
+<Story
+	name="Left open"
+	globals={desktop}
+	template={app}
+	beforeEach={given({ study: SIDE_LINES, left: { at: 6, fromBlack: true } })}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		const moves = await canvas.findByRole('list', { name: 'Moves' });
+		await waitFor(() =>
+			expect(moves.querySelector('[aria-current="step"]')).toHaveAttribute('data-move', '6')
+		);
+		await waitFor(() => expect(asked).toHaveBeenCalledWith('look_at_move', { at: 6, fromBlack: true }));
+
+		// The shortcuts of a single letter work once the board was clicked, and the arrow keys still go through the moves.
+		const board = canvasElement.querySelector('cg-board')!;
+		await userEvent.keyboard('f');
+		await expect(asked).not.toHaveBeenCalledWith('look_at_move', { at: 6, fromBlack: false });
+		await userEvent.pointer({ target: board, keys: '[MouseLeft]' });
+		await userEvent.keyboard('f{ArrowLeft}');
+		await waitFor(() => expect(asked).toHaveBeenLastCalledWith('look_at_move', { at: 5, fromBlack: false }));
 	}}
 />
 
@@ -437,3 +491,23 @@
 />
 
 <Story name="Small window" globals={small} template={app} beforeEach={given({ study: SIDE_LINES })} />
+
+<!-- One step forward sounds like a move that is played. Going back and jumping are silent. -->
+<!-- Verifies: FR-UI-08 -->
+<Story
+	name="Sounds"
+	template={app}
+	beforeEach={given({ study: SIDE_LINES })}
+	play={async () => {
+		await waitFor(() => expect(screen.getByRole('button', { name: 'Next move' })).toBeEnabled());
+		const heard = spyOn(AudioBufferSourceNode.prototype, 'start');
+		await userEvent.keyboard('{ArrowRight}');
+		await waitFor(() => expect(heard).toHaveBeenCalledTimes(1));
+		await userEvent.keyboard('{ArrowRight}');
+		await waitFor(() => expect(heard).toHaveBeenCalledTimes(2));
+		await userEvent.keyboard('{ArrowLeft}{Home}{End}');
+		sounds.change({ on: false });
+		await userEvent.keyboard('{Home}{ArrowRight}');
+		await expect(heard).toHaveBeenCalledTimes(2);
+	}}
+/>

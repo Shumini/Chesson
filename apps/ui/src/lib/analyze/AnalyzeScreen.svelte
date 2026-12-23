@@ -9,10 +9,9 @@
 	import Undo2Icon from '@lucide/svelte/icons/undo-2';
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import { toast } from 'svelte-sonner';
-	import { catalogue, shortcutOf } from '#lib/actions/catalogue.ts';
 	import Keys from '#lib/actions/Keys.svelte';
-	import { keyLabels } from '#lib/actions/keys.ts';
 	import { offerActions } from '#lib/actions/registry.svelte.ts';
+	import { shortcuts } from '#lib/actions/shortcuts.svelte.ts';
 	import { commands } from '#lib/bindings.ts';
 	import MoveInput from '#lib/board/MoveInput.svelte';
 	import DescribeDialog from '#lib/chess/DescribeDialog.svelte';
@@ -24,6 +23,7 @@
 	import { Separator } from '#lib/components/ui/separator/index.ts';
 	import { messageOf } from '#lib/errors.ts';
 	import BoardScreen from '#lib/layout/BoardScreen.svelte';
+	import { messagePlace } from '#lib/layout/messages.svelte.ts';
 	import { remembered } from '#lib/layout/remembered.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { changeAnalysis } from './actions.ts';
@@ -104,6 +104,8 @@
 		void analyze.stop();
 		analyze.commentOn = null;
 	});
+
+	$effect(() => analyze.keepPlace());
 
 	let heading = $state<HTMLElement>();
 	let beginning = $state<HTMLElement>();
@@ -225,12 +227,7 @@
 {#snippet panel()}
 	<Card.Root size="sm" class="min-h-min flex-1">
 		<Card.Header>
-			<h1
-				bind:this={heading}
-				tabindex="-1"
-				dir="auto"
-				class="text-xl font-semibold wrap-break-word outline-none"
-			>
+			<h1 bind:this={heading} tabindex="-1" dir="auto" class="text-xl font-bold wrap-break-word outline-none">
 				{title}
 			</h1>
 			<!-- One live region: the move in words, for screen readers only, and what everyone sees. -->
@@ -266,9 +263,7 @@
 				<p class="text-muted-foreground">
 					{#each m.analysis_how_to_start.parts() as part, i (i)}
 						{#if part.type === 'text'}{part.value}{:else if part.type === 'markup-standalone'}<Keys
-								keys={keyLabels(
-									catalogue[part.name === 'commands' ? 'show-commands' : 'show-shortcuts'].shortcut!
-								)}
+								keys={shortcuts.keys(part.name === 'commands' ? 'show-commands' : 'show-shortcuts') ?? []}
 							/>{/if}
 					{/each}
 				</p>
@@ -287,7 +282,7 @@
 
 		<Separator />
 
-		<Card.Content>
+		<Card.Content {@attach messagePlace.keepOff}>
 			{#if analyze.commentOn !== null && analyze.moves.has(analyze.commentOn)}
 				{@const move = analyze.moves.get(analyze.commentOn)!}
 				{#key analyze.commentOn}
@@ -301,7 +296,12 @@
 					/>
 				{/key}
 			{:else}
-				<MoveInput fen={current.fen} suggest={commands.suggestMoves} onplay={play} disabled={isOver} />
+				<MoveInput
+					fen={current.fen}
+					suggest={commands.suggestMoves}
+					onplay={play}
+					disabled={isOver || !analyze.isLoaded}
+				/>
 			{/if}
 		</Card.Content>
 
@@ -314,7 +314,7 @@
 				<Button
 					variant="outline"
 					disabled={analyze.isBlank || analyze.study.isSaved}
-					aria-keyshortcuts={shortcutOf('save-analysis')}
+					aria-keyshortcuts={shortcuts.aria('save-analysis')}
 					onclick={() => void save()}
 				>
 					{analyze.study.isSaved ? m.analysis_saved() : m.analysis_save()}
@@ -325,7 +325,7 @@
 						size="icon"
 						aria-label={m.common_undo()}
 						title={m.common_undo()}
-						aria-keyshortcuts={shortcutOf('undo-move')}
+						aria-keyshortcuts={shortcuts.aria('undo-move')}
 						disabled={!analyze.study.canUndo}
 						onclick={() => void undo()}
 					>

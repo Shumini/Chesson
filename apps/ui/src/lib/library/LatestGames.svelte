@@ -4,10 +4,11 @@
 	are any, it offers the import (FR-APP-06).
 -->
 <script lang="ts">
-	import { DEFAULT_PALETTE, DEFAULT_PIECE_SET, pieceImage } from '#lib/board/theme.ts';
+	import { boardLook } from '#lib/board/look.svelte.ts';
+	import { pieceImage } from '#lib/board/theme.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { OUTCOMES, RESULTS, formatDate, outcomeFor } from './format.ts';
+	import { OUTCOMES, RESULTS, formatDate, formatPlayer, formatPlayers, outcomeFor } from './format.ts';
 	import type { Game } from './games.svelte.ts';
 
 	interface Props {
@@ -22,7 +23,7 @@
 
 	let { games, error = null, onopen, onimport, onretry }: Props = $props();
 
-	const nameOf = (name: string) => (name === '?' ? m.games_unknown_player() : name);
+	const look = $derived(boardLook.current);
 </script>
 
 {#if error !== null}
@@ -38,13 +39,13 @@
 {:else if games}
 	<section class="flex flex-col gap-1" aria-labelledby="latest-games">
 		<div class="flex flex-wrap items-center justify-between gap-x-2">
-			<h2 id="latest-games" class="font-semibold">{m.analysis_your_games()}</h2>
+			<h2 id="latest-games" class="font-bold">{m.analysis_your_games()}</h2>
 			<Button variant="link" class="min-h-7 px-0" href="/review">{m.analysis_all_games()}</Button>
 		</div>
 		<ul class="flex flex-col gap-2">
 			{#each games as game (game.id)}
 				{@const outcome = outcomeFor(game.mySide, game.result)}
-				{@const players = m.games_players({ white: nameOf(game.white), black: nameOf(game.black) })}
+				{@const players = formatPlayers(game)}
 				{@const side = game.mySide === 'black' ? 'b' : 'w'}
 				<li>
 					<button
@@ -58,7 +59,7 @@
 						<!-- The colour that the player had. -->
 						{#if game.mySide}
 							<img
-								src={pieceImage(DEFAULT_PIECE_SET, DEFAULT_PALETTE, side, 'k')}
+								src={pieceImage(look.pieceSet, look.palette, side, 'k')}
 								alt={side === 'w' ? m.games_white() : m.games_black()}
 								class={['size-7 shrink-0 rounded-sm', side === 'w' ? 'bg-board-dark' : 'bg-board-light']}
 								draggable="false"
@@ -67,9 +68,9 @@
 						<span class="flex min-w-0 flex-1 flex-col">
 							<span dir="auto" class="truncate font-medium">
 								{game.mySide === 'white'
-									? nameOf(game.black)
+									? formatPlayer(game.black)
 									: game.mySide === 'black'
-										? nameOf(game.white)
+										? formatPlayer(game.white)
 										: players}
 							</span>
 							<span class="text-sm text-muted-foreground">
@@ -91,7 +92,7 @@
 	[data-slot='latest-game'] {
 		background: var(--outcome);
 		box-shadow:
-			inset 0 -3px 0 var(--outcome-lip),
+			inset 0 -4px 0 var(--outcome-lip),
 			var(--elevation-1);
 		transition:
 			translate var(--duration-fast) var(--ease-out),
@@ -101,11 +102,11 @@
 	[data-slot='latest-game']:focus-visible {
 		box-shadow:
 			0 0 0 3px var(--ring),
-			inset 0 -3px 0 var(--outcome-lip);
+			inset 0 -4px 0 var(--outcome-lip);
 	}
 
 	[data-slot='latest-game']:active {
 		translate: 0 var(--press-depth);
-		box-shadow: inset 0 -1px 0 var(--outcome-lip);
+		box-shadow: inset 0 -2px 0 var(--outcome-lip);
 	}
 </style>

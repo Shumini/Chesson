@@ -7,8 +7,10 @@ const look: Look = {
 	coordOnLight: '#111',
 	coordOnDark: '#fff',
 	highlight: '#ff0',
-	font: '"Inter Variable", sans-serif',
-	color: (css) => (css.startsWith('var(') ? '#00f' : css),
+	coordinates: true,
+	font: '"Google Sans Flex Variable", sans-serif',
+	color: (css) => (css.includes('edge') ? '#009' : css.startsWith('var(') ? '#00f' : css),
+	opacity: () => '0.7',
 	piece: (color, role) =>
 		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 45 45" width="45" height="45"><title>${color}${role}</title></svg>`
 };
@@ -26,8 +28,11 @@ it('draws the board as the player sees it', () => {
 	expect(svg.match(/fill="#ff0"/g)).toHaveLength(2);
 	expect(svg).toContain('<rect x="4" y="4" width="1" height="1" fill="#ff0"></rect>');
 	expect(svg).toContain('<svg x="4" y="0" width="1" height="1" viewBox="0 0 45 45"><title>bk</title>');
-	expect(svg).toContain('stroke="#00f"');
-	expect(svg).toContain('font-family="&quot;Inter Variable&quot;, sans-serif"');
+	// The edge of an arrow is under it.
+	expect(svg).toMatch(
+		/opacity="0.7">(<path[^>]*stroke="#009"[^>]*><\/path>){2}(<path[^>]*stroke="#00f"[^>]*><\/path>){2}/
+	);
+	expect(svg).toContain('font-family="&quot;Google Sans Flex Variable&quot;, sans-serif"');
 	expect(svg.match(/<text/g)).toHaveLength(16);
 	expect(svg.match(/xmlns=/g)).toHaveLength(1);
 });
@@ -37,4 +42,9 @@ it('turns with the board', () => {
 	const svg = drawBoard({ ...scene, orientation: 'b' }, look);
 	expect(svg).toContain('<svg x="3" y="7" width="1" height="1" viewBox="0 0 45 45"><title>bk</title>');
 	expect(svg).toContain('fill="#fff">h</text>');
+});
+
+// Verifies: FR-REV-20
+it('has no letters and numbers where the board has none', () => {
+	expect(drawBoard(scene, { ...look, coordinates: false })).not.toContain('<text');
 });

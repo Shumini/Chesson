@@ -35,15 +35,15 @@ storage that online import, review and Today build on.
 | FR-IMP-08 | The same 500 games by API and as PGN leave 500 games | The same games in Lichess, Chess.com and stripped headers |
 | FR-IMP-10 | Games under a second name show the player's side | Two names marked "me", checked in the games list |
 | FR-IMP-12 | Clock comments give the time spent on each move | Stored clocks compared with the PGN |
-| FR-DB-01 | 50,000 rows scroll within the frame budget, sorted and filtered | Store query test on TD-1; frame timing in the real app |
+| FR-DB-01 | 50,000 rows scroll within the frame budget, sorted and filtered | `crates/store/tests/games_list.rs`: rows and order on every pull request, and 1.5 s at most for a page of 50,000 games in the `Import soak` workflow; frame timing in the real app |
 | FR-DB-06 | An excluded game still opens and is left out of statistics | Store test on the query that statistics use |
 | FR-DAT-07 | A forced migration failure leaves the database untouched | Failing migration on a copy of a version 1 file |
 | FR-DAT-09 | One SQLite file holds the profile | Files in the app-data folder after an import |
 | FR-APP-14 | Undo restores a deleted game | Delete, undo and compare every row |
 | FR-ACC-05 | Wins, losses, draws and time controls differ by word and shape, not by colour alone | `games-screen.stories.svelte` |
-| NFR-FUNC-03 | 1,000,000 Lichess games round-trip | Monthly run on the Lichess database; a file per program on every pull request |
+| NFR-FUNC-03 | 1,000,000 Lichess games round-trip | The `Lichess soak` workflow, monthly and when a change touches how games are read or stored; a file per program on every pull request |
 | NFR-COMP-02 | Lichess, Chess.com, ChessBase and SCID samples import without loss | One file per program, SCID's made by SCID itself |
-| NFR-REL-03 | No corruption after 1,000 forced kills | Monthly run; 10 kills on every pull request |
+| NFR-REL-03 | No corruption after 1,000 forced kills | The `Import soak` workflow, monthly and when a change touches the store or the import; 10 kills on every pull request |
 | NFR-REL-04 | Every earlier schema version migrates | Fixture database per version |
 | NFR-PERF-12 | 2,000 games a second | Benchmark on the reference machine |
 
@@ -58,8 +58,8 @@ storage that online import, review and Today build on.
 
 The window asks "Which of these is you?" when a player is in at least 5 of the games and in one of every 5. That
 finds the owner of an export under all their names, and nobody in a collection of other people's games. A tick is kept
-at once, whether the import follows or not. Settings has the same names, to add and remove. In the list, the player's
-own name is "You". Names are compared as in "When two games are the same".
+at once, whether the import follows or not. Settings has the same names in the player's profile, to add and remove
+(`your-profile.md`). In the list, the player's own name is "You". Names are compared as in "When two games are the same".
 
 Each game has a button, "Review", and a press anywhere on its card does the same: it opens the
 [review](game-review.md), seen from the player's side. An analysis that the player saved opens in Analyze instead. When
@@ -70,7 +70,8 @@ in quick succession share one message, which undoes all of them.
 
 The import window can be closed while an import runs. The button on Review then shows the progress and opens it again.
 When the import ends, the window shows the result if it is open, with "See your games" if there are new ones, which
-leads to the newest games on Review. Otherwise a message shows it on whatever screen the player is.
+leads to the newest games on Review. Otherwise a message shows it on whatever screen the player is. The list grows while
+games come in, from files and from accounts: the first ones show at once, and later ones at most every three seconds.
 
 The list has date, White, Black, ratings, result, time control, number of moves and source. The player's name, the
 kind of time control and the result filter. One menu sorts by date, White, Black, result or time control, and turns the
@@ -125,6 +126,9 @@ Statistics read the view `counted_games`, which has neither deleted nor excluded
 
 - Chess960 and other variants are skipped and counted ([#34](https://github.com/Shumini/Chesson/issues/34)).
 - Text that is not UTF-8 is read as Windows-1252, which older programs write.
+- Text without a tag, a move or a result, such as a letter, is no game. It isn't counted, and a file with nothing else
+  has no games. A text that has one of these but can't be played is a broken game, and is listed.
+- An analysis that was saved without names of players is called "Saved analysis" in the list.
 - One game may be at most 1 MB, so a damaged file cannot fill the memory. A larger one is reported as broken.
 - Cancelling keeps the games already stored. Importing the file again adds only the rest.
 - A full disk stops the import with a clear message and no half-written game.
@@ -158,3 +162,7 @@ Building the index afterwards took 4 seconds. So positions are stored without an
 
 `cargo run --release -p chesson-import --example import_benchmark` measures a whole import. On the build container it
 imports 7,600 games a second and uses 19 MB. The reference machine for NFR-PERF-12 is still to be chosen (Q-11).
+
+A page of 100 rows from 50,000 annotated games takes 0.12 to 0.2 s on the same container. SQLite sorts all games for each
+page, because an index for every column that sorts would slow the import. The limit of 1.5 s in the test is an alarm
+for a query that becomes much slower, on CI's noisy computers. It is not the frame budget of FR-DB-01.

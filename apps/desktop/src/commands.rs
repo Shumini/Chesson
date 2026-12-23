@@ -10,7 +10,7 @@
 )]
 
 use chesson_core::{GameStatus, LegalMove};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use specta::Type;
 
 /// Error sent to the UI. Messages are already user-readable.
@@ -34,18 +34,34 @@ impl From<chesson_core::CoreError> for AppError {
     }
 }
 
-#[derive(Debug, Serialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct AppInfo {
-    pub(crate) version: String,
-    pub(crate) starting_fen: String,
-}
-
 /// How much bigger than normal the system draws text, or nothing where it doesn't say. From then on the page applies
 /// it, not the webview. Sync, because GTK answers on the main thread only.
 #[tauri::command]
 pub(crate) fn take_over_text_scale<R: tauri::Runtime>(webview: tauri::Webview<R>) -> Option<f64> {
     crate::text_scale::take_over(&webview)
+}
+
+/// A colour theme that the player chose instead of the system's.
+#[derive(Debug, Clone, Copy, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum WindowThemeDto {
+    Light,
+    Dark,
+}
+
+/// Gives the frame of the window the colours of the page (FR-UI-09). Without a theme it follows the system again.
+#[tauri::command]
+pub(crate) fn set_window_theme<R: tauri::Runtime>(
+    window: tauri::Window<R>,
+    theme: Option<WindowThemeDto>,
+) -> Result<(), AppError> {
+    let theme = theme.map(|theme| match theme {
+        WindowThemeDto::Light => tauri::Theme::Light,
+        WindowThemeDto::Dark => tauri::Theme::Dark,
+    });
+    window
+        .set_theme(theme)
+        .map_err(|e| AppError::Internal(e.to_string()))
 }
 
 #[derive(Debug, Serialize, Type)]
@@ -128,12 +144,17 @@ pub(crate) async fn run_blocking<T: Send + 'static>(
         .map_err(|e| AppError::Internal(format!("Internal error, please report it: {e}")))
 }
 
-#[tauri::command]
-pub(crate) fn app_info() -> AppInfo {
-    AppInfo {
-        version: env!("CARGO_PKG_VERSION").to_owned(),
-        starting_fen: chesson_core::STARTING_FEN.to_owned(),
-    }
+/// Opens a folder or an address in the program that the system has for it. Only ever for what the app itself chose, never
+/// for what a page sends (ADR 0024).
+#[cfg(desktop)]
+pub(crate) fn open_outside(what: &std::ffi::OsStr) -> std::io::Result<()> {
+    open::that_detached(what)
+}
+
+/// Phones have their own ways, which come with Phase 3: <https://github.com/Shumini/Chesson/issues/108>.
+#[cfg(mobile)]
+pub(crate) fn open_outside(_: &std::ffi::OsStr) -> std::io::Result<()> {
+    Err(std::io::ErrorKind::Unsupported.into())
 }
 
 #[tauri::command]

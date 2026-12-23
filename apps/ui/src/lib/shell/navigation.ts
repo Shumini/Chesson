@@ -27,6 +27,9 @@ export function destinationOf(path: string): Destination | undefined {
 
 export type NavigationForm = 'bar' | 'rail' | 'sidebar';
 
+/** Windows narrower than this, in px, have the bottom bar. */
+export const BAR_BELOW = 600;
+
 /** Sizes in px that grow with the text size. */
 export interface NavigationSizes extends BoardSizes {
 	rail: number;
@@ -39,7 +42,7 @@ export interface NavigationSizes extends BoardSizes {
  * so the board that counts is the one with an evaluation bar, which needs the most width.
  */
 export function navigationForm(width: number, height: number, sizes: NavigationSizes): NavigationForm {
-	if (width < 600) return 'bar';
+	if (width < BAR_BELOW) return 'bar';
 	if (height < 480) return 'rail';
 	const board = (navigation: number) => boardSize(width - navigation, height, { ...sizes, hasBar: true });
 	// Beside the sidebar the board can even be bigger, because a narrower screen has smaller margins.

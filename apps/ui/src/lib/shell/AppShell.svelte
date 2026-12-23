@@ -17,10 +17,11 @@
 	import TargetIcon from '@lucide/svelte/icons/target';
 	import type { Component, Snippet } from 'svelte';
 	import { tv } from 'tailwind-variants';
-	import { ariaShortcut } from '#lib/actions/keys.ts';
+	import { shortcuts } from '#lib/actions/shortcuts.svelte.ts';
 	import type { Activity } from '#lib/jobs/format.ts';
 	import { remembered } from '#lib/layout/remembered.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { sectionOf } from '#lib/settings/sections.ts';
 	import { destinationOf, destinations, navigationForm, type Destination } from './navigation.ts';
 
 	interface Props {
@@ -38,12 +39,16 @@
 
 	let { path, activity = null, offline = false, onjobs, children }: Props = $props();
 
-	const looks: Record<Destination['id'], { icon: Component<{ class?: string }>; colour: string }> = {
-		today: { icon: CalendarCheckIcon, colour: 'text-tab-today' },
-		review: { icon: ClipboardListIcon, colour: 'text-tab-review' },
-		train: { icon: TargetIcon, colour: 'text-tab-train' },
-		analyze: { icon: ChartLineIcon, colour: 'text-tab-analyze' },
-		settings: { icon: SettingsIcon, colour: 'text-muted-foreground' }
+	/** `edge` is the colour of the edge under the item of the current screen. */
+	const looks: Record<
+		Destination['id'],
+		{ icon: Component<{ class?: string }>; colour: string; edge: string }
+	> = {
+		today: { icon: CalendarCheckIcon, colour: 'text-tab-today', edge: 'var(--color-tab-today)' },
+		review: { icon: ClipboardListIcon, colour: 'text-tab-review', edge: 'var(--color-tab-review)' },
+		train: { icon: TargetIcon, colour: 'text-tab-train', edge: 'var(--color-tab-train)' },
+		analyze: { icon: ChartLineIcon, colour: 'text-tab-analyze', edge: 'var(--color-tab-analyze)' },
+		settings: { icon: SettingsIcon, colour: 'text-muted-foreground', edge: 'var(--muted-foreground)' }
 	};
 
 	const activities: Record<Activity, { icon: Component<{ class?: string }>; look: string; words: string }> = {
@@ -66,12 +71,12 @@
 					frame: 'flex-col-reverse',
 					nav: 'min-h-nav w-full items-stretch justify-around border-t text-nav font-medium',
 					link: 'flex-1 flex-col justify-center gap-1',
-					pill: 'rounded-full'
+					pill: 'rounded-md'
 				},
 				rail: {
 					nav: 'min-w-nav flex-col gap-2 overflow-y-auto text-nav font-medium',
 					link: 'mx-1 flex-col justify-center gap-1',
-					pill: 'rounded-full'
+					pill: 'rounded-md'
 				},
 				sidebar: {
 					nav: 'w-sidebar flex-col gap-1 pointer-coarse:gap-2 overflow-y-auto p-3 text-sm font-medium',
@@ -86,9 +91,9 @@
 			last: { true: {}, false: {} }
 		},
 		compoundVariants: [
-			{ form: ['bar', 'rail'], current: true, class: { pill: 'bg-card shadow-1' } },
+			{ form: ['bar', 'rail'], current: true, class: { pill: 'bg-tile pb-1' } },
 			{ form: ['bar', 'rail'], current: false, class: { pill: 'group-hover:bg-sidebar-accent' } },
-			{ form: 'sidebar', current: true, class: { link: 'bg-card shadow-1' } },
+			{ form: 'sidebar', current: true, class: { link: 'bg-tile pb-1' } },
 			{ form: 'sidebar', current: false, class: { link: 'hover:bg-sidebar-accent' } },
 			{ form: ['rail', 'sidebar'], last: true, class: { link: 'mt-auto' } }
 		]
@@ -164,7 +169,7 @@
 
 	<nav aria-label={m.shell_main_navigation()} data-form={form} class={look.nav()}>
 		{#if form === 'sidebar'}
-			<p class="px-3 py-2 text-base font-semibold">Chesson</p>
+			<p class="px-3 py-2 text-base font-bold">Chesson</p>
 		{/if}
 		{#each destinations as destination, i (destination.id)}
 			{@const isLast = i === destinations.length - 1}
@@ -174,7 +179,7 @@
 				{#if offline}
 					{@const state = { form, current: false, last: true }}
 					<a
-						href="/settings"
+						href={sectionOf('network')?.href}
 						class={look.link(state)}
 						draggable="false"
 						{...holding({ icon: CloudOffIcon, colour: '', label: m.shell_offline() })}
@@ -197,7 +202,7 @@
 					</button>
 				{/if}
 			{/if}
-			{@const { icon: Icon, colour } = looks[destination.id]}
+			{@const { icon: Icon, colour, edge } = looks[destination.id]}
 			{@const state = {
 				form,
 				current: destination === current,
@@ -206,8 +211,9 @@
 			<a
 				href={destination.href}
 				class={look.link(state)}
+				style:--tab={edge}
 				aria-current={destination === current ? 'page' : undefined}
-				aria-keyshortcuts={ariaShortcut(destination.shortcut)}
+				aria-keyshortcuts={shortcuts.aria(`go-${destination.id}`)}
 				draggable="false"
 				{...holding({ icon: Icon, colour, label: destination.label })}
 			>
@@ -274,7 +280,7 @@
 
 		:is(a, button) > span:first-child {
 			inline-size: calc(12 * var(--step));
-			block-size: calc(7 * var(--step));
+			block-size: calc(9 * var(--step));
 		}
 
 		:global(svg) {
@@ -315,6 +321,14 @@
 		--safe-start: env(safe-area-inset-right);
 		--safe-end: env(safe-area-inset-left);
 		--rail-line: 1px;
+	}
+
+	/* The current screen stands on an edge in its own colour, like a key. */
+	nav:not([data-form='sidebar']) a[aria-current] > span:first-child,
+	nav[data-form='sidebar'] a[aria-current]:not(:focus-visible) {
+		box-shadow:
+			inset 0 -4px 0 color-mix(in oklab, var(--tab) 70%, var(--sidebar)),
+			var(--elevation-1);
 	}
 
 	/* In high contrast everything is on white or black, so lines take the place of the tints. */
