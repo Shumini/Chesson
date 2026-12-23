@@ -34,4 +34,4 @@
 <svelte:window onkeydown={(event) => actions.onKeydown(event)} />
 
 <CommandPalette registry={actions} bind:open={paletteOpen} />
-<ShortcutsSheet bind:open={shortcutsOpen} />
+<ShortcutsSheet bind:open={shortcutsOpen} onchange={() => actions.run('settings-shortcuts')} />

@@ -31,7 +31,7 @@ spec](your-profile.md).
 | ID | Acceptance criteria this slice meets | Test that proves it |
 | --- | --- | --- |
 | FR-APP-09, NFR-A11Y-02 | From the index, every section opens with one click, tap or key press. The index stays in view beside the section, or is a list of its own in a narrow window | `settings-screen.stories.svelte`, `sections.test.ts` |
-| FR-APP-09, NFR-A11Y-05, NFR-I18N-04 | The index and a section with text at 200%, and with longer texts | `large-text.stories.svelte`, "Index of Settings" and "Section of Settings" |
+| FR-APP-09, NFR-A11Y-05, NFR-I18N-04 | The index and a section with text at 200%, and with longer texts | `large-text.stories.svelte`, "Index of Settings", "Section of Settings" and "Keyboard shortcuts" |
 | FR-APP-11 | Settings opens at the section that was open last, also after a restart | `settings-screen.stories.svelte`, "Opens where it was left"; `remembered.test.ts`; `tools/e2e/test/settings.e2e.ts` |
 | FR-APP-04 | The command palette finds every section by its name | `settings-screen.stories.svelte`, "From the command palette" |
 | FR-APP-09, FR-UI-01, FR-UI-05 | Board theme, piece set and palette with live previews; every board reads them; kept for the next start; Diagram is not offered | `board-settings.stories.svelte`, `look.test.ts`, `tools/e2e/test/settings.e2e.ts` in the real app |
@@ -39,6 +39,7 @@ spec](your-profile.md).
 | FR-APP-09 | Coordinates, animation speed and the way to move pieces | `board-settings.stories.svelte`, `look.test.ts` |
 | FR-APP-16 | Whatever moves the pieces, the keyboard plays too | `board-settings.stories.svelte` |
 | FR-APP-05, NFR-A11Y-02 | Each action's shortcut can be changed and put back; it persists, works at once and shows in the sheet and the palette; one that another action has is refused, with that action's name | `shortcuts.test.ts`, `keys.test.ts`, `action-center.stories.svelte`, "Changed shortcuts" |
+| FR-APP-05, FR-APP-09, NFR-A11Y-02 | The section itself has every action with its shortcut, in the groups of the sheet; the focus stays with the action; the sheet and the palette lead there | `action-center.stories.svelte`, "Shortcuts in Settings"; `settings-screen.stories.svelte`, "From the shortcuts sheet" and "From the command palette" |
 | FR-UI-08, FR-APP-09 | Only sounds for a move, a capture and a check; each has a switch, and so have all together; volume; CC0 | `sounds.test.ts`, `sounds.stories.svelte`, `analyze-screen.stories.svelte`, "Sounds" |
 | FR-APP-09, FR-ANA-01 | A time limit for the engine, kept for the next start; without one it thinks until it is stopped | `crates/engine/tests/live.rs`, `analyze.rs`, `engine-settings.stories.svelte`, `analyze-screen.stories.svelte`, "Time limit reached" |
 | FR-DAT-09, FR-APP-09 | The path and size of the one file with all data, and a button that opens its folder | `library.rs`, `crates/store/src/tests.rs`, `data-file.stories.svelte`, `tools/e2e/test/settings.e2e.ts` |
@@ -70,7 +71,7 @@ Settings shows its index and one section at a time.
 | Display | `/settings/display` | Colour theme, text size, density |
 | Board and pieces | `/settings/board` | Board, pieces, colours, coordinates, moving pieces, animation speed |
 | Sounds | `/settings/sounds` | Switches and volume |
-| Keyboard shortcuts | `/settings/shortcuts` | The way to change them |
+| Keyboard shortcuts | `/settings/shortcuts` | Every action with its shortcut, and the way to change it |
 | Engine | `/settings/engine` | Threads, memory, thinking time |
 | Network and background | `/settings/network` | Offline, the list of sites, background work, notifications ([online-import.md](online-import.md)) |
 | Your data | `/settings/data` | The data file and its folder |
@@ -130,15 +131,19 @@ FR-UI-07 fixes the durations of the app. They are those of Normal, which everyon
 
 ### Keyboard shortcuts
 
-The section has a button that opens the window "Change shortcuts", with every action of the app, also those without a
-shortcut. Change waits for the new keys, which work from then on instead of the old ones.
+The section lists every action of the app with its shortcut, also those without one, in the groups of the shortcuts
+sheet (`?`). The last group has the actions whose keys work only while the board has the focus. Change waits for the new
+keys in the action's own row, and they work from then on instead of the old ones.
 
-- Refused, with the reason, while the window goes on waiting: keys of another action, which the message names; Enter,
+- Refused, with the reason, while the row goes on waiting: keys of another action, which the message names; Enter,
   Space, Delete and others that work the controls; Mod with A, C, X, V, Q, W, H or M, which belong to the system or to
   text fields; and Alt.
-- Tab leaves the field, so it is no trap for the keyboard. Escape ends the waiting and not the window.
+- Tab leaves the field, so it is no trap for the keyboard. A click somewhere else ends the waiting too. Escape ends
+  only the waiting, and the focus is on Change again.
 - A changed shortcut has a button that puts the first one back, unless another action has got it by now. Reset all
   does so for every action.
+- New keys can move an action to another group. The focus goes with it.
+- The sheet has the link **Change them in Settings**, and the command palette has "Settings: Keyboard shortcuts".
 - The keys of the board itself, such as Enter to pick up a piece, are fixed. With the focus on a square, the arrows,
   Home and End move from square to square. Arrows with Mod or Shift are free for shortcuts there too.
 - A key counts by what it types. By its place on an English keyboard count only letters of other alphabets, such as
@@ -195,7 +200,7 @@ in the library: the engine's threads, memory and time.
 - `apps/ui/src/lib/board`: `look.svelte.ts` keeps the choices, `BoardCard` and `BoardPreview` show them.
 - `apps/ui/src/lib/design`: the colour theme in `appearance.svelte.ts`.
 - `apps/ui/src/lib/actions`: `shortcuts.svelte.ts` has the shortcuts as they are now, `keys.ts` reads new ones, and
-  `ShortcutsEditor` changes them.
+  `ShortcutsCard` is the section that changes them.
 - `apps/ui/src/lib/sounds`: the sounds, `player.ts` and the card. `design/sounds` has the script that makes them.
 - `apps/desktop`: `set_window_theme` for the frame of the window, `data_file` and `open_data_folder`. `crates/engine`
   ends a search when its time is up.

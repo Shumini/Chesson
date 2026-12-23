@@ -3,10 +3,18 @@
  * to this computer's keyboard, so the webview keeps them, like the text size (`design/appearance.svelte.ts`).
  */
 
-import { actionIds, catalogue, type ActionId } from './catalogue.ts';
-import { ariaShortcut, isShortcut, keyLabels } from './keys.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { actionIds, catalogue, GROUPS, type ActionId, type Group } from './catalogue.ts';
+import { ariaShortcut, isShortcut, keyLabels, whereOf } from './keys.ts';
 
 type Changed = Partial<Record<ActionId, string>>;
+
+export interface ActionGroup {
+	id: Group | 'onBoard';
+	name: string;
+	/** In the order in which they are shown. */
+	actions: ActionId[];
+}
 
 const KEY = 'chesson.shortcuts';
 
@@ -57,6 +65,23 @@ export class Shortcuts {
 
 	get areChanged(): boolean {
 		return Object.keys(this.#changed).length > 0;
+	}
+
+	/** All actions by group. The last group has those whose keys work only while the board has the focus. */
+	get groups(): ActionGroup[] {
+		const isOnBoard = (id: ActionId) => {
+			const shortcut = this.of(id);
+			return shortcut !== undefined && whereOf(shortcut) === 'board';
+		};
+		const groups = [...new Set(actionIds.map((id) => catalogue[id].group))];
+		return [
+			...groups.map((group) => ({
+				id: group,
+				name: GROUPS[group],
+				actions: actionIds.filter((id) => catalogue[id].group === group && !isOnBoard(id))
+			})),
+			{ id: 'onBoard', name: m.action_group_on_board(), actions: actionIds.filter(isOnBoard) }
+		];
 	}
 
 	/** Gives an action a shortcut, or returns the action that has it already and changes nothing. */
