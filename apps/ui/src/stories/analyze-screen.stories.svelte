@@ -6,7 +6,7 @@
 	import ActionCenter from '#lib/actions/ActionCenter.svelte';
 	import { Analyze } from '#lib/analyze/analyze.svelte.ts';
 	import AnalyzeScreen from '#lib/analyze/AnalyzeScreen.svelte';
-	import { Toaster } from '#lib/components/ui/sonner/index.ts';
+	import Messages from '#lib/layout/Messages.svelte';
 	import { sounds } from '#lib/sounds/sounds.svelte.ts';
 	import { START } from './chessboard-positions.ts';
 	import { animationsSettled } from './helpers.ts';
@@ -85,7 +85,7 @@
 
 {#snippet app()}
 	<div class="h-screen bg-background">
-		<Toaster duration={Number.POSITIVE_INFINITY} />
+		<Messages duration={Number.POSITIVE_INFINITY} />
 		<ActionCenter navigate={() => {}} />
 		<AnalyzeScreen analyze={new Analyze()} />
 	</div>
@@ -371,8 +371,40 @@
 		await expect(await canvas.findByRole('heading', { name: 'Anna Lindqvist – Marek Dvorak' })).toBeVisible();
 		await userEvent.click(canvas.getByRole('button', { name: 'Save' }));
 		await seen('Saved among your games.');
+		// The message lies on the moves, not on the controls that it came from, and not on the board.
+		await animationsSettled(document.body);
+		const message = screen.getByText('Saved among your games.').closest('li')!.getBoundingClientRect();
+		const field = canvas.getByRole('combobox', { name: 'Type a move' }).getBoundingClientRect();
+		const board = canvasElement.querySelector('[data-slot="chessboard"]')!.getBoundingClientRect();
+		await expect(message.bottom).toBeLessThanOrEqual(field.top);
+		await expect(message.left).toBeGreaterThanOrEqual(board.right);
 		await expect(canvas.getByRole('button', { name: 'Saved' })).toBeDisabled();
 		await withoutMessages();
+	}}
+/>
+
+<!-- After a start of the app the analysis is as the player left it: the move, and the side it is seen from. -->
+<!-- Verifies: FR-APP-11, FR-APP-05 -->
+<Story
+	name="Left open"
+	globals={desktop}
+	template={app}
+	beforeEach={given({ study: SIDE_LINES, left: { at: 6, fromBlack: true } })}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		const moves = await canvas.findByRole('list', { name: 'Moves' });
+		await waitFor(() =>
+			expect(moves.querySelector('[aria-current="step"]')).toHaveAttribute('data-move', '6')
+		);
+		await waitFor(() => expect(asked).toHaveBeenCalledWith('look_at_move', { at: 6, fromBlack: true }));
+
+		// The shortcuts of a single letter work once the board was clicked, and the arrow keys still go through the moves.
+		const board = canvasElement.querySelector('cg-board')!;
+		await userEvent.keyboard('f');
+		await expect(asked).not.toHaveBeenCalledWith('look_at_move', { at: 6, fromBlack: false });
+		await userEvent.pointer({ target: board, keys: '[MouseLeft]' });
+		await userEvent.keyboard('f{ArrowLeft}');
+		await waitFor(() => expect(asked).toHaveBeenLastCalledWith('look_at_move', { at: 5, fromBlack: false }));
 	}}
 />
 

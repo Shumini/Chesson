@@ -86,8 +86,8 @@
 	--width-panel-min: min(20rem, 480px);
 	--width-panel-max: min(35rem, 840px);
 	--width-panel-min-short: min(15rem, 360px);
-	/* The move list never shrinks below three rows of moves (20 px lines, 4 px apart). */
-	--min-height-moves: 4.5rem;
+	/* The move list never shrinks below four rows of moves (28 px each). */
+	--min-height-moves: 7rem;
 	/* A list never shrinks below its header and three rows. */
 	--min-height-list: 12rem;
 

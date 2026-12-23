@@ -106,6 +106,7 @@
 
 	const uid = $props.id();
 
+	let wrapper = $state<HTMLElement>();
 	let grid = $state<ReturnType<typeof BoardGrid>>();
 	let api: Api | undefined;
 
@@ -278,6 +279,14 @@
 		selected = key && isSquare(key) ? key : null;
 	}
 
+	/**
+	 * A press on the board gives it the focus, so that its shortcuts work (FR-APP-05). Chessground prevents what the
+	 * browser would do. The squares don't take it, because the arrow keys would then go from square to square.
+	 */
+	function takeFocus() {
+		if (!wrapper?.contains(document.activeElement)) wrapper?.focus({ preventScroll: true });
+	}
+
 	function announce(message: string) {
 		feedback = '';
 		void tick().then(() => (feedback = message));
@@ -385,14 +394,18 @@
 	chessboard.css and the piece CSS.
 -->
 <div data-board={board} class="w-full rounded-sm shadow-2 ring-1 ring-border">
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
+		bind:this={wrapper}
+		tabindex="-1"
+		onpointerdown={takeFocus}
 		data-slot="chessboard"
 		data-pieces={pieceSet}
 		data-palette={palette}
 		data-speed={look.speed}
 		data-coordinates={look.coordinates}
 		data-view-only={viewOnly || undefined}
-		class="relative isolate aspect-square w-full select-none"
+		class="relative isolate aspect-square w-full outline-none select-none"
 	>
 		<!--
 		Chessground's own DOM is visual only; the grid below is what assistive technology reads.

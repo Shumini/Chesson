@@ -1,6 +1,11 @@
 /** How the games list writes the values of a game. */
 
-import type { GameSortDto as GameSort, SideDto as Side, SpeedDto as Speed } from '#lib/bindings.ts';
+import type {
+	GameDto_Serialize as Game,
+	GameSortDto as GameSort,
+	SideDto as Side,
+	SpeedDto as Speed
+} from '#lib/bindings.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 
@@ -63,6 +68,21 @@ const SOURCES: Record<string, string> = {
 	chesscom: 'Chess.com',
 	analysis: m.games_source_analysis()
 };
+
+type Names = Pick<Game, 'white' | 'black' | 'source'>;
+
+/** A position or moves that the player saved from the Analyze screen, without names of players. */
+export const isSavedAnalysis = ({ white, black, source }: Names): boolean =>
+	source === 'analysis' && white === '?' && black === '?';
+
+/** The name of a player in a PGN, where `?` stands for one that nobody knows. */
+export const formatPlayer = (name: string): string => (name === '?' ? m.games_unknown_player() : name);
+
+/** `Ann – Bob`, or what the game is if it has no players. */
+export const formatPlayers = (game: Names): string =>
+	isSavedAnalysis(game)
+		? m.games_saved_analysis()
+		: m.games_players({ white: formatPlayer(game.white), black: formatPlayer(game.black) });
 
 /** Where the game came from. */
 export const formatSource = (source: string): string => SOURCES[source] ?? source;
