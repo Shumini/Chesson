@@ -278,6 +278,19 @@ jobs:
       # Signing and notarisation: https://github.com/Shumini/Chesson/issues/6
       - name: Build unsigned installers
         run: pnpm --filter @chesson/ui tauri build
+      # Tauri only logs an error when it cannot compile the layered icon, and builds the app without it (FR-UI-11).
+      - name: Check the Mac app's icon and oldest macOS version
+        if: runner.os == 'macOS'
+        run: |
+          contents=target/release/bundle/macos/Chesson.app/Contents
+          test -s "$contents/Resources/Assets.car" \
+            || { echo "::error::the app has no Assets.car: actool did not compile icons/Icon.icon"; exit 1; }
+          assetutil --info "$contents/Resources/Assets.car" | jq -r '.[] | [.AssetType, .Name, .Appearance] | @tsv' | sort -u
+          name=$(plutil -extract CFBundleIconName raw "$contents/Info.plist")
+          oldest=$(plutil -extract LSMinimumSystemVersion raw "$contents/Info.plist")
+          echo "Icon: $name. Oldest macOS: $oldest."
+          test -n "$name"
+          test "$oldest" = "$(jq -r .bundle.macOS.minimumSystemVersion apps/desktop/tauri.conf.json)"
       - name: Collect the installers, one of each kind this system builds
         shell: bash
         run: |
