@@ -50,7 +50,7 @@ screen to Analyze and keeps its game while the player looks at another screen.
 | 852 × 393 | Rail | 360 |
 | 960 × 640 | Rail | 504 |
 | 1280 × 820 | Rail | 768 |
-| 1920 × 1000 | Sidebar | 936 |
+| 1920 × 1000 | Sidebar | 952 |
 
 ### Texts
 

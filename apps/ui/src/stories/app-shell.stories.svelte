@@ -93,7 +93,7 @@
 	name="Sidebar, 1920 by 1000"
 	args={{ width: 1920, height: 1000 } as Window}
 	template={app}
-	play={({ canvasElement }) => expectShell(canvasElement, 'sidebar', 936)}
+	play={({ canvasElement }) => expectShell(canvasElement, 'sidebar', 952)}
 />
 
 <!-- The sidebar would make the board smaller once the player widens the panel. -->

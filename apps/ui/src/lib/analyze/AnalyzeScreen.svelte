@@ -347,7 +347,7 @@
 
 		<Card.Footer class="flex-col items-stretch gap-3">
 			<!-- The game goes to the right in every language, as in the move list. -->
-			<div dir="ltr" class="flex flex-wrap gap-1">
+			<div dir="ltr" class="flex flex-wrap gap-1 pointer-coarse:gap-2">
 				{#each STEPS as [step, action, label, Icon] (step)}
 					<Button
 						variant="outline"
@@ -372,7 +372,7 @@
 				>
 					{analyze.study.isSaved ? m.analysis_saved() : m.analysis_save()}
 				</Button>
-				<div class="ms-auto flex flex-wrap">
+				<div class="ms-auto flex flex-wrap pointer-coarse:gap-2">
 					<Button
 						variant="ghost"
 						size="icon"
