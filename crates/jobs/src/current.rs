@@ -5,7 +5,7 @@ use std::time::Duration;
 use chesson_store::{Store, StoreError};
 use time::OffsetDateTime;
 
-use crate::{Jobs, Work, WorkReport};
+use crate::{Jobs, State, Work, WorkReport};
 
 /// The name of the setting. Its value is the hours between two syncs, or 0 for none.
 const SETTING: &str = "sync_every_hours";
@@ -35,7 +35,8 @@ pub struct Schedule {
 }
 
 impl Schedule {
-    /// Starts a sync of every account if it is time for one. Ask it every minute or so.
+    /// Starts a sync of every account if it is time for one. Ask it every minute or so. The first one of an account,
+    /// which can be long, is the player's to start: if they cancelled it, it stays so until they ask for it.
     ///
     /// # Errors
     /// Fails on database errors. The next call then tries again.
@@ -56,8 +57,16 @@ impl Schedule {
         {
             return Ok(());
         }
+        let list = jobs.list();
         for account in store.accounts()? {
-            jobs.add(Work::sync(&account), WorkReport::Nothing)?;
+            let work = Work::sync(&account);
+            let is_wanted = account.synced_at.is_some()
+                || list
+                    .iter()
+                    .any(|job| *job.task == work && job.state != State::Cancelled);
+            if is_wanted {
+                jobs.add(work, WorkReport::Nothing)?;
+            }
         }
         self.last = Some(now);
         Ok(())
@@ -79,8 +88,11 @@ mod tests {
         let mut store = Store::open(&path).unwrap();
         link(&mut store, Site::ChessCom, "Ann", &Filters::default()).unwrap();
         link(&mut store, Site::Lichess, "Ann", &Filters::default()).unwrap();
+        for account in store.accounts().unwrap() {
+            store.set_account_synced(&account, 0).unwrap();
+        }
         let client = Client::new();
-        // Each sync fails at once, so that it leaves the list free for the next.
+        // Each sync waits, so that none leaves the list by itself.
         client.set_offline(true);
         let jobs = Jobs::new(move || Store::open(&path), client, |_| {});
         let mut schedule = Schedule::default();
@@ -89,9 +101,6 @@ mod tests {
             schedule
                 .check(store, &jobs, start + time::Duration::hours(1) * hours)
                 .unwrap();
-            while jobs.list().iter().any(|job| job.state.is_active()) {
-                std::thread::sleep(Duration::from_millis(1));
-            }
             let started = jobs.list().len();
             for job in jobs.list() {
                 jobs.remove(job.id);
@@ -110,5 +119,44 @@ mod tests {
         assert_eq!(syncs(&store, 100.0), 0);
         set_sync_every(&mut store, Some(6)).unwrap();
         assert_eq!(syncs(&store, 6.0), 2, "the clock was set back");
+    }
+
+    // Verifies: FR-APP-07, FR-IMP-04
+    #[test]
+    fn a_first_fetch_that_was_cancelled_stays_so_also_after_a_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.sqlite");
+        let mut store = Store::open(&path).unwrap();
+        link(&mut store, Site::ChessCom, "Ann", &Filters::default()).unwrap();
+        let account = store.accounts().unwrap().remove(0);
+        let start = || {
+            let client = Client::new();
+            client.set_offline(true);
+            let path = path.clone();
+            let jobs = Jobs::new(move || Store::open(&path), client, |_| {});
+            jobs.load().unwrap();
+            jobs
+        };
+        let check = |store: &Store, jobs: &Jobs<Work>| {
+            let now = OffsetDateTime::UNIX_EPOCH;
+            Schedule::default().check(store, jobs, now).unwrap();
+            let states = jobs.list().into_iter().map(|job| job.state);
+            states.collect::<Vec<_>>()
+        };
+
+        // The player adds the account. One that was only interrupted goes on.
+        let jobs = start();
+        jobs.add(Work::sync(&account), WorkReport::Nothing).unwrap();
+        let jobs = start();
+        assert_eq!(check(&store, &jobs), [State::Queued]);
+
+        jobs.cancel(jobs.list()[0].id);
+        assert_eq!(check(&store, &jobs), [State::Cancelled]);
+        let jobs = start();
+        assert_eq!(check(&store, &jobs), []);
+
+        // Once all games were fetched, only the new ones are left, and those come by themselves.
+        store.set_account_synced(&account, 0).unwrap();
+        assert_eq!(check(&store, &jobs), [State::Queued]);
     }
 }

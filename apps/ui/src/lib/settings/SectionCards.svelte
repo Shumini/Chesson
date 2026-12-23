@@ -52,6 +52,7 @@
 			token={accounts.token}
 			error={accounts.error}
 			{now}
+			offline={network.settings?.offline}
 			onadd={() => (accounts.window = { kind: 'add' })}
 			onedit={(account) => (accounts.window = { kind: 'edit', account })}
 			ondetails={accounts.showDetails}

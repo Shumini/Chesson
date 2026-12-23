@@ -1,7 +1,7 @@
 /** The words for the jobs in the background (FR-APP-07). */
 
 import type { JobDto_Serialize as Job } from '#lib/bindings.ts';
-import { syncProgress, syncSummary } from '#lib/accounts/format.ts';
+import { syncProgress, syncSummary, waitsFor } from '#lib/accounts/format.ts';
 import { counts } from '#lib/library/report.ts';
 import { joined } from '#lib/locale.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -26,12 +26,12 @@ export function title({ work }: Job, account: string | undefined): string {
 	return more > 0 ? m.common_count_and_more({ names: first, count: more }) : first;
 }
 
-/** What a job is doing, or what came of it. */
-export function status(job: Job, now: number): string {
+/** What a job is doing, or what came of it. `offline`: the player has the app offline, which a file doesn't need. */
+export function status(job: Job, now: number, offline = false): string {
 	const { work, state, progress, secondsLeft } = job;
 	switch (state.kind) {
 		case 'queued':
-			return m.common_waiting_for_turn();
+			return waitsFor(offline && work.kind === 'sync');
 		case 'paused':
 			return progress
 				? m.jobs_paused_at({ percent: Math.round((100 * progress.done) / progress.of) })

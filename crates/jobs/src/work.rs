@@ -64,6 +64,11 @@ impl Task for Work {
         }
     }
 
+    /// Nothing is fetched while the player has the app offline.
+    fn is_possible(&self, client: &Client) -> bool {
+        matches!(self, Self::Import { .. }) || !client.is_offline()
+    }
+
     fn progress(&self, report: &WorkReport) -> Option<Progress> {
         let (done, of) = match (self, report) {
             (Self::Import { games, .. }, WorkReport::Import(report)) => {
@@ -124,7 +129,7 @@ impl Task for Work {
                 *report = WorkReport::Sync(sync_report);
                 match end {
                     Ok(()) | Err(OnlineError::NoAccount) => Finish::Done,
-                    Err(OnlineError::Cancelled) => Finish::Stopped,
+                    Err(OnlineError::Cancelled | OnlineError::Offline) => Finish::Stopped,
                     Err(e) => {
                         match &e {
                             OnlineError::NoSuchPlayer { site, .. } => {

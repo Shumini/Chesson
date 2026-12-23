@@ -329,18 +329,13 @@ mod tests {
         let account = background.store.with(|store| store.account(id?.unwrap()));
         let sync = Work::sync(&account.unwrap().unwrap());
         let id = JobId(background.jobs.add(sync, WorkReport::Nothing).unwrap());
-        let failed = next("failed");
-        assert_eq!(failed["work"]["kind"], "sync");
-        assert_eq!(
-            failed["state"]["reason"],
-            "Chesson is set to stay offline. Turn that off in Settings to fetch games."
-        );
+        assert_eq!(next("queued")["work"]["kind"], "sync");
         block_on(change_job(app.state(), id, JobChangeDto::Cancel)).unwrap();
         next("cancelled");
         block_on(change_job(app.state(), id, JobChangeDto::Resume)).unwrap();
-        next("failed");
+        next("queued");
 
-        // It is still offline after a restart, where the failed job is taken up again by nobody.
+        // It is still offline after a restart, and the fetch still waits.
         let app = start();
         assert!(app.state::<Library>().background.client.is_offline());
         block_on(set_notifications(app.state(), false)).unwrap();

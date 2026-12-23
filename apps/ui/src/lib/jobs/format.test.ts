@@ -59,6 +59,11 @@ describe('status', () => {
 
 	it('tells what came of a job, and why it failed', () => {
 		expect(status(job({ state: { kind: 'queued' } }), NOW)).toBe('Waiting for its turn');
+		// Offline holds up what comes from the network, and is no failure.
+		expect(status(sync(null, { state: { kind: 'queued' } }), NOW, true)).toBe(
+			'Waiting until you turn off Stay offline'
+		);
+		expect(status(job({ state: { kind: 'queued' } }), NOW, true)).toBe('Waiting for its turn');
 		expect(status(job({ state: { kind: 'paused' } }), NOW)).toBe('Paused at 52%');
 		expect(status(sync(null, { state: { kind: 'paused' }, progress: null }), NOW)).toBe('Paused');
 		expect(status(job({ state: { kind: 'done' } }), NOW)).toBe(

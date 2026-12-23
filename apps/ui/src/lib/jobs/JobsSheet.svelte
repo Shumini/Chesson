@@ -21,13 +21,25 @@
 		error?: string | null;
 		/** The time now. */
 		now: number;
+		/** The player has the app offline. */
+		offline?: boolean;
 		onchange: (job: Job, change: JobChange) => Promise<void> | void;
 		/** Shows everything about a job that has ended. */
 		ondetails: (job: Job) => void;
 		onclose: () => void;
 	}
 
-	let { open, jobs, accounts, error = null, now, onchange, ondetails, onclose }: Props = $props();
+	let {
+		open,
+		jobs,
+		accounts,
+		error = null,
+		now,
+		offline = false,
+		onchange,
+		ondetails,
+		onclose
+	}: Props = $props();
 
 	let opener: Element | null = null;
 	$effect.pre(() => {
@@ -94,7 +106,7 @@
 										state.kind === 'failed' ? 'text-destructive' : 'text-muted-foreground'
 									]}
 								>
-									{status(job, now)}
+									{status(job, now, offline)}
 								</p>
 							</div>
 							{#if progress && (state.kind === 'running' || state.kind === 'paused')}
