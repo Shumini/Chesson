@@ -166,7 +166,7 @@
 	}
 </script>
 
-<div data-board={DEFAULT_BOARD_THEME} class="w-full rounded-md bg-board-edge p-1 shadow-3">
+<div data-board={DEFAULT_BOARD_THEME} class="w-full rounded-sm shadow-2 ring-1 ring-border">
 	<div
 		data-slot="chessboard"
 		data-pieces={DEFAULT_PIECE_SET}

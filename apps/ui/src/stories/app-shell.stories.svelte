@@ -35,7 +35,7 @@
 		await waitFor(() => expect(canvasElement.querySelectorAll('cg-board piece')).toHaveLength(32));
 		const nav = within(canvasElement).getByRole('navigation', { name: 'Main' });
 		await waitFor(() => expect(nav).toHaveAttribute('data-form', form));
-		if (form !== 'bar') await expect(nav.offsetWidth).toBe(form === 'rail' ? 64 : 256);
+		if (form !== 'bar') await expect(nav.offsetWidth).toBe(form === 'rail' ? 64 : 224);
 		const links = within(nav).getAllByRole('link');
 		await expect(links.map((link) => link.textContent.trim())).toEqual([
 			'Today',
@@ -93,7 +93,7 @@
 	name="Sidebar, 1920 by 1000"
 	args={{ width: 1920, height: 1000 } as Window}
 	template={app}
-	play={({ canvasElement }) => expectShell(canvasElement, 'sidebar', 936)}
+	play={({ canvasElement }) => expectShell(canvasElement, 'sidebar', 952)}
 />
 
 <!-- The sidebar would make the board smaller once the player widens the panel. -->

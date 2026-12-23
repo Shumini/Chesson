@@ -1,7 +1,8 @@
 <!--
 	@component
 	The games of a list, sorted by its column headers (FR-DB-01). Only the rows in view are in the page, so 50,000
-	games scroll like fifty. Narrow windows leave out the last columns.
+	games scroll like fifty. A row has two lines, with White above Black. Narrow windows leave out the moves and the
+	source.
 -->
 <script lang="ts">
 	import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
@@ -12,8 +13,18 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import { ScrollArea } from '#lib/components/ui/scroll-area/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { RESULTS, SPEEDS, formatDate, formatSource, formatTimeControl } from './format.ts';
+	import {
+		RESULTS,
+		SCORES,
+		SPEEDS,
+		formatDate,
+		formatSource,
+		formatTimeControl,
+		outcomeFor
+	} from './format.ts';
 	import type { Game, GameList, GameSort } from './games.svelte.ts';
+	import OutcomeBadge from './OutcomeBadge.svelte';
+	import SpeedIcon from './SpeedIcon.svelte';
 	import { tick } from 'svelte';
 
 	interface Props {
@@ -30,21 +41,13 @@
 	/** Rows drawn above and below the ones in view, so that scrolling shows no gap. */
 	const MARGIN = 10;
 
-	const COLUMNS: { name: string; sort?: GameSort; wide?: boolean; class?: string }[] = [
-		{ name: m.games_date(), sort: 'date' },
-		{ name: m.games_white(), sort: 'white' },
-		{ name: m.games_black(), sort: 'black' },
-		{ name: m.games_result(), sort: 'result' },
-		{ name: m.games_time(), sort: 'speed', wide: true },
-		{ name: m.games_moves(), wide: true, class: 'text-end' },
-		{ name: m.games_source(), wide: true },
-		{ name: m.games_actions(), class: 'sr-only' }
-	];
+	/** In the order of the cells. White and Black share a column, one above the other. */
+	const COLUMN_COUNT = 8;
 
 	let viewport = $state<HTMLElement | null>(null);
 	let scrollTop = $state(0);
 	let height = $state(0);
-	/** The header is as high as a row. Its height follows the text size. */
+	/** Follows the text size and the density. */
 	let rowHeight = $state(0);
 
 	/** One menu serves every row, so that a row costs no more than its text and a button. */
@@ -96,9 +99,55 @@
 	});
 </script>
 
-{#snippet player(name: string, elo: number | null, won: boolean, me: boolean)}
-	<!-- A long name keeps its beginning, whichever way it is written. -->
-	<span dir="auto" class={['truncate', won && 'font-semibold']} title={name}>
+{#snippet pieces(colour: 'white' | 'black')}
+	<!-- The colour of the pieces. The header says it in words. -->
+	<span
+		class={[
+			'size-3 shrink-0 rounded-full ring-1 ring-input',
+			colour === 'white' ? 'bg-eval-white' : 'bg-eval-black'
+		]}
+		aria-hidden="true"
+	></span>
+{/snippet}
+
+<!-- A header that sorts. Without the room for it (`wide`), only screen readers get its name. -->
+{#snippet header(name: string, sort: GameSort, wide = false)}
+	{@const sorted = sort === list.filters.sort}
+	<div
+		role="columnheader"
+		aria-sort={sorted ? (list.filters.ascending ? 'ascending' : 'descending') : undefined}
+		class={wide ? 'sr-only @3xl:not-sr-only' : 'min-w-0'}
+	>
+		{#if wide}<span class="@3xl:hidden">{name}</span>{/if}
+		<button
+			type="button"
+			class={[
+				'h-7 max-w-full pointer-coarse:min-h-12 pointer-coarse:min-w-12 items-center gap-1 rounded-sm font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring',
+				wide ? 'hidden @3xl:flex' : 'flex'
+			]}
+			onclick={() => list.sortBy(sort)}
+		>
+			{name}
+			{#if sorted}
+				{@const Icon = list.filters.ascending ? ArrowUpIcon : ArrowDownIcon}
+				<Icon class="size-3 shrink-0" aria-hidden="true" />
+			{/if}
+		</button>
+	</div>
+{/snippet}
+
+{#snippet player(game: Game, colour: 'white' | 'black')}
+	{@const name = game[colour]}
+	{@const elo = colour === 'white' ? game.whiteElo : game.blackElo}
+	{@const me = game.mySide === colour}
+	{@const won = SCORES[game.result]?.[colour] === '1'}
+	{@render pieces(colour)}
+	<!-- A long name keeps its beginning, whichever way it is written. In other people's games the winner is bold. -->
+	<span
+		dir="auto"
+		class={['truncate', (me || (game.mySide === null && won)) && 'font-semibold']}
+		title={name}
+	>
 		{me ? m.common_you() : name === '?' ? m.games_unknown_player() : name}
 	</span>
 	{#if elo !== null}
@@ -107,35 +156,54 @@
 {/snippet}
 
 {#snippet cells(game: Game, index: number)}
-	<span role="cell" class="truncate text-muted-foreground tabular-nums">
+	{@const scores = SCORES[game.result]}
+	{@const outcome = outcomeFor(game.mySide, game.result)}
+	{@const time = game.timeControl ? formatTimeControl(game.timeControl) : ''}
+	<span role="cell" class="col-start-1 row-start-1 truncate tabular-nums">
 		{game.playedOn ? formatDate(game.playedOn) : ''}
 	</span>
-	<span role="cell" class="flex min-w-0 items-baseline gap-2">
-		{@render player(game.white, game.whiteElo, game.result === '1-0', game.mySide === 'white')}
+	<span role="cell" class="col-start-1 row-start-2 hidden truncate text-muted-foreground @3xl:block">
+		{formatSource(game.source)}
 	</span>
-	<span role="cell" class="flex min-w-0 items-baseline gap-2">
-		{@render player(game.black, game.blackElo, game.result === '0-1', game.mySide === 'black')}
+	<span
+		role="cell"
+		class="col-start-1 row-start-2 flex min-w-0 items-center gap-1 @3xl:col-start-2 @3xl:row-span-2 @3xl:row-start-1 @3xl:gap-2"
+		title={game.speed ? SPEEDS[game.speed] : undefined}
+	>
+		{#if game.speed}
+			<SpeedIcon speed={game.speed} class="@3xl:size-5" />
+			<!-- The picture stands for the kind of time control, unless there is nothing else to show. -->
+			<span class={time ? 'sr-only' : 'truncate'}>{SPEEDS[game.speed]}</span>
+		{/if}
+		<!-- `3+2` is not text from right to left, even where `1 day` is. -->
+		<span dir="auto" class="truncate text-muted-foreground tabular-nums @3xl:text-inherit">{time}</span>
 	</span>
-	<span role="cell" class="tabular-nums">
-		{#if RESULTS[game.result]}
-			<!-- White's half stays on the left. -->
-			<span dir="ltr">{RESULTS[game.result]}</span>
+	<span role="cell" class="col-start-2 row-start-1 flex min-w-0 items-center gap-2 @3xl:col-start-3">
+		{@render player(game, 'white')}
+	</span>
+	<span role="cell" class="col-start-2 row-start-2 flex min-w-0 items-center gap-2 @3xl:col-start-3">
+		{@render player(game, 'black')}
+	</span>
+	<span
+		role="cell"
+		class="col-start-3 row-span-2 row-start-1 flex items-center gap-2 tabular-nums @3xl:col-start-4"
+	>
+		{#if scores}
+			<!-- Each score is on its player's line. -->
+			<span class="w-3 text-center" aria-hidden="true">{scores.white}<br />{scores.black}</span>
+			<span class="sr-only" dir="ltr">{RESULTS[game.result]}</span>
+			{#if outcome}<OutcomeBadge {outcome} />{/if}
 		{:else}
 			<span class="sr-only">{m.games_no_result()}</span>
 		{/if}
 	</span>
-	<span role="cell" class="hidden gap-2 truncate @3xl:flex">
-		{game.speed ? SPEEDS[game.speed] : ''}
-		<!-- `3+2` is not text from right to left, even where `1 day` is. -->
-		<span dir="auto" class="text-muted-foreground tabular-nums">
-			{game.timeControl ? formatTimeControl(game.timeControl) : ''}
-		</span>
+	<span role="cell" class="row-span-2 row-start-1 hidden text-end tabular-nums @3xl:col-start-5 @3xl:block">
+		{game.moves}
 	</span>
-	<span role="cell" class="hidden text-end tabular-nums @3xl:block">{game.moves}</span>
-	<span role="cell" class="hidden truncate text-muted-foreground @3xl:block">
-		{formatSource(game.source)}
-	</span>
-	<span role="cell" class="flex items-center justify-end gap-1">
+	<span
+		role="cell"
+		class="col-start-4 row-span-2 row-start-1 flex items-center justify-end gap-1 @3xl:col-start-6"
+	>
 		{#if game.excluded}
 			<span class="hidden @3xl:inline" title={m.games_excluded()}>
 				<EyeOffIcon class="size-3.5 text-muted-foreground" aria-hidden="true" />
@@ -172,39 +240,26 @@
 		role="table"
 		aria-label={m.games_table()}
 		aria-rowcount={total + 1}
-		aria-colcount={COLUMNS.length}
+		aria-colcount={COLUMN_COUNT}
 	>
-		<div role="rowgroup" class="sticky top-0 z-10 bg-background">
+		<!-- As high as a row, which the list needs to know before it draws one. -->
+		<div class="invisible absolute h-game" aria-hidden="true" bind:offsetHeight={rowHeight}></div>
+		<div role="rowgroup" class="sticky top-0 z-10 bg-card">
 			<div
 				role="row"
 				aria-rowindex={1}
-				bind:offsetHeight={rowHeight}
-				class="grid h-9 pointer-coarse:h-12 grid-cols-games-narrow items-center gap-2 border-b px-4 @3xl:gap-4 @3xl:grid-cols-games"
+				class="grid h-9 pointer-coarse:h-12 grid-cols-games-narrow items-center gap-2 border-b px-4 text-muted-foreground @3xl:gap-3 @3xl:grid-cols-games"
 			>
-				{#each COLUMNS as { name, sort, wide, class: className } (name)}
-					{@const sorted = sort !== undefined && sort === list.filters.sort}
-					<div
-						role="columnheader"
-						aria-sort={sorted ? (list.filters.ascending ? 'ascending' : 'descending') : undefined}
-						class={['min-w-0', wide && 'hidden @3xl:block', className]}
-					>
-						{#if sort}
-							<button
-								type="button"
-								class="flex h-7 max-w-full pointer-coarse:min-h-12 pointer-coarse:min-w-12 items-center gap-1 rounded-sm font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring"
-								onclick={() => list.sortBy(sort)}
-							>
-								{name}
-								{#if sorted}
-									{@const Icon = list.filters.ascending ? ArrowUpIcon : ArrowDownIcon}
-									<Icon class="size-3 shrink-0" aria-hidden="true" />
-								{/if}
-							</button>
-						{:else}
-							<span class="font-medium">{name}</span>
-						{/if}
-					</div>
-				{/each}
+				{@render header(m.games_date(), 'date')}
+				<div role="columnheader" class="sr-only hidden @3xl:block">{m.games_source()}</div>
+				{@render header(m.games_time(), 'speed', true)}
+				<div role="presentation" class="flex min-w-0 items-center gap-2 @3xl:gap-4">
+					{@render header(m.games_white(), 'white')}
+					{@render header(m.games_black(), 'black')}
+				</div>
+				{@render header(m.games_result(), 'result')}
+				<div role="columnheader" class="hidden text-end font-medium @3xl:block">{m.games_moves()}</div>
+				<div role="columnheader" class="sr-only">{m.games_actions()}</div>
 			</div>
 		</div>
 		<div role="rowgroup" class="relative" style:height="{total * rowHeight}px">
@@ -215,14 +270,18 @@
 						role="row"
 						aria-rowindex={index + 2}
 						class={[
-							'grid h-9 pointer-coarse:h-12 grid-cols-games-narrow items-center gap-2 border-b px-4 @3xl:gap-4 @3xl:grid-cols-games',
+							'grid h-game grid-cols-games-narrow content-center items-center gap-x-2 border-b px-4 @3xl:gap-x-3 @3xl:grid-cols-games',
 							game?.excluded && 'text-muted-foreground'
 						]}
 					>
 						{#if game}
 							{@render cells(game, index)}
 						{:else}
-							<span role="cell" aria-colspan={COLUMNS.length} class="col-span-full h-2 rounded-sm bg-muted">
+							<span
+								role="cell"
+								aria-colspan={COLUMN_COUNT}
+								class="col-span-full row-span-2 h-2 rounded-sm bg-muted"
+							>
 								<span class="sr-only">{m.games_loading_row()}</span>
 							</span>
 						{/if}

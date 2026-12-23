@@ -113,7 +113,7 @@ const uiPairs: Pair[] = [
 	...surfaces.map((s) => on('input', s)),
 	...surfaces.map((s) => on('ring', s)),
 	on('sidebar-ring', 'sidebar'),
-	...[1, 2, 3, 4, 5].map((n) => on(`chart-${n}`, 'background'))
+	...['background', 'card'].flatMap((s) => [1, 2, 3, 4, 5].map((n) => on(`chart-${n}`, s)))
 ];
 
 /**

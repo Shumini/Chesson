@@ -67,12 +67,13 @@
 	/* Two columns, or one where large text needs the room. */
 	--grid-template-columns-pair: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
 	--grid-template-columns-move-pairs: auto minmax(0, 1fr) minmax(0, 1fr);
-	/* Games list: date, White, Black, result, where there is room time control, moves and source, and the
-	   button for the game's actions. */
+	/* Games list: date, players, result and the button for the game's actions. Where there is room, also the time
+	   control after the date and the number of moves after the result. */
 	--width-row-action: 1.75rem; /* 28 px button at the end of a row, 48 px on touch screens */
-	--grid-template-columns-games-narrow: 6rem minmax(3rem, 1fr) minmax(3rem, 1fr) 3rem var(--width-row-action);
-	--grid-template-columns-games: 6rem minmax(0, 1fr) minmax(0, 1fr) 3rem 8rem 3rem 4.5rem
+	--grid-template-columns-games-narrow: 6rem minmax(5rem, 1fr) 3rem var(--width-row-action);
+	--grid-template-columns-games: 6.5rem 6rem minmax(0, 5fr) minmax(4rem, 2fr) minmax(3.5rem, 2fr)
 		calc(var(--width-row-action) + 1.5rem);
+	--height-game: 3.5rem; /* 56 px row: two lines of text */
 	/*
 	 * Board screens (lib/layout/BoardScreen.svelte): the side panel is 320 to 560 px beside the board, 240 px
 	 * at least in windows under 480 px tall. It grows with the text size up to 1.5 times (480 to 840 px);
@@ -90,7 +91,7 @@
 	   with them. */
 	--min-width-nav: min(4rem, 83px);
 	--height-nav: min(4rem, 83px);
-	--width-sidebar: 16rem;
+	--width-sidebar: 14rem;
 
 	/* Type: six sizes with line heights, four weights. */
 	--font-*: initial;
@@ -424,10 +425,10 @@
 /*
  * Board themes (FR-UI-01). The board element carries `data-board`; Tournament is the default. Each theme
  * sets its two square colours, the coordinate ink on each (the other square's tone), the halo behind the
- * ink on dark squares (the edge tone, so labels stay readable under a highlight), the two cast-shadow tints
- * the pieces' shadows take on each square, and the 4 px edge of the frame. Boards do not change with dark
- * mode. The high-contrast appearance always shows the High contrast board, whose highlights also get an
- * ink ring. Licence of these colours: design/LICENSE.md.
+ * ink on dark squares (a deep tone, so labels stay readable under a highlight), and the two cast-shadow tints
+ * the pieces' shadows take on each square. Boards do not change with dark mode. The high-contrast appearance
+ * always shows the High contrast board, whose highlights also get an ink ring. Licence of these colours:
+ * design/LICENSE.md.
  */
 :root,
 [data-board='tournament'] {
@@ -438,7 +439,6 @@
 	--board-coord-halo: oklch(0.431 0.095 147.7);
 	--board-cast-light: oklch(0.675 0.098 99.8 / 0.6);
 	--board-cast-dark: oklch(0.346 0.106 145.9 / 0.6);
-	--board-edge: oklch(0.431 0.095 147.7);
 	--board-highlight-ring: oklch(0 0 0 / 0);
 
 	/* Square states, the same on every board: a warm yellow wash for the last move (55%) and the
@@ -462,7 +462,6 @@
 	--board-coord-halo: oklch(0.461 0.095 51.9);
 	--board-cast-light: oklch(0.663 0.105 76.9 / 0.6);
 	--board-cast-dark: oklch(0.375 0.107 44.9 / 0.6);
-	--board-edge: oklch(0.461 0.095 51.9);
 	--board-highlight-ring: oklch(0 0 0 / 0);
 }
 
@@ -474,7 +473,6 @@
 	--board-coord-halo: oklch(0.441 0.076 235.4);
 	--board-cast-light: oklch(0.678 0.07 215.5 / 0.6);
 	--board-cast-dark: oklch(0.356 0.084 242 / 0.6);
-	--board-edge: oklch(0.441 0.076 235.4);
 	--board-highlight-ring: oklch(0 0 0 / 0);
 }
 
@@ -486,7 +484,6 @@
 	--board-coord-halo: oklch(0.421 0.076 314.9);
 	--board-cast-light: oklch(0.666 0.08 319.8 / 0.6);
 	--board-cast-dark: oklch(0.331 0.093 314.8 / 0.6);
-	--board-edge: oklch(0.421 0.076 314.9);
 	--board-highlight-ring: oklch(0 0 0 / 0);
 }
 
@@ -498,7 +495,6 @@
 	--board-coord-halo: oklch(0.461 0.031 74.3);
 	--board-cast-light: oklch(0.641 0.059 84.8 / 0.6);
 	--board-cast-dark: oklch(0.369 0.038 77.2 / 0.6);
-	--board-edge: oklch(0.461 0.031 74.3);
 	--board-highlight-ring: oklch(0 0 0 / 0);
 }
 
@@ -511,7 +507,6 @@
 	--board-coord-halo: oklch(0.343 0.084 244);
 	--board-cast-light: oklch(0.711 0.044 95.3 / 0.6);
 	--board-cast-dark: oklch(0.265 0.088 255.5 / 0.6);
-	--board-edge: oklch(0.343 0.084 244);
 	--board-highlight-ring: oklch(0.241 0.016 62.6);
 	--board-arrow-halo: oklch(1 0 0);
 	/* Legal-move dots and capture rings in solid ink, 3:1 or more on every square and highlight, and a
@@ -567,8 +562,8 @@
 	--color-eval-white: var(--eval-white);
 	--color-eval-black: var(--eval-black);
 	--color-board-light: var(--board-light);
+	--color-board-coord-halo: var(--board-coord-halo);
 	--color-board-dark: var(--board-dark);
-	--color-board-edge: var(--board-edge);
 	--color-board-highlight: var(--board-highlight);
 	--color-board-selected: var(--board-selected);
 	--color-board-check: var(--board-check);
@@ -611,6 +606,7 @@
 		--height-10: var(--height-7);
 		--size-9: var(--size-7);
 		--size-10: var(--size-7);
+		--height-game: 2.75rem;
 	}
 }
 

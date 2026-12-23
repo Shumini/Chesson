@@ -100,7 +100,6 @@
 			swatches: [
 				{ token: 'board-light (Tournament)', classes: 'bg-board-light' },
 				{ token: 'board-dark (Tournament)', classes: 'bg-board-dark' },
-				{ token: 'board-edge (Tournament)', classes: 'bg-board-edge' },
 				{ token: 'board-highlight', classes: 'bg-board-highlight' },
 				{ token: 'board-selected', classes: 'bg-board-selected' },
 				{ token: 'board-check', classes: 'bg-board-check' },
