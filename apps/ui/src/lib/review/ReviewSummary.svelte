@@ -97,7 +97,7 @@
 							<span dir="ltr" class="font-medium tabular-nums">
 								<San text={nameOf(moment.ply)} />{#if mark}<MarkSign {mark} />{/if}
 							</span>
-							<span class="ms-auto text-muted-foreground">
+							<span class={['ms-auto', moment.ply !== ply && 'text-muted-foreground']}>
 								{moment.isMissedWin
 									? m.review_moment_missed()
 									: m.review_moment_loss({ percent: Math.round(moment.loss) })}
