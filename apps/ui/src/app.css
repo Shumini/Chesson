@@ -70,9 +70,9 @@
 	/* A game in the list: time control, players and how it ended, with the date and the button for its actions
 	   under them. Where there is room, all of it stands side by side. The heights include the gap of 8 px to the next one. */
 	--grid-template-columns-game-narrow: auto minmax(5rem, 1fr) auto;
-	--grid-template-columns-game: auto minmax(0, 5fr) minmax(5rem, 2fr) minmax(7rem, 2fr) 4rem;
+	--grid-template-columns-game: auto minmax(0, 5fr) minmax(5rem, 2fr) minmax(7rem, 2fr) minmax(11rem, auto);
 	--grid-template-rows-game-narrow: 1fr auto;
-	--min-width-game: 16rem; /* narrower lists scroll sideways, so that large text leaves room for the names */
+	--min-width-game: 20rem; /* narrower lists scroll sideways, so that large text leaves room for the names */
 	--height-game: 6.5rem;
 	--height-game-narrow: 8rem;
 	/*
@@ -660,6 +660,28 @@
 		--height-game: 5rem;
 		--height-game-narrow: 7rem;
 	}
+}
+
+/* Games in the colour of how they ended for the player. An element with `data-outcome` reads these. */
+[data-outcome='none'] {
+	--outcome: var(--card);
+	--outcome-lip: var(--border);
+	--outcome-ink: var(--foreground);
+}
+[data-outcome='won'] {
+	--outcome: var(--outcome-won);
+	--outcome-lip: var(--outcome-won-lip);
+	--outcome-ink: var(--outcome-won-ink);
+}
+[data-outcome='lost'] {
+	--outcome: var(--outcome-lost);
+	--outcome-lip: var(--outcome-lost-lip);
+	--outcome-ink: var(--outcome-lost-ink);
+}
+[data-outcome='drawn'] {
+	--outcome: var(--outcome-drawn);
+	--outcome-lip: var(--outcome-drawn-lip);
+	--outcome-ink: var(--outcome-drawn-ink);
 }
 
 /* Inner padding of a card, read by its header, content and footer: `card-spacing-6`. */

@@ -5,10 +5,11 @@
 	like the app's buttons it stands on a lip and sinks under the press.
 -->
 <script lang="ts">
+	import ChartLineIcon from '@lucide/svelte/icons/chart-line';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import EyeOffIcon from '@lucide/svelte/icons/eye-off';
 	import { DEFAULT_PALETTE, DEFAULT_PIECE_SET, pieceImage } from '#lib/board/theme.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		OUTCOMES,
@@ -79,7 +80,7 @@
 
 <div
 	data-slot="game-card"
-	data-outcome={outcome}
+	data-outcome={outcome ?? 'none'}
 	title={details}
 	class={[
 		'relative grid h-full grid-cols-game-narrow grid-rows-game-narrow items-center gap-x-2 rounded-lg px-3 pt-1 pb-2 text-base @3xl:grid-cols-game @3xl:grid-rows-1 @3xl:gap-x-4 @3xl:px-4',
@@ -117,7 +118,7 @@
 
 	<div class="col-start-3 flex flex-col text-end @3xl:text-start">
 		{#if outcome}
-			<span data-slot="game-outcome" class="font-semibold">{OUTCOMES[outcome]}</span>
+			<span class="font-semibold text-(--outcome-ink)">{OUTCOMES[outcome]}</span>
 		{/if}
 		{#if RESULTS[game.result]}
 			<!-- White's half stays on the left. -->
@@ -135,74 +136,62 @@
 		{/if}
 	</div>
 
-	<div
-		class="col-span-2 col-start-1 flex min-w-0 gap-x-3 text-sm text-muted-foreground whitespace-nowrap tabular-nums @3xl:col-span-1 @3xl:col-start-4 @3xl:flex-col @3xl:text-end"
-	>
-		<span>{game.playedOn ? formatDate(game.playedOn) : ''}</span>
-		<span>{m.games_moves({ moves: game.moves })}</span>
-		<span class="truncate">{formatSource(game.source)}</span>
-	</div>
-
-	<div class="col-start-3 row-start-2 flex items-center justify-end gap-2 @3xl:col-start-5 @3xl:row-start-1">
-		{#if game.excluded}
-			<EyeOffIcon class="size-4" aria-hidden="true" />
-			<span class="sr-only">{m.games_excluded()}</span>
-		{/if}
-		<Button
-			variant="ghost"
-			size="icon"
-			class="relative"
-			aria-label={m.games_actions_for({ game: players })}
-			aria-haspopup="menu"
-			aria-expanded={menuOpen}
-			onclick={(event) => onmenu(event.currentTarget)}
+	<!-- One line under the players, or two more columns where there is room. -->
+	<div class="col-span-full flex items-center justify-between gap-2 @3xl:contents">
+		<div
+			class="flex min-w-0 flex-col text-sm whitespace-nowrap text-muted-foreground tabular-nums @3xl:col-start-4 @3xl:text-end"
 		>
-			<EllipsisIcon />
-		</Button>
+			<span>{game.playedOn ? formatDate(game.playedOn) : ''}</span>
+			<span class="flex min-w-0 gap-x-3 @3xl:flex-col">
+				<span>{m.games_moves({ moves: game.moves })}</span>
+				<span class="truncate">{formatSource(game.source)}</span>
+			</span>
+		</div>
+
+		<div class="flex items-center justify-end gap-2 @3xl:col-start-5">
+			{#if game.excluded}
+				<EyeOffIcon class="size-4 shrink-0" aria-hidden="true" />
+				<span class="sr-only">{m.games_excluded()}</span>
+			{/if}
+			<!-- Shows what a press on the card does. The button that covers the card takes the press. -->
+			<span
+				aria-hidden="true"
+				class={[buttonVariants({ variant: 'outline' }), 'pointer-events-none text-foreground']}
+			>
+				<ChartLineIcon data-icon="inline-start" />
+				{m.games_open_short()}
+			</span>
+			<Button
+				variant="ghost"
+				size="icon"
+				class="relative"
+				aria-label={m.games_actions_for({ game: players })}
+				aria-haspopup="menu"
+				aria-expanded={menuOpen}
+				onclick={(event) => onmenu(event.currentTarget)}
+			>
+				<EllipsisIcon />
+			</Button>
+		</div>
 	</div>
 </div>
 
 <style>
 	[data-slot='game-card'] {
-		--surface: var(--card);
-		--lip: var(--border);
-		--ink: var(--foreground);
-		background: var(--surface);
+		background: var(--outcome);
 		box-shadow:
-			inset 0 -3px 0 var(--lip),
+			inset 0 -3px 0 var(--outcome-lip),
 			var(--elevation-1);
 		transition:
 			translate var(--duration-fast) var(--ease-out),
 			box-shadow var(--duration-fast) var(--ease-out);
 	}
 
-	[data-outcome='won'] {
-		--surface: var(--outcome-won);
-		--lip: var(--outcome-won-lip);
-		--ink: var(--outcome-won-ink);
-	}
-
-	[data-outcome='lost'] {
-		--surface: var(--outcome-lost);
-		--lip: var(--outcome-lost-lip);
-		--ink: var(--outcome-lost-ink);
-	}
-
-	[data-outcome='drawn'] {
-		--surface: var(--outcome-drawn);
-		--lip: var(--outcome-drawn-lip);
-		--ink: var(--outcome-drawn-ink);
-	}
-
-	[data-slot='game-outcome'] {
-		color: var(--ink);
-	}
-
 	@media (hover: hover) {
 		[data-slot='game-card']:hover {
 			translate: 0 -1px;
 			box-shadow:
-				inset 0 -3px 0 var(--lip),
+				inset 0 -3px 0 var(--outcome-lip),
 				var(--elevation-2);
 		}
 	}
@@ -210,6 +199,6 @@
 	/* Pressed like a button: it sinks, and the lip gets as much thinner. */
 	[data-slot='game-card']:has(> button:active) {
 		translate: 0 var(--press-depth);
-		box-shadow: inset 0 -1px 0 var(--lip);
+		box-shadow: inset 0 -1px 0 var(--outcome-lip);
 	}
 </style>

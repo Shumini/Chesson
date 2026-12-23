@@ -41,8 +41,8 @@ It is worked out for a board with an evaluation bar beside it, as on Analyze, wh
 Each destination has a colour for its icon, from the art direction. Text stays ink. In high contrast, lines mark the
 current screen and the edge of the navigation.
 
-Today, Review, Train and Settings are empty until their slices fill them. The analysis board moves from the start
-screen to Analyze and keeps its game while the player looks at another screen.
+Today and Train are empty until their slices fill them. Until then, Today leads to the player's games, or to the import
+if there are none. Analyze keeps its game while the player looks at another screen.
 
 | Window | Navigation | Board |
 | --- | --- | --- |

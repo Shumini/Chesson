@@ -9,12 +9,12 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import GameCard from './GameCard.svelte';
 	import type { Game, GameList } from './games.svelte.ts';
-	import { tick, untrack } from 'svelte';
+	import { tick } from 'svelte';
 
 	interface Props {
 		list: GameList;
 		/** Opens the game on the Analyze screen. */
-		onanalyse: (game: Game) => void | Promise<void>;
+		onanalyse: (game: Game) => void;
 		/** Leaves the game out of statistics, or counts it again. */
 		onexclude: (game: Game, excluded: boolean) => void;
 		ondelete: (game: Game) => void;
@@ -45,7 +45,10 @@
 	$effect(() => {
 		const element = viewport;
 		if (!element) return;
-		const onScroll = () => (scrollTop = element.scrollTop);
+		const onScroll = () => {
+			scrollTop = element.scrollTop;
+			if (rowHeight > 0) list.top = scrollTop / rowHeight;
+		};
 		const resize = new ResizeObserver(() => (height = element.clientHeight));
 		element.addEventListener('scroll', onScroll, { passive: true });
 		resize.observe(element);
@@ -58,32 +61,14 @@
 	$effect(() => list.show(first, Math.max(first, last - 1)));
 
 	$effect(() => {
-		// Other filters or another order start at the top.
+		// The same game stays at the top when the cards get another height, and when the player comes back from
+		// another screen. Other filters or another order start at the top.
 		void list.filters;
-		if (viewport) viewport.scrollTop = 0;
+		const [element, height] = [viewport, rowHeight];
+		if (!element || height === 0) return;
+		// The list has its new height only after this.
+		void tick().then(() => (element.scrollTop = list.top * height));
 	});
-
-	let rowHeightBefore = 0;
-	$effect(() => {
-		// Cards of another height, after the window changes: the same game stays at the top.
-		if (rowHeight === 0) return;
-		const top = untrack(() => scrollTop);
-		if (viewport && rowHeightBefore > 0) viewport.scrollTop = (top / rowHeightBefore) * rowHeight;
-		rowHeightBefore = rowHeight;
-	});
-
-	let opening = false;
-
-	/** Opens the game. The second press of a double click does nothing, or it would open the game twice. */
-	async function open(game: Game) {
-		if (opening) return;
-		opening = true;
-		try {
-			await onanalyse(game);
-		} finally {
-			opening = false;
-		}
-	}
 
 	/** Moves the keyboard to the menu's button on this card, or on the last card if there are fewer now. */
 	function focusCard(index: number) {
@@ -138,7 +123,7 @@
 							<GameCard
 								{game}
 								menuOpen={menuOpen && menu?.game.id === game.id}
-								onopen={() => open(game)}
+								onopen={() => onanalyse(game)}
 								onmenu={(button) => {
 									menu = { game, index, button };
 									menuOpen = true;
@@ -168,7 +153,7 @@
 				focusCard(index);
 			}}
 		>
-			<DropdownMenu.Item onSelect={() => open(game)}>{m.games_analyze()}</DropdownMenu.Item>
+			<DropdownMenu.Item onSelect={() => onanalyse(game)}>{m.games_analyze()}</DropdownMenu.Item>
 			<DropdownMenu.Item onSelect={() => onexclude(game, !game.excluded)}>
 				{game.excluded ? m.games_include() : m.games_exclude()}
 			</DropdownMenu.Item>

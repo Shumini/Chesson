@@ -26,7 +26,7 @@
 		/** Opens the import window. */
 		onimport: () => void;
 		/** Opens a game on the Analyze screen. */
-		onanalyse: (game: Game) => void | Promise<void>;
+		onanalyse: (game: Game) => void;
 		/** Leaves a game out of statistics, or counts it again. */
 		onexclude: (game: Game, excluded: boolean) => void;
 		ondelete: (game: Game) => void;

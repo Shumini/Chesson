@@ -6,6 +6,8 @@
 	import { toast } from 'svelte-sonner';
 	import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
 	import type { GamePageDto_Serialize as GamePage } from '#lib/bindings.ts';
+	import { Analyze } from '#lib/analyze/analyze.svelte.ts';
+	import AnalyzeScreen from '#lib/analyze/AnalyzeScreen.svelte';
 	import Chessboard from '#lib/board/Chessboard.svelte';
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
 	import AccountDialog from '#lib/accounts/AccountDialog.svelte';
@@ -16,6 +18,7 @@
 	import JobsSheet from '#lib/jobs/JobsSheet.svelte';
 	import NetworkCard from '#lib/network/NetworkCard.svelte';
 	import { GameList } from '#lib/library/games.svelte.ts';
+	import LatestGames from '#lib/library/LatestGames.svelte';
 	import GamesScreen from '#lib/library/GamesScreen.svelte';
 	import ImportDialog from '#lib/library/ImportDialog.svelte';
 	import MyNamesCard from '#lib/library/MyNamesCard.svelte';
@@ -114,6 +117,10 @@
 		return within(dialog);
 	}
 
+	async function playEmpty({ canvasElement }: { canvasElement: HTMLElement }) {
+		await expect(await within(canvasElement).findByRole('heading')).toBeVisible();
+	}
+
 	async function playList({ canvasElement }: { canvasElement: HTMLElement }) {
 		// The story is in a window of that size, not only in a box.
 		await expect([360, 960]).toContain(window.innerWidth);
@@ -196,6 +203,18 @@
 {#snippet analysis()}
 	<div class="h-screen bg-background">
 		<AppShell path="/analyze"><AnalyzePage /></AppShell>
+	</div>
+{/snippet}
+
+{#snippet beginning()}
+	<div class="h-screen bg-background">
+		<AppShell path="/analyze">
+			<AnalyzeScreen analyze={new Analyze()}>
+				{#snippet start()}
+					<LatestGames games={games.slice(0, 3)} onopen={fn()} onimport={fn()} onretry={fn()} />
+				{/snippet}
+			</AnalyzeScreen>
+		</AppShell>
 	</div>
 {/snippet}
 
@@ -367,8 +386,20 @@
 {/snippet}
 
 <!-- Verifies: NFR-A11Y-05, FR-ACC-06 -->
-<Story name="Empty screen, phone" globals={phone} template={empty} />
-<Story name="Empty screen, desktop" globals={desktop} template={empty} />
+<Story
+	name="Empty screen, phone"
+	globals={phone}
+	beforeEach={() => mockAnalysis()}
+	template={empty}
+	play={playEmpty}
+/>
+<Story
+	name="Empty screen, desktop"
+	globals={desktop}
+	beforeEach={() => mockAnalysis()}
+	template={empty}
+	play={playEmpty}
+/>
 <Story name="Games, phone" globals={phone} template={list} play={playList} />
 <Story name="Games, desktop" globals={desktop} template={list} play={playList} />
 <Story
@@ -383,6 +414,20 @@
 	globals={desktop}
 	beforeEach={inAnalysis}
 	template={analysis}
+	play={playAnalysis}
+/>
+<Story
+	name="Analysis without a game, phone"
+	globals={phone}
+	beforeEach={() => mockAnalysis()}
+	template={beginning}
+	play={playAnalysis}
+/>
+<Story
+	name="Analysis without a game, desktop"
+	globals={desktop}
+	beforeEach={() => mockAnalysis()}
+	template={beginning}
 	play={playAnalysis}
 />
 <Story

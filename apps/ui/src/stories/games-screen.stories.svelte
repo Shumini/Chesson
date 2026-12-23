@@ -8,6 +8,7 @@
 		GameQueryDto_Serialize as GameQuery,
 		ImportStateDto_Serialize as ImportState
 	} from '#lib/bindings.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import { GameList } from '#lib/library/games.svelte.ts';
 	import GamesScreen from '#lib/library/GamesScreen.svelte';
 	import { animationsSettled } from './helpers.ts';
@@ -80,6 +81,9 @@
 	const ondelete = fn();
 	const windows = { small: { width: 960, height: 640 }, phone: { width: 360, height: 640 } };
 
+	const kept = new GameList(library(300));
+	let away = $state(false);
+
 	const { Story } = defineMeta({
 		title: 'Library/Games',
 		parameters: { layout: 'fullscreen' }
@@ -100,6 +104,15 @@
 	<div style:width="{width}px" style:height="{height}px" class="bg-background">
 		<GamesScreen list={new GameList(read)} {importState} {onimport} {onanalyse} {onexclude} {ondelete} />
 	</div>
+{/snippet}
+
+{#snippet again()}
+	<Button onclick={() => (away = !away)}>Another screen</Button>
+	{#if !away}
+		<div style:width="960px" style:height="600px" class="bg-background">
+			<GamesScreen list={kept} importState={{ kind: 'idle' }} {onimport} {onanalyse} {onexclude} {ondelete} />
+		</div>
+	{/if}
 {/snippet}
 
 <!-- Verifies: FR-DB-01 -->
@@ -187,18 +200,20 @@
 		await choose(1, 'Open in Analyze');
 		await expect(onanalyse).toHaveBeenCalledWith(game(1));
 		// So does the card itself, with the keyboard and with a press on it.
-		within(cards[3]!).getByRole('button', { name: /^Open/ }).focus();
+		within(cards[3]!)
+			.getByRole('button', { name: /^Analyze/ })
+			.focus();
 		await userEvent.keyboard('{Enter}');
 		await expect(onanalyse).toHaveBeenLastCalledWith(game(3));
-		await userEvent.click(within(cards[0]!).getByRole('button', { name: /^Open/ }));
+		await userEvent.click(within(cards[0]!).getByRole('button', { name: /^Analyze/ }));
 		await expect(onanalyse).toHaveBeenLastCalledWith(game(0));
 		await expect(onanalyse).toHaveBeenCalledTimes(3);
-		// A double click opens the game once.
-		let opened = () => {};
-		onanalyse.mockImplementationOnce(() => new Promise<void>((resolve) => (opened = resolve)));
-		await userEvent.dblClick(within(cards[0]!).getByRole('button', { name: /^Open/ }));
-		await expect(onanalyse).toHaveBeenCalledTimes(4);
-		opened();
+		// What looks like a button on the card belongs to it.
+		const label = within(cards[0]!).getByText('Analyze');
+		const { left, top, width, height } = label.getBoundingClientRect();
+		await expect(document.elementFromPoint(left + width / 2, top + height / 2)).toHaveAccessibleName(
+			'Analyze Anna Lindqvist – Marek Dvorak'
+		);
 		await choose(1, 'Leave out of statistics');
 		await expect(onexclude).toHaveBeenCalledWith(game(1), true);
 		await choose(2, 'Count in statistics');
@@ -248,6 +263,24 @@
 		app.style.width = '960px';
 		await waitFor(() => expect(viewport.scrollTop).toBeLessThan(100 * 120));
 		await waitFor(() => expect(top()).toBe('101'));
+	}}
+/>
+
+<!-- The player looks at another screen, such as the game in Analyze, and comes back. -->
+<Story
+	name="Back on the screen"
+	template={again}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		const list = () => canvas.getByRole('region', { name: 'Games list' });
+		await loadedCards(canvasElement);
+		list().scrollTop = 5000;
+		await waitFor(() => expect(kept.top).toBeGreaterThan(40));
+		await userEvent.click(canvas.getByRole('button', { name: 'Another screen' }));
+		await expect(canvas.queryByRole('region')).toBeNull();
+		await userEvent.click(canvas.getByRole('button', { name: 'Another screen' }));
+		await waitFor(() => expect(list().scrollTop).toBe(5000));
+		await loadedCards(canvasElement);
 	}}
 />
 
