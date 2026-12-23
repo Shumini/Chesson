@@ -37,10 +37,12 @@
 
 	const outcome = $derived(outcomeFor(game.mySide, game.result));
 	const time = $derived(game.timeControl ? formatTimeControl(game.timeControl) : '');
+	/** An analysis that the player saved. It has no review. */
+	const isAnalysis = $derived(game.source === 'analysis');
 	const players = $derived(m.games_players({ white: game.white, black: game.black }));
 	/** Shows on hover: the names in full, and what the pictures mean. */
 	const details = $derived(
-		[players, game.speed && SPEEDS[game.speed], game.excluded && m.games_excluded()]
+		[players, game.opening, game.speed && SPEEDS[game.speed], game.excluded && m.games_excluded()]
 			.filter(Boolean)
 			.join('\n')
 	);
@@ -50,6 +52,7 @@
 	{@const name = game[side]}
 	{@const elo = side === 'white' ? game.whiteElo : game.blackElo}
 	{@const me = game.mySide === side}
+	{@const accuracy = side === 'white' ? game.whiteAccuracy : game.blackAccuracy}
 	<div class="flex min-w-0 items-center gap-2">
 		<!-- On a square of the other colour each king stands out, in every theme. -->
 		<img
@@ -75,6 +78,15 @@
 		{#if elo !== null}
 			<span class="shrink-0 text-sm text-muted-foreground tabular-nums">{elo}</span>
 		{/if}
+		{#if accuracy !== null}
+			{@const percent = Math.round(accuracy)}
+			<span class="shrink-0 rounded-sm bg-card px-1 text-sm text-card-foreground tabular-nums">
+				<span aria-hidden="true" title={m.games_accuracy_of({ percent })}>
+					{m.review_accuracy_of({ percent })}
+				</span>
+				<span class="sr-only">{m.games_accuracy_of({ percent })}</span>
+			</span>
+		{/if}
 	</div>
 {/snippet}
 
@@ -91,7 +103,7 @@
 	<button
 		type="button"
 		class="absolute inset-0 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring"
-		aria-label={m.games_open({ game: players })}
+		aria-label={isAnalysis ? m.games_open_analysis({ game: players }) : m.games_open({ game: players })}
 		onclick={onopen}
 	></button>
 
@@ -114,6 +126,10 @@
 	<div class="col-start-2 flex min-w-0 flex-col gap-1 compact:gap-0">
 		{@render player('white')}
 		{@render player('black')}
+		{#if game.opening}
+			<!-- Where there is no room for it, it shows on hover. -->
+			<span class="hidden truncate text-sm text-muted-foreground @3xl:block">{game.opening}</span>
+		{/if}
 	</div>
 
 	<div class="col-start-3 flex flex-col text-end @3xl:text-start">
@@ -159,7 +175,7 @@
 				class={[buttonVariants({ variant: 'outline' }), 'pointer-events-none text-foreground']}
 			>
 				<ChartLineIcon data-icon="inline-start" />
-				{m.games_open_short()}
+				{isAnalysis ? m.review_analyze() : m.games_open_short()}
 			</span>
 			<Button
 				variant="ghost"

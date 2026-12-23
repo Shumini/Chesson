@@ -1,6 +1,7 @@
 /** Everything a player can do by a shortcut or from the command palette (FR-APP-04, FR-APP-05). */
 
 import { destinations, type Destination } from '#lib/shell/navigation.ts';
+import { ariaShortcut } from './keys.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 export type Group = 'goTo' | 'games' | 'board' | 'app';
@@ -20,7 +21,7 @@ export interface ActionInfo {
 	shortcut?: string;
 	/**
 	 * Where the shortcut works. Normally everywhere. `outsideText`: not where text is typed, which has its own use for
-	 * the key. `board`: only while the board has the focus, because a single letter is easily pressed or spoken by
+	 * the key. `board`: only while the board has the focus, or something beside it with `data-board-keys`, because a single letter is easily pressed or spoken by
 	 * accident (WCAG 2.1.4).
 	 */
 	where?: 'outsideText' | 'board';
@@ -41,6 +42,8 @@ export type ActionId =
 	| 'last-move'
 	| 'previous-line'
 	| 'next-line'
+	| 'next-mistake'
+	| 'back-to-game'
 	| 'undo-move'
 	| 'flip-board'
 	| 'toggle-engine'
@@ -50,6 +53,9 @@ export type ActionId =
 	| 'save-analysis'
 	| 'copy-fen'
 	| 'copy-pgn'
+	| 'save-board-png'
+	| 'save-board-svg'
+	| 'describe-position'
 	| 'show-jobs'
 	| 'show-commands'
 	| 'show-shortcuts';
@@ -122,6 +128,20 @@ export const catalogue: Readonly<Record<ActionId, ActionInfo>> = {
 		where: 'outsideText',
 		keywords: words(m.action_line_keywords())
 	},
+	'next-mistake': {
+		label: m.action_next_mistake(),
+		group: 'board',
+		shortcut: 'N',
+		where: 'board',
+		keywords: words(m.action_next_mistake_keywords())
+	},
+	'back-to-game': {
+		label: m.action_back_to_game(),
+		group: 'board',
+		shortcut: 'B',
+		where: 'board',
+		keywords: words(m.action_back_to_game_keywords())
+	},
 	'undo-move': {
 		label: m.action_undo_move(),
 		group: 'board',
@@ -172,6 +192,23 @@ export const catalogue: Readonly<Record<ActionId, ActionInfo>> = {
 		shortcut: 'Mod+Shift+C'
 	},
 	'copy-pgn': { label: m.action_copy_pgn(), group: 'board' },
+	'save-board-png': {
+		label: m.action_save_board_png(),
+		group: 'board',
+		keywords: words(m.action_save_board_keywords())
+	},
+	'save-board-svg': {
+		label: m.action_save_board_svg(),
+		group: 'board',
+		keywords: words(m.action_save_board_keywords())
+	},
+	'describe-position': {
+		label: m.action_describe_position(),
+		group: 'board',
+		shortcut: 'D',
+		where: 'board',
+		keywords: words(m.action_describe_position_keywords())
+	},
 	'show-jobs': {
 		label: m.action_show_jobs(),
 		group: 'app',
@@ -186,6 +223,9 @@ export const catalogue: Readonly<Record<ActionId, ActionInfo>> = {
 		keywords: words(m.action_show_shortcuts_keywords())
 	}
 };
+
+/** For `aria-keyshortcuts`, of an action that has a shortcut. */
+export const shortcutOf = (id: ActionId): string => ariaShortcut(catalogue[id].shortcut!);
 
 export const actionIds = Object.keys(catalogue) as ActionId[];
 

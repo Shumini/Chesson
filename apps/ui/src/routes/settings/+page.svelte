@@ -53,10 +53,12 @@
 			<p class="text-destructive" role="alert">{network.error}</p>
 		{/if}
 		{#if network.settings}
-			{@const { offline, notifications, hosts } = network.settings}
+			{@const { offline, notifications, automaticReviews, hosts } = network.settings}
 			<BackgroundCard
 				activity={jobs.activity}
 				{notifications}
+				{automaticReviews}
+				onautomaticreviews={network.setAutomaticReviews}
 				onjobs={jobs.show}
 				onnotifications={network.setNotifications}
 			/>

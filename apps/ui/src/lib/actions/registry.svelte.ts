@@ -61,7 +61,7 @@ function worksAt(id: ActionId, target: EventTarget | null): boolean {
 	if (target.closest('dialog, [role="dialog"], [role="menu"], [role="listbox"]')) return false;
 	switch (catalogue[id].where) {
 		case 'board':
-			return target.closest('[data-slot="chessboard"]') !== null;
+			return target.closest('[data-slot="chessboard"], [data-board-keys]') !== null;
 		case 'outsideText':
 			return target.closest('input, textarea, [contenteditable]') === null;
 		default:

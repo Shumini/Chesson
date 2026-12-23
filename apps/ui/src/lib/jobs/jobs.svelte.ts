@@ -7,6 +7,7 @@ import {
 	type JobChangeDto as JobChange
 } from '#lib/bindings.ts';
 import { messageOf } from '#lib/errors.ts';
+import { gameList } from '#lib/library/games.svelte.ts';
 import { activity, type Job } from './format.ts';
 
 export type { JobChange };
@@ -23,7 +24,19 @@ class Jobs {
 
 	/** Starts listening. */
 	watch(): Promise<void> {
-		return this.#run(() => commands.watchJobs(new Channel<Job[]>((jobs) => (this.all = jobs))));
+		return this.#run(() => commands.watchJobs(new Channel<Job[]>((jobs) => this.#hear(jobs))));
+	}
+
+	#hear(jobs: Job[]): void {
+		const reviewed = this.#reviewed;
+		this.all = jobs;
+		// The games list shows the accuracy of each game as soon as it is known.
+		if (this.#reviewed > reviewed) gameList.reload();
+	}
+
+	/** How many games were reviewed in the background. */
+	get #reviewed(): number {
+		return this.all.find(({ work }) => work.kind === 'review')?.progress?.done ?? 0;
 	}
 
 	show = () => {

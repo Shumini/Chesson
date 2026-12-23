@@ -64,7 +64,11 @@
 		playedOn: '2026-12-20',
 		moves: 112,
 		mySide: 'black',
-		excluded: i === 2
+		excluded: i === 2,
+		eco: 'C60',
+		opening: 'Ruy Lopez: Morphy Defense, Anderssen Variation',
+		whiteAccuracy: 81.6,
+		blackAccuracy: 74.2
 	}));
 	const read = ({ offset, limit }: { offset: number; limit: number }) =>
 		Promise.resolve({ total: games.length, games: games.slice(offset, offset + limit) });
@@ -192,6 +196,7 @@
 				list={new GameList(read)}
 				importState={{ kind: 'idle' }}
 				onimport={fn()}
+				onopen={fn()}
 				onanalyse={fn()}
 				onexclude={fn()}
 				ondelete={fn()}
@@ -256,7 +261,14 @@
 
 {#snippet background()}
 	<div class="grid gap-6 bg-background p-6">
-		<BackgroundCard activity="failed" notifications onjobs={fn()} onnotifications={fn()} />
+		<BackgroundCard
+			activity="failed"
+			notifications
+			automaticReviews={20}
+			onjobs={fn()}
+			onautomaticreviews={fn()}
+			onnotifications={fn()}
+		/>
 		<NetworkCard
 			offline
 			hosts={[

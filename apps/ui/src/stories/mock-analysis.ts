@@ -1,4 +1,4 @@
-/** Stands in for Rust behind the Analyze screen. It answers with what the story gives it, and knows no rules. */
+/** Stands in for Rust behind the Analyze screen and the review of a game. It answers with what the story gives it, and knows no rules. */
 
 import type { Channel } from '@tauri-apps/api/core';
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
@@ -9,7 +9,9 @@ import type {
 	DraftDto_Serialize as Draft,
 	GameDto_Serialize as Game,
 	MoveDto_Serialize as Move,
+	OpenedGameDto_Serialize as Opened,
 	OrderDto as Order,
+	ReviewDto_Serialize as Report,
 	StudyAnswerDto_Serialize as Answer,
 	StudyChangeDto as Change,
 	StudyDto_Serialize as Study
@@ -55,6 +57,11 @@ export interface Mock {
 	suggestions?: Move[];
 	/** The games in the library. */
 	games?: Game[];
+	/** The game that is reviewed, and what is known about it when it is opened. */
+	opened?: Opened;
+	report?: Report;
+	/** Why a game can't be opened. */
+	notOpened?: string;
 	/** What is wrong with a position. */
 	check?: (draft: Draft) => Partial<DraftCheck>;
 }
@@ -63,9 +70,11 @@ export interface Mock {
 export const asked = fn<(command: string, args: unknown) => void>();
 
 export function mockAnalysis(mock: Mock = {}): () => void {
-	const { study = EMPTY, news, nothingToFind = false, change, suggestions = [], games = [], check } = mock;
+	const { news, nothingToFind = false, change, suggestions = [], games = [], check, opened } = mock;
+	const study = opened?.study ?? mock.study ?? EMPTY;
 	let engine: Channel<Analysis> | undefined;
 	let revision = 1;
+	let reviews: Channel<Report> | undefined;
 
 	function answer(command: string, args: Record<string, unknown>): unknown {
 		switch (command) {
@@ -96,6 +105,17 @@ export function mockAnalysis(mock: Mock = {}): () => void {
 				const next = changed ?? { kind: 'changed', study, at };
 				return { ...next, study: { ...next.study, revision: (revision += 1) } };
 			}
+			case 'watch_review':
+				reviews = args['events'] as Channel<Report>;
+				if (mock.report) reviews.onmessage(mock.report);
+				return null;
+			case 'open_review':
+				if (mock.notOpened !== undefined) throw { code: 'notFound', message: mock.notOpened };
+				return opened;
+			case 'review_pgn':
+				return '1. d4 { [%eval 0.19] } *';
+			case 'save_picture':
+				return true;
 			case 'list_games':
 				return { total: games.length, games };
 			case 'suggest_moves':

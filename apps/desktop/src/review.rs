@@ -596,7 +596,8 @@ mod tests {
         let study = serde_json::to_value(open(&app, id).unwrap().study).unwrap();
         assert_eq!(study["moves"][1]["children"], json!([2, c5]));
         assert_eq!(study_pgn(app.state()).lines().last(), Some("*"));
-        let (study, at) = change(&app, BoardDto::Analysis, c5, StudyChangeDto::OpenReview).unwrap();
+        let take = StudyChangeDto::OpenReview { from: c5 };
+        let (study, at) = change(&app, BoardDto::Analysis, 0, take).unwrap();
         assert_eq!((at, &study["white"]), (c5, &json!("Ann")));
         assert!(study_pgn(app.state()).contains("(1... c5)"));
         // There it is the player's own.

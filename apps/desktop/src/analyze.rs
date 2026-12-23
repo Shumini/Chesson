@@ -212,7 +212,7 @@ impl Desk {
                 StudyChangeDto::Clear
                     | StudyChangeDto::Load { .. }
                     | StudyChangeDto::Open { .. }
-                    | StudyChangeDto::OpenReview
+                    | StudyChangeDto::OpenReview { .. }
             )
         {
             return Err(AppError::InvalidInput(
@@ -232,7 +232,9 @@ impl Desk {
         };
         // One board at a time is locked.
         let reviewed = match &change {
-            StudyChangeDto::OpenReview => Some(self.work(BoardDto::Review).study.tree().clone()),
+            StudyChangeDto::OpenReview { .. } => {
+                Some(self.work(BoardDto::Review).study.tree().clone())
+            }
             _ => None,
         };
         let mut work = self.work(board);
@@ -291,12 +293,12 @@ impl Desk {
                 }
                 MoveId::START
             }
-            StudyChangeDto::OpenReview => {
+            StudyChangeDto::OpenReview { from } => {
                 if let Some(tree) = reviewed {
                     // The same move has the same number in the copy.
                     study.load(at, tree);
                 }
-                at
+                MoveId(from)
             }
         };
         let study = work.answer();
@@ -491,8 +493,10 @@ pub(crate) enum StudyChangeDto {
     Open {
         game: GameId,
     },
-    /// Goes on in the analysis with the game that is reviewed, at the same move. `at` is a move of the review.
-    OpenReview,
+    /// Goes on in the analysis with the game that is reviewed, from this move of it.
+    OpenReview {
+        from: u32,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Type)]

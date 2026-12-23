@@ -15,7 +15,7 @@
 	import EmptyScreen from '#lib/shell/EmptyScreen.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ORDERS, RESULTS, SORTS, SPEEDS } from './format.ts';
-	import type { Game, GameList, GameSort } from './games.svelte.ts';
+	import { startsAscending, type Game, type GameList, type GameSort } from './games.svelte.ts';
 	import GameCards from './GameCards.svelte';
 	import { games } from './report.ts';
 	import SpeedIcon from './SpeedIcon.svelte';
@@ -25,6 +25,8 @@
 		importState: ImportState;
 		/** Opens the import window. */
 		onimport: () => void;
+		/** Opens the review of a game, or a saved analysis. */
+		onopen: (game: Game) => void;
 		/** Opens a game on the Analyze screen. */
 		onanalyse: (game: Game) => void;
 		/** Leaves a game out of statistics, or counts it again. */
@@ -32,7 +34,7 @@
 		ondelete: (game: Game) => void;
 	}
 
-	let { list, importState, onimport, onanalyse, onexclude, ondelete }: Props = $props();
+	let { list, importState, onimport, onopen, onanalyse, onexclude, ondelete }: Props = $props();
 
 	$effect(() => list.show(0, 0));
 
@@ -115,12 +117,11 @@
 				aria-label={m.games_order()}
 				bind:value={() => String(ascending), (chosen) => list.change({ ascending: chosen === 'true' })}
 			>
-				<DropdownMenu.RadioItem value={String(sort !== 'date')}>
-					{ORDERS[sort][sort === 'date' ? 'descending' : 'ascending']}
-				</DropdownMenu.RadioItem>
-				<DropdownMenu.RadioItem value={String(sort === 'date')}>
-					{ORDERS[sort][sort === 'date' ? 'ascending' : 'descending']}
-				</DropdownMenu.RadioItem>
+				{#each [startsAscending(sort), !startsAscending(sort)] as option (option)}
+					<DropdownMenu.RadioItem value={String(option)}>
+						{ORDERS[sort][option ? 'ascending' : 'descending']}
+					</DropdownMenu.RadioItem>
+				{/each}
 			</DropdownMenu.RadioGroup>
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>
@@ -178,7 +179,7 @@
 				<Button variant="outline" onclick={() => list.clearFilters()}>{m.games_clear_filters()}</Button>
 			</div>
 		{:else}
-			<GameCards {list} {onanalyse} {onexclude} {ondelete} />
+			<GameCards {list} {onopen} {onanalyse} {onexclude} {ondelete} />
 		{/if}
 	</main>
 {/if}

@@ -37,6 +37,7 @@
 			showsReport = true;
 			return;
 		}
+		if (work.kind === 'review') return;
 		const account = accounts.all?.find(({ id }) => id === work.account);
 		if (account) accounts.showDetails(account);
 	}

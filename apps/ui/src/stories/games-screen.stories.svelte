@@ -42,7 +42,11 @@
 			playedOn: id % 9 === 8 ? null : new Date(Date.UTC(2026, 11, 20 - id)).toISOString().slice(0, 10),
 			moves: 12 + (id % 60),
 			mySide: id % 4 === 0 ? 'white' : id % 4 === 3 ? 'black' : null,
-			excluded: id === 2
+			excluded: id === 2,
+			eco: id % 4 === 3 ? null : 'C60',
+			opening: id % 4 === 3 ? null : 'Ruy Lopez: Morphy Defense, Anderssen Variation',
+			whiteAccuracy: id % 2 === 0 ? 81.6 : null,
+			blackAccuracy: id % 2 === 0 ? 74.2 : null
 		};
 	}
 
@@ -76,6 +80,7 @@
 	}));
 
 	const onimport = fn();
+	const onopen = fn();
 	const onanalyse = fn();
 	const onexclude = fn();
 	const ondelete = fn();
@@ -102,7 +107,15 @@
 
 {#snippet app({ width, height, read, importState = { kind: 'idle' } }: Args)}
 	<div style:width="{width}px" style:height="{height}px" class="bg-background">
-		<GamesScreen list={new GameList(read)} {importState} {onimport} {onanalyse} {onexclude} {ondelete} />
+		<GamesScreen
+			list={new GameList(read)}
+			{importState}
+			{onimport}
+			{onopen}
+			{onanalyse}
+			{onexclude}
+			{ondelete}
+		/>
 	</div>
 {/snippet}
 
@@ -110,7 +123,15 @@
 	<Button onclick={() => (away = !away)}>Another screen</Button>
 	{#if !away}
 		<div style:width="960px" style:height="600px" class="bg-background">
-			<GamesScreen list={kept} importState={{ kind: 'idle' }} {onimport} {onanalyse} {onexclude} {ondelete} />
+			<GamesScreen
+				list={kept}
+				importState={{ kind: 'idle' }}
+				{onimport}
+				{onopen}
+				{onanalyse}
+				{onexclude}
+				{ondelete}
+			/>
 		</div>
 	{/if}
 {/snippet}
@@ -182,7 +203,7 @@
 	args={{ ...windows.small, read: library(300) } as Args}
 	template={app}
 	play={async ({ canvasElement }) => {
-		for (const action of [onanalyse, onexclude, ondelete]) action.mockClear();
+		for (const action of [onopen, onanalyse, onexclude, ondelete]) action.mockClear();
 		const cards = await loadedCards(canvasElement);
 		// The player's own name is "You", with the name itself on hover.
 		await expect(within(cards[0]!).getByText('You')).toBeVisible();

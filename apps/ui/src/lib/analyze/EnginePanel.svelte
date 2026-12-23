@@ -15,7 +15,8 @@
 	import { joined } from '#lib/locale.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Analysis } from './analyze.svelte.ts';
-	import { formatScore, formatSpeed } from './score.ts';
+	import EngineLines from './EngineLines.svelte';
+	import { formatSpeed } from './score.ts';
 
 	interface Props {
 		/** `null` until the engine says something about the position on the board. */
@@ -147,47 +148,11 @@
 	{:else}
 		<p class="text-sm text-muted-foreground tabular-nums">{status}</p>
 		{#if view.on && !nothingToFind && news?.state.kind !== 'gameOver'}
-			<!-- As high as all lines from the start, so that nothing below jumps. Not read out: it changes all the time. -->
-			<ol
-				dir="ltr"
-				aria-label={threat ? m.engine_best_threats() : m.engine_best_lines()}
-				class="grid grid-cols-1 text-sm tabular-nums"
-			>
-				{#each { length: view.lines }, i (i)}
-					{@const line = lines[i]}
-					<li class="flex h-7 items-center gap-2" aria-hidden={line ? undefined : true}>
-						{#if line}
-							<span
-								data-slot="score"
-								data-ahead={line.score.value >= 0 ? 'white' : 'black'}
-								class="min-w-12 shrink-0 rounded-sm px-1 text-center font-semibold"
-							>
-								{formatScore(line.score)}
-							</span>
-							<span class="truncate" title={line.sans.join(' ')}>{line.sans.join(' ')}</span>
-						{/if}
-					</li>
-				{/each}
-			</ol>
+			<EngineLines
+				label={threat ? m.engine_best_threats() : m.engine_best_lines()}
+				{lines}
+				room={view.lines}
+			/>
 		{/if}
 	{/if}
 </section>
-
-<style>
-	/* The same colours as the evaluation bar, and an edge for the same reason: White's melt into a light page, and
-	   Black's into a dark one. */
-	[data-slot='score'] {
-		outline: 1px solid var(--input);
-		outline-offset: -1px;
-	}
-
-	[data-slot='score'][data-ahead='white'] {
-		background: var(--eval-white);
-		color: var(--eval-black);
-	}
-
-	[data-slot='score'][data-ahead='black'] {
-		background: var(--eval-black);
-		color: var(--eval-white);
-	}
-</style>

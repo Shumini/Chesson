@@ -1,8 +1,12 @@
-/** The analysis on the Analyze screen and the engine that thinks about it. Both live in Rust. */
+/**
+ * The boards where the player tries moves, on the Analyze screen and in the review, and the engine that thinks about
+ * them. They live in Rust.
+ */
 
 import { Channel } from '@tauri-apps/api/core';
 import {
 	commands,
+	type BoardDto as Board,
 	type AnalysisDto_Serialize as Analysis,
 	type EngineSettingsDto_Serialize as EngineSettings,
 	type RefusalDto as Refusal,
@@ -45,7 +49,12 @@ const EMPTY: Study = {
 
 export type Step = 'first' | 'previous' | 'next' | 'last' | 'lineAbove' | 'lineBelow';
 
+/** Counts the wishes of all boards, because they share the engine. */
+let wishes = 0;
+
 export class Analyze {
+	/** Which board of Rust's this is. */
+	readonly board: Board;
 	study = $state.raw<Study>(EMPTY);
 	/** The move whose position is on the board. */
 	at = $state(0);
@@ -85,15 +94,25 @@ export class Analyze {
 		return outcomeOf(this.current) ?? (isShown ? (this.#evaluated?.evaluation ?? null) : null);
 	}
 
+	constructor(board: Board = 'analysis') {
+		this.board = board;
+	}
+
 	/** Reads the analysis, and listens to the engine from now on. */
 	watch = async (): Promise<void> => {
 		try {
 			await commands.watchAnalysis(new Channel<Analysis>((news) => this.#hear(news)));
-			this.#show(await commands.study());
+			this.#show(await commands.study(this.board));
 		} catch (e) {
 			this.engineError = messageOf(e);
 		}
 	};
+
+	#nextWish(): number {
+		wishes += 1;
+		this.#wish = wishes;
+		return wishes;
+	}
 
 	#hear(news: Analysis): void {
 		this.#news = news;
@@ -104,41 +123,49 @@ export class Analyze {
 
 	/** Lets the engine think about the position on the board. */
 	think = async (): Promise<void> => {
-		const id = (this.#wish += 1);
+		const id = this.#nextWish();
 		this.engineError = null;
 		this.#askedAbout = this.current.fen;
 		this.#nothingToFind = false;
 		try {
-			const order = { id, at: this.at, lines: remembered.engine.lines, isThreat: this.threat };
+			const { board, at } = this;
+			const order = { id, board, at, lines: remembered.engine.lines, isThreat: this.threat };
 			const isAsked = await commands.startAnalysis(order);
 			if (id !== this.#wish) return;
 			this.#nothingToFind = !isAsked;
-			if (!isAsked) await commands.stopAnalysis((this.#wish += 1));
+			if (!isAsked) await commands.stopAnalysis(this.#nextWish());
 		} catch (e) {
 			if (id === this.#wish) this.engineError = messageOf(e);
 		}
 	};
 
 	stop = async (): Promise<void> => {
-		this.#wish += 1;
 		this.#evaluated = null;
-		await commands.stopAnalysis(this.#wish).catch(() => {});
+		await commands.stopAnalysis(this.#nextWish()).catch(() => {});
 	};
 
 	/** Changes the analysis. A text that can't be loaded is refused, and what else goes wrong is thrown. */
 	change = async (change: Change): Promise<Answer> => {
-		const answer = await commands.changeStudy(this.current.id, change);
+		const answer = await commands.changeStudy(this.board, this.current.id, change);
 		if (answer.kind === 'refused') return answer;
 		// The same number can mean another move now.
-		if (['load', 'open', 'clear', 'undo'].includes(change.kind)) this.commentOn = null;
+		if (['load', 'open', 'openReview', 'clear', 'undo'].includes(change.kind)) this.commentOn = null;
 		if (this.#show(answer.study)) this.at = answer.at;
 		return answer;
 	};
+
+	/** Plays a move from where the player is. A move that can't be played is thrown. */
+	play = (uciOrSan: string): Promise<Answer> => this.change({ kind: 'play', uciOrSan });
 
 	save = async (): Promise<void> => {
 		this.#show(await commands.saveStudy());
 		gameList.reload();
 	};
+
+	/** Shows a game that was opened on this board, at this move. */
+	take(study: Study, at: number): void {
+		if (this.#show(study)) this.at = at;
+	}
 
 	/** Shows this answer, unless a newer one was faster. */
 	#show(study: Study): boolean {
