@@ -9,6 +9,7 @@ requirements:
   - FR-ANA-09
   - FR-APP-06
   - FR-APP-09
+  - FR-APP-11
   - FR-APP-14
   - NFR-PERF-08
   - NFR-PERF-10
@@ -41,6 +42,7 @@ tries moves and side lines, and keeps the result as a game. This is the Phase 1 
 | NFR-COMP-01 | No engine is left after the app is killed | Guard test on all three systems; the soak test comes with beta readiness |
 | NFR-REL-02 | A crashed engine is started once more, then the reason is shown | Live analysis with a scripted engine |
 | NFR-SAFE-01 | At most a quarter of the memory, and one core stays free by default | Unit tests |
+| FR-APP-11 | The analysis is as the player left it after the app was closed | Desktop tests, story "Left open" |
 
 ## Flow, screens and states
 
@@ -54,6 +56,9 @@ tries moves and side lines, and keeps the result as a game. This is the Phase 1 
    just have moved two squares, and the FEN. It names the rule that a position breaks, and can't be left with such a
    position. Pasting a FEN or a PGN anywhere on the screen loads it.
 4. The analysis can be copied as PGN, or kept as a game in the library. Any game in the list opens here again.
+   Without saving, it is there again after a look at another screen and after a restart of the app: the moves, the one on
+   the board, and the side it is seen from. It is written to the library file a moment after each change and when the app
+   closes (`open_analysis.rs`). What was undone before the restart can't come back.
 5. Settings say how many threads and how much memory the engine may use, or leave both to Chesson.
 
 **Arrows.** Each first move of the lines has an arrow. The best one is 0.13 of a square wide and strong, the others are
@@ -62,7 +67,12 @@ its corners are round. The arrow of a knight turns a corner, as the knight does.
 the same, in the colours that chessground gives them. `BoardArrows.svelte` draws them all (ADR 0004).
 
 When the game is over on the board, the bar shows its result. What replaces or deletes moves can be undone for 10 s
-(FR-APP-14).
+(FR-APP-14). That message, like every other on this screen, lies on the list of moves: above the field for moves and the
+buttons, and never on the board (FR-UI-02).
+
+A press on the board gives it the focus, so that F, E and X work from then on, and the arrow keys still go through the
+moves. In windows less than 700 px high the name of the field for moves stands beside it, which leaves room for four
+rows of moves in the smallest window.
 
 The engine is one of: off, starting, thinking, finished (a mate or a draw is on the board), at its time limit
 ([settings.md](settings.md)), or failed. A failed one shows the reason, what the engine itself wrote, and Try again.
@@ -92,8 +102,9 @@ the engine. When the app ends in whatever way, the guard sees that nobody writes
 search and starts the next one. The screen gets news at most ten times a second. An engine that nobody has asked for five
 minutes is closed, which gives its memory back.
 
-**What it may use.** By default all cores but one, and an eighth of the memory up to 2,048 MB (A-12). Settings never
-allow more than a quarter of the memory.
+**What it may use.** By default all physical cores but one, and an eighth of the memory up to 2,048 MB (A-12). The
+two threads that many processors run on each core share it, so using them all gains little and makes a laptop hot and
+loud. Settings offer them, and never allow more than a quarter of the memory.
 
 ## Edge cases
 

@@ -25,6 +25,9 @@ names" box for a Chess.com or Lichess name ([#96](https://github.com/Shumini/Che
   tool, with full texts, and covers every row of `THIRD_PARTY.md`. The project owner chose this on the same day (decision
   card in the project thread: "Yes, our own tool"). Why: [ADR 0025](../adr/0025-licence-list.md).
 - Unchanged: several profiles stay a decision for phase 3 (Q-13), and there is no online Chesson account.
+- FR-APP-11, a Should, also names the open analysis. Closing the app lost it in the first test.
+- Tuning after the first test on a laptop: A-12 gives the engine all physical cores but one, instead of all logical ones
+  but one. On a processor with 8 cores and 16 threads that is 7 instead of 15. NFR-SAFE-01 is unchanged.
 
 ## 1.4 (2026-12-23)
 

@@ -69,7 +69,8 @@ in quick succession share one message, which undoes all of them.
 
 The import window can be closed while an import runs. The button on Review then shows the progress and opens it again.
 When the import ends, the window shows the result if it is open, with "See your games" if there are new ones, which
-leads to the newest games on Review. Otherwise a message shows it on whatever screen the player is.
+leads to the newest games on Review. Otherwise a message shows it on whatever screen the player is. The list grows while
+games come in, from files and from accounts: the first ones show at once, and later ones at most every three seconds.
 
 The list has date, White, Black, ratings, result, time control, number of moves and source. The player's name, the
 kind of time control and the result filter. One menu sorts by date, White, Black, result or time control, and turns the
@@ -124,6 +125,9 @@ Statistics read the view `counted_games`, which has neither deleted nor excluded
 
 - Chess960 and other variants are skipped and counted ([#34](https://github.com/Shumini/Chesson/issues/34)).
 - Text that is not UTF-8 is read as Windows-1252, which older programs write.
+- Text without a tag, a move or a result, such as a letter, is no game. It isn't counted, and a file with nothing else
+  has no games. A text that has one of these but can't be played is a broken game, and is listed.
+- An analysis that was saved without names of players is called "Saved analysis" in the list.
 - One game may be at most 1 MB, so a damaged file cannot fill the memory. A larger one is reported as broken.
 - Cancelling keeps the games already stored. Importing the file again adds only the rest.
 - A full disk stops the import with a clear message and no half-written game.
