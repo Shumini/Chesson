@@ -59,6 +59,8 @@
 	--min-width-32: 8rem; /* 128 px menu */
 	--size-art: 5.5rem; /* 88 px pieces on a screen that is still empty */
 	--size-art-large: 7rem;
+	--size-seal-large: 3.25rem; /* 52 px seal beside the numbers of the recap */
+	--size-seal: 1.125rem; /* 18 px seal beside a move */
 	--size-3\.5: 0.875rem; /* 14 px icon */
 	--size-5: 1.25rem; /* 20 px icon */
 	--size-7: 1.75rem;
@@ -71,6 +73,9 @@
 	/* Move list: move number, then white's and black's move. */
 	/* Two columns, or one where large text needs the room. */
 	--grid-template-columns-pair: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+	/* The recap of a game: how it ended between the two players, and what they played in three columns. */
+	--grid-template-columns-recap: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
+	--grid-template-columns-kinds: repeat(auto-fit, minmax(max(6.5rem, 30%), 1fr));
 	--grid-template-columns-move-pairs: auto minmax(0, 1fr) minmax(0, 1fr);
 	/* A game in the list: time control, players and how it ended, with the date and the button for its actions
 	   under them. Where there is room, all of it stands side by side. The heights include the gap of 8 px to the next one. */
@@ -228,13 +233,39 @@
 	/* Scrim behind modal dialogs and sheets: the ink, never black. */
 	--overlay: oklch(0.241 0.016 62.6 / 0.35);
 
-	/* Move classification labels: text colours, always paired with the label text or symbol. */
-	--move-best: oklch(0.518 0.145 145.1);
-	--move-excellent: oklch(0.52 0.09 183.3);
-	--move-good: oklch(0.532 0.13 254.9);
+	/* Moves that could have been better: the dots on the graph, and a sign in the text. */
 	--move-inaccuracy: oklch(0.52 0.107 75.9);
 	--move-mistake: oklch(0.53 0.143 47.4);
 	--move-blunder: oklch(0.487 0.19 27);
+
+	/*
+	 * Seals of wax for the kinds of moves (FR-UI-03): the wax, and the darker face that the sign is pressed into. Like
+	 * the pieces they are pictures, the same in every appearance. Nothing else on the screen is as strong.
+	 */
+	--seal-brilliant: oklch(0.87 0.085 222);
+	--seal-brilliant-face: oklch(0.57 0.125 238);
+	--seal-great: oklch(0.76 0.179 157);
+	--seal-great-face: oklch(0.5 0.118 157);
+	--seal-best: oklch(0.49 0.13 146);
+	--seal-best-face: oklch(0.36 0.095 147);
+	--seal-excellent: oklch(0.6 0.104 188);
+	--seal-excellent-face: oklch(0.43 0.074 190);
+	--seal-good: oklch(0.85 0.17 132);
+	--seal-good-face: oklch(0.57 0.155 137);
+	--seal-book: oklch(0.52 0.075 58);
+	--seal-book-face: oklch(0.38 0.06 55);
+	--seal-inaccuracy: oklch(0.78 0.16 80);
+	--seal-inaccuracy-face: oklch(0.52 0.114 68);
+	--seal-mistake: oklch(0.67 0.191 45);
+	--seal-mistake-face: oklch(0.48 0.144 42);
+	--seal-blunder: oklch(0.55 0.22 27);
+	--seal-blunder-face: oklch(0.4 0.16 27);
+	/* The signs: white for Brilliant and Great, which have a white ring too, and ivory for the others. */
+	--seal-white: oklch(1 0 0);
+	--seal-ivory: oklch(0.975 0.025 95);
+
+	/* The edge of the winner's card in the recap of a game. */
+	--winner: oklch(0.88 0.154 90);
 
 	/* Evaluation bar: white's and black's share; each is the text colour on the other. */
 	--eval-white: oklch(0.971 0.009 84.6);
@@ -323,9 +354,6 @@
 	--sidebar-ring: oklch(0.72 0.16 148);
 	--overlay: oklch(0.154 0.02 64 / 0.6);
 
-	--move-best: oklch(0.68 0.127 145.2);
-	--move-excellent: oklch(0.68 0.102 185);
-	--move-good: oklch(0.695 0.11 254.8);
 	--move-inaccuracy: oklch(0.8 0.128 85.3);
 	--move-mistake: oklch(0.705 0.135 52.3);
 	--move-blunder: oklch(0.74 0.14 27);
@@ -392,9 +420,6 @@
 	--sidebar-ring: oklch(0.411 0.107 150.2);
 	--overlay: oklch(0.209 0.012 67.1 / 0.6);
 
-	--move-best: oklch(0.408 0.112 145.6);
-	--move-excellent: oklch(0.42 0.074 183.2);
-	--move-good: oklch(0.431 0.108 256.3);
 	--move-inaccuracy: oklch(0.43 0.089 77);
 	--move-mistake: oklch(0.434 0.117 48.5);
 	--move-blunder: oklch(0.386 0.157 27.2);
@@ -469,9 +494,6 @@
 	--sidebar-ring: oklch(0.818 0.136 149.5);
 	--overlay: oklch(0.154 0.02 64 / 0.75);
 
-	--move-best: oklch(0.807 0.113 146.2);
-	--move-excellent: oklch(0.803 0.096 186.2);
-	--move-good: oklch(0.798 0.076 254.8);
 	--move-inaccuracy: oklch(0.861 0.11 87.2);
 	--move-mistake: oklch(0.793 0.11 53.7);
 	--move-blunder: oklch(0.788 0.122 26.8);
@@ -650,9 +672,6 @@
 	--color-sidebar-ring: var(--sidebar-ring);
 	--color-overlay: var(--overlay);
 
-	--color-move-best: var(--move-best);
-	--color-move-excellent: var(--move-excellent);
-	--color-move-good: var(--move-good);
 	--color-move-inaccuracy: var(--move-inaccuracy);
 	--color-move-mistake: var(--move-mistake);
 	--color-move-blunder: var(--move-blunder);

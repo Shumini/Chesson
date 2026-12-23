@@ -118,18 +118,23 @@ const EXPLANATIONS: Readonly<Record<number, Explanation>> = {
 	25: { kind: 'misses', tactic: null, gain: { kind: 'back' } }
 };
 
-/** The kinds of moves with their marks, the best kind first. */
-const GLYPHS: readonly [Label, number | null][] = [
-	['brilliant', 3],
-	['great', 1],
-	['best', null],
-	['excellent', null],
-	['good', null],
-	['inaccuracy', 6],
-	['mistake', 2],
-	['blunder', 4]
+/** The kinds of moves in the order in which Rust counts them. */
+const KINDS: readonly Label[] = [
+	'brilliant',
+	'great',
+	'best',
+	'excellent',
+	'good',
+	'book',
+	'inaccuracy',
+	'mistake',
+	'blunder'
 ];
-const glyphOf = (label: Label) => GLYPHS.find(([kind]) => kind === label)![1];
+
+const LEAVES_THEORY_AT = 10;
+/** In known theory a Best, Excellent or Good move is shown as Book. */
+const kindOf = (label: Label, ply: number): Label =>
+	ply < LEAVES_THEORY_AT && ['best', 'excellent', 'good'].includes(label) ? 'book' : label;
 
 const scoreOf = (text: string): Score =>
 	text.startsWith('#') ? { kind: 'mate', value: Number(text.slice(1)) } : { kind: 'cp', value: Number(text) };
@@ -148,8 +153,7 @@ const rows = POSITIONS.trim()
 				whitePercent: Number(percent),
 				played: best
 					? {
-							label,
-							glyph: glyphOf(label),
+							label: kindOf(label, ply),
 							accuracy: Number(accuracy),
 							best,
 							explanation: EXPLANATIONS[ply] ?? null
@@ -199,25 +203,21 @@ export const GAME: Game = {
 
 const positions = rows.map(({ position }) => position);
 
-const player = (accuracy: number, rating: number, isWhite: boolean): Report['white'] => ({
-	accuracy,
-	rating,
-	counts: GLYPHS.map(([label, glyph]) => ({
+const countsOf = (positions: Report['positions'], isWhite: boolean) =>
+	KINDS.map((label) => ({
 		label,
-		glyph,
 		moves: positions.filter(({ played }, ply) => played?.label === label && (ply % 2 === 1) === isWhite)
 			.length
-	}))
-});
+	}));
 
 export const REVIEW: Report = {
 	game: GAME.id,
 	status: { kind: 'done' },
 	done: positions.length,
 	of: positions.length,
-	leavesTheoryAt: 10,
-	white: player(80.3, 1650, true),
-	black: player(91.9, 2800, false),
+	leavesTheoryAt: LEAVES_THEORY_AT,
+	white: { accuracy: 80.3, rating: 1650, counts: countsOf(positions, true) },
+	black: { accuracy: 91.9, rating: 2800, counts: countsOf(positions, false) },
 	middlegame: 20,
 	endgame: 42,
 	moments: [
@@ -231,12 +231,31 @@ export const REVIEW: Report = {
 };
 
 /** The same game while the engine is at its `done`th position, or where it stopped. */
-export const reviewedTo = (done: number, status: Report['status'] = { kind: 'reviewing' }): Report => ({
-	...REVIEW,
-	status,
-	done,
-	positions: positions.slice(0, done),
-	moments: REVIEW.moments.filter(({ ply }) => ply < done),
-	middlegame: done > 20 ? 20 : null,
-	endgame: done > 42 ? 42 : null
-});
+export const reviewedTo = (done: number, status: Report['status'] = { kind: 'reviewing' }): Report => {
+	const known = positions.slice(0, done);
+	return {
+		...REVIEW,
+		status,
+		done,
+		positions: known,
+		white: { ...REVIEW.white, counts: countsOf(known, true) },
+		black: { ...REVIEW.black, counts: countsOf(known, false) },
+		moments: REVIEW.moments.filter(({ ply }) => ply < done),
+		middlegame: done > 20 ? 20 : null,
+		endgame: done > 42 ? 42 : null
+	};
+};
+
+/** The same review with other kinds for some half-moves, because this game has no Brilliant and no Great move. */
+export function reviewedWith(kinds: Readonly<Record<number, Label>>): Report {
+	const changed = positions.map((position, ply) => ({
+		...position,
+		played: position.played && { ...position.played, label: kinds[ply] ?? position.played.label }
+	}));
+	return {
+		...REVIEW,
+		positions: changed,
+		white: { ...REVIEW.white, counts: countsOf(changed, true) },
+		black: { ...REVIEW.black, counts: countsOf(changed, false) }
+	};
+}

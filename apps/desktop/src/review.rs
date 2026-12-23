@@ -6,7 +6,7 @@
 
 use std::{path::PathBuf, sync::Arc};
 
-use chesson_analysis::{Eval, GameReview, Label, Line};
+use chesson_analysis::{Eval, Kind, Label, Line};
 use chesson_core::san_line;
 use chesson_review::{Opened, Reviewer, Session, Status, annotate};
 use serde::{Deserialize, Serialize};
@@ -118,12 +118,10 @@ pub(crate) struct PlayerReviewDto {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct LabelCountDto {
     label: LabelDto,
-    /// The mark of such moves, as PGN's numeric code.
-    glyph: Option<u8>,
     moves: u32,
 }
 
-/// How good a move was.
+/// How good a move was, or that it is known theory.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum LabelDto {
@@ -132,6 +130,7 @@ pub(crate) enum LabelDto {
     Best,
     Excellent,
     Good,
+    Book,
     Inaccuracy,
     Mistake,
     Blunder,
@@ -176,8 +175,6 @@ pub(crate) struct ReviewLineDto {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PlayedDto {
     label: LabelDto,
-    /// Its mark, as PGN's numeric code.
-    glyph: Option<u8>,
     /// From 0 to 100.
     #[specta(type = specta_typescript::Number)]
     accuracy: f64,
@@ -187,27 +184,28 @@ pub(crate) struct PlayedDto {
     explanation: Option<ExplanationDto>,
 }
 
-impl From<Label> for LabelDto {
-    fn from(label: Label) -> Self {
-        match label {
-            Label::Brilliant => Self::Brilliant,
-            Label::Great => Self::Great,
-            Label::Best => Self::Best,
-            Label::Excellent => Self::Excellent,
-            Label::Good => Self::Good,
-            Label::Inaccuracy => Self::Inaccuracy,
-            Label::Mistake => Self::Mistake,
-            Label::Blunder => Self::Blunder,
+impl From<Kind> for LabelDto {
+    fn from(kind: Kind) -> Self {
+        match kind {
+            Kind::Book => Self::Book,
+            Kind::Judged(Label::Brilliant) => Self::Brilliant,
+            Kind::Judged(Label::Great) => Self::Great,
+            Kind::Judged(Label::Best) => Self::Best,
+            Kind::Judged(Label::Excellent) => Self::Excellent,
+            Kind::Judged(Label::Good) => Self::Good,
+            Kind::Judged(Label::Inaccuracy) => Self::Inaccuracy,
+            Kind::Judged(Label::Mistake) => Self::Mistake,
+            Kind::Judged(Label::Blunder) => Self::Blunder,
         }
     }
 }
 
 impl PlayerReviewDto {
-    fn of(review: &GameReview, is_white: bool) -> Self {
-        let counts = Label::ALL.into_iter().map(|label| LabelCountDto {
-            label: label.into(),
-            glyph: label.glyph(),
-            moves: review.count(is_white, label),
+    fn of(opened: &Opened, is_white: bool) -> Self {
+        let review = &opened.review;
+        let counts = Kind::ALL.into_iter().map(|kind| LabelCountDto {
+            label: kind.into(),
+            moves: review.count(is_white, kind, opened.known_plies),
         });
         let (accuracy, rating) = if is_white {
             (review.accuracy.white, review.rating.white)
@@ -237,7 +235,7 @@ impl From<&Opened> for ReviewDto {
     fn from(opened: &Opened) -> Self {
         let review = &opened.review;
         let known = review.positions.iter().zip(&opened.insights);
-        let positions = known.zip(opened.game.fens());
+        let positions = known.zip(opened.game.fens()).enumerate();
         Self {
             game: GameId(opened.id),
             status: match &opened.status {
@@ -250,9 +248,9 @@ impl From<&Opened> for ReviewDto {
             },
             done: count(opened.done as u64),
             of: count(opened.of as u64),
-            leaves_theory_at: opened.leaves_theory_at.map(|ply| count(ply as u64)),
-            white: PlayerReviewDto::of(review, true),
-            black: PlayerReviewDto::of(review, false),
+            leaves_theory_at: opened.leaves_theory_at().map(|ply| count(ply as u64)),
+            white: PlayerReviewDto::of(opened, true),
+            black: PlayerReviewDto::of(opened, false),
             middlegame: review.phases.middlegame,
             endgame: review.phases.endgame,
             moments: review
@@ -265,7 +263,7 @@ impl From<&Opened> for ReviewDto {
                 })
                 .collect(),
             positions: positions
-                .map(|((position, insight), fen)| ReviewedPositionDto {
+                .map(|(ply, ((position, insight), fen))| ReviewedPositionDto {
                     white_percent: position.white_win,
                     score: position.found.score.into(),
                     lines: position
@@ -274,9 +272,12 @@ impl From<&Opened> for ReviewDto {
                         .iter()
                         .filter_map(|line| ReviewLineDto::of(&fen, line))
                         .collect(),
-                    played: position.played.as_ref().map(|played| PlayedDto {
-                        label: played.label.into(),
-                        glyph: played.label.glyph(),
+                    played: Option::zip(
+                        position.played.as_ref(),
+                        review.kind(ply, opened.known_plies),
+                    )
+                    .map(|(played, kind)| PlayedDto {
+                        label: kind.into(),
                         accuracy: played.accuracy,
                         best: played.best.clone(),
                         explanation: insight.explanation.as_ref().map(Into::into),
@@ -540,13 +541,20 @@ mod tests {
         );
         let moves = |side: &str| {
             let counts = review[side]["counts"].as_array().unwrap();
-            assert_eq!(counts.len(), 8);
+            assert_eq!(counts.len(), 9);
             counts
                 .iter()
                 .map(|count| count["moves"].as_u64().unwrap())
                 .sum::<u64>()
         };
         assert_eq!((moves("white"), moves("black")), (3, 2));
+        // The moves up to 2. Nf3 are in the openings (FR-UI-03).
+        let labels: Vec<_> = positions[1..]
+            .iter()
+            .map(|position| position["played"]["label"].as_str().unwrap())
+            .collect();
+        assert_eq!(labels[..3], ["book"; 3]);
+        assert!(!labels[3..].contains(&"book"));
 
         // It is in the library from now on.
         let again = open(&app, id).unwrap();

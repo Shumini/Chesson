@@ -51,9 +51,11 @@
 	import EmptyScreen from '#lib/shell/EmptyScreen.svelte';
 	import BoardMark from './BoardMark.svelte';
 	import EvaluationGraph from './EvaluationGraph.svelte';
-	import MarkSign from './MarkSign.svelte';
+	import { LABELS } from './labels.ts';
 	import type { Review } from './review.svelte.ts';
+	import ReviewRecap from './ReviewRecap.svelte';
 	import ReviewSummary from './ReviewSummary.svelte';
+	import Seal from './Seal.svelte';
 
 	interface Props {
 		review: Review;
@@ -68,7 +70,7 @@
 	const report = $derived(review.report);
 	const current = $derived(board.current);
 	const view = $derived(remembered.engine);
-	const mark = $derived(review.marks.get(current.id));
+	const kind = $derived(review.kinds.get(current.id));
 	const square = $derived(current.uci.slice(2, 4));
 	/** Whether the summary leads to moves. If not, the keyboard has to scroll it in another way. */
 	const hasLinks = $derived(!!report && (report.moments.length > 0 || report.leavesTheoryAt !== null));
@@ -114,7 +116,10 @@
 
 	onMount(() => void review.watch());
 	// The keys of the board work from here, and a screen reader begins with the names of the players.
-	$effect(() => heading?.focus({ preventScroll: true }));
+	const focusHeading = () => heading?.focus({ preventScroll: true });
+	$effect(() => {
+		if (!untrack(() => review.isRecapOpen)) focusHeading();
+	});
 
 	const question = $derived(
 		view.on && isLive ? [current.id, current.fen, view.lines, board.threat].join() : null
@@ -210,8 +215,8 @@
 {#snippet boardView()}
 	<div bind:this={boardBox} class="relative">
 		<StudyBoard analyze={board} {shapes} bind:error />
-		{#if mark && isSquare(square)}
-			<BoardMark {mark} {square} orientation={board.orientation} />
+		{#if kind && isSquare(square)}
+			<BoardMark {kind} {square} orientation={board.orientation} />
 		{/if}
 	</div>
 {/snippet}
@@ -246,8 +251,10 @@
 	<div>
 		<div class="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1">
 			{#if review.isInGame}
-				<p dir="ltr" class="font-semibold tabular-nums">
-					<San text={review.nameOf(review.ply)} />{#if mark}<MarkSign {mark} />{/if}
+				<p class="flex flex-wrap items-center gap-x-2 font-semibold tabular-nums">
+					{#if kind}<Seal {kind} class="size-7" />{/if}
+					<span dir="ltr"><San text={review.nameOf(review.ply)} /></span>
+					{#if kind}<span>{LABELS[kind]}</span>{/if}
 				</p>
 				{#if review.better}
 					<p class="text-muted-foreground">
@@ -382,7 +389,7 @@
 				<MoveTree
 					study={board.study}
 					at={board.at}
-					marks={review.marks}
+					kinds={review.kinds}
 					onselect={(id) => (board.at = id)}
 					onactions={(id, anchor) => {
 						menu = { id, anchor };
@@ -474,6 +481,10 @@
 		</DropdownMenu.Content>
 	{/if}
 </DropdownMenu.Root>
+
+{#if game && report && report.of > 1}
+	<ReviewRecap {game} {report} bind:open={review.isRecapOpen} onclosed={focusHeading} />
+{/if}
 
 <DescribeDialog bind:open={describing} fen={current.fen} />
 

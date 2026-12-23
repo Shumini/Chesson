@@ -234,10 +234,61 @@
 	"label_best": "Best",
 	"label_excellent": "Excellent",
 	"label_good": "Good",
+	"label_book": "Book",
 	"label_inaccuracy": "Inaccuracy",
 	"label_mistake": "Mistake",
 	"label_blunder": "Blunder",
 	"review_all_games": "All games",
+	"recap_you_won": "You won",
+	"recap_you_lost": "You lost",
+	"recap_drawn": "A draw",
+	"recap_won": "{name} won",
+	"recap_no_result": "The game at a glance",
+	"recap_numbers": "Moves of each kind",
+	"recap_kind": "{kind}: {first} {firstMoves}, {second} {secondMoves}",
+	"recap_start": "Review",
+	"recap_you_played": [
+		{
+			"declarations": ["input kind", "input count", "local form = count: plural", "local n = count: number"],
+			"selectors": ["kind", "form"],
+			"match": {
+				"kind=brilliant, form=one": "You played a brilliant move.",
+				"kind=brilliant, form=*": "You played {n} brilliant moves.",
+				"kind=great, form=one": "You played a great move.",
+				"kind=great, form=*": "You played {n} great moves.",
+				"kind=best, form=one": "You played one best move.",
+				"kind=best, form=*": "You played {n} best moves.",
+				"kind=excellent, form=one": "You played an excellent move.",
+				"kind=excellent, form=*": "You played {n} excellent moves.",
+				"kind=good, form=one": "You played a good move.",
+				"kind=good, form=*": "You played {n} good moves."
+			}
+		}
+	],
+	"recap_player_played": [
+		{
+			"declarations": [
+				"input kind",
+				"input count",
+				"input name",
+				"local form = count: plural",
+				"local n = count: number"
+			],
+			"selectors": ["kind", "form"],
+			"match": {
+				"kind=brilliant, form=one": "{name} played a brilliant move.",
+				"kind=brilliant, form=*": "{name} played {n} brilliant moves.",
+				"kind=great, form=one": "{name} played a great move.",
+				"kind=great, form=*": "{name} played {n} great moves.",
+				"kind=best, form=one": "{name} played one best move.",
+				"kind=best, form=*": "{name} played {n} best moves.",
+				"kind=excellent, form=one": "{name} played an excellent move.",
+				"kind=excellent, form=*": "{name} played {n} excellent moves.",
+				"kind=good, form=one": "{name} played a good move.",
+				"kind=good, form=*": "{name} played {n} good moves."
+			}
+		}
+	],
 	"review_players": "{white} – {black}",
 	"review_loading": "Opening the game…",
 	"review_not_opened": "This game can't be opened.",
@@ -258,7 +309,7 @@
 	"review_summary": "Summary",
 	"review_accuracy": "Accuracy",
 	"review_accuracy_of": "{percent}%",
-	"review_rating": "Estimated rating",
+	"review_rating": "Estimated Elo",
 	"review_rating_unknown": "Too few moves",
 	"review_rating_help": "The rating of players who are usually this accurate. One game can only give a rough idea.",
 	"review_moves_by_quality": "Moves by quality",

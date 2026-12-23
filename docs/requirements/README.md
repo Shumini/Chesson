@@ -1,6 +1,6 @@
 # Requirements in this repository
 
-[requirements.md](requirements.md) is the requirements baseline for Chesson: 175 functional requirements
+[requirements.md](requirements.md) is the requirements baseline for Chesson: 176 functional requirements
 (`FR-<area>-<nn>`), 82 non-functional requirements (`NFR-<quality>-<nn>`) and 16 user flows (`UF-<nn>`). Each
 requirement has a priority, a phase, a verification method and acceptance criteria. Every change to the code
 cites the IDs it implements or affects, and CI checks that those IDs exist.

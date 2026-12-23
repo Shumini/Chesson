@@ -5,7 +5,9 @@ use chesson_core::{
 };
 use serde::Serialize;
 
-use crate::{Eval, Label, MoveVerdict, Thresholds, estimated_rating, game_accuracy, judge_move};
+use crate::{
+    Eval, Kind, Label, MoveVerdict, Thresholds, estimated_rating, game_accuracy, judge_move,
+};
 
 /// Above this chance to win, the game counts as decided: a move that keeps it there is nothing special.
 pub(crate) const DECIDED: f64 = 80.0;
@@ -272,19 +274,24 @@ impl Played<'_> {
 }
 
 impl GameReview {
+    /// What the move that led to this position is shown as. `known_plies` says how many half-moves of the game are known
+    /// theory ([`Theory`](chesson_core::Theory)). `None` for the start position and for what isn't known yet.
+    pub fn kind(&self, ply: usize, known_plies: usize) -> Option<Kind> {
+        let played = self.positions.get(ply)?.played.as_ref()?;
+        Some(Kind::of(played.label, ply <= known_plies))
+    }
+
     /// How many moves of this kind a player made.
-    pub fn count(&self, is_white: bool, label: Label) -> u32 {
-        let played = self.positions.iter().skip(1).step_by(2);
-        let other = self.positions.iter().skip(2).step_by(2);
-        let is_label = |position: &&ReviewedPosition| {
-            let played = position.played.as_ref();
-            played.is_some_and(|played| played.label == label)
-        };
-        let moves = if is_white == self.is_white_first {
-            played.filter(is_label).count()
+    pub fn count(&self, is_white: bool, kind: Kind, known_plies: usize) -> u32 {
+        let first = if is_white == self.is_white_first {
+            1
         } else {
-            other.filter(is_label).count()
+            2
         };
+        let moves = (first..self.positions.len())
+            .step_by(2)
+            .filter(|&ply| self.kind(ply, known_plies) == Some(kind))
+            .count();
         u32::try_from(moves).unwrap_or(u32::MAX)
     }
 
@@ -487,6 +494,28 @@ mod tests {
         assert!(whole.accuracy.black.unwrap() > 99.0);
         assert!(whole.accuracy.white.unwrap() < 50.0);
         assert_eq!(whole.rating, BothSides::default(), "two moves say nothing");
+
+        // Known theory changes only what the moves are shown as (FR-UI-03): the numbers above stay.
+        let kinds = |known| {
+            (0..=5)
+                .map(|ply| whole.kind(ply, known))
+                .collect::<Vec<_>>()
+        };
+        let judged = |label| Some(Kind::Judged(label));
+        let (slip, blunder) = (judged(Label::Inaccuracy), judged(Label::Blunder));
+        let best = judged(Label::Best);
+        assert_eq!(kinds(0), [None, slip, best, blunder, best, None]);
+        assert_eq!(
+            kinds(2),
+            [None, slip, Some(Kind::Book), blunder, best, None]
+        );
+        let counts = |is_white, known| {
+            let count = |kind| whole.count(is_white, kind, known);
+            Kind::ALL.map(count)
+        };
+        assert_eq!(counts(true, 2), [0, 0, 0, 0, 0, 0, 1, 0, 1]);
+        assert_eq!(counts(false, 2), [0, 0, 1, 0, 0, 1, 0, 0, 0]);
+        assert_eq!(counts(false, 4), [0, 0, 0, 0, 0, 2, 0, 0, 0]);
 
         // The engine got only this far.
         let part = review(&game, &all[..3]).unwrap();

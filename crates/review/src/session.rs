@@ -47,8 +47,8 @@ pub struct Opened {
     pub game: Arc<ParsedGame>,
     /// The opening it reached.
     pub opening: Option<Opening>,
-    /// The first half-move that no known opening has, counted from 1. `None` if the game ended before one.
-    pub leaves_theory_at: Option<usize>,
+    /// How many of its half-moves are known theory.
+    pub known_plies: usize,
     /// What is known without a gap from the start.
     pub review: GameReview,
     /// What there is to say about these moves, by their half-move.
@@ -75,6 +75,13 @@ pub enum Status {
         /// The last lines the engine wrote about itself.
         last_words: Vec<String>,
     },
+}
+
+impl Opened {
+    /// The first half-move that no known opening has, counted from 1. `None` if the game ended before one.
+    pub fn leaves_theory_at(&self) -> Option<usize> {
+        (self.known_plies < self.game.moves.len()).then_some(self.known_plies + 1)
+    }
 }
 
 impl Debug for Session {
@@ -167,8 +174,7 @@ impl Open {
         Ok(Self {
             opened: Opened {
                 id,
-                leaves_theory_at: (theory.known_plies < game.moves.len())
-                    .then_some(theory.known_plies + 1),
+                known_plies: theory.known_plies,
                 opening: theory.opening,
                 game: Arc::new(game.clone()),
                 insights: sheet.insights(&review)?,
@@ -301,10 +307,10 @@ mod tests {
         session.open(7, PGN, None).unwrap();
         gate.open(2);
         let half = wait_for(&session, |opened| opened.done == 2);
+        assert_eq!(half.leaves_theory_at(), Some(4));
         assert_eq!((half.of, half.status), (6, Status::Reviewing));
         assert_eq!(half.review.positions.len(), 2);
         assert_eq!(half.opening.unwrap().eco, "C40");
-        assert_eq!(half.leaves_theory_at, Some(4));
 
         // Opening it again doesn't start again.
         session.open(7, PGN, None).unwrap();

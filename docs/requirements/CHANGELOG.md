@@ -10,6 +10,19 @@ Section 3.6 of the requirements sets the rules:
 - **IDs.** An ID is never reused or renumbered. A dropped requirement keeps its row, its statement starts with
   "Withdrawn:" and says why, and the entry here names it.
 
+## 1.6 (2026-12-23)
+
+The project owner asked on 23 December 2026 for a preview of the match before its review
+([#117](https://github.com/Shumini/Chesson/issues/117)) and for a mark on every move, book moves included
+([#116](https://github.com/Shumini/Chesson/issues/116)). A tester's wishes from the same day fill in how both look: a
+window in front of the review, and seals of wax.
+
+- New Should requirement for phase 1, which now has 164 requirements: FR-REV-22, the recap in front of a review. UF-03
+  follows.
+- Should change: FR-UI-03 asks for the kind of every move, as a seal with a sign of its own. Before, only Brilliant,
+  Great, Inaccuracy, Mistake and Blunder had a sign, and words stood only in the summary. It replaces decision 5 of the
+  art direction. `docs/spec/scoring.md` says what a Book move is. No label, accuracy or critical moment changes.
+
 ## 1.5 (2026-12-23)
 
 The project owner approved one "Your profile" section in Settings on 23 December 2026, after a tester took the "Your

@@ -8,22 +8,22 @@
 	import San from '#lib/chess/San.svelte';
 	import { ScrollArea } from '#lib/components/ui/scroll-area/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { Mark } from '#lib/review/labels.ts';
-	import MarkSign from '#lib/review/MarkSign.svelte';
+	import { LABELS, type Label } from '#lib/review/labels.ts';
+	import Seal from '#lib/review/Seal.svelte';
 	import { GLYPHS, movesById, numbered, toRows, type Study, type Token } from './move-rows.ts';
 
 	interface Props {
 		study: Study;
 		/** The move on the board. */
 		at: number;
-		/** What a review says about the moves, by their ids. It goes before the signs in the game's PGN. */
-		marks?: ReadonlyMap<number, Mark>;
+		/** The kinds that a review found, by the moves' ids. They go before the signs in the game's PGN. */
+		kinds?: ReadonlyMap<number, Label>;
 		onselect: (id: number) => void;
 		/** Opens the actions for a move, at this element. */
 		onactions: (id: number, element: HTMLElement) => void;
 	}
 
-	let { study, at, marks, onselect, onactions }: Props = $props();
+	let { study, at, kinds, onselect, onactions }: Props = $props();
 
 	const moves = $derived(movesById(study));
 	const rows = $derived(toRows(study));
@@ -50,7 +50,7 @@
 
 {#snippet button(id: number, label: string)}
 	{@const move = moves.get(id)!}
-	{@const mark = marks?.get(id)}
+	{@const kind = kinds?.get(id)}
 	{@const glyph = GLYPHS[move.glyphs.find((code) => code in GLYPHS) ?? 0]}
 	<button
 		type="button"
@@ -68,9 +68,11 @@
 			onactions(id, event.currentTarget);
 		}}
 	>
-		<San text={label} />{#if mark}<MarkSign {mark} isPlain={id === at} />{:else if glyph}<span
-				aria-hidden="true"
-			>
+		{#if kind}<span title={LABELS[kind]} aria-hidden="true">
+				<Seal {kind} class="me-1 size-seal align-text-bottom" />
+			</span>{/if}<San text={label} />{#if kind}<span class="sr-only">
+				&nbsp;{LABELS[kind]}
+			</span>{:else if glyph}<span aria-hidden="true">
 				{glyph.sign}
 			</span><span class="sr-only">
 				{glyph.name}

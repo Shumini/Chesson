@@ -127,9 +127,6 @@
 	];
 
 	const moveLabels = [
-		{ token: 'move-best', label: 'Best', classes: 'text-move-best' },
-		{ token: 'move-excellent', label: 'Excellent', classes: 'text-move-excellent' },
-		{ token: 'move-good', label: 'Good', classes: 'text-move-good' },
 		{ token: 'move-inaccuracy', label: 'Inaccuracy', classes: 'text-move-inaccuracy' },
 		{ token: 'move-mistake', label: 'Mistake', classes: 'text-move-mistake' },
 		{ token: 'move-blunder', label: 'Blunder', classes: 'text-move-blunder' }

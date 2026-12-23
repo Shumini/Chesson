@@ -98,3 +98,29 @@ it('asks for one game after another, and only for the last of those that wait', 
 	await settled();
 	expect([review.game?.id, review.isOpen, review.error]).toEqual([1, true, null]);
 });
+
+// Verifies: FR-REV-22
+it('shows the recap when a game is opened, and not again while that game stays open', async () => {
+	const asked = rust();
+	const review = new Review();
+	const answer = async (revision: number) => {
+		await settled();
+		asked.at(-1)!.answer(revision);
+		await settled();
+	};
+	void review.open(first);
+	expect(review.isRecapOpen).toBe(false);
+	await answer(1);
+	expect(review.isRecapOpen).toBe(true);
+	review.isRecapOpen = false;
+	void review.open(first);
+	await answer(2);
+	expect(review.isRecapOpen).toBe(false);
+	void review.open(second);
+	await answer(3);
+	expect(review.isRecapOpen).toBe(true);
+	// The player went back to the list without a look at the review.
+	void review.open(second);
+	await answer(4);
+	expect(review.isRecapOpen).toBe(true);
+});

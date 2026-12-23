@@ -1,7 +1,7 @@
 // The review of a game in the real app: from the pasted text to what Stockfish and the scoring make of it.
 import assert from 'node:assert/strict';
 import { appTest, message, type App } from '../src/app.ts';
-import { until } from '../src/webdriver.ts';
+import { Key, until } from '../src/webdriver.ts';
 
 const PGN =
 	'[White "Ann"] [Black "Ben"] [Result "0-1"] 1. e4 e5 2. Nf3 Nc6 3. g4 d5 4. g5 dxe4 5. Ng1 Bc5 0-1';
@@ -28,6 +28,17 @@ async function openGame(app: App): Promise<void> {
 	await app.session.mouseUp();
 }
 
+/** Goes on from the recap in front of the review, once it says how the game went. */
+async function goOn(app: App, press: () => Promise<void>): Promise<void> {
+	await app.see(message('recap_won', { name: 'Ben' }));
+	await until(
+		'the praise',
+		async () => (await app.session.find('//*[@role="dialog"]//*[@role="status"]/p')).length === 1
+	);
+	await press();
+	await until('the recap to close', async () => (await app.session.find('//*[@role="dialog"]')).length === 0);
+}
+
 /** Goes to the critical moment with the greatest loss, and waits until the page says what was wrong with the move. */
 async function worstMistake(app: App): Promise<string> {
 	const heading = JSON.stringify(message('review_moments'));
@@ -39,7 +50,7 @@ async function worstMistake(app: App): Promise<string> {
 	});
 }
 
-// Verifies: FR-REV-01, FR-REV-04, FR-REV-06, FR-REV-07
+// Verifies: FR-REV-01, FR-REV-04, FR-REV-06, FR-REV-07, FR-REV-22
 appTest('a pasted game is reviewed, and the review is there again after a restart', async (app) => {
 	await (await app.get('button', message('action_import_games'))).click();
 	await (await app.get('textbox', message('import_or_paste'))).type(PGN);
@@ -48,6 +59,7 @@ appTest('a pasted game is reviewed, and the review is there again after a restar
 	await (await app.get('button', message('import_see_games'))).click();
 	await openGame(app);
 
+	await goOn(app, async () => (await app.get('button', message('recap_start'))).click());
 	const [white, black] = await accuracies(app);
 	assert.ok(white! < black!, `White gave up a pawn: ${white}, ${black}`);
 	await app.see(message('review_moments'));
@@ -56,6 +68,8 @@ appTest('a pasted game is reviewed, and the review is there again after a restar
 	await app.restart();
 	await (await app.get('link', message('screen_review'))).click();
 	await openGame(app);
+	// The button has the focus.
+	await goOn(app, () => app.session.press(Key.enter));
 	assert.deepEqual(await accuracies(app), [white, black]);
 	assert.equal(await worstMistake(app), mistake);
 });

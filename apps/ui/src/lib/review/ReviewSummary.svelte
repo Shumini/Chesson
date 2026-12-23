@@ -1,7 +1,7 @@
 <!--
 	@component
 	The game at a glance: how accurate both players were (FR-REV-04), the critical moments (FR-REV-06), the opening and the
-	move that left it (FR-REV-13), and how many moves of each kind they made. Only here the kinds are written as words
+	move that left it (FR-REV-13), and how many moves of each kind they made. Each kind has its seal and its name
 	(FR-UI-03).
 -->
 <script lang="ts">
@@ -12,9 +12,9 @@
 	import type { Game } from '#lib/library/games.svelte.ts';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { LABELS, markOf } from './labels.ts';
-	import MarkSign from './MarkSign.svelte';
+	import { LABELS } from './labels.ts';
 	import type { Report } from './review.svelte.ts';
+	import Seal from './Seal.svelte';
 
 	interface Props {
 		game: Game;
@@ -85,7 +85,6 @@
 			<ol class="grid grid-cols-1">
 				{#each report.moments as moment (moment.ply)}
 					{@const played = report.positions[moment.ply]?.played}
-					{@const mark = played && markOf(played)}
 					<li>
 						<button
 							type="button"
@@ -96,8 +95,14 @@
 							]}
 							onclick={() => onselect(moment.ply)}
 						>
-							<span dir="ltr" class="font-medium tabular-nums">
-								<San text={nameOf(moment.ply)} />{#if mark}<MarkSign {mark} />{/if}
+							<span dir="ltr" class="flex items-center gap-1 font-medium tabular-nums">
+								{#if played}
+									<span title={LABELS[played.label]} aria-hidden="true" class="flex">
+										<Seal kind={played.label} />
+									</span>
+								{/if}
+								<San text={nameOf(moment.ply)} />
+								{#if played}<span class="sr-only">{LABELS[played.label]}</span>{/if}
 							</span>
 							<span class={['ms-auto', moment.ply !== ply && 'text-muted-foreground']}>
 								{textOf(moment)}
@@ -142,12 +147,10 @@
 				</tr>
 			</thead>
 			<tbody>
-				{#each kinds as { label, glyph, white, black } (label)}
-					{@const mark = markOf({ label, glyph })}
+				{#each kinds as { label, white, black } (label)}
 					<tr class="border-t">
 						<th scope="row" class="py-1 text-start font-normal">
-							{LABELS[label]}
-							{#if mark}<span aria-hidden="true"><MarkSign {mark} /></span>{/if}
+							<span class="flex flex-wrap items-center gap-x-2"><Seal kind={label} />{LABELS[label]}</span>
 						</th>
 						<td class="w-1/5 py-1 text-end">{white}</td>
 						<td class="w-1/5 py-1 text-end">{black}</td>

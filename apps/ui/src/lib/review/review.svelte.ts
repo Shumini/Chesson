@@ -16,7 +16,7 @@ import { messageOf } from '#lib/errors.ts';
 import { gameList, type Game } from '#lib/library/games.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { explain, inShort } from './explain.ts';
-import { isLapse, LABELS, markOf, type Mark } from './labels.ts';
+import { isLapse, LABELS, type Label } from './labels.ts';
 
 export type { Report, Reviewed };
 
@@ -27,6 +27,8 @@ export class Review {
 	game = $state.raw<Game | null>(null);
 	/** Its moves are on the board. */
 	isOpen = $state(false);
+	/** The recap stands in front of the game, until the player goes on to the review (FR-REV-22). */
+	isRecapOpen = $state(false);
 	/** Why it can't be opened. */
 	error = $state<string | null>(null);
 
@@ -68,14 +70,13 @@ export class Review {
 	/** What the engine found in the position on the board. */
 	readonly position = $derived(this.isInGame ? this.report?.positions[this.ply] : undefined);
 
-	/** The marks of the game's moves, by the moves' ids. */
-	readonly marks: ReadonlyMap<number, Mark> = $derived.by(() => {
-		const marks = new SvelteMap<number, Mark>();
+	/** The kinds of the game's moves, by the moves' ids. */
+	readonly kinds: ReadonlyMap<number, Label> = $derived.by(() => {
+		const kinds = new SvelteMap<number, Label>();
 		this.report?.positions.forEach(({ played }, ply) => {
-			const mark = played && markOf(played);
-			if (mark) marks.set(this.line[ply]!, mark);
+			if (played) kinds.set(this.line[ply]!, played.label);
 		});
-		return marks;
+		return kinds;
 	});
 
 	/** The better move, where the one that was played is an Inaccuracy, a Mistake or a Blunder. */
@@ -198,6 +199,7 @@ export class Review {
 			if (!isOther) return;
 			this.board.orientation = opened.game.mySide === 'black' ? 'b' : 'w';
 			this.board.threat = false;
+			this.isRecapOpen = true;
 		} catch (e) {
 			if (turn === this.#turn) this.error = messageOf(e);
 		}

@@ -147,6 +147,41 @@ impl Label {
     }
 }
 
+/// What a review shows for a move (FR-UI-03): how good it was, or that it is known theory.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// A Best, Excellent or Good move of a known opening.
+    Book,
+    /// Any other move, by its label.
+    Judged(Label),
+}
+
+impl Kind {
+    /// Every kind, in the order in which a review counts them.
+    pub const ALL: [Self; 9] = [
+        Self::Judged(Label::Brilliant),
+        Self::Judged(Label::Great),
+        Self::Judged(Label::Best),
+        Self::Judged(Label::Excellent),
+        Self::Judged(Label::Good),
+        Self::Book,
+        Self::Judged(Label::Inaccuracy),
+        Self::Judged(Label::Mistake),
+        Self::Judged(Label::Blunder),
+    ];
+
+    /// The kind of a move with this label. `is_theory` says whether it leads to a position of a known opening.
+    ///
+    /// Theory has dubious moves too. One that is an Inaccuracy, a Mistake or a Blunder is shown as that, and so is one
+    /// that is Brilliant or Great.
+    pub fn of(label: Label, is_theory: bool) -> Self {
+        match label {
+            Label::Best | Label::Excellent | Label::Good if is_theory => Self::Book,
+            _ => Self::Judged(label),
+        }
+    }
+}
+
 /// Upper bounds, in win-probability points lost, for each label.
 /// A loss below `excellent` is Excellent, below `good` is Good, below
 /// `inaccuracy` is an Inaccuracy, below `blunder` is a Mistake, and anything
@@ -383,6 +418,16 @@ mod tests {
         assert_eq!(label_for(t.good, false, t), Label::Inaccuracy);
         assert_eq!(label_for(t.inaccuracy, false, t), Label::Mistake);
         assert_eq!(label_for(t.blunder, false, t), Label::Blunder);
+    }
+
+    // Verifies: FR-UI-03
+    #[test]
+    fn known_theory_is_shown_as_book_unless_the_move_has_a_mark() {
+        for label in Label::ALL {
+            assert_eq!(Kind::of(label, false), Kind::Judged(label));
+            let is_book = Kind::of(label, true) == Kind::Book;
+            assert_eq!(is_book, label.glyph().is_none(), "{label:?}");
+        }
     }
 
     // Verifies: FR-UI-03

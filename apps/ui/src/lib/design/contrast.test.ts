@@ -65,7 +65,20 @@ function resolve(vars: Record<string, string>, spec: string, under?: Rgb): Rgb {
 }
 
 const surfaces = ['background', 'card', 'popover'];
-const moveLabels = ['best', 'excellent', 'good', 'inaccuracy', 'mistake', 'blunder'];
+const moveLabels = ['inaccuracy', 'mistake', 'blunder'];
+
+/** The seals of the kinds of moves: the sign on each. They are pictures that have a name, so 3:1 is enough (WCAG 1.4.11). */
+const seals: Record<string, 'white' | 'ivory'> = {
+	brilliant: 'white',
+	great: 'white',
+	best: 'ivory',
+	excellent: 'ivory',
+	good: 'ivory',
+	book: 'ivory',
+	inaccuracy: 'ivory',
+	mistake: 'ivory',
+	blunder: 'ivory'
+};
 
 /** [foreground, background, surface under a translucent background]. */
 type Pair = [string, string, string];
@@ -178,6 +191,17 @@ describe.each(Object.entries(themes))('%s theme', (_name, theme) => {
 
 	it.each(uiPairs)(`--%s against --%s (over --%s) reaches ${theme.ui}:1`, (fg, bg, under) => {
 		expect(ratio(fg, bg, under)).toBeGreaterThanOrEqual(theme.ui);
+	});
+
+	// The sign says which kind it is, so it stands out from its wax. The wax or its darker face stands out from the page.
+	// Verifies: FR-UI-03, FR-ACC-05
+	it.each(Object.entries(seals))('the seal of a %s move can be read', (kind, sign) => {
+		expect(ratio(`seal-${sign}`, `seal-${kind}-face`, 'background')).toBeGreaterThanOrEqual(3);
+		for (const surface of surfaces) {
+			const layers = [`seal-${kind}`, `seal-${kind}-face`, `seal-${sign}`];
+			const best = Math.max(...layers.map((layer) => ratio(layer, surface, 'background')));
+			expect(best).toBeGreaterThanOrEqual(3);
+		}
 	});
 
 	// The focus ring is two-tone (WCAG technique C40): its outer ring and inner band are at least

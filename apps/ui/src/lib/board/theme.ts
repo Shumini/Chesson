@@ -142,17 +142,15 @@ export function trackSquareTones(root: Element): () => void {
 }
 
 /**
- * The piece-move duration in milliseconds from the `--duration-piece` motion token on `element`
- * (FR-UI-07), or 0 when the token does not resolve (a page without app.css). Chessground turns animation
- * off for any duration under 70 ms, so a missing token means no animation rather than a broken one; in
- * development it also logs a warning.
+ * How long a motion token lasts on `element`, in milliseconds (FR-UI-07), or 0 when the token does not resolve
+ * (a page without app.css), so a missing token means no animation rather than a broken one. In development it
+ * also logs a warning.
  */
-export function pieceDuration(element: Element): number {
-	const raw = getComputedStyle(element).getPropertyValue('--duration-piece').trim();
+export function motionDuration(element: Element, token: '--duration-piece' | '--duration-slow'): number {
+	const raw = getComputedStyle(element).getPropertyValue(token).trim();
 	const match = /^(\d+(?:\.\d+)?)(ms|s)$/.exec(raw);
 	if (!match) {
-		if (import.meta.env.DEV)
-			console.warn(`Chessboard: --duration-piece is "${raw}", so pieces will not animate.`);
+		if (import.meta.env.DEV) console.warn(`${token} is "${raw}", so what it times will not animate.`);
 		return 0;
 	}
 	return Number(match[1]) * (match[2] === 's' ? 1000 : 1);

@@ -34,20 +34,21 @@
 	const opened = { game: GAME, study: GAME_STUDY };
 	const onanalyse = fn();
 
+	let review = $state.raw(new Review());
+
+	/** The review of the game, once the player went on from the recap in front of it (stories of Review/Recap). */
 	const given =
 		(mock: Mock = { opened, report: REVIEW }) =>
-		() => {
+		async () => {
 			// Messages belong to the page, not to a story.
 			toast.dismiss();
 			onanalyse.mockClear();
-			return mockAnalysis(mock);
+			const cleanUp = mockAnalysis(mock);
+			review = new Review();
+			await review.open(GAME);
+			review.isRecapOpen = false;
+			return cleanUp;
 		};
-
-	const begun = () => {
-		const review = new Review();
-		void review.open(GAME);
-		return review;
-	};
 
 	const seen = (text: string | RegExp) =>
 		waitFor(() =>
@@ -65,6 +66,9 @@
 
 	const arrows = (root: HTMLElement) =>
 		[...root.querySelectorAll('[data-slot=board-arrow]')].map((arrow) => arrow.getAttribute('data-move'));
+
+	const sealsIn = (root: Element) =>
+		[...root.querySelectorAll('[data-slot=seal]')].map((seal) => seal.getAttribute('data-kind'));
 
 	/** 11. Qb5 instead of 11. e3, after the game's move, which stays the first. */
 	const QB5 = GAME_STUDY.moves.length;
@@ -92,7 +96,7 @@
 	<div class="h-screen bg-background">
 		<Toaster duration={Number.POSITIVE_INFINITY} />
 		<ActionCenter navigate={() => {}} />
-		<ReviewScreen review={begun()} {onanalyse} />
+		<ReviewScreen {review} {onanalyse} />
 	</div>
 {/snippet}
 
@@ -109,7 +113,6 @@
 		await expect(canvas.getByText('80.3%')).toBeVisible();
 		await expect(canvas.getByText('1650')).toBeVisible();
 		await expect(canvas.getByText('D90 Grünfeld Defense: Flohr Variation')).toBeInTheDocument();
-		// Words for the kinds of moves are only in the summary.
 		const table = canvas.getByRole('table', { name: 'Moves by quality' });
 		await expect(within(table).getByRole('row', { name: /^Blunder/ })).toHaveTextContent(/1\s*0$/);
 
@@ -118,7 +121,7 @@
 		await expect(moments).toHaveLength(5);
 		await userEvent.click(moments[0]!);
 		await expect(moments[0]).toHaveAttribute('aria-current', 'step');
-		await expect(canvasElement.querySelector('[data-slot=board-mark]')).toHaveTextContent('??');
+		await expect(sealsIn(canvasElement.querySelector('[data-slot=board-mark]')!)).toEqual(['blunder']);
 		await waitFor(() => expect(arrows(canvasElement)).toEqual(['e2e3', 'c4b5']));
 		await expect(canvas.getByText('Better was')).toHaveTextContent('Better was Qb5');
 		await expect(canvas.getByRole('meter', { name: 'Evaluation' })).toHaveAttribute(
@@ -200,7 +203,7 @@
 			waitFor(() => expect(canvas.getByText(text, { selector: '[role=status]' })).toBeInTheDocument());
 		await waitFor(() => expect(canvas.getByRole('heading', { level: 1 })).toHaveFocus());
 		await userEvent.keyboard('{ArrowRight}');
-		await spoken('White: d4. Excellent. Evaluation +0.19.');
+		await spoken('White: d4. Book. Evaluation +0.19.');
 		await userEvent.keyboard('nn');
 		await spoken(
 			'Black: f6. Mistake, best was h6. The chance to win falls from 63% to 52%. The best answer is bishop to c1. Evaluation -0.24.'
@@ -230,8 +233,15 @@
 		const canvas = within(canvasElement);
 		await userEvent.click(await canvas.findByRole('tab', { name: 'Moves' }));
 		const list = within(await canvas.findByRole('list', { name: 'Moves' }));
-		await expect(list.getByRole('button', { name: /^e3 ?Blunder$/ })).toHaveTextContent('e3??');
-		await userEvent.click(list.getByRole('button', { name: /^Qxc4 ?Mistake$/ }));
+		await expect(list.getByRole('button', { name: /^e3\s*Blunder$/ })).toBeVisible();
+		// Every move of the game has a seal, also the good ones and those of known openings.
+		const moves = canvasElement.querySelectorAll('[data-move]');
+		await expect(moves).toHaveLength(80);
+		const seals = [...moves].map((move) => sealsIn(move)[0]);
+		await expect(seals.slice(0, 12)).toEqual([...Array(9).fill('book'), 'good', 'good', 'good']);
+		await expect(seals).not.toContain(undefined);
+		await expect(list.getByRole('button', { name: 'd4 Book' })).toBeVisible();
+		await userEvent.click(list.getByRole('button', { name: /^Qxc4\s*Mistake$/ }));
 		const lines = within(canvas.getByRole('list', { name: 'Best lines' })).getAllByRole('listitem');
 		await expect(lines).toHaveLength(3);
 		await expect(callsOf('start_analysis')).toEqual([]);

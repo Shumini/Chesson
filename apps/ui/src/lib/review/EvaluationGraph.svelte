@@ -7,9 +7,9 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
 	import San from '#lib/chess/San.svelte';
-	import { isLapse, LABELS, LAPSES, MARK_FILLS, markOf } from './labels.ts';
-	import MarkSign from './MarkSign.svelte';
+	import { isLapse, LABELS, LAPSE_FILLS, LAPSES } from './labels.ts';
 	import type { Report } from './review.svelte.ts';
+	import Seal from './Seal.svelte';
 
 	interface Props {
 		report: Pick<Report, 'positions' | 'of' | 'middlegame' | 'endgame'>;
@@ -121,14 +121,13 @@
 				data-slot="lapse"
 				data-ply={ply}
 				data-label={label}
-				class={MARK_FILLS[label]}
+				class={LAPSE_FILLS[label]}
 				style:left="{x(ply)}%"
 				style:top="{top}%"
 			></div>
 		{/each}
 		{#if hovered !== null && positions[hovered]}
 			{@const { played } = positions[hovered]!}
-			{@const mark = played && markOf(played)}
 			<div
 				data-slot="hovered"
 				class="absolute inset-y-0 bg-muted-foreground"
@@ -145,7 +144,7 @@
 					{m.review_accuracy_of({ percent: percentAt(hovered) })}
 				</strong>
 				<span class="text-muted-foreground"><San text={nameOf(hovered)} /></span>
-				{#if mark}<MarkSign {mark} />{/if}
+				{#if played}<Seal kind={played.label} class="size-seal align-text-bottom" />{/if}
 			</div>
 		{/if}
 	</div>

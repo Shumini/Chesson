@@ -47,7 +47,7 @@ have been better. The newest games are reviewed by themselves after an import. T
 | FR-REV-13 | Names and codes come from the Lichess openings; the move that left them is shown | Tests of `chess-core` |
 | FR-REV-19 | A game can be played through with the keyboard alone | Stories of the screen |
 | FR-REV-20 | The PGN comes back unchanged; the picture has the theme on the screen | Desktop tests, story of the export |
-| FR-UI-03 | The marks are those of `scoring.md`, each with a name | Unit test of the marks, stories |
+| FR-UI-03 | Every move has the seal of its kind, by `scoring.md`: [`move-seals.md`](move-seals.md) | Unit tests of the kinds, stories |
 | FR-UI-04 | No chess symbol of Unicode is drawn; the figurines follow the piece set | Unit test over the interface's texts, stories |
 | FR-ACC-03 | "Mistake, best was Bishop takes e5" | Unit tests of the spoken text, stories |
 | FR-ACC-04 | 20 positions: every piece once, White first | Unit tests of the description |
@@ -62,17 +62,17 @@ have been better. The newest games are reviewed by themselves after an import. T
 
 1. After an import or a sync, a job reviews the newest games that have no review yet, the newest first. The jobs panel
    shows it like any other. Settings say how many games: 20 by default, or none.
-2. Pressing a game, anywhere in the app, opens its review. One without a review is reviewed at once, before all others.
+2. Pressing a game, anywhere in the app, opens its review, with a recap in front of it ([`move-seals.md`](move-seals.md)). One without a review is reviewed at once, before all others.
    The board can be used meanwhile, and the graph grows with each position.
 3. Beside the board are, from top to bottom:
    - **Graph:** White's chance to win after each move. Dots mark the Inaccuracies, Mistakes and Blunders, a worse move has
      a bigger one, and lines show where the middlegame and the endgame begin. A press or a key goes to a move.
-   - **The move on the board** with its mark, and what was better.
+   - **The move on the board** with its seal and the name of its kind, and what was better.
    - **Summary,** the first of two tabs: the accuracy and the estimated rating of both players, up to five critical
      moments with the largest first, the opening and the move that left it, and how many moves of each kind they played.
-   - **Moves,** the other tab: the engine's best lines, and the moves with the marks `!!`, `!`, `?!`, `?` and `??`.
-4. At a move that could have been better, the board shows its mark and two arrows: the better move, and the one that was
-   played.
+   - **Moves,** the other tab: the engine's best lines, and the moves, each with the seal of its kind.
+4. The board shows the seal of the last move. If it could have been better, there are two arrows as well: the better
+   move, and the one that was played.
 5. A move on the board that wasn't played begins a side line. The live engine thinks about it, and **Back to game**
    returns to the move where the player left. The live engine also shows what the opponent threatens (FR-REV-08).
 6. The menu copies the PGN with the marks and evaluations or the FEN, saves the board as PNG or SVG, and describes the

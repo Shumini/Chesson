@@ -111,11 +111,16 @@
 
 	const inAnalysis = () => mockAnalysis({ study: SIDE_LINES });
 
-	const begun = () => {
-		const review = new Review();
-		// At a mistake, where the most is said.
-		void review.open(GAME).then(() => review.goTo(21));
-		return review;
+	let review = $state.raw(new Review());
+
+	/** At a mistake, where the most is said, or with the recap in front. */
+	const opening = (isRecapOpen: boolean) => async () => {
+		const cleanUp = mockAnalysis({ opened: { game: GAME, study: GAME_STUDY }, report: REVIEW });
+		review = new Review();
+		await review.open(GAME);
+		review.goTo(21);
+		review.isRecapOpen = isRecapOpen;
+		return cleanUp;
 	};
 
 	/** Chessground fits its squares to the board a moment after the board has got its size. */
@@ -254,7 +259,7 @@
 {#snippet reviewed()}
 	<div class="h-screen bg-background">
 		<AppShell path="/review">
-			<ReviewScreen review={begun()} onanalyse={fn()} />
+			<ReviewScreen {review} onanalyse={fn()} />
 		</AppShell>
 	</div>
 {/snippet}
@@ -507,16 +512,30 @@
 <Story
 	name="Review, phone"
 	globals={phone}
-	beforeEach={() => mockAnalysis({ opened: { game: GAME, study: GAME_STUDY }, report: REVIEW })}
+	beforeEach={opening(false)}
 	template={reviewed}
 	play={playAnalysis}
 />
 <Story
 	name="Review, desktop"
 	globals={desktop}
-	beforeEach={() => mockAnalysis({ opened: { game: GAME, study: GAME_STUDY }, report: REVIEW })}
+	beforeEach={opening(false)}
 	template={reviewed}
 	play={playAnalysis}
+/>
+<Story
+	name="Recap, phone"
+	globals={phone}
+	beforeEach={opening(true)}
+	template={reviewed}
+	play={async () => void (await opened())}
+/>
+<Story
+	name="Recap, desktop"
+	globals={desktop}
+	beforeEach={opening(true)}
+	template={reviewed}
+	play={async () => void (await opened())}
 />
 <Story
 	name="Analysis without a game, phone"

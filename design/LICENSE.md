@@ -12,6 +12,8 @@ It covers the artwork drawn for Chesson, wherever it is stored:
 - the Chesson Regular piece set: `design/pieces/chesson-regular/` (masters, sprite, palettes, construction drawings
   and the scripts that draw them) and the files exported from it into `apps/ui/static/pieces/chesson-regular/`;
 - the app icon: `design/app-icon/` and the files made from it in `apps/desktop/icons/`;
+- the seals of the kinds of moves: their shapes in `apps/ui/src/lib/review/seals.ts` and `Seal.svelte`, and their
+  colours in `apps/ui/src/app.css`;
 - the board themes and piece palettes (square, shadow, coordinate and edge colours) in `apps/ui/src/app.css`
   and `design/pieces/chesson-regular/themes.css`.
 

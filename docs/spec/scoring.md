@@ -38,7 +38,7 @@ clamped to 0..100. This follows the [formula that Lichess publishes](https://www
 | < 20 | Mistake | `?` | 2 |
 | 20 or more | Blunder | `??` | 4 |
 
-The mark is what the board, the move list and an exported PGN show (FR-UI-03). `!?` has no label: the app only shows it
+The mark is what an exported PGN shows, and the sign on the seal of the move (FR-UI-03, "Seals" below). `!?` has no label: the app only shows it
 where a PGN has it.
 
 **Brilliant** is a sacrifice that works. All of this holds:
@@ -65,20 +65,29 @@ the borders 2, 5, 10 and 20, the same as ours since version 3. Its own formula f
 player's rating and is not public, so the same move can still get another label there. The benchmark on test data set
 TD-6 is tracked in [#36](https://github.com/Shumini/Chesson/issues/36).
 
-## Symbols
+## Seals
 
-How a label is shown on the board and in the move list (FR-UI-03). The review summary uses the words.
+How the kind of a move is shown on the board, in the move list and in the counts (FR-UI-03). Every move has one.
 
-| Label | Symbol |
+| Kind | Sign on the seal |
 | --- | --- |
 | Brilliant | !! |
 | Great | ! |
-| Best | none |
-| Excellent | none |
-| Good | none |
+| Best | a crown |
+| Excellent | a star |
+| Good | a tick |
+| Book | an open book |
 | Inaccuracy | ?! |
 | Mistake | ? |
 | Blunder | ?? |
+
+**Book** is a move of a known opening. The half-moves up to the last position that is on the way to an opening of the
+Lichess chess-openings data are theory, the same ones as for "Left known theory with" (FR-REV-13). A Best, Excellent or
+Good move among them is shown as Book. Openings with a name have bad moves too, such as both of White's in the Fool's
+Mate, so an Inaccuracy, a Mistake or a Blunder is shown as that, and a Brilliant or Great move keeps its seal as well.
+
+Book is no label: it changes what is shown and counted, not the stored label, the accuracy, the estimated rating or the
+critical moments. So it doesn't bump `SCORING_VERSION`.
 
 Scoring never gives !?. It appears only where a player, or an imported PGN, annotated a move with it (NAG `$5`,
 FR-REV-15).
