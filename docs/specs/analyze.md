@@ -74,6 +74,8 @@ A press on the board gives it the focus, so that F, E and X work from then on, a
 moves. In windows less than 700 px high the name of the field for moves stands beside it, which leaves room for four
 rows of moves in the smallest window.
 
+![A message on the Analyze screen, in the smallest window](../screenshots/analysis-smallest-window-light.png)
+
 The engine is one of: off, starting, thinking, finished (a mate or a draw is on the board), at its time limit
 ([settings.md](settings.md)), or failed. A failed one shows the reason, what the engine itself wrote, and Try again.
 
