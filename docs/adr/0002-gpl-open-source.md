@@ -12,4 +12,10 @@ one-time 5 euro per store family (desktop key, App Store, Google Play).
 - We can use the strongest GPL chess components (Stockfish, shakmaty, pgn-reader).
 - Anyone may build the app from source for free; the licence check is a courtesy.
 - App Store distribution follows the precedent of Lichess Mobile and Stockfish Chess.
+- The App Store's terms restrict its users in ways the GPL does not allow. The Free Software Foundation
+  [objected to that in 2010](https://lwn.net/Articles/391423). Since 2026-12-22, `LICENSE-APP-STORE.md` therefore
+  permits App Store copies of Chesson's own code, under section 7 of the GPL. The project owner decided this
+  before anyone else contributed code, because every later contributor would have had to agree.
+- A small risk remains on phones. The permission cannot cover GPL code by others that the app contains, such as
+  Stockfish, shakmaty and chessground. Their authors could still object.
 - Dependency licences must be GPL-compatible; `deny.toml` enforces the allow-list.
