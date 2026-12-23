@@ -31,11 +31,12 @@
 			}
 		},
 		compoundVariants: [
-			// Too small for an edge and a shadow: it stays flat.
+			// Too small for an edge and a shadow: it stays flat, and a line shows that it is on.
 			{
 				variant: ['default', 'outline', 'secondary'],
 				size: 'icon-xs',
-				class: 'pb-0 shadow-none active:not-aria-[haspopup]:not-aria-busy:shadow-none'
+				class:
+					'border pb-0 shadow-none aria-pressed:border-input active:not-aria-[haspopup]:not-aria-busy:shadow-none'
 			}
 		],
 		defaultVariants: {

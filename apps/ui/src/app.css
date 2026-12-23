@@ -202,7 +202,9 @@
 	--primary-ink: oklch(0.52 0.14 150);
 	--secondary: oklch(0.95 0.014 84.6);
 	--secondary-foreground: oklch(0.241 0.016 62.6);
-	--muted: oklch(0.948 0.017 84);
+	--muted: oklch(0.922 0.024 82);
+	/* The same on a card, menu or dialog, which is lighter than the page. */
+	--muted-raised: oklch(0.948 0.017 84);
 	--muted-foreground: oklch(0.5 0.018 61.1);
 	--accent: oklch(0.539 0.14 150);
 	--accent-foreground: oklch(1 0 0);
@@ -298,6 +300,7 @@
 	--secondary: oklch(0.42 0.022 60);
 	--secondary-foreground: oklch(0.95 0.01 81.8);
 	--muted: oklch(0.255 0.014 60.8);
+	--muted-raised: oklch(0.255 0.014 60.8);
 	--muted-foreground: oklch(0.74 0.014 78.2);
 	--accent: oklch(0.72 0.16 148);
 	--accent-foreground: oklch(0.237 0.047 143);
@@ -366,6 +369,7 @@
 	--secondary: oklch(0.93 0.016 82.8);
 	--secondary-foreground: oklch(0.209 0.012 67.1);
 	--muted: oklch(0.95 0.014 84.6);
+	--muted-raised: oklch(0.95 0.014 84.6);
 	--muted-foreground: oklch(0.335 0.017 63.4);
 	--accent: oklch(0.411 0.107 150.2);
 	--accent-foreground: oklch(1 0 0);
@@ -442,6 +446,7 @@
 	--secondary: oklch(0.283 0.015 62.8);
 	--secondary-foreground: oklch(1 0 0);
 	--muted: oklch(0.218 0.011 60.8);
+	--muted-raised: oklch(0.218 0.011 60.8);
 	--muted-foreground: oklch(0.893 0.012 79.8);
 	--accent: oklch(0.818 0.136 149.5);
 	--accent-foreground: oklch(0.2 0.032 149.3);
@@ -763,7 +768,7 @@
 	--outcome-ink: var(--outcome-drawn-ink);
 }
 
-/* What stands on a white surface has a face that is a little darker than it. */
+/* What stands on a white surface has a face that is a little darker than it, and quieter fields and fills. */
 [data-slot='card'],
 [data-slot='dialog-content'],
 [data-slot='sheet-content'],
@@ -771,6 +776,7 @@
 [data-outcome='none'] {
 	--face: var(--face-raised);
 	--face-hover: var(--face-raised-hover);
+	--muted: var(--muted-raised);
 }
 
 /* Inner padding of a card, read by its header, content and footer: `card-spacing-6`. */

@@ -82,6 +82,7 @@ const textPairs: Pair[] = [
 	on('secondary-foreground', 'secondary'),
 	...overSurfaces('secondary-foreground', 'secondary/80'),
 	on('muted-foreground', 'muted'),
+	on('muted-foreground', 'muted-raised'),
 	...surfaces.map((s) => on('muted-foreground', s)),
 	on('accent-foreground', 'accent'),
 	...surfaces.map((s) => on('destructive', s)),
@@ -114,7 +115,7 @@ const darkTextPairs: Pair[] = [
 
 /** Pairs for UI boundaries and graphics (WCAG 1.4.11). */
 const uiPairs: Pair[] = [
-	...[...surfaces, 'muted'].map((s) => on('input', s)),
+	...[...surfaces, 'muted', 'muted-raised'].map((s) => on('input', s)),
 	...surfaces.map((s) => on('ring', s)),
 	on('sidebar-ring', 'sidebar'),
 	...['background', 'card'].flatMap((s) => [1, 2, 3, 4, 5].map((n) => on(`chart-${n}`, s)))

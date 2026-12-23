@@ -29,13 +29,13 @@
 			aria-hidden="true"
 			data-slot="empty-screen-pieces"
 			data-board={DEFAULT_BOARD_THEME}
-			class="flex shrink-0 items-end rounded-lg bg-board-dark px-4 pt-3 pb-4"
+			class="flex max-w-full shrink-0 items-end rounded-lg bg-board-dark px-4 pt-3 pb-4"
 		>
 			{#each ['b', 'n', 'q'] as const as role (role)}
 				<img
 					src={pieceImage(DEFAULT_PIECE_SET, DEFAULT_PALETTE, 'w', role)}
 					alt=""
-					class={role === 'n' ? 'size-art-large' : 'size-art'}
+					class={['aspect-square h-auto min-w-0', role === 'n' ? 'size-art-large' : 'size-art']}
 					draggable="false"
 				/>
 			{/each}

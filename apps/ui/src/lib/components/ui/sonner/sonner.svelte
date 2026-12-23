@@ -66,6 +66,12 @@
 	:global([data-sonner-toast][data-styled='true']) {
 		font-size: var(--text-sm) !important;
 		box-shadow: var(--elevation-3) !important;
+
+		&:focus-visible {
+			box-shadow:
+				0 0 0 3px var(--ring),
+				var(--elevation-3) !important;
+		}
 	}
 
 	/* Its own buttons are 24 px tall. */
