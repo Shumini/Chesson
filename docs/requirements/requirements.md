@@ -606,7 +606,7 @@ Every non-functional requirement has a number and a way to measure it. They are 
 | NFR-PERF-05 | Position search over 50,000 games. | Under 200 ms. | M | 2 | T |
 | NFR-PERF-06 | Report computation. | Filter change re-renders in under 500 ms; full rebuild under 5 s, both for 5,000 analysed games. | M | 2 | T |
 | NFR-PERF-07 | Memory. | Under 200 MB idle without engines; under 500 MB peak while importing a 100,000-game PGN. | M | 1 | A |
-| NFR-PERF-08 | Download size. | The desktop installer includes Stockfish and no data packs; its size limit is set once the first build with Stockfish is measured ([#5](https://github.com/Shumini/Chesson/issues/5)); phone download under 80 MB. | S | 1 | I |
+| NFR-PERF-08 | Download size. | The desktop installer includes Stockfish and no data packs; each installer is at most 100 MB, and the Linux AppImage, which carries its own web view, at most 180 MB; phone download under 80 MB. | S | 1 | I |
 | NFR-PERF-09 | Input latency. | Move drop to board update under 50 ms; visible feedback for any action under 100 ms. | M | 1 | A |
 | NFR-PERF-10 | Engine control. | Analysis starts within 100 ms of a position change and stops within 200 ms; app idle CPU under 1% with no jobs. | M | 1 | T |
 | NFR-PERF-11 | Battery on phones and laptops. | On battery, analysis defaults to 2 threads with a time cap and pauses below 20% charge unless the user overrides. | S | 3 | T |

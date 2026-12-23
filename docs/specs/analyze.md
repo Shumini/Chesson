@@ -71,8 +71,10 @@ so it never gets in the way of a Stockfish that the player installed (ADR 0021).
 | Linux, x86-64 | 103 MB | 81 MB |
 | macOS, Apple and Intel processors | 105 MB | 82 MB |
 
-Nearly all of it is the network, which hardly gets smaller by packing. The Debian package of the app is 85 MB with it.
-Once CI has built all of them, their sizes set the limit in NFR-PERF-08.
+Nearly all of it is the network, which hardly gets smaller by packing. With it, the
+installers of the app are 80 to 89 MB, and the AppImage, which carries its own web view, is 166 MB
+([measured in #98](https://github.com/Shumini/Chesson/issues/98#issuecomment-7974633997)). NFR-PERF-08 allows 100 MB
+and 180 MB.
 
 **Its process.** The app starts the engine through a guard, a second copy of itself that only passes on what is written to
 the engine. When the app ends in whatever way, the guard sees that nobody writes any more, and ends the engine.
