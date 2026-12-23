@@ -622,11 +622,10 @@ mod tests {
         });
         let folder = tempfile::tempdir().unwrap();
         let app = mock_app();
-        app.manage(Library::new(
+        app.manage(Library::for_test(
             folder.path(),
             server.client(Site::ChessCom),
             Keychain::in_memory(),
-            drop,
         ));
         let (sender, events) = mpsc::channel();
         let page = Channel::new(move |event| {
@@ -685,7 +684,9 @@ mod tests {
             |event: Value| event["accounts"] == json!([]) && event["syncEveryHours"].is_null();
         while !is_last(events.recv_timeout(Duration::from_secs(20)).unwrap()) {}
         // One that was running goes once it has stopped.
-        while !app.state::<Library>().accounts.jobs.list().is_empty() {
+        let jobs = app.state::<Library>().accounts.jobs.clone();
+        let is_sync = |job: &chesson_jobs::Job<Work>| matches!(*job.task, Work::Sync { .. });
+        while jobs.list().iter().any(is_sync) {
             thread::sleep(Duration::from_millis(5));
         }
         assert!(block_on(set_sync_interval(app.state(), Some(0))).is_err());
@@ -697,7 +698,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let start = || {
             let client = server.client(Site::ChessCom);
-            Library::new(folder.path(), client, Keychain::in_memory(), drop)
+            Library::for_test(folder.path(), client, Keychain::in_memory())
         };
         let library = start();
         let linked = library
@@ -749,7 +750,7 @@ mod tests {
         let start = || {
             let app = mock_app();
             let client = server.client(Site::Lichess);
-            app.manage(Library::new(folder.path(), client, keychain.clone(), drop));
+            app.manage(Library::for_test(folder.path(), client, keychain.clone()));
             let accounts = Arc::clone(&app.state::<Library>().accounts);
             // Until the library is open, the app stays offline.
             accounts.list().unwrap();
@@ -828,7 +829,7 @@ mod tests {
         keychain.set_broken(true);
         let app = mock_app();
         let client = server.client(Site::Lichess);
-        app.manage(Library::new(folder.path(), client, keychain, drop));
+        app.manage(Library::for_test(folder.path(), client, keychain));
         let accounts = Arc::clone(&app.state::<Library>().accounts);
         let is_noted = || accounts.store.with(|store| LichessToken::is_noted(store));
         assert!(!is_noted().unwrap());

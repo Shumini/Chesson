@@ -18,12 +18,16 @@ use std::{
 };
 
 use chesson_core::Speed;
+use chesson_engine::{Machine, Pool};
 use chesson_import::{Offer, Report, Session, Source, State as OfferState, Totals};
-use chesson_jobs::{Change, Job, Jobs, Notice, State as JobState, Work, WorkReport, is_offline};
+use chesson_jobs::{
+    Change, Job, Jobs, Notice, State as JobState, Tools, Work, WorkReport, is_offline,
+};
 use chesson_net::Client;
 use chesson_online::LichessToken;
+use chesson_review::Reviewer;
 use chesson_secrets::Keychain;
-use chesson_store::{GameQuery, GameSort, Side, Store, StoreError};
+use chesson_store::{GameQuery, GameSort, GameSummary, Side, Store, StoreError};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::{DragDropEvent, Manager, Runtime, State, Window, WindowEvent, ipc::Channel};
@@ -34,6 +38,7 @@ use crate::{
     analyze::{Analyze, bundled_engine},
     background::{Background, JobId},
     commands::{AppError, run_blocking},
+    review::Reviews,
     store::SharedStore,
     watch::{Page, Waker, follow},
 };
@@ -66,19 +71,22 @@ impl Library {
     /// `on_notice` gets what the player should know when long work ends.
     pub(crate) fn new(
         folder: &Path,
-        client: Client,
+        tools: Tools,
         keychain: Keychain,
         on_notice: impl Fn(Notice) + Send + Sync + 'static,
     ) -> Self {
         let path = folder.join(FILE_NAME);
+        let client = tools.client.clone();
         let (import_changed, import_wakes) = Waker::new();
         let (accounts_changed, account_wakes) = Waker::new();
         let (jobs_changed, job_wakes) = Waker::new();
+        let (games_changed, game_wakes) = Waker::new();
         let library = path.clone();
-        let (imports, syncs, any) = (
+        let (imports, syncs, any, new_games) = (
             import_changed.clone(),
             accounts_changed.clone(),
             jobs_changed.clone(),
+            games_changed.clone(),
         );
         // Until the library says otherwise, nothing is sent (FR-DAT-08).
         client.set_offline(true);
@@ -94,17 +102,19 @@ impl Library {
                 }
                 Ok(store)
             },
-            client.clone(),
+            tools,
             move |change| {
                 any.wake();
                 match change {
                     Change::Updated(job) => {
-                        if is_import(&job.task) {
-                            &imports
-                        } else {
-                            &syncs
+                        match &*job.task {
+                            Work::Import { .. } => imports.wake(),
+                            Work::Sync { .. } => syncs.wake(),
+                            Work::Review => {}
                         }
-                        .wake();
+                        if !job.state.is_active() && job.report.has_new_games() {
+                            new_games.wake();
+                        }
                         if let Some(notice) = Notice::of(job) {
                             on_notice(notice);
                         }
@@ -133,8 +143,10 @@ impl Library {
             client: client.clone(),
             page: Page::default(),
             changed: jobs_changed,
+            games_changed,
         });
         follow(job_wakes, Arc::downgrade(&background), Background::tell);
+        follow(game_wakes, Arc::downgrade(&background), Background::review);
         let accounts = Arc::new(Accounts {
             store: store.clone(),
             jobs,
@@ -151,6 +163,15 @@ impl Library {
             accounts,
             background,
         }
+    }
+}
+
+#[cfg(test)]
+impl Library {
+    /// A library with an engine that isn't one, and no one who hears of notices.
+    pub(crate) fn for_test(folder: &Path, client: Client, keychain: Keychain) -> Self {
+        let reviewer = Reviewer::new(chesson_review::testing::Scripted::default());
+        Self::new(folder, Tools { client, reviewer }, keychain, drop)
     }
 }
 
@@ -254,7 +275,13 @@ pub(crate) fn set_up<R: Runtime>(app: &tauri::App<R>) -> Result<(), Box<dyn std:
     let folder = app.path().app_local_data_dir()?;
     std::fs::create_dir_all(&folder)?;
     let (sender, notices) = channel();
-    let library = Library::new(&folder, Client::new(), Keychain::new(), move |notice| {
+    let engine = bundled_engine()?;
+    let reviewer = Reviewer::new(Pool::new(engine.clone(), Machine::this().engines()));
+    let tools = Tools {
+        client: Client::new(),
+        reviewer: reviewer.clone(),
+    };
+    let library = Library::new(&folder, tools, Keychain::new(), move |notice| {
         // Phones have no one who listens yet (Phase 3).
         let _ = sender.send(notice);
     });
@@ -269,7 +296,11 @@ pub(crate) fn set_up<R: Runtime>(app: &tauri::App<R>) -> Result<(), Box<dyn std:
     // Opening the library goes on with the jobs that the last run left.
     accounts::keep_current(Arc::clone(&library.accounts));
     accounts::load_token(Arc::clone(&library.accounts));
-    app.manage(Analyze::new(library.store.clone(), bundled_engine()?));
+    // Games may have been left without a review, for example when the app was closed.
+    library.background.games_changed.wake();
+    let store = library.store.clone();
+    app.manage(Reviews::new(store.clone(), reviewer.clone()));
+    app.manage(Analyze::new(store, engine, reviewer));
     app.manage(library);
     Ok(())
 }
@@ -662,6 +693,9 @@ pub(crate) enum GameSortDto {
     Black,
     Result,
     Speed,
+    Opening,
+    /// The player's own, or in a game of others the better one.
+    Accuracy,
 }
 
 #[derive(Debug, Clone, Deserialize, Type)]
@@ -677,7 +711,7 @@ pub(crate) struct GameQueryDto {
     pub(crate) limit: u32,
 }
 
-#[derive(Debug, Serialize, Type)]
+#[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct GameDto {
     pub(crate) id: GameId,
@@ -691,6 +725,14 @@ pub(crate) struct GameDto {
     pub(crate) speed: Option<SpeedDto>,
     pub(crate) played_on: Option<String>,
     pub(crate) moves: u32,
+    /// The code and the name of the opening.
+    pub(crate) eco: Option<String>,
+    pub(crate) opening: Option<String>,
+    /// How accurate both players were, from 0 to 100, once the game is reviewed.
+    #[specta(type = Option<specta_typescript::Number>)]
+    pub(crate) white_accuracy: Option<f64>,
+    #[specta(type = Option<specta_typescript::Number>)]
+    pub(crate) black_accuracy: Option<f64>,
     /// The side the person using the app played, if they marked one of the names as theirs.
     pub(crate) my_side: Option<SideDto>,
     /// Statistics leave the game out.
@@ -703,6 +745,34 @@ pub(crate) struct GamePageDto {
     /// How many games match, in and outside this window.
     pub(crate) total: u32,
     pub(crate) games: Vec<GameDto>,
+}
+
+impl From<GameSummary> for GameDto {
+    fn from(game: GameSummary) -> Self {
+        Self {
+            id: GameId(game.id),
+            source: game.source,
+            white: game.white,
+            black: game.black,
+            white_elo: game.white_elo.and_then(|elo| elo.try_into().ok()),
+            black_elo: game.black_elo.and_then(|elo| elo.try_into().ok()),
+            result: game.result,
+            time_control: game.time_control,
+            speed: game.speed.map(Into::into),
+            played_on: game.played_on,
+            // A move is both players' turns, as in the PGN.
+            moves: u32::try_from(game.ply_count).unwrap_or(0).div_ceil(2),
+            my_side: game.my_side.map(|side| match side {
+                Side::White => SideDto::White,
+                Side::Black => SideDto::Black,
+            }),
+            eco: game.eco,
+            opening: game.opening,
+            white_accuracy: game.accuracy.white,
+            black_accuracy: game.accuracy.black,
+            excluded: game.excluded,
+        }
+    }
 }
 
 /// Runs `work` on the library, away from the thread that draws the window.
@@ -739,7 +809,7 @@ pub(crate) async fn exclude_game(
     found.then_some(()).ok_or_else(no_such_game)
 }
 
-fn no_such_game() -> AppError {
+pub(crate) fn no_such_game() -> AppError {
     AppError::InvalidInput("This game is no longer in your library.".to_owned())
 }
 
@@ -788,6 +858,8 @@ pub(crate) async fn list_games(
             GameSortDto::Black => GameSort::Black,
             GameSortDto::Result => GameSort::Result,
             GameSortDto::Speed => GameSort::Speed,
+            GameSortDto::Opening => GameSort::Opening,
+            GameSortDto::Accuracy => GameSort::Accuracy,
         },
         ascending: query.ascending,
         offset: query.offset,
@@ -796,29 +868,7 @@ pub(crate) async fn list_games(
     let page = with_store(&library, move |store| store.games(&query)).await?;
     Ok(GamePageDto {
         total: page.total,
-        games: page
-            .games
-            .into_iter()
-            .map(|game| GameDto {
-                id: GameId(game.id),
-                source: game.source,
-                white: game.white,
-                black: game.black,
-                white_elo: game.white_elo.and_then(|elo| elo.try_into().ok()),
-                black_elo: game.black_elo.and_then(|elo| elo.try_into().ok()),
-                result: game.result,
-                time_control: game.time_control,
-                speed: game.speed.map(Into::into),
-                played_on: game.played_on,
-                // A move is both players' turns, as in the PGN.
-                moves: u32::try_from(game.ply_count).unwrap_or(0).div_ceil(2),
-                my_side: game.my_side.map(|side| match side {
-                    Side::White => SideDto::White,
-                    Side::Black => SideDto::Black,
-                }),
-                excluded: game.excluded,
-            })
-            .collect(),
+        games: page.games.into_iter().map(Into::into).collect(),
     })
 }
 
@@ -843,11 +893,10 @@ mod tests {
     ) {
         let folder = tempfile::tempdir().unwrap();
         let app = mock_app();
-        app.manage(Library::new(
+        app.manage(Library::for_test(
             folder.path(),
             Client::new(),
             Keychain::in_memory(),
-            drop,
         ));
         let (sender, events) = mpsc::channel();
         watch_import(
@@ -979,7 +1028,7 @@ mod tests {
         let task = serde_json::to_string(&work).unwrap();
         store.add_job(&task, "\"queued\"", "\"nothing\"").unwrap();
 
-        let library = Library::new(folder.path(), Client::new(), Keychain::in_memory(), drop);
+        let library = Library::for_test(folder.path(), Client::new(), Keychain::in_memory());
         // Asking for anything in the library starts its jobs, should that have failed before.
         block_on(with_store(&library, |_| Ok(()))).unwrap();
         while library.imports.current().unwrap().state.is_active() {

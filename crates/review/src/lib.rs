@@ -1,11 +1,14 @@
 //! Reviews games (FR-REV-01): asks the engines about every position, has the moves judged, and keeps the result.
 //!
 //! A [`Sheet`] is one game with what is known about it so far. A [`Reviewer`] fills it in. [`review_newest`] does that
-//! for the newest games of the library, one after another.
+//! for the newest games of the library, one after another,
+//! and a [`Session`] for the game that the player has open.
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+mod annotate;
 mod newest;
+mod session;
 mod sheet;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
@@ -20,7 +23,9 @@ use chesson_engine::{Failure, PoolError, Recipe, Searcher, Urgency};
 use chesson_store::StoreError;
 use thiserror::Error;
 
+pub use annotate::annotate;
 pub use newest::{NewestReport, automatic_reviews, review_newest, set_automatic_reviews};
+pub use session::{Opened, Session, Status};
 pub use sheet::Sheet;
 
 /// How each position of a quick review is searched. `docs/spec/scoring.md` says how the number of nodes was found. The

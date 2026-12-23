@@ -272,6 +272,22 @@ impl Played<'_> {
 }
 
 impl GameReview {
+    /// How many moves of this kind a player made.
+    pub fn count(&self, is_white: bool, label: Label) -> u32 {
+        let played = self.positions.iter().skip(1).step_by(2);
+        let other = self.positions.iter().skip(2).step_by(2);
+        let is_label = |position: &&ReviewedPosition| {
+            let played = position.played.as_ref();
+            played.is_some_and(|played| played.label == label)
+        };
+        let moves = if is_white == self.is_white_first {
+            played.filter(is_label).count()
+        } else {
+            other.filter(is_label).count()
+        };
+        u32::try_from(moves).unwrap_or(u32::MAX)
+    }
+
     /// The moves that decided the game, the largest swing first (FR-REV-06): Mistakes, Blunders, and the first mate in
     /// sight that each player missed. At most five.
     pub fn moments(&self) -> Vec<Moment> {

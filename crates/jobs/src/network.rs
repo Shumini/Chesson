@@ -49,7 +49,10 @@ mod tests {
     };
     use chesson_online::{Filters, link};
 
+    use chesson_review::{Reviewer, testing::Scripted};
+
     use super::*;
+    use crate::Tools;
     use crate::WorkReport;
 
     // Verifies: FR-DAT-08
@@ -63,7 +66,11 @@ mod tests {
         let server = Server::start(|_| Reply::new(200, r#"{"archives": []}"#));
         let client = server.client(Site::ChessCom);
         let library = path.clone();
-        let jobs = Jobs::new(move || Store::open(&library), client.clone(), |_| {});
+        let tools = Tools {
+            client: client.clone(),
+            reviewer: Reviewer::new(Scripted::default()),
+        };
+        let jobs = Jobs::new(move || Store::open(&library), tools, |_| {});
         let wait = || {
             while jobs.list().iter().any(|job| job.state.is_active()) {
                 std::thread::sleep(std::time::Duration::from_millis(1));

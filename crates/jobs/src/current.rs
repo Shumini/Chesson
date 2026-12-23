@@ -69,7 +69,10 @@ mod tests {
     use chesson_net::{Client, Site};
     use chesson_online::{Filters, link};
 
+    use chesson_review::{Reviewer, testing::Scripted};
+
     use super::*;
+    use crate::Tools;
 
     // Verifies: FR-IMP-04
     #[test]
@@ -82,7 +85,11 @@ mod tests {
         let client = Client::new();
         // Each sync fails at once, so that it leaves the list free for the next.
         client.set_offline(true);
-        let jobs = Jobs::new(move || Store::open(&path), client, |_| {});
+        let tools = Tools {
+            client,
+            reviewer: Reviewer::new(Scripted::default()),
+        };
+        let jobs = Jobs::new(move || Store::open(&path), tools, |_| {});
         let mut schedule = Schedule::default();
         let start = OffsetDateTime::UNIX_EPOCH;
         let mut syncs = |store: &Store, hours: f64| {

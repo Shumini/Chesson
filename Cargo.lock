@@ -672,6 +672,7 @@ dependencies = [
  "chesson-logs",
  "chesson-net",
  "chesson-online",
+ "chesson-review",
  "chesson-secrets",
  "chesson-store",
  "gtk",
@@ -722,9 +723,11 @@ dependencies = [
 name = "chesson-jobs"
 version = "0.1.0"
 dependencies = [
+ "chesson-core",
  "chesson-import",
  "chesson-net",
  "chesson-online",
+ "chesson-review",
  "chesson-store",
  "serde",
  "serde_json",

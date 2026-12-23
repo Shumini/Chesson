@@ -36,6 +36,10 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "check_position",
     "engine_settings",
     "set_engine_settings",
+    "watch_review",
+    "open_review",
+    "review_pgn",
+    "save_picture",
     "watch_accounts",
     "add_account",
     "cancel_lookup",
@@ -51,5 +55,6 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "background_settings",
     "set_offline",
     "set_notifications",
+    "set_automatic_reviews",
     "take_over_text_scale",
 ];

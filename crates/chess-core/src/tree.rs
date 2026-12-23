@@ -252,6 +252,18 @@ impl GameTree {
         Ok(line)
     }
 
+    /// The start position and the moves of the main line.
+    pub fn main_line(&self) -> Vec<MoveId> {
+        let mut line = vec![MoveId::START];
+        while let Some(&last) = line.last()
+            && let Ok(at) = self.get(last)
+            && let Some(&next) = at.children.first()
+        {
+            line.push(next);
+        }
+        line
+    }
+
     /// Moves the side line that `id` is in up by one place. The innermost one counts. Returns whether there was one.
     ///
     /// # Errors
@@ -312,15 +324,34 @@ impl GameTree {
         Ok(())
     }
 
+    /// Judges a move by one of PGN's numeric codes, such as 4 for `??`, in the place of the judgement it had.
+    ///
+    /// # Errors
+    /// Fails if `id` isn't in the tree.
+    pub fn judge(&mut self, id: MoveId, glyph: u8) -> Result<(), CoreError> {
+        let glyphs = &mut self.get_mut(id)?.glyphs;
+        // The codes 1 to 6 judge the move. The others say something about the position.
+        glyphs.retain(|glyph| !(1..=6).contains(glyph));
+        glyphs.insert(0, glyph);
+        Ok(())
+    }
+
+    /// Notes a command for other programs, such as `eval` with `0.35`, in the place of the one there was.
+    ///
+    /// # Errors
+    /// Fails if `id` isn't in the tree.
+    pub fn note(&mut self, id: MoveId, name: &str, value: &str) -> Result<(), CoreError> {
+        let commands = &mut self.get_mut(id)?.commands;
+        let start = format!("[%{name} ");
+        commands.retain(|command| !command.starts_with(&start));
+        commands.push(format!("{start}{value}]"));
+        Ok(())
+    }
+
     /// The result: what the game says, or how the main line ends.
     pub fn result(&self) -> &'static str {
         self.result.unwrap_or_else(|| {
-            let mut last = MoveId::START;
-            while let Ok(at) = self.get(last)
-                && let Some(&next) = at.children.first()
-            {
-                last = next;
-            }
+            let last = self.main_line().last().copied().unwrap_or(MoveId::START);
             self.get(last)
                 .and_then(|last| parse_position(&last.fen))
                 .map_or("*", |pos| outcome_text(pos.outcome()))

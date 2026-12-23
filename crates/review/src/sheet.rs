@@ -40,6 +40,11 @@ impl Sheet {
         })
     }
 
+    /// The game it is about.
+    pub(crate) fn game(&self) -> &ParsedGame {
+        &self.game
+    }
+
     /// How many positions the game has.
     pub fn positions(&self) -> usize {
         self.found.len()
