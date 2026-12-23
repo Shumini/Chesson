@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDate, formatSource, formatTimeControl } from './format.ts';
+import { formatDate, formatSource, formatTimeControl, outcomeFor } from './format.ts';
 
 describe('games list values', () => {
 	it.each([
@@ -23,5 +23,19 @@ describe('games list values', () => {
 	it('names the sources', () => {
 		expect(formatSource('pgn')).toBe('PGN');
 		expect(formatSource('other')).toBe('other');
+	});
+
+	it.each([
+		['white', '1-0', 'won'],
+		['white', '0-1', 'lost'],
+		['white', '1/2-1/2', 'drawn'],
+		['black', '1-0', 'lost'],
+		['black', '0-1', 'won'],
+		['black', '1/2-1/2', 'drawn'],
+		['white', '*', null],
+		[null, '1-0', null],
+		[null, '1/2-1/2', null]
+	] as const)('tells how a game ended for %s after %s: %s', (side, result, outcome) => {
+		expect(outcomeFor(side, result)).toBe(outcome);
 	});
 });

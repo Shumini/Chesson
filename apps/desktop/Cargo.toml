@@ -15,16 +15,21 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2.8.1", features = [] }
 
 [dependencies]
+chesson-analysis.workspace = true
 chesson-core.workspace = true
+chesson-engine.workspace = true
 chesson-import.workspace = true
 chesson-jobs.workspace = true
+chesson-logs.workspace = true
 chesson-net.workspace = true
 chesson-online.workspace = true
+chesson-secrets.workspace = true
 chesson-store.workspace = true
 serde.workspace = true
 specta = { version = "=2.0.0-rc.29", features = ["derive"] }
 specta-typescript = "0.0.16"
 time.workspace = true
+tracing.workspace = true
 tauri = { version = "2.13.1", features = [] }
 # The system's file dialog, opened from Rust only: no page is granted its commands.
 tauri-plugin-dialog = "2.9.0"
@@ -34,6 +39,7 @@ tauri-plugin-mcp-bridge = { version = "=0.13.3", optional = true }
 
 [dev-dependencies]
 chesson-net = { workspace = true, features = ["testing"] }
+chesson-secrets = { workspace = true, features = ["testing"] }
 serde_json.workspace = true
 tempfile.workspace = true
 # The mock runtime, for tests of the IPC grants.

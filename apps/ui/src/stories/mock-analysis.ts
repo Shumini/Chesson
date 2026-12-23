@@ -1,0 +1,129 @@
+/** Stands in for Rust behind the Analyze screen. It answers with what the story gives it, and knows no rules. */
+
+import type { Channel } from '@tauri-apps/api/core';
+import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
+import { fn } from 'storybook/test';
+import type {
+	AnalysisDto_Serialize as Analysis,
+	DraftCheckDto_Serialize as DraftCheck,
+	DraftDto_Serialize as Draft,
+	MoveDto_Serialize as Move,
+	OrderDto as Order,
+	StudyAnswerDto_Serialize as Answer,
+	StudyChangeDto as Change,
+	StudyDto_Serialize as Study
+} from '#lib/bindings.ts';
+import { START } from './chessboard-positions.ts';
+import { EMPTY } from './studies.ts';
+
+const everyRight = { whiteShort: true, whiteLong: true, blackShort: true, blackLong: true };
+
+/** Three lines from the start position, as Stockfish could write them. */
+export const LINES: Analysis['lines'] = [
+	{
+		score: { kind: 'cp', value: 34 },
+		whitePercent: 53.1,
+		depth: 24,
+		first: 'e2e4',
+		sans: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'a6', 'Ba4', 'Nf6', 'O-O', 'Be7', 'Re1', 'b5', 'Bb3']
+	},
+	{
+		score: { kind: 'cp', value: 28 },
+		whitePercent: 52.6,
+		depth: 24,
+		first: 'd2d4',
+		sans: ['d4', 'Nf6', 'c4', 'e6', 'Nf3', 'd5', 'Nc3', 'Be7', 'Bf4', 'O-O', 'e3']
+	},
+	{
+		score: { kind: 'cp', value: -7 },
+		whitePercent: 49.4,
+		depth: 24,
+		first: 'f2f4',
+		sans: ['f4', 'd5', 'Nf3', 'g6', 'g3', 'Bg7']
+	}
+];
+
+export interface Mock {
+	study?: Study;
+	/** What the engine says to every order. */
+	news?: Partial<Analysis>;
+	/** The engine has nothing to look for. */
+	nothingToFind?: boolean;
+	/** What becomes of the analysis. Without it, a change changes nothing. */
+	change?: (change: Change, at: number) => Answer | undefined;
+	suggestions?: Move[];
+	/** What is wrong with a position. */
+	check?: (draft: Draft) => Partial<DraftCheck>;
+}
+
+/** What the page asked for, one call each: the command and its arguments. */
+export const asked = fn<(command: string, args: unknown) => void>();
+
+export function mockAnalysis(mock: Mock = {}): () => void {
+	const { study = EMPTY, news, nothingToFind = false, change, suggestions = [], check } = mock;
+	let engine: Channel<Analysis> | undefined;
+	let revision = 1;
+
+	function answer(command: string, args: Record<string, unknown>): unknown {
+		switch (command) {
+			case 'legal_moves':
+				return START.dests;
+			case 'watch_analysis':
+				engine = args['events'] as Channel<Analysis>;
+				return null;
+			case 'start_analysis': {
+				if (nothingToFind) return false;
+				const { id, lines } = args['order'] as Order;
+				const state = { kind: 'thinking' } as const;
+				const all = { state, engine: 'Stockfish 19', depth: 24, nodesPerSecond: 1_240_000, lines: LINES };
+				const message = { ...all, id, ...news };
+				setTimeout(() => engine?.onmessage({ ...message, lines: message.lines.slice(0, lines) }));
+				return true;
+			}
+			case 'study':
+				return study;
+			case 'save_study':
+				return { ...study, revision: (revision += 1), isSaved: true };
+			case 'study_pgn':
+				return '1. e4 *';
+			case 'change_study': {
+				const at = args['at'] as number;
+				const changed = change?.(args['change'] as Change, at);
+				if (changed?.kind === 'refused') return changed;
+				const next = changed ?? { kind: 'changed', study, at };
+				return { ...next, study: { ...next.study, revision: (revision += 1) } };
+			}
+			case 'suggest_moves':
+				return suggestions;
+			case 'read_position': {
+				const [board, side, rights = '', enPassant] = (args['fen'] as string).split(' ');
+				if (!side) throw new Error('No position');
+				return {
+					board,
+					isWhiteToMove: side === 'w',
+					castling: {
+						whiteShort: rights.includes('K'),
+						whiteLong: rights.includes('Q'),
+						blackShort: rights.includes('k'),
+						blackLong: rights.includes('q')
+					},
+					enPassant: enPassant === '-' ? null : enPassant
+				};
+			}
+			case 'check_position': {
+				const draft = args['draft'] as Draft;
+				const fen = `${draft.board} ${draft.isWhiteToMove ? 'w' : 'b'} - - 0 1`;
+				return { fen, problems: [], castling: everyRight, enPassant: [], ...check?.(draft) };
+			}
+			default:
+				return null;
+		}
+	}
+
+	asked.mockClear();
+	mockIPC((command, args) => {
+		asked(command, args);
+		return answer(command, (args ?? {}) as Record<string, unknown>);
+	});
+	return clearMocks;
+}

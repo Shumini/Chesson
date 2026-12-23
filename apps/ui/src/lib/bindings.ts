@@ -10,7 +10,6 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 export const commands = {
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
 	legalMoves: (fen: string, options?: InvokeOptions) => __TAURI_INVOKE<MoveDto_Serialize[]>("legal_moves", { fen }, options),
-	playMove: (fen: string, mv: string, options?: InvokeOptions) => __TAURI_INVOKE<PlayedDto>("play_move", { fen, mv }, options),
 	previewPgn: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<PgnPreviewDto>("preview_pgn", { text }, options),
 	/** Sends the state of the import to the page, now and whenever it changes. Replaces the page that listened before. */
 	watchImport: (events: Channel<ImportEvent_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<void>("watch_import", { events }, options),
@@ -38,6 +37,33 @@ export const commands = {
 	whichAreMine: (names: string[], options?: InvokeOptions) => __TAURI_INVOKE<string[]>("which_are_mine", { names }, options),
 	/** Marks a name as the player's, or no longer. */
 	markMyName: (name: string, mine: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("mark_my_name", { name, mine }, options),
+	/** Sends what the engine finds out to the page from now on. */
+	watchAnalysis: (events: Channel<AnalysisDto_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<void>("watch_analysis", { events }, options),
+	/**
+	 * Lets the engine think about a position. Returns whether there is anything to find: nobody threatens anything while
+	 * the other side is in check.
+	 */
+	startAnalysis: (order: OrderDto, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("start_analysis", { order }, options),
+	/** Stops the engine. `id` counts up as in [`OrderDto::id`]. */
+	stopAnalysis: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<void>("stop_analysis", { id }, options),
+	/** The analysis as it is. */
+	study: (options?: InvokeOptions) => __TAURI_INVOKE<StudyDto_Serialize>("study", undefined, options),
+	/** Changes the analysis. `at` is the move the player is at, where an undo leads back to. */
+	changeStudy: (at: number, change: StudyChangeDto, options?: InvokeOptions) => __TAURI_INVOKE<StudyAnswerDto_Serialize>("change_study", { at, change }, options),
+	/** Keeps the analysis as a game in the library. */
+	saveStudy: (options?: InvokeOptions) => __TAURI_INVOKE<StudyDto_Serialize>("save_study", undefined, options),
+	/** The analysis in PGN. */
+	studyPgn: (options?: InvokeOptions) => __TAURI_INVOKE<string>("study_pgn", undefined, options),
+	/** The moves that a half-typed text can mean. */
+	suggestMoves: (fen: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<MoveDto_Serialize[]>("suggest_moves", { fen, text }, options),
+	/** Takes a FEN apart, whether the position is legal or not. */
+	readPosition: (fen: string, options?: InvokeOptions) => __TAURI_INVOKE<DraftDto_Serialize>("read_position", { fen }, options),
+	/** Checks a position that the player puts together. */
+	checkPosition: (draft: DraftDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DraftCheckDto_Serialize>("check_position", { draft }, options),
+	/** What the engine may use. */
+	engineSettings: (options?: InvokeOptions) => __TAURI_INVOKE<EngineSettingsDto_Serialize>("engine_settings", undefined, options),
+	/** Changes what the engine may use, at once (FR-APP-09). `null` leaves the choice to the app. */
+	setEngineSettings: (threads: number | null, hashMb: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_engine_settings", { threads, hashMb }, options),
 	/**
 	 * Sends the accounts to the page, now and whenever something about them changes. Replaces the page that listened
 	 * before.
@@ -45,7 +71,7 @@ export const commands = {
 	watchAccounts: (events: Channel<AccountsDto_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<null>("watch_accounts", { events }, options),
 	/** Adds the account of the player with this name, if the site has one, and starts to fetch its games. */
 	addAccount: (site: SiteDto, name: string, filters: FiltersDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<AccountId>("add_account", { site, name, filters }, options),
-	/** Gives up on a name that is being looked up, because the player closed the window. */
+	/** Gives up on a name or a token that is being looked up, because the player closed the window. */
 	cancelLookup: (options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_lookup", undefined, options),
 	/**
 	 * Gives an account another name or other filters. If anything is different, its games are fetched again. Returns
@@ -58,6 +84,12 @@ export const commands = {
 	syncAccount: (id: AccountId, options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_account", { id }, options),
 	/** Changes how often the accounts sync by themselves, or turns that off. */
 	setSyncInterval: (hours: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_sync_interval", { hours }, options),
+	/** Keeps the player's personal token for Lichess in the system's keychain, if Lichess knows it. */
+	setLichessToken: (token: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_lichess_token", { token }, options),
+	/** Tries again to read the token from the system's keychain. */
+	retryLichessToken: (options?: InvokeOptions) => __TAURI_INVOKE<null>("retry_lichess_token", undefined, options),
+	/** Deletes the token from the system's keychain. */
+	removeLichessToken: (options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_lichess_token", undefined, options),
 	/** Sends the jobs to the page, now and whenever one changes. Replaces the page that listened before. */
 	watchJobs: (events: Channel<JobDto_Serialize[]>, options?: InvokeOptions) => __TAURI_INVOKE<void>("watch_jobs", { events }, options),
 	/** Pauses, resumes, cancels or removes a job. */
@@ -147,12 +179,45 @@ export type AccountsDto_Deserialize = {
 	accounts: AccountDto_Deserialize[],
 	/**  `None` when they sync only when the player asks. */
 	syncEveryHours?: number | null,
+	lichessToken: TokenDto,
 };
 
 export type AccountsDto_Serialize = {
 	accounts: AccountDto_Serialize[],
 	/**  `None` when they sync only when the player asks. */
 	syncEveryHours: number | null,
+	lichessToken: TokenDto,
+};
+
+/**  What the engine knows by now. */
+export type AnalysisDto = AnalysisDto_Serialize | AnalysisDto_Deserialize;
+
+/**  What the engine knows by now. */
+export type AnalysisDto_Deserialize = {
+	/**  The [`OrderDto::id`] this is about. */
+	id: number,
+	state: EngineStateDto,
+	/**  The engine's name and version, once it is running. */
+	engine?: string | null,
+	/**  The depth of the best line, in half-moves. */
+	depth: number,
+	nodesPerSecond: number,
+	/**  The lines, best first. */
+	lines: LineDto[],
+};
+
+/**  What the engine knows by now. */
+export type AnalysisDto_Serialize = {
+	/**  The [`OrderDto::id`] this is about. */
+	id: number,
+	state: EngineStateDto,
+	/**  The engine's name and version, once it is running. */
+	engine: string | null,
+	/**  The depth of the best line, in half-moves. */
+	depth: number,
+	nodesPerSecond: number,
+	/**  The lines, best first. */
+	lines: LineDto[],
 };
 
 /**  Error sent to the UI. Messages are already user-readable. */
@@ -161,6 +226,8 @@ export type AppError = { kind: "invalidInput"; message: string } |
 { kind: "library"; message: string } | 
 /**  A site can't be asked now. */
 { kind: "online"; message: string } | 
+/**  The system's keychain can't be used. */
+{ kind: "keychain"; message: string } | 
 /**  A bug on our side, such as a panic in a background task. */
 { kind: "internal"; message: string };
 
@@ -196,7 +263,98 @@ export type BrokenGameDto_Serialize = {
 	reason: string,
 };
 
+export type CastlingDto = {
+	whiteShort: boolean,
+	whiteLong: boolean,
+	blackShort: boolean,
+	blackLong: boolean,
+};
+
+export type DraftCheckDto = DraftCheckDto_Serialize | DraftCheckDto_Deserialize;
+
+export type DraftCheckDto_Deserialize = {
+	/**  The position as FEN, if it breaks no rule. */
+	fen?: string | null,
+	problems: ProblemDto[],
+	/**  Who could still castle with these pieces. */
+	castling: CastlingDto,
+	/**  The squares on which a pawn could be taken en passant. */
+	enPassant: string[],
+};
+
+export type DraftCheckDto_Serialize = {
+	/**  The position as FEN, if it breaks no rule. */
+	fen: string | null,
+	problems: ProblemDto[],
+	/**  Who could still castle with these pieces. */
+	castling: CastlingDto,
+	/**  The squares on which a pawn could be taken en passant. */
+	enPassant: string[],
+};
+
+/**  A position as the player puts it together. */
+export type DraftDto = DraftDto_Serialize | DraftDto_Deserialize;
+
+/**  A position as the player puts it together. */
+export type DraftDto_Deserialize = {
+	/**  The pieces, as in the first field of a FEN. */
+	board: string,
+	isWhiteToMove: boolean,
+	castling: CastlingDto,
+	/**  The square that a pawn has just moved past. */
+	enPassant?: string | null,
+};
+
+/**  A position as the player puts it together. */
+export type DraftDto_Serialize = {
+	/**  The pieces, as in the first field of a FEN. */
+	board: string,
+	isWhiteToMove: boolean,
+	castling: CastlingDto,
+	/**  The square that a pawn has just moved past. */
+	enPassant: string | null,
+};
+
 export type EndDto = { kind: "finished" } | { kind: "cancelled" } | { kind: "failed"; reason: string };
+
+/**  What the engine may use, and what there is to choose from. */
+export type EngineSettingsDto = EngineSettingsDto_Serialize | EngineSettingsDto_Deserialize;
+
+/**  What the engine may use, and what there is to choose from. */
+export type EngineSettingsDto_Deserialize = {
+	/**  What the player chose. `null` leaves it to the app. */
+	threads?: number | null,
+	hashMb?: number | null,
+	/**  What the app chooses. */
+	automaticThreads: number,
+	automaticHashMb: number,
+	maxThreads: number,
+	hashSizesMb: number[],
+};
+
+/**  What the engine may use, and what there is to choose from. */
+export type EngineSettingsDto_Serialize = {
+	/**  What the player chose. `null` leaves it to the app. */
+	threads: number | null,
+	hashMb: number | null,
+	/**  What the app chooses. */
+	automaticThreads: number,
+	automaticHashMb: number,
+	maxThreads: number,
+	hashSizesMb: number[],
+};
+
+export type EngineStateDto = { kind: "starting" } | { kind: "thinking" } | 
+/**  It has nothing more to find out. */
+{ kind: "finished" } | 
+/**  There is nothing to think about: the game is over here. */
+{ kind: "gameOver" } | { kind: "stopped" } | { kind: "failed"; failure: FailureDto; 
+/**  The last lines the engine wrote about itself. */
+lastWords: string[] };
+
+export type FailureDto = 
+/**  The position is not legal. */
+"illegal" | "notStarted" | "crashed" | "silent";
 
 /**  Which games to fetch. */
 export type FiltersDto = FiltersDto_Serialize | FiltersDto_Deserialize;
@@ -378,6 +536,17 @@ export type JobId = number;
 
 export type JobStateDto = { kind: "queued" } | { kind: "running" } | { kind: "paused" } | { kind: "done" } | { kind: "failed"; reason: string } | { kind: "cancelled" };
 
+export type LineDto = {
+	score: ScoreDto,
+	/**  How likely White wins, from 0 to 100. */
+	whitePercent: number,
+	depth: number,
+	/**  The first move in UCI notation, for the arrow. */
+	first: string,
+	/**  The moves in SAN. */
+	sans: string[],
+};
+
 export type MoveDto = MoveDto_Serialize | MoveDto_Deserialize;
 
 export type MoveDto_Deserialize = {
@@ -406,6 +575,18 @@ export type OfferDto = {
 	unreadable: UnreadableDto[],
 };
 
+/**  What the engine is to think about. */
+export type OrderDto = {
+	/**  Counts up from 1 with each wish of the page, and is repeated in the news. */
+	id: number,
+	/**  The move of the analysis after which to think. */
+	at: number,
+	/**  How many lines to show, from 1 to 5. */
+	lines: number,
+	/**  Look for what the other side threatens, as if the side to move passed. */
+	isThreat: boolean,
+};
+
 export type PgnGameDto = {
 	white: string,
 	black: string,
@@ -418,18 +599,20 @@ export type PgnPreviewDto = {
 	errors: string[],
 };
 
-export type PlayedDto = {
-	uci: string,
-	san: string,
-	fenAfter: string,
-	isCheck: boolean,
-	status: StatusDto,
-};
+/**  A rule that a position breaks. */
+export type ProblemDto = "emptyBoard" | "noWhiteKing" | "noBlackKing" | "tooManyWhiteKings" | "tooManyBlackKings" | "pawnOnLastRank" | "wrongSideInCheck" | "impossibleCheck" | "tooManyPieces" | "castling" | "enPassant";
 
 export type ProgressDto = {
 	done: number,
 	of: number,
 };
+
+/**  Why a text can't be loaded. */
+export type RefusalDto = 
+/**  It is a position that breaks these rules. */
+{ kind: "illegal"; problems: ProblemDto[] } | { kind: "severalGames" } | 
+/**  It is neither a FEN nor a PGN, or has a mistake in it. */
+{ kind: "unreadable"; message: string };
 
 export type RegularDto = {
 	name: string,
@@ -454,6 +637,13 @@ export type ReportDto_Serialize = {
 	unreadable: UnreadableDto[],
 };
 
+/**  An evaluation, positive if it is good for White. */
+export type ScoreDto = 
+/**  In hundredths of a pawn. */
+{ kind: "cp"; value: number } | 
+/**  Mate in so many moves. */
+{ kind: "mate"; value: number };
+
 export type SideDto = "white" | "black";
 
 export type SiteDto = "chesscom" | "lichess";
@@ -461,6 +651,111 @@ export type SiteDto = "chesscom" | "lichess";
 export type SpeedDto = "bullet" | "blitz" | "rapid" | "classical" | "daily";
 
 export type StatusDto = "ongoing" | "checkmate" | "stalemate" | "insufficientMaterial";
+
+export type StudyAnswerDto = StudyAnswerDto_Serialize | StudyAnswerDto_Deserialize;
+
+export type StudyAnswerDto_Deserialize = { kind: "changed"; study: StudyDto_Deserialize; 
+/**  Where the player is now. */
+at: number; 
+/**  Whether a side line of what was loaded ends early, because of a move that can't be played. */
+hasCutLines: boolean } | 
+/**  The text can't be loaded, so nothing has changed. */
+{ kind: "refused"; reason: RefusalDto };
+
+export type StudyAnswerDto_Serialize = { kind: "changed"; study: StudyDto_Serialize; 
+/**  Where the player is now. */
+at: number; 
+/**  Whether a side line of what was loaded ends early, because of a move that can't be played. */
+hasCutLines: boolean } | 
+/**  The text can't be loaded, so nothing has changed. */
+{ kind: "refused"; reason: RefusalDto };
+
+/**  What the player does with the analysis. */
+export type StudyChangeDto = 
+/**  Plays a move where the player is. */
+{ kind: "play"; uciOrSan: string } | 
+/**  Moves a side line up by one place. */
+{ kind: "promote"; id: number } | { kind: "makeMainLine"; id: number } | 
+/**  Deletes a move and all that follows. */
+{ kind: "delete"; id: number } | { kind: "comment"; id: number; text: string } | { kind: "undo" } | 
+/**  Starts again from the start position. */
+{ kind: "clear" } | 
+/**  Loads a position in FEN or a game in PGN. */
+{ kind: "load"; text: string } | 
+/**  Opens a game of the library. */
+{ kind: "open"; game: GameId };
+
+/**  The analysis as it is. */
+export type StudyDto = StudyDto_Serialize | StudyDto_Deserialize;
+
+/**  The analysis as it is. */
+export type StudyDto_Deserialize = {
+	/**  Higher in each newer answer. */
+	revision: number,
+	/**  The start position, and then every move after the one before it. */
+	moves: StudyMoveDto_Deserialize[],
+	/**  The players' names, if it is a game that someone played. */
+	white?: string | null,
+	black?: string | null,
+	result: string,
+	canUndo: boolean,
+	/**  Whether the library has it like this. */
+	isSaved: boolean,
+};
+
+/**  The analysis as it is. */
+export type StudyDto_Serialize = {
+	/**  Higher in each newer answer. */
+	revision: number,
+	/**  The start position, and then every move after the one before it. */
+	moves: StudyMoveDto_Serialize[],
+	/**  The players' names, if it is a game that someone played. */
+	white: string | null,
+	black: string | null,
+	result: string,
+	canUndo: boolean,
+	/**  Whether the library has it like this. */
+	isSaved: boolean,
+};
+
+/**  A move, or the start position. */
+export type StudyMoveDto = StudyMoveDto_Serialize | StudyMoveDto_Deserialize;
+
+/**  A move, or the start position. */
+export type StudyMoveDto_Deserialize = {
+	id: number,
+	/**  The move before it. `null` for the start position only. */
+	parent?: number | null,
+	/**  What was played next: first how the line goes on, then the side lines. */
+	children: number[],
+	san: string,
+	uci: string,
+	/**  The position after it. */
+	fen: string,
+	isCheck: boolean,
+	status: StatusDto,
+	comment: string,
+	/**  Judgements of the move as PGN's numeric codes, such as 1 for `!`. */
+	glyphs: number[],
+};
+
+/**  A move, or the start position. */
+export type StudyMoveDto_Serialize = {
+	id: number,
+	/**  The move before it. `null` for the start position only. */
+	parent: number | null,
+	/**  What was played next: first how the line goes on, then the side lines. */
+	children: number[],
+	san: string,
+	uci: string,
+	/**  The position after it. */
+	fen: string,
+	isCheck: boolean,
+	status: StatusDto,
+	comment: string,
+	/**  Judgements of the move as PGN's numeric codes, such as 1 for `!`. */
+	glyphs: number[],
+};
 
 /**  What the sync of an account does, or did since the app started. */
 export type SyncDto = SyncDto_Serialize | SyncDto_Deserialize;
@@ -543,6 +838,17 @@ export type SyncSoFarDto_Serialize = {
 	/**  When the site is asked again, in milliseconds of Unix time, while the sync waits for that. */
 	waitingUntil: number | null,
 };
+
+/**  How it is going with the player's personal token for Lichess. The page never gets the token itself. */
+export type TokenDto = 
+/**  There is none. */
+{ kind: "none" } | 
+/**  Lichess gets it with every request. */
+{ kind: "sent" } | 
+/**  Lichess no longer takes it. The games come without it. */
+{ kind: "refused" } | 
+/**  It can't be read from the system's keychain now. */
+{ kind: "unreadable"; reason: string };
 
 export type TotalsDto = {
 	read: number,

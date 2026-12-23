@@ -3,6 +3,7 @@
 	import { defineMeta } from '@storybook/sveltekit';
 	import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
 	import { actionIds, boardKeys, catalogue, type ActionId } from '#lib/actions/catalogue.ts';
+	import { actions } from '#lib/actions/registry.svelte.ts';
 	import ActionCenterDemo from './ActionCenterDemo.svelte';
 	import { animationsSettled } from './helpers.ts';
 
@@ -32,7 +33,16 @@
 <Story
 	name="Every action is in the palette"
 	play={async () => {
-		const ids = actionIds.filter((id) => !id.startsWith('show-'));
+		// The palette itself is open already.
+		const offered = actions.available.filter((id) => id !== 'show-commands');
+		const labels = offered.map((id) => catalogue[id].label);
+		const all = (await openPalette()).getAllByRole('option').map((option) => option.textContent);
+		await expect(labels.length).toBeGreaterThan(20);
+		for (const label of labels) await expect(all.filter((text) => text.includes(label))).toHaveLength(1);
+		await userEvent.keyboard('{Escape}');
+		await closed();
+		// One of each group does what it says.
+		const ids: ActionId[] = ['go-train', 'import-games', 'flip-board'];
 		for (const id of ids) {
 			const palette = await openPalette();
 			await userEvent.click(palette.getByRole('option', { name: new RegExp(`^${catalogue[id].label}`) }));
@@ -90,7 +100,7 @@
 	args={{ disabled: ['undo-move'] }}
 	play={async () => {
 		const palette = await openPalette();
-		await expect(palette.getByRole('option', { name: /^Take back/ })).toHaveAttribute(
+		await expect(palette.getByRole('option', { name: /^Undo the last/ })).toHaveAttribute(
 			'aria-disabled',
 			'true'
 		);
@@ -125,7 +135,7 @@
 			await userEvent.keyboard(keys);
 			await expect(run.mock.calls.flat()).toEqual(ids);
 		};
-		await ran('{Control>}1{/Control}{Meta>}2{/Meta}{Control>}3{/Control}{Control>}4{/Control}', [
+		await ran('{Control>}1{/Control}{Control>}2{/Control}{Control>}3{/Control}{Control>}4{/Control}', [
 			'go-today',
 			'go-review',
 			'go-train',

@@ -278,6 +278,7 @@ mod tests {
 
     use chesson_net::testing::{Reply, Server};
     use chesson_online::{Filters, link};
+    use chesson_secrets::Keychain;
     use serde_json::{Value, json};
     use tauri::{Manager, async_runtime::block_on, ipc::InvokeResponseBody, test::mock_app};
 
@@ -291,7 +292,12 @@ mod tests {
         let start = || {
             let app = mock_app();
             let client = server.client(Site::ChessCom);
-            app.manage(Library::new(folder.path(), client, drop));
+            app.manage(Library::new(
+                folder.path(),
+                client,
+                Keychain::in_memory(),
+                drop,
+            ));
             app
         };
         let app = start();

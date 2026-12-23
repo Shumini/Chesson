@@ -34,8 +34,9 @@ the project owner decided on 22 December 2026 ("Small, on the pawn's column").
 - **Cancel.** Escape, or a press anywhere else, puts the pawn back and announces it. On the board the press goes on
   to the square, so pressing another piece picks it up. Outside the board it only cancels: Undo would otherwise also
   take back the move before.
-- **Look.** The chooser has the board theme's light-square colour and edge in every appearance, because both sides'
-  pieces read well on a light square. It appears at once, without animation.
+- **Look.** The chooser has the board theme's light-square colour in every appearance, because both sides' pieces read
+  well on a light square, and an outline in the deep tone of its dark squares. The outline lies inside the chooser, so
+  it is whole at the edges of the board too. It appears at once, without animation.
 
 ## Edge cases
 

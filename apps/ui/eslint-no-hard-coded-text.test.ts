@@ -27,7 +27,8 @@ new RuleTester().run('no-hard-coded-text', rule, {
 		{ ...ts, code: "import x from 'Some thing'; type A = 'Go to';" },
 		{ ...ts, code: "console.error('Could not start');" },
 		{ ...ts, code: "throw new Error('Not a square');" },
-		{ ...ts, code: "const keys = 'Mod+Shift+C';" }
+		{ ...ts, code: "const keys = 'Mod+Shift+C';" },
+		{ ...ts, code: "const action = { shortcut: 'Home' };" }
 	],
 	invalid: [
 		{ ...svelte, code: '<p>Import games</p>', errors },

@@ -6,6 +6,7 @@
 	import AccountDialog from '#lib/accounts/AccountDialog.svelte';
 	import AccountsCard from '#lib/accounts/AccountsCard.svelte';
 	import SyncDialog from '#lib/accounts/SyncDialog.svelte';
+	import TokenDialog from '#lib/accounts/TokenDialog.svelte';
 	import { NO_FILTERS, type Account, type SyncReport } from '#lib/accounts/format.ts';
 	import { animationsSettled } from './helpers.ts';
 
@@ -17,7 +18,10 @@
 		onremove: fn(),
 		onsync: fn(),
 		ondetails: fn(),
-		oninterval: fn()
+		oninterval: fn(),
+		ontoken: fn(),
+		ontokenretry: fn(),
+		ontokenremove: fn()
 	};
 	const oncancel = fn();
 	const onclose = fn();
@@ -50,6 +54,7 @@
 
 	type CardArgs = Partial<ComponentProps<typeof AccountsCard>>;
 	type DialogArgs = ComponentProps<typeof AccountDialog>;
+	type TokenArgs = ComponentProps<typeof TokenDialog>;
 
 	async function choose(canvasElement: HTMLElement, button: RegExp, role: string, option: string) {
 		await userEvent.click(within(canvasElement).getByRole('button', { name: button }));
@@ -67,7 +72,18 @@
 </script>
 
 {#snippet card(args: CardArgs)}
-	<AccountsCard accounts={[ann, lichess]} syncEveryHours={6} now={NOW} {...actions} {...args} />
+	<AccountsCard
+		accounts={[ann, lichess]}
+		syncEveryHours={6}
+		token={{ kind: 'none' }}
+		now={NOW}
+		{...actions}
+		{...args}
+	/>
+{/snippet}
+
+{#snippet tokenDialog(args: TokenArgs)}
+	<TokenDialog {...args} />
 {/snippet}
 
 {#snippet dialog(args: DialogArgs)}
@@ -243,3 +259,84 @@
 >
 	<SyncDialog open account={ann} {report} {onclose} />
 </Story>
+
+<!-- Verifies: FR-IMP-03 -->
+<Story
+	name="Without a Lichess account"
+	args={{ accounts: [ann] }}
+	template={card}
+	play={async ({ canvasElement }) => {
+		await expect(within(canvasElement).queryByText('Lichess token')).toBeNull();
+	}}
+/>
+
+<Story
+	name="With a token"
+	args={{ token: { kind: 'sent' } }}
+	template={card}
+	play={async ({ canvasElement }) => {
+		const view = within(canvasElement);
+		await expect(view.getByText('Lichess sends your own games faster with it.')).toBeVisible();
+		await userEvent.click(view.getByRole('button', { name: 'Remove the token' }));
+		await expect(actions.ontokenremove).toHaveBeenCalled();
+	}}
+/>
+
+<Story
+	name="Token refused"
+	args={{ token: { kind: 'refused' } }}
+	template={card}
+	play={async ({ canvasElement }) => {
+		const view = within(canvasElement);
+		await expect(view.getByText(/^Lichess no longer takes your token/)).toBeVisible();
+		await userEvent.click(view.getByRole('button', { name: 'Replace the token' }));
+		await expect(actions.ontoken).toHaveBeenCalled();
+	}}
+/>
+
+<Story
+	name="Keychain locked"
+	args={{
+		token: { kind: 'unreadable', reason: 'The system’s keychain can’t be used: the collection is locked' }
+	}}
+	template={card}
+	play={async ({ canvasElement }) => {
+		await userEvent.click(within(canvasElement).getByRole('button', { name: 'Try again' }));
+		await expect(actions.ontokenretry).toHaveBeenCalled();
+	}}
+/>
+
+<!-- Verifies: FR-IMP-03 -->
+<Story
+	name="Add a token"
+	args={{ open: true, onsave: fn(async () => null), oncancel, onclose }}
+	template={tokenDialog}
+	play={async ({ args }) => {
+		const view = await openDialog('Lichess token');
+		const save = view.getByRole('button', { name: 'Save' });
+		await expect(save).toBeDisabled();
+		const field = view.getByLabelText('Personal token');
+		await expect(field).toHaveAttribute('type', 'password');
+		await userEvent.type(field, 'lip_example');
+		await userEvent.click(save);
+		await expect(args.onsave).toHaveBeenCalledWith('lip_example');
+		await waitFor(() => expect(onclose).toHaveBeenCalledOnce());
+	}}
+/>
+
+<Story
+	name="Unknown token"
+	args={{
+		open: true,
+		onsave: async () => 'Lichess doesn’t know this token. Copy the whole token, or make a new one.',
+		oncancel,
+		onclose
+	}}
+	template={tokenDialog}
+	play={async () => {
+		const view = await openDialog('Lichess token');
+		await userEvent.type(view.getByLabelText('Personal token'), 'lip_exam{Enter}');
+		await expect(await view.findByRole('alert')).toHaveTextContent('Lichess doesn’t know this token.');
+		await expect(onclose).not.toHaveBeenCalled();
+	}}
+/>

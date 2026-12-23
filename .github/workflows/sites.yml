@@ -1,0 +1,68 @@
+# Whether Chess.com and Lichess still answer as the app expects (NFR-COMP-04): crates/online/tests/live.rs.
+# When they don't, an issue is opened. While it is open, later failures don't open another.
+name: Sites
+
+on:
+  schedule:
+    - cron: '40 4 * * *'
+  pull_request:
+    paths:
+      - .github/workflows/sites.yml
+      - crates/online/tests/**
+  workflow_dispatch:
+
+concurrency:
+  # The sites want one request at a time, so runs wait for each other.
+  group: sites
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  ask:
+    name: Chess.com and Lichess answer as expected
+    runs-on: ubuntu-24.04
+    # The tests wait for a busy site, up to 15 minutes each.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: '1.100.0'
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo test -p chesson-online --locked --test live -- --ignored --test-threads 1
+
+  report:
+    name: Open an issue
+    needs: ask
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: Chess.com or Lichess no longer answers as expected
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - run: |
+          open=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq length)
+          if [ "$open" -gt 0 ]; then
+            echo 'The issue is open already.'
+            exit 0
+          fi
+          gh issue create --title "$TITLE" --label bug --body "The nightly check of the sites failed: $RUN
+
+          The log names the site and what was different. A site that was only down for a while needs nothing: close this once a run passes again.
+
+          **Done when** \`cargo test -p chesson-online --test live -- --ignored\` passes, and the app can fetch games again if it couldn't."

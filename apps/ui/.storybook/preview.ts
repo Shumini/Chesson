@@ -1,7 +1,7 @@
 import type { Decorator, Preview } from '@storybook/sveltekit';
 import { configure } from 'storybook/test';
 import '../src/app.css';
-import { remembered } from '../src/lib/layout/remembered.svelte.ts';
+import { ENGINE_VIEW, remembered } from '../src/lib/layout/remembered.svelte.ts';
 import { expectNothingCutOff } from './cut-off.ts';
 import { direction } from './direction.svelte.ts';
 import { expectMirrored } from './mirrored.ts';
@@ -72,6 +72,7 @@ const preview: Preview = {
 	beforeEach: ({ globals, parameters }) => {
 		direction.current = globals.direction === 'rtl' ? 'rtl' : 'ltr';
 		remembered.panel = null;
+		remembered.engine = ENGINE_VIEW;
 		// `parameters: { textSize: 200 }` draws a story as with that text size in Settings, in percent.
 		const textSize = longTexts ? 100 : ((parameters.textSize as number | undefined) ?? 100);
 		document.documentElement.style.fontSize = `${textSize}%`;

@@ -4,6 +4,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod accounts;
+mod analyses;
 mod edit;
 mod games;
 mod identity;
@@ -24,6 +25,7 @@ use rusqlite::{
 use thiserror::Error;
 
 pub use accounts::Account;
+pub use analyses::{ANALYSIS, AnalysisKey, StoredGame};
 pub use games::{GamePage, GameQuery, GameSort, GameSummary, Side};
 use identity::Identity;
 pub use identity::plain_name;
@@ -68,6 +70,9 @@ pub enum StoreError {
     /// The file is a database, but not one of ours.
     #[error("the file is not a Chesson library")]
     NotAProfile,
+    /// An analysis can't be stored as a game.
+    #[error("the analysis can't be saved: {0}")]
+    Analysis(#[from] chesson_core::CoreError),
 }
 
 impl From<rusqlite::Error> for StoreError {

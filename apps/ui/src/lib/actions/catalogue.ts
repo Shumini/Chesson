@@ -35,10 +35,21 @@ export type ActionId =
 	| 'import-games'
 	| 'add-account'
 	| 'sync-accounts'
+	| 'previous-move'
+	| 'next-move'
+	| 'first-move'
+	| 'last-move'
+	| 'previous-line'
+	| 'next-line'
 	| 'undo-move'
 	| 'flip-board'
+	| 'toggle-engine'
+	| 'show-threat'
+	| 'set-up'
 	| 'reset-board'
+	| 'save-analysis'
 	| 'copy-fen'
+	| 'copy-pgn'
 	| 'show-jobs'
 	| 'show-commands'
 	| 'show-shortcuts';
@@ -69,6 +80,48 @@ export const catalogue: Readonly<Record<ActionId, ActionInfo>> = {
 		group: 'games',
 		keywords: words(m.action_sync_accounts_keywords())
 	},
+	'previous-move': {
+		label: m.action_previous_move(),
+		group: 'board',
+		shortcut: 'ArrowLeft',
+		where: 'outsideText',
+		repeats: true
+	},
+	'next-move': {
+		label: m.action_next_move(),
+		group: 'board',
+		shortcut: 'ArrowRight',
+		where: 'outsideText',
+		repeats: true
+	},
+	'first-move': {
+		label: m.action_first_move(),
+		group: 'board',
+		shortcut: 'Home',
+		where: 'outsideText',
+		keywords: words(m.action_first_move_keywords())
+	},
+	'last-move': {
+		label: m.action_last_move(),
+		group: 'board',
+		shortcut: 'End',
+		where: 'outsideText',
+		keywords: words(m.action_last_move_keywords())
+	},
+	'previous-line': {
+		label: m.action_previous_line(),
+		group: 'board',
+		shortcut: 'ArrowUp',
+		where: 'outsideText',
+		keywords: words(m.action_line_keywords())
+	},
+	'next-line': {
+		label: m.action_next_line(),
+		group: 'board',
+		shortcut: 'ArrowDown',
+		where: 'outsideText',
+		keywords: words(m.action_line_keywords())
+	},
 	'undo-move': {
 		label: m.action_undo_move(),
 		group: 'board',
@@ -84,16 +137,41 @@ export const catalogue: Readonly<Record<ActionId, ActionInfo>> = {
 		where: 'board',
 		keywords: words(m.action_flip_board_keywords())
 	},
+	'toggle-engine': {
+		label: m.action_toggle_engine(),
+		group: 'board',
+		shortcut: 'E',
+		where: 'board',
+		keywords: words(m.action_toggle_engine_keywords())
+	},
+	'show-threat': {
+		label: m.action_show_threat(),
+		group: 'board',
+		shortcut: 'X',
+		where: 'board'
+	},
+	'set-up': {
+		label: m.action_set_up(),
+		group: 'board',
+		keywords: words(m.action_set_up_keywords())
+	},
 	'reset-board': {
 		label: m.action_reset_board(),
 		group: 'board',
 		keywords: words(m.action_reset_board_keywords())
+	},
+	'save-analysis': {
+		label: m.action_save_analysis(),
+		group: 'board',
+		shortcut: 'Mod+S',
+		keywords: words(m.action_save_analysis_keywords())
 	},
 	'copy-fen': {
 		label: m.action_copy_fen(),
 		group: 'board',
 		shortcut: 'Mod+Shift+C'
 	},
+	'copy-pgn': { label: m.action_copy_pgn(), group: 'board' },
 	'show-jobs': {
 		label: m.action_show_jobs(),
 		group: 'app',

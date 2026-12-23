@@ -21,6 +21,8 @@ use chesson_core::Speed;
 use chesson_import::{Offer, Report, Session, Source, State as OfferState, Totals};
 use chesson_jobs::{Change, Job, Jobs, Notice, State as JobState, Work, WorkReport, is_offline};
 use chesson_net::Client;
+use chesson_online::LichessToken;
+use chesson_secrets::Keychain;
 use chesson_store::{GameQuery, GameSort, Side, Store, StoreError};
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -29,6 +31,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::{
     accounts::{self, Accounts},
+    analyze::{Analyze, bundled_engine},
     background::{Background, JobId},
     commands::{AppError, run_blocking},
     store::SharedStore,
@@ -44,7 +47,7 @@ const MAX_PAGE: u32 = 500;
 
 /// The open library and the work in the background that feeds it.
 pub(crate) struct Library {
-    store: SharedStore,
+    pub(crate) store: SharedStore,
     imports: Arc<Imports>,
     pub(crate) accounts: Arc<Accounts>,
     pub(crate) background: Arc<Background>,
@@ -64,6 +67,7 @@ impl Library {
     pub(crate) fn new(
         folder: &Path,
         client: Client,
+        keychain: Keychain,
         on_notice: impl Fn(Notice) + Send + Sync + 'static,
     ) -> Self {
         let path = folder.join(FILE_NAME);
@@ -134,6 +138,7 @@ impl Library {
         let accounts = Arc::new(Accounts {
             store: store.clone(),
             jobs,
+            token: LichessToken::new(client.clone(), keychain),
             client,
             page: Page::default(),
             changed: accounts_changed,
@@ -243,12 +248,13 @@ impl Imports {
     }
 }
 
-/// Makes the library available to the commands. Its folder is the app's data folder (FR-DAT-09).
+/// Makes the library available to the commands. Its folder is the app's data folder (FR-DAT-09). On Windows that is the
+/// local one: a roaming folder is copied over the network at every sign-in, which a library of gigabytes can't be.
 pub(crate) fn set_up<R: Runtime>(app: &tauri::App<R>) -> Result<(), Box<dyn std::error::Error>> {
-    let folder = app.path().app_data_dir()?;
+    let folder = app.path().app_local_data_dir()?;
     std::fs::create_dir_all(&folder)?;
     let (sender, notices) = channel();
-    let library = Library::new(&folder, Client::new(), move |notice| {
+    let library = Library::new(&folder, Client::new(), Keychain::new(), move |notice| {
         // Phones have no one who listens yet (Phase 3).
         let _ = sender.send(notice);
     });
@@ -262,6 +268,8 @@ pub(crate) fn set_up<R: Runtime>(app: &tauri::App<R>) -> Result<(), Box<dyn std:
     drop(notices);
     // Opening the library goes on with the jobs that the last run left.
     accounts::keep_current(Arc::clone(&library.accounts));
+    accounts::load_token(Arc::clone(&library.accounts));
+    app.manage(Analyze::new(library.store.clone(), bundled_engine()?));
     app.manage(library);
     Ok(())
 }
@@ -312,6 +320,7 @@ pub(crate) fn capitalized(error: &str) -> String {
 
 impl From<StoreError> for AppError {
     fn from(e: StoreError) -> Self {
+        tracing::warn!("library: {e}");
         Self::Library(capitalized(&e.to_string()))
     }
 }
@@ -834,7 +843,12 @@ mod tests {
     ) {
         let folder = tempfile::tempdir().unwrap();
         let app = mock_app();
-        app.manage(Library::new(folder.path(), Client::new(), drop));
+        app.manage(Library::new(
+            folder.path(),
+            Client::new(),
+            Keychain::in_memory(),
+            drop,
+        ));
         let (sender, events) = mpsc::channel();
         watch_import(
             app.state(),
@@ -965,7 +979,7 @@ mod tests {
         let task = serde_json::to_string(&work).unwrap();
         store.add_job(&task, "\"queued\"", "\"nothing\"").unwrap();
 
-        let library = Library::new(folder.path(), Client::new(), drop);
+        let library = Library::new(folder.path(), Client::new(), Keychain::in_memory(), drop);
         // Asking for anything in the library starts its jobs, should that have failed before.
         block_on(with_store(&library, |_| Ok(()))).unwrap();
         while library.imports.current().unwrap().state.is_active() {

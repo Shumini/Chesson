@@ -5,10 +5,12 @@
 	import { expect, fireEvent, fn, userEvent, waitFor, within } from 'storybook/test';
 	import Chessboard from '#lib/board/Chessboard.svelte';
 	import * as Card from '#lib/components/ui/card/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
 	import type { Activity } from '#lib/jobs/format.ts';
 	import BoardScreen from '#lib/layout/BoardScreen.svelte';
 	import { remembered } from '#lib/layout/remembered.svelte.ts';
 	import AppShell from '#lib/shell/AppShell.svelte';
+	import { limitContextMenu } from '#lib/shell/context-menu.ts';
 	import EmptyScreen from '#lib/shell/EmptyScreen.svelte';
 	import type { NavigationForm } from '#lib/shell/navigation.ts';
 	import { START } from './chessboard-positions.ts';
@@ -33,7 +35,7 @@
 		await waitFor(() => expect(canvasElement.querySelectorAll('cg-board piece')).toHaveLength(32));
 		const nav = within(canvasElement).getByRole('navigation', { name: 'Main' });
 		await waitFor(() => expect(nav).toHaveAttribute('data-form', form));
-		if (form !== 'bar') await expect(nav.offsetWidth).toBe(form === 'rail' ? 64 : 256);
+		if (form !== 'bar') await expect(nav.offsetWidth).toBe(form === 'rail' ? 64 : 224);
 		const links = within(nav).getAllByRole('link');
 		await expect(links.map((link) => link.textContent.trim())).toEqual([
 			'Today',
@@ -91,7 +93,7 @@
 	name="Sidebar, 1920 by 1000"
 	args={{ width: 1920, height: 1000 } as Window}
 	template={app}
-	play={({ canvasElement }) => expectShell(canvasElement, 'sidebar', 936)}
+	play={({ canvasElement }) => expectShell(canvasElement, 'sidebar', 952)}
 />
 
 <!-- The sidebar would make the board smaller once the player widens the panel. -->
@@ -234,3 +236,34 @@
 		await expect(settings.querySelector('[data-slot="app-shell-dot"]')).toBeVisible();
 	}}
 />
+
+<Story
+	name="Right click"
+	play={async ({ canvasElement }) => {
+		const undo = limitContextMenu();
+		const view = within(canvasElement);
+		/** Whether the browser may show its menu in the middle of this element. */
+		const shows = (element: Element) => {
+			const box = element.getBoundingClientRect();
+			const [clientX, clientY] = [box.x + box.width / 2, box.y + box.height / 2];
+			return fireEvent.contextMenu(element, { clientX, clientY });
+		};
+		try {
+			const text = view.getByText('1. e4 e5');
+			await expect(shows(view.getByRole('textbox'))).toBe(true);
+			await expect(shows(text)).toBe(false);
+			getSelection()!.selectAllChildren(text);
+			await expect(shows(text)).toBe(true);
+			await expect(shows(view.getByText('Not selected'))).toBe(false);
+		} finally {
+			getSelection()!.removeAllRanges();
+			undo();
+		}
+	}}
+>
+	<div class="grid justify-items-start gap-4 p-4">
+		<p>1. e4 e5</p>
+		<p>Not selected</p>
+		<Input aria-label="Name" />
+	</div>
+</Story>

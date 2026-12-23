@@ -11,12 +11,13 @@ import {
 import { messageOf } from '#lib/errors.ts';
 import { gameList } from '#lib/library/games.svelte.ts';
 import { myNames } from '#lib/library/names.svelte.ts';
-import type { Account, SyncReport } from './format.ts';
+import type { Account, SyncReport, Token } from './format.ts';
 
 /** The window that is open. The details are those of the moment it was opened, whatever the account does next. */
 export type AccountWindow =
 	| { kind: 'add' }
 	| { kind: 'edit'; account: Account }
+	| { kind: 'token' }
 	| { kind: 'details'; account: Account; report: SyncReport };
 
 /** Whether a sync has ended since then. `before` is `undefined` for an account that is new since then. */
@@ -33,6 +34,8 @@ class Accounts {
 	all = $state.raw<Account[] | null>(null);
 	/** How many hours lie between two syncs, or `null` when they run only on request. */
 	syncEveryHours = $state<number | null>(null);
+	/** The personal token for Lichess: whether there is one, and whether it works. */
+	token = $state.raw<Token>({ kind: 'none' });
 	/** Why the accounts could not be read or changed. */
 	error = $state<string | null>(null);
 	window = $state.raw<AccountWindow | null>(null);
@@ -72,7 +75,21 @@ class Accounts {
 		}
 	};
 
-	/** Gives up on adding or changing an account whose name is still being looked up. */
+	/** Keeps a personal token for Lichess, and returns why that failed, if it did. */
+	setToken = async (token: string): Promise<string | null> => {
+		try {
+			await commands.setLichessToken(token);
+			return null;
+		} catch (e) {
+			return messageOf(e);
+		}
+	};
+
+	retryToken = () => this.#run(() => commands.retryLichessToken());
+
+	removeToken = () => this.#run(() => commands.removeLichessToken());
+
+	/** Gives up on a name or a token that is still being looked up. */
 	cancelLookup = () => this.#run(() => commands.cancelLookup());
 
 	/** Opens the details of an account's last sync. */
@@ -107,10 +124,11 @@ class Accounts {
 		this.#tellEnded();
 	}
 
-	#show({ accounts, syncEveryHours }: Snapshot): void {
+	#show({ accounts, syncEveryHours, lichessToken }: Snapshot): void {
 		const before = new Map(this.all?.map((account) => [account.id, account]));
 		this.all = accounts;
 		this.syncEveryHours = syncEveryHours;
+		this.token = lichessToken;
 		// New games show up when a sync ends, and the first ones of an empty library at once.
 		const added = accounts.some(
 			(account) => imported(account) > 0 && (gameList.empty || hasEnded(before.get(account.id), account))

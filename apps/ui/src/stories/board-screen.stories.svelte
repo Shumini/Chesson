@@ -46,7 +46,7 @@
 		await waitFor(() => expect(canvasElement.querySelectorAll('cg-board piece')).toHaveLength(32));
 		await waitFor(() => {
 			const { board, surface } = measure(canvasElement);
-			return expect(board - surface).toBe(8);
+			return expect(surface).toBe(board);
 		});
 		const layout = measure(canvasElement);
 		await expect(layout).toMatchObject(expected);
@@ -95,7 +95,7 @@
 	template={screen}
 	play={async ({ canvasElement }) => {
 		// The height limits the board; the panel keeps its 320 px minimum.
-		await expectLayout(canvasElement, { board: 568, surface: 560, panel: 320, beside: true, top: 36 });
+		await expectLayout(canvasElement, { board: 568, surface: 568, panel: 320, beside: true, top: 36 });
 	}}
 />
 
@@ -116,7 +116,7 @@
 	args={{ width: 1470, height: 920 }}
 	template={screen}
 	play={async ({ canvasElement }) => {
-		await expectLayout(canvasElement, { board: 872, surface: 864, beside: true });
+		await expectLayout(canvasElement, { board: 872, surface: 872, beside: true });
 	}}
 />
 
@@ -126,8 +126,7 @@
 	args={{ width: 2560, height: 1360 }}
 	template={screen}
 	play={async ({ canvasElement }) => {
-		// 32 px margins from 1600 px wide.
-		await expectLayout(canvasElement, { board: 1296, panel: 560, beside: true, top: 32 });
+		await expectLayout(canvasElement, { board: 1312, panel: 560, beside: true, top: 24 });
 	}}
 />
 
