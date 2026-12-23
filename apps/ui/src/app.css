@@ -562,6 +562,7 @@
 	--color-eval-white: var(--eval-white);
 	--color-eval-black: var(--eval-black);
 	--color-board-light: var(--board-light);
+	--color-board-coord-halo: var(--board-coord-halo);
 	--color-board-dark: var(--board-dark);
 	--color-board-highlight: var(--board-highlight);
 	--color-board-selected: var(--board-selected);
