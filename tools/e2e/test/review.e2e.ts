@@ -1,7 +1,7 @@
 // The review of a game in the real app: from the pasted text to what Stockfish and the scoring make of it.
 import assert from 'node:assert/strict';
 import { appTest, message, type App } from '../src/app.ts';
-import { Key, until } from '../src/webdriver.ts';
+import { until } from '../src/webdriver.ts';
 
 const PGN =
 	'[White "Ann"] [Black "Ben"] [Result "0-1"] 1. e4 e5 2. Nf3 Nc6 3. g4 d5 4. g5 dxe4 5. Ng1 Bc5 0-1';
@@ -16,14 +16,26 @@ async function accuracies(app: App): Promise<number[]> {
 	});
 }
 
+/** Presses the card of the game in the list, in its middle, where its score is. */
+async function openGame(app: App): Promise<void> {
+	const card = await app.get('button', message('games_open', { game: GAME }));
+	await until(
+		'the import to close',
+		async () => (await app.session.find('//*[@role="dialog"]')).length === 0
+	);
+	await app.session.point(card);
+	await app.session.mouseDown();
+	await app.session.mouseUp();
+}
+
 // Verifies: FR-REV-01, FR-REV-04, FR-REV-06
 appTest('a pasted game is reviewed, and the review is there again after a restart', async (app) => {
-	await app.session.chord(Key.control, 'o');
+	await (await app.get('button', message('action_import_games'))).click();
 	await (await app.get('textbox', message('import_or_paste'))).type(PGN);
 	await (await app.get('button', message('import_use_text'))).click();
 	await (await app.get('button', 'Import 1 game')).click();
 	await (await app.get('button', message('import_see_games'))).click();
-	await (await app.get('button', message('games_open', { game: GAME }))).click();
+	await openGame(app);
 
 	const [white, black] = await accuracies(app);
 	assert.ok(white! < black!, `White gave up a pawn: ${white}, ${black}`);
@@ -31,6 +43,6 @@ appTest('a pasted game is reviewed, and the review is there again after a restar
 
 	await app.restart();
 	await (await app.get('link', message('screen_review'))).click();
-	await (await app.get('button', message('games_open', { game: GAME }))).click();
+	await openGame(app);
 	assert.deepEqual(await accuracies(app), [white, black]);
 });
