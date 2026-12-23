@@ -52,7 +52,8 @@ window uses" means every `commands.<name>` call in `apps/ui/src`, leaving out te
 Removing the app manifest makes four of these tests fail. An extra grant or a dropped grant fails the second.
 
 The same checks were also run once by hand in the real debug app, through the dev bridge, when the UI called only
-`legal_moves` and `play_move`. Those two answered. `app_info`, `preview_pgn`, `plugin:event|listen` and an unknown command were refused.
+`legal_moves` and `play_move`. Those two answered. `app_info`, `preview_pgn`, `plugin:event|listen` and an unknown
+command were refused.
 
 ## Edge cases
 

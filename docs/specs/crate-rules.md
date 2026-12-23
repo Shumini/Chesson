@@ -19,8 +19,8 @@ The other half of NFR-MNT-01, "Tauri commands and UI hold no business logic", st
 ## Rules
 
 The table `[workspace.metadata.crate-rules.crates]` in the root `Cargo.toml` says for each crate which Chesson crates it
-may use and whether it is pure. The check reads that table, so it is always the current list. Two crates are pure:
-`chesson-core`, which uses no other Chesson crate, and `chesson-analysis`, which may use only `chesson-core`.
+may use and whether it is pure. The check reads that table, so it is always the current list. The chess rules, the
+scoring model and the training maths are pure: they get everything they need from the caller.
 
 - **May use** covers normal, build and dev dependencies.
 - **Shell only.** No other crate may compile Tauri, wry, tao or specta: not as a normal, build or dev
@@ -30,7 +30,7 @@ may use and whether it is pure. The check reads that table, so it is always the 
   `use std::{...}` group. Comments and string literals do not count. Tests that need files go in the crate's
   `tests/` folder.
 - **No console.** A pure crate does not touch the console either. The check bans `std::io::stdin`, `stdout` and
-  `stderr`, written out, in a `use` group or as `io::stdout` after `use std::io`. Both pure crates deny Clippy's
+  `stderr`, written out, in a `use` group or as `io::stdout` after `use std::io`. Every pure crate denies Clippy's
   `print_stdout`, `print_stderr` and `dbg_macro` lints, which catch `print!`, `println!`, `eprint!`, `eprintln!`
   and `dbg!`.
 - **The `std::io` traits stay allowed.** `Read`, `BufRead`, `Write` and `io::Result` do no I/O by themselves: they

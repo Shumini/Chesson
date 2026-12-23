@@ -17,6 +17,9 @@ devices. Open source under the GPL-3.0.
 | `crates/analysis` | Scoring model: win probability, move accuracy, labels, game accuracy. |
 | `crates/store` | SQLite storage with forward-only migrations; keeps each game once. |
 | `crates/import` | Imports PGN files, folders and pasted text into the store. |
+| `crates/online` | Fetches games from Chess.com and Lichess and stores them. |
+| `crates/net` | The only way to the network: allowed sites, waiting times, offline mode. |
+| `crates/jobs` | Runs long work, such as imports, in the background: queue, pause, retry, restart. |
 | `crates/training` | Training logic, starting with the Glicko-2 puzzle rating. Pure, no I/O. |
 | `crates/puzzle-pack` | Builds the puzzle packs from the Lichess puzzle database. Not part of the app. |
 | `apps/desktop` | Tauri 2 shell. Thin commands that call the crates; exports typed TS bindings. |
