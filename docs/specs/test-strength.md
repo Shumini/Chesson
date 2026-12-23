@@ -4,8 +4,8 @@ requirements: [NFR-MNT-02, FR-APP-16, FR-ANA-01, FR-ANA-02, FR-ANA-09, FR-ACC-01
 
 # Test strength
 
-Three CI jobs ask whether the tests would notice a mistake: line coverage and mutation tests for the rules of chess and
-the scoring, and end-to-end tests of the desktop app. This closes
+Three CI jobs ask whether the tests would notice a mistake: line coverage and mutation tests for the rules of chess, the
+scoring and the training, and end-to-end tests of the desktop app. This closes
 [#24](https://github.com/Shumini/Chesson/issues/24) and [#14](https://github.com/Shumini/Chesson/issues/14).
 ADR 0022 records the choice of tools.
 
@@ -13,7 +13,7 @@ ADR 0022 records the choice of tools.
 
 | ID | Acceptance criteria this slice meets | Test that proves it |
 | --- | --- | --- |
-| NFR-MNT-02 | Line coverage 90% or more in `chess-core` and `analysis` | The `Line coverage of chess-core and analysis` CI job |
+| NFR-MNT-02 | Line coverage 90% or more in `chess-core`, `analysis` and `training` | The `Line coverage of chess-core, analysis and training` CI job |
 | NFR-MNT-02 | No surviving mutants in changed code | The `No surviving mutants in changed code` CI job |
 | FR-APP-16 | Drag and drop, click-click and keyboard moves, promotion and flipping, in the real app | `tools/e2e/test/board.e2e.ts` |
 | FR-ANA-09, FR-ACC-01 | A typed move is played, or refused with the reason, in the real app | `tools/e2e/test/board.e2e.ts` |
@@ -21,7 +21,7 @@ ADR 0022 records the choice of tools.
 | FR-ANA-02 | A piece dragged in the position editor moves no other piece, in the real app | `tools/e2e/test/board.e2e.ts` |
 | FR-ACC-02, NFR-A11Y-02 | A move is played with the keyboard alone, in the real app | `tools/e2e/test/board.e2e.ts` |
 
-The component tests check the other criteria of the board. `training` joins the first two rows once the crate exists.
+The component tests check the other criteria of the board.
 
 ## Coverage
 
@@ -31,8 +31,8 @@ inside the source files too, which adds a few points at most.
 ## Mutation tests
 
 `cargo mutants` makes small mistakes in the code, one at a time, and runs the tests of the crate. A mutant survives when
-every test still passes. On a pull request it changes only the lines that the pull request changes in `chess-core` and
-`analysis`. When there are none, the job ends before it installs anything.
+every test still passes. On a pull request it changes only the lines that the pull request changes in `chess-core`,
+`analysis` and `training`. When there are none, the job ends before it installs anything.
 
 - A mutant that never ends counts as noticed.
 - A survivor needs a better test. If the mutant does the same as the code, it goes in `exclude_re` in

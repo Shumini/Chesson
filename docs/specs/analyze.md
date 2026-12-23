@@ -52,6 +52,11 @@ tries moves and side lines, and keeps the result as a game. This is the Phase 1 
 4. The analysis can be copied as PGN, or kept as a game in the library. Any game in the list opens here again.
 5. Settings say how many threads and how much memory the engine may use, or leave both to Chesson.
 
+**Arrows.** Each first move of the lines has an arrow. The best one is 0.13 of a square wide and strong, the others are
+0.085 wide and pale, and threats are red. An arrow starts beside its piece, its head is one piece with the line, and all
+its corners are round. The arrow of a knight turns a corner, as the knight does. The arrows that the player draws look
+the same, in the colours that chessground gives them. `BoardArrows.svelte` draws them all (ADR 0004).
+
 When the game is over on the board, the bar shows its result. What replaces or deletes moves can be undone for 10 s
 (FR-APP-14).
 

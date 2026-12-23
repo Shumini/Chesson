@@ -1,7 +1,7 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/sveltekit';
 	import type { ComponentProps } from 'svelte';
-	import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
+	import { expect, fireEvent, fn, userEvent, waitFor, within } from 'storybook/test';
 	import Chessboard from '#lib/board/Chessboard.svelte';
 	import { BOARD_THEMES, PIECE_PALETTES, PIECE_SETS } from '#lib/board/theme.ts';
 	import {
@@ -371,6 +371,7 @@
 	}}
 />
 
+<!-- Verifies: FR-APP-16. A knight's arrow turns a corner, as the knight does. -->
 <Story
 	name="With arrows"
 	args={{
@@ -378,15 +379,64 @@
 		dests: OPEN_GAME.dests,
 		lastMove: OPEN_GAME.lastMove,
 		shapes: [
-			{ orig: 'b8', dest: 'c6', brush: 'green' },
-			{ orig: 'g8', dest: 'f6', brush: 'blue' },
+			{ orig: 'b8', dest: 'c6', brush: 'best' },
+			{ orig: 'g8', dest: 'f6', brush: 'other' },
+			{ orig: 'd7', dest: 'd5', brush: 'other' },
+			{ orig: 'd1', dest: 'h5', brush: 'threat' },
 			{ orig: 'e4', brush: 'red' }
 		]
 	}}
 	{template}
 	play={async ({ canvasElement }) => {
-		// Two arrows and a circle, drawn by chessground's SVG layer.
-		await waitFor(() => expect(canvasElement.querySelectorAll('svg line')).toHaveLength(2));
-		await expect(canvasElement.querySelectorAll('svg circle')).toHaveLength(1);
+		const turns = (move: string) =>
+			canvasElement.querySelector(`[data-move="${move}"] path`)!.getAttribute('d')!.includes('Q');
+		await expect(canvasElement.querySelectorAll('[data-slot="board-arrow"]')).toHaveLength(4);
+		await expect(canvasElement.querySelectorAll('[data-slot="board-circle"]')).toHaveLength(1);
+		await expect(['b8c6', 'g8f6', 'd7d5', 'd1h5'].map(turns)).toEqual([true, true, false, false]);
+	}}
+/>
+
+<!-- Verifies: FR-APP-16 -->
+<Story
+	name="Drawn by the player"
+	tags={['pointer']}
+	args={{ fen: OPEN_GAME.fen, dests: OPEN_GAME.dests, lastMove: OPEN_GAME.lastMove }}
+	{template}
+	play={async ({ canvasElement }) => {
+		const board = canvasElement.querySelector('cg-board')!;
+		const arrows = () =>
+			Array.from(canvasElement.querySelectorAll('[data-slot="board-arrow"]'), (arrow) => [
+				arrow.getAttribute('data-move'),
+				Number(arrow.getAttribute('opacity'))
+			]);
+		const at = (square: string) => {
+			const box = canvasElement.querySelector(`[data-square="${square}"]`)!.getBoundingClientRect();
+			return { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2, button: 2, buttons: 2 };
+		};
+		const drag = async (from: string, to: string, shown: [string, number][]) => {
+			await fireEvent.mouseDown(board, at(from));
+			await fireEvent.mouseMove(document, at(to));
+			await waitFor(() => expect(arrows()).toEqual(shown));
+			await fireEvent.mouseUp(document, at(to));
+		};
+
+		// The arrow is there while the button is still down.
+		await drag('b8', 'c6', [['b8c6', 0.8]]);
+		await waitFor(() => expect(arrows()).toEqual([['b8c6', 0.8]]));
+		await drag('d7', 'd5', [
+			['b8c6', 0.8],
+			['d7d5', 0.8]
+		]);
+		// The same one again takes it away, and fades before it goes.
+		await drag('b8', 'c6', [
+			['b8c6', 0.4],
+			['d7d5', 0.8]
+		]);
+		await waitFor(() => expect(arrows()).toEqual([['d7d5', 0.8]]));
+		// A move takes them all away.
+		within(canvasElement).getByRole('gridcell', { name: /^d7\b/ }).focus();
+		await userEvent.keyboard('{Enter}{ArrowDown}{Enter}');
+		await waitFor(() => expect(arrows()).toEqual([]));
+		await drag('g8', 'f6', [['g8f6', 0.8]]);
 	}}
 />

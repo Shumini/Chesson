@@ -32,6 +32,10 @@ and announces moves to screen readers.
     the focus stays inside, and Escape or a press anywhere else cancels. It is not a native `<dialog>`, because the
     browser's top layer cannot be placed against a square of the board;
   - a labelled text field takes moves in SAN or UCI.
+- Arrows and circles are our own SVG (`BoardArrows.svelte`, `arrow-shape.ts`, amended 2026-12-23). Chessground still
+  follows the mouse and keeps the list of what the player has drawn, with its layer switched off
+  (`drawable.visible: false`). Its own arrows are straight for a knight, and end in a sharp SVG marker that can't be
+  shaped, and that shows through where it overlaps a see-through line.
 - Theme through the board tokens of the design system (ADR 0003): `--board-light`, `--board-dark`,
   `--board-highlight`, `--board-hint`, `--board-check`, `--board-focus` and `--board-focus-ring`,
   defined in all four themes in `apps/ui/src/app.css`. The promotion chooser has the colour of a light square.

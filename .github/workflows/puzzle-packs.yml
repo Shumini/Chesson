@@ -1,0 +1,67 @@
+# Builds the puzzle packs from the Lichess puzzle database: docs/specs/rated-puzzles.md.
+# It publishes nothing. A maintainer looks at the report and decides what to do with the files.
+name: Puzzle packs
+
+on:
+  # Actions tab, Run workflow.
+  workflow_dispatch:
+    inputs:
+      size:
+        description: Which pack to build
+        type: choice
+        options: [starter, full]
+        default: starter
+  # A change to the builder builds the starter pack from the real database.
+  pull_request:
+    paths:
+      - .github/workflows/puzzle-packs.yml
+      - crates/puzzle-pack/**
+
+concurrency:
+  # The size, so that both packs can be built at the same time.
+  group: puzzle-packs-${{ github.ref }}-${{ inputs.size || 'starter' }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  build:
+    name: Build the ${{ inputs.size || 'starter' }} pack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      SIZE: ${{ inputs.size || 'starter' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: '1.100.0'
+      # Without a cache: the packs are meant for players, so nothing another run stored should reach them.
+      - run: cargo build -p chesson-puzzle-pack --release --locked
+      - name: Download the database, about 300 MB
+        run: |
+          curl --fail --silent --show-error --location --retry 3 --remote-time \
+            --output lichess_db_puzzle.csv.zst https://database.lichess.org/lichess_db_puzzle.csv.zst
+      # The version is the date on which Lichess made the file.
+      - name: Build the pack
+        run: |
+          version="$(date --utc --reference=lichess_db_puzzle.csv.zst +%F)"
+          target/release/build-puzzle-pack lichess_db_puzzle.csv.zst "$version" "$SIZE" packs
+          # In the log too, which GitHub keeps longer than the files.
+          cat packs/*.json packs/*.md
+          cat packs/*.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: puzzle-pack-${{ env.SIZE }}
+          path: packs/
+          if-no-files-found: error
+          retention-days: 30
+          # The pack is compressed already.
+          compression-level: 0
