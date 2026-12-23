@@ -111,6 +111,17 @@ pub enum Inserted {
     LeftOut,
 }
 
+/// How many bytes the database at `path` takes up, with the changes that SQLite keeps in a file beside it for a while.
+///
+/// # Errors
+/// Fails if the database can't be found or read.
+pub fn size_on_disk(path: &Path) -> std::io::Result<u64> {
+    let mut waiting = path.as_os_str().to_owned();
+    waiting.push("-wal");
+    let waiting = std::fs::metadata(waiting).map_or(0, |file| file.len());
+    Ok(std::fs::metadata(path)?.len() + waiting)
+}
+
 /// Handle to one profile database.
 #[derive(Debug)]
 pub struct Store {

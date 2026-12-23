@@ -9,6 +9,8 @@
 /// commands registered in `specta_builder()` and the main window's grants are the same set.
 pub(crate) const COMMAND_NAMES: &[&str] = &[
     "app_info",
+    "open_web_page",
+    "licences",
     "legal_moves",
     "preview_pgn",
     "watch_import",
@@ -21,9 +23,12 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "delete_game",
     "restore_game",
     "exclude_game",
-    "my_names",
+    "profile",
+    "set_profile_name",
     "which_are_mine",
     "mark_my_name",
+    "data_file",
+    "open_data_folder",
     "watch_analysis",
     "start_analysis",
     "stop_analysis",
@@ -34,6 +39,7 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "suggest_moves",
     "read_position",
     "check_position",
+    "engine_name",
     "engine_settings",
     "set_engine_settings",
     "watch_accounts",
@@ -52,4 +58,5 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "set_offline",
     "set_notifications",
     "take_over_text_scale",
+    "set_window_theme",
 ];

@@ -11,12 +11,11 @@
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import FlipVerticalIcon from '@lucide/svelte/icons/flip-vertical-2';
 	import Undo2Icon from '@lucide/svelte/icons/undo-2';
-	import { onMount, tick, untrack } from 'svelte';
+	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import { toast } from 'svelte-sonner';
-	import { catalogue, type ActionId } from '#lib/actions/catalogue.ts';
 	import Keys from '#lib/actions/Keys.svelte';
-	import { ariaShortcut, keyLabels } from '#lib/actions/keys.ts';
 	import { offerActions } from '#lib/actions/registry.svelte.ts';
+	import { shortcuts } from '#lib/actions/shortcuts.svelte.ts';
 	import { commands, type MoveDto_Serialize as Move } from '#lib/bindings.ts';
 	import Chessboard from '#lib/board/Chessboard.svelte';
 	import MoveInput from '#lib/board/MoveInput.svelte';
@@ -30,6 +29,7 @@
 	import BoardScreen from '#lib/layout/BoardScreen.svelte';
 	import { remembered } from '#lib/layout/remembered.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { sounds } from '#lib/sounds/sounds.svelte.ts';
 	import { changeAnalysis } from './actions.ts';
 	import type { Analyze, Change, Step } from './analyze.svelte.ts';
 	import { arrowsOf } from './arrows.ts';
@@ -42,7 +42,13 @@
 	import SetupPanel from './SetupPanel.svelte';
 	import { Setup } from './setup.svelte.ts';
 
-	let { analyze }: { analyze: Analyze } = $props();
+	interface Props {
+		analyze: Analyze;
+		/** Ways to a game, shown while there is nothing on the board. */
+		start?: Snippet;
+	}
+
+	let { analyze, start }: Props = $props();
 
 	const current = $derived(analyze.current);
 	const view = $derived(remembered.engine);
@@ -112,6 +118,15 @@
 		analyze.commentOn = null;
 	});
 
+	/** Where the player was before. */
+	let before = untrack(() => current.id);
+	$effect(() => {
+		const { id, parent, san, isCheck } = current;
+		// A move that was played, or one step forward. Jumps and steps back are silent.
+		if (parent !== null && parent === before) untrack(() => sounds.playMove({ san, isCheck }));
+		before = id;
+	});
+
 	/** The position that a screen reader was told about last. */
 	let told = untrack(() => current.fen);
 	let telling: ReturnType<typeof setTimeout> | undefined;
@@ -132,6 +147,14 @@
 		telling = setTimeout(() => say(text), 200);
 	});
 	$effect(() => () => clearTimeout(telling));
+
+	let heading = $state<HTMLElement>();
+	let beginning = $state<HTMLElement>();
+	$effect.pre(() => {
+		// The button of the game that was opened goes. The names of the players take the focus, and are read out.
+		if (!analyze.isBlank && beginning?.contains(document.activeElement))
+			void tick().then(() => heading?.focus());
+	});
 
 	const change = (change: Change) => changeAnalysis(analyze, change);
 
@@ -237,8 +260,6 @@
 		['next', 'next-move', m.analysis_next(), ChevronRightIcon],
 		['last', 'last-move', m.analysis_last(), ChevronLastIcon]
 	] as const;
-
-	const shortcutOf = (id: ActionId) => ariaShortcut(catalogue[id].shortcut!);
 </script>
 
 <svelte:window onpaste={onPaste} />
@@ -273,7 +294,14 @@
 {#snippet panel()}
 	<Card.Root size="sm" class="min-h-min flex-1">
 		<Card.Header>
-			<h1 dir="auto" class="text-xl font-semibold wrap-break-word">{title}</h1>
+			<h1
+				bind:this={heading}
+				tabindex="-1"
+				dir="auto"
+				class="text-xl font-semibold wrap-break-word outline-none"
+			>
+				{title}
+			</h1>
 			<!-- One live region: the move in words, for screen readers only, and what everyone sees. -->
 			<p role="status" aria-live="polite">
 				<span class="sr-only">{announcement}</span>
@@ -301,12 +329,13 @@
 
 		<Card.Content class="min-h-min flex-1">
 			{#if analyze.study.moves.length === 1 && !current.comment}
+				{#if analyze.isBlank && start}
+					<div bind:this={beginning}>{@render start()}</div>
+				{/if}
 				<p class="text-muted-foreground">
 					{#each m.analysis_how_to_start.parts() as part, i (i)}
 						{#if part.type === 'text'}{part.value}{:else if part.type === 'markup-standalone'}<Keys
-								keys={keyLabels(
-									catalogue[part.name === 'commands' ? 'show-commands' : 'show-shortcuts'].shortcut!
-								)}
+								keys={shortcuts.keys(part.name === 'commands' ? 'show-commands' : 'show-shortcuts') ?? []}
 							/>{/if}
 					{/each}
 				</p>
@@ -354,7 +383,7 @@
 						class="flex-1 px-0"
 						aria-label={label}
 						title={label}
-						aria-keyshortcuts={shortcutOf(action)}
+						aria-keyshortcuts={shortcuts.aria(action)}
 						disabled={analyze.target(step) === null}
 						onclick={() => analyze.go(step)}
 					>
@@ -367,7 +396,7 @@
 				<Button
 					variant="outline"
 					disabled={analyze.isBlank || analyze.study.isSaved}
-					aria-keyshortcuts={shortcutOf('save-analysis')}
+					aria-keyshortcuts={shortcuts.aria('save-analysis')}
 					onclick={() => void save()}
 				>
 					{analyze.study.isSaved ? m.analysis_saved() : m.analysis_save()}
@@ -378,7 +407,7 @@
 						size="icon"
 						aria-label={m.common_undo()}
 						title={m.common_undo()}
-						aria-keyshortcuts={shortcutOf('undo-move')}
+						aria-keyshortcuts={shortcuts.aria('undo-move')}
 						disabled={!analyze.study.canUndo}
 						onclick={() => void undo()}
 					>

@@ -10,6 +10,50 @@ Section 3.6 of the requirements sets the rules:
 - **IDs.** An ID is never reused or renumbered. A dropped requirement keeps its row, its statement starts with
   "Withdrawn:" and says why, and the entry here names it.
 
+## 1.5 (2026-12-23)
+
+The project owner approved one "Your profile" section in Settings on 23 December 2026, after a tester took the "Your
+names" box for a Chess.com or Lichess name ([#96](https://github.com/Shumini/Chesson/issues/96)). Pull request:
+[#112](https://github.com/Shumini/Chesson/pull/112).
+
+- New Must requirement for phase 1, which now has 163 requirements: FR-APP-18, one section with the player's name,
+  their accounts and the names they play under at clubs and tournaments.
+- UF-02 and the glossary's "Profile" follow.
+- Must change: FR-APP-09 gains an index of the sections in Settings, from which each opens with one click, tap or key
+  press. The project owner [asked for it](https://github.com/Shumini/Chesson/issues/96#issuecomment-7988500917) on the
+  same day, because the right section was hard to find on one long page.
+- Must change: the acceptance criterion of FR-APP-15 no longer names cargo-about. The list of licences comes from our own
+  tool, with full texts, and covers every row of `THIRD_PARTY.md`. The project owner chose this on the same day (decision
+  card in the project thread: "Yes, our own tool"). Why: [ADR 0025](../adr/0025-licence-list.md).
+- Unchanged: several profiles stay a decision for phase 3 (Q-13), and there is no online Chesson account.
+
+## 1.4 (2026-12-23)
+
+The project owner decided two points that the review of the project had left open, on 22 December 2026 (decision cards
+in the project thread: "Keep all eight words" and "Small, on the pawn's column"), and a third one on 23 December 2026
+([in #94](https://github.com/Shumini/Chesson/issues/94#issuecomment-7988431435)). Pull request:
+[#112](https://github.com/Shumini/Chesson/pull/112).
+
+- Must changes:
+  - C-8 and NFR-LEG-03: ordinary chess words for a move are allowed, so the eight labels keep their names. The ban on
+    the brands, texts, artwork and sounds of other sites stays.
+  - FR-UI-02: the promotion chooser may lie on the board, on the promotion file, over at most four squares. Nothing
+    else may.
+  - FR-TAC-09: where the Lichess database has fewer than 200 puzzles of a theme in a rating band, the starter pack has
+    all of them. That is so in 339 of the 1,606 combinations.
+- Corrections after the same review, in which no Must asks for something new:
+  - Recorded decision: NFR-SEC-04 now says what Q-19 decided, an unsigned first Windows beta and signed Windows builds
+    before v1.0. The long-lead task for Windows signing moves to phase 2 with it. Q-19 pointed to D-14 and now points
+    to D-13, code signing.
+  - New acceptance criterion: a quick review (FR-REV-01) searches every position to one fixed node count, stored with
+    the analysis. The glossary's "Quick pass" follows. The number is still to be measured: DI-8,
+    [#91](https://github.com/Shumini/Chesson/issues/91).
+  - TD-7 gains skewers and discovered attacks, which FR-REV-21 is tested on.
+  - Wording: the glossary's "Sub-rating" lists the seven areas of FR-RPT-02. FR-RPT-02 names the report spec, as A-11
+    and DI-3 do. Q-15 points to FR-PLY-04 instead of FR-PLY-03. The banner and the risk about phase 1 no longer
+    repeat numbers that go stale.
+  - `docs/spec/scoring.md` lists the symbol of each label, which FR-UI-03 is inspected against.
+
 ## 1.3 (2026-12-22)
 
 The project owner approved two additions after a check of the app against

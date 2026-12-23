@@ -30,7 +30,6 @@ env:
   RUSTFLAGS: -D warnings
 
 jobs:
-  # Coverage and mutation testing for chess-core and analysis: https://github.com/Shumini/Chesson/issues/24
   rust:
     name: Rust (${{ matrix.os }})
     strategy:
@@ -109,6 +108,66 @@ jobs:
         env:
           CHESSON_PERFT: deep
 
+  # How well the tests hold the rules of chess and the scoring: docs/specs/test-strength.md
+  # Verifies: NFR-MNT-02
+  coverage:
+    name: Line coverage of chess-core, analysis and training
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: '1.100.0'
+          components: llvm-tools-preview
+      - name: Install cargo-llvm-cov
+        run: cargo install cargo-llvm-cov --version 0.9.4 --locked
+      # Each crate by itself, because a total can hide one that falls.
+      - name: At least 90% of the lines of each crate
+        run: |
+          for crate in chesson-core chesson-analysis chesson-training; do
+            cargo llvm-cov -p "$crate" --locked --summary-only --fail-under-lines 90
+          done
+
+  # Verifies: NFR-MNT-02
+  mutants:
+    name: No surviving mutants in changed code
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The merge of the pull request and main before it, which together tell what the pull request changes.
+          fetch-depth: 2
+      - name: What changes in the crates that .cargo/mutants.toml names
+        id: changes
+        run: |
+          git diff HEAD^1 HEAD -- crates/chess-core/src crates/analysis/src crates/training/src > mutants.diff
+          if [ -s mutants.diff ]; then
+            echo 'any=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'Nothing changes there, so there is nothing to test.'
+          fi
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        if: steps.changes.outputs.any
+        with:
+          toolchain: '1.100.0'
+      - name: Install cargo-mutants
+        if: steps.changes.outputs.any
+        run: cargo install cargo-mutants --version 27.1.0 --locked
+      - name: Every mutant of the changed lines makes a test fail
+        if: steps.changes.outputs.any
+        run: |
+          status=0
+          cargo mutants --in-diff mutants.diff --jobs 2 -- --locked || status=$?
+          # 3 means that a mutant ran forever, which the tests do notice. It hides that others survived.
+          if [ "$status" = 3 ] && [ ! -s mutants.out/missed.txt ]; then status=0; fi
+          exit "$status"
+
   ui:
     name: UI
     runs-on: ubuntu-24.04
@@ -134,6 +193,46 @@ jobs:
       - name: Storybook tests (interactions and axe, every story in every theme)
         run: pnpm --filter @chesson/ui test:storybook
       - run: pnpm --filter @chesson/ui build-storybook
+
+  # The app as a player uses it, from the page to Rust and back: docs/specs/test-strength.md, ADR 0022
+  e2e:
+    name: End-to-end tests of the desktop app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Linux system libraries for Tauri, WebKit's driver and a screen without a monitor
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev \
+            webkit2gtk-driver xvfb
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: '1.100.0'
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Reads the cache of the `rust` job, which builds the same crates, and saves none of its own: see there.
+          shared-key: rust
+          save-if: false
+      - name: Install tauri-driver
+        run: cargo install tauri-driver --version 2.2.0 --locked
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build the app and play in it
+        run: xvfb-run --auto-servernum --server-args='-screen 0 1440x1000x24' pnpm e2e
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: e2e-failures
+          path: tools/e2e/failures/
+          if-no-files-found: ignore
+          retention-days: 7
 
   # Supply-chain policy: docs/specs/supply-chain.md
   supply-chain:
@@ -313,7 +412,7 @@ jobs:
             cp -- "${found[@]}" dist/
           done
           ls -l dist
-      # FR-ANA-01, NFR-LEG-01: Stockfish is inside, runs, and has its licence with it.
+      # FR-ANA-01, FR-APP-15, NFR-LEG-01: Stockfish is inside, runs, and has its licence with it, as everything else has.
       - name: Run the Stockfish of an installer
         shell: bash
         run: |
@@ -328,6 +427,7 @@ jobs:
           esac
           engine=$(find unpacked -type f \( -name chesson-stockfish -o -name chesson-stockfish.exe \))
           find unpacked -path '*licences/stockfish/Copying.txt' | grep .
+          find unpacked -path '*licences/third-party.json' -size +300k | grep .
           echo quit | "$engine" uci | grep 'id name Stockfish'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

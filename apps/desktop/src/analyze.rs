@@ -7,6 +7,7 @@
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, MutexGuard},
+    time::Duration,
 };
 
 use chesson_analysis::Eval;
@@ -15,7 +16,8 @@ use chesson_core::{
     position_problems,
 };
 use chesson_engine::{
-    Failure, Live, Machine, News, Order, Program, Question, Score, Settings, State as EngineState,
+    Engine, Failure, Live, Machine, News, Order, Program, Question, Score, Settings,
+    State as EngineState,
 };
 use chesson_store::{AnalysisKey, Store, StoreError};
 use serde::{Deserialize, Serialize};
@@ -36,6 +38,9 @@ const MAX_LINE_MOVES: usize = 24;
 /// What the player chose for the engine, by their names in the library.
 const THREADS: &str = "engine_threads";
 const HASH_MB: &str = "engine_hash_mb";
+const TIME_LIMIT: &str = "engine_time_limit_seconds";
+/// How long the engine may think about one position, to choose from.
+const TIME_LIMITS_SECONDS: [u32; 5] = [10, 30, 60, 300, 900];
 
 /// The analysis on the board and the engine that thinks about it. They belong to the app, so both are as they were
 /// after a look at another screen.
@@ -56,6 +61,8 @@ struct Desk {
 #[derive(Default)]
 struct EngineDesk {
     live: Option<Live>,
+    /// How long it thinks about a position at most. Read together with the settings that `live` starts with.
+    time_limit: Option<Duration>,
     /// The newest wish of the page. Older ones that arrive late are dropped.
     newest: u32,
 }
@@ -116,11 +123,13 @@ impl Desk {
         lock(&self.work)
     }
 
-    /// Hands `order` to the engine, which is started if need be.
-    fn analyse(&self, order: Order) -> Result<(), AppError> {
+    /// Lets the engine think about `question`. It is started if need be.
+    fn analyse(&self, order: OrderDto, question: Question) -> Result<(), AppError> {
         if lock(&self.engine).live.is_none() {
             // Read before the engine is locked, because the library can take a while.
-            let settings = self.store.with(|store| settings(store, self.machine))?;
+            let (settings, time_limit) = self
+                .store
+                .with(|store| Ok((settings(store, self.machine)?, time_limit(store)?)))?;
             let mut engine = lock(&self.engine);
             if engine.live.is_none() {
                 let page = Arc::clone(&self.page);
@@ -129,13 +138,19 @@ impl Desk {
                 engine.live = Some(live.map_err(|e| {
                     AppError::Internal(format!("The engine could not be started: {e}"))
                 })?);
+                engine.time_limit = time_limit;
             }
         }
         let mut engine = lock(&self.engine);
         if order.id > engine.newest {
             engine.newest = order.id;
             if let Some(live) = &engine.live {
-                live.analyse(order);
+                live.analyse(Order {
+                    id: order.id,
+                    question,
+                    lines: order.lines.clamp(1, MAX_LINES),
+                    time: engine.time_limit,
+                });
             }
         }
         Ok(())
@@ -282,6 +297,12 @@ impl Desk {
 
 fn settings(store: &Store, machine: Machine) -> Result<Settings, StoreError> {
     Ok(machine.settings(chosen(store, THREADS)?, chosen(store, HASH_MB)?))
+}
+
+/// How long the engine may think about a position. `None` is without an end.
+fn time_limit(store: &Store) -> Result<Option<Duration>, StoreError> {
+    let seconds = chosen(store, TIME_LIMIT)?.filter(|limit| TIME_LIMITS_SECONDS.contains(limit));
+    Ok(seconds.map(|seconds| Duration::from_secs(seconds.into())))
 }
 
 /// `None` if the player left the choice to the app.
@@ -604,6 +625,8 @@ pub(crate) enum EngineStateDto {
     Thinking,
     /// It has nothing more to find out.
     Finished,
+    /// It has thought for as long as the player lets it.
+    TimeUp,
     /// There is nothing to think about: the game is over here.
     GameOver,
     Stopped,
@@ -673,6 +696,7 @@ impl From<News> for AnalysisDto {
                 EngineState::Starting => EngineStateDto::Starting,
                 EngineState::Thinking => EngineStateDto::Thinking,
                 EngineState::Finished => EngineStateDto::Finished,
+                EngineState::TimeUp => EngineStateDto::TimeUp,
                 EngineState::GameOver(_) => EngineStateDto::GameOver,
                 EngineState::Stopped => EngineStateDto::Stopped,
                 EngineState::Failed {
@@ -696,6 +720,16 @@ impl From<News> for AnalysisDto {
     }
 }
 
+/// What the player chooses for the engine. `null` leaves threads and memory to the app, and the time without an end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct EngineChoiceDto {
+    threads: Option<u32>,
+    hash_mb: Option<u32>,
+    /// One of [`EngineSettingsDto::time_limits_seconds`].
+    time_limit_seconds: Option<u32>,
+}
+
 /// What the engine may use, and what there is to choose from.
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -708,6 +742,9 @@ pub(crate) struct EngineSettingsDto {
     automatic_hash_mb: u32,
     max_threads: u32,
     hash_sizes_mb: Vec<u32>,
+    /// How long it may think about one position. `null` is until it is stopped.
+    time_limit_seconds: Option<u32>,
+    time_limits_seconds: Vec<u32>,
 }
 
 /// Sends what the engine finds out to the page from now on.
@@ -730,11 +767,7 @@ pub(crate) async fn start_analysis(
         let Some(question) = desk.question(&order)? else {
             return Ok(false);
         };
-        desk.analyse(Order {
-            id: order.id,
-            question,
-            lines: order.lines.clamp(1, MAX_LINES),
-        })?;
+        desk.analyse(order, question)?;
         Ok(true)
     })
     .await?
@@ -814,6 +847,17 @@ pub(crate) fn check_position(draft: DraftDto) -> Result<DraftCheckDto, AppError>
     })
 }
 
+/// What the engine calls itself, with its version (FR-APP-15).
+#[tauri::command]
+pub(crate) async fn engine_name(analyze: State<'_, Analyze>) -> Result<String, AppError> {
+    let desk = Arc::clone(&analyze.0);
+    let failed = |e| AppError::Internal(format!("The engine could not be started: {e}"));
+    let engine = Engine::start(&desk.program).await.map_err(failed)?;
+    let name = engine.info().name.clone();
+    engine.shutdown().await.map_err(failed)?;
+    Ok(name)
+}
+
 /// What the engine may use.
 #[tauri::command]
 pub(crate) async fn engine_settings(
@@ -821,9 +865,13 @@ pub(crate) async fn engine_settings(
 ) -> Result<EngineSettingsDto, AppError> {
     let desk = Arc::clone(&analyze.0);
     run_blocking(move || {
-        let (threads, hash_mb) = desk
-            .store
-            .with(|store| Ok((chosen(store, THREADS)?, chosen(store, HASH_MB)?)))?;
+        let (threads, hash_mb, time_limit) = desk.store.with(|store| {
+            Ok((
+                chosen(store, THREADS)?,
+                chosen(store, HASH_MB)?,
+                time_limit(store)?,
+            ))
+        })?;
         let automatic = desk.machine.automatic();
         Ok(EngineSettingsDto {
             threads,
@@ -832,28 +880,40 @@ pub(crate) async fn engine_settings(
             automatic_hash_mb: automatic.hash_mb,
             max_threads: desk.machine.cores,
             hash_sizes_mb: desk.machine.hash_sizes(),
+            time_limit_seconds: time_limit.and_then(|time| u32::try_from(time.as_secs()).ok()),
+            time_limits_seconds: TIME_LIMITS_SECONDS.to_vec(),
         })
     })
     .await?
 }
 
-/// Changes what the engine may use, at once (FR-APP-09). `null` leaves the choice to the app.
+/// Changes what the engine may use (FR-APP-09): threads and memory at once, the time from the next position on.
 #[tauri::command]
 pub(crate) async fn set_engine_settings(
     analyze: State<'_, Analyze>,
-    threads: Option<u32>,
-    hash_mb: Option<u32>,
+    choice: EngineChoiceDto,
 ) -> Result<(), AppError> {
+    let limit = choice.time_limit_seconds;
+    if limit.is_some_and(|limit| !TIME_LIMITS_SECONDS.contains(&limit)) {
+        let message = "This time limit can't be chosen.".to_owned();
+        return Err(AppError::InvalidInput(message));
+    }
     let desk = Arc::clone(&analyze.0);
     run_blocking(move || {
-        let settings = desk.store.with(|store| {
-            for (name, value) in [(THREADS, threads), (HASH_MB, hash_mb)] {
+        let (settings, time_limit) = desk.store.with(|store| {
+            for (name, value) in [
+                (THREADS, choice.threads),
+                (HASH_MB, choice.hash_mb),
+                (TIME_LIMIT, limit),
+            ] {
                 let value = value.map(|value| value.to_string());
                 store.set_setting(name, value.as_deref().unwrap_or_default())?;
             }
-            settings(store, desk.machine)
+            Ok((settings(store, desk.machine)?, time_limit(store)?))
         })?;
-        if let Some(live) = &lock(&desk.engine).live {
+        let mut engine = lock(&desk.engine);
+        engine.time_limit = time_limit;
+        if let Some(live) = &engine.live {
             live.set(settings);
         }
         Ok(())
@@ -1058,7 +1118,12 @@ mod tests {
         };
         let folder = tempfile::tempdir().unwrap();
         let app = start(folder.path(), &engine);
-        block_on(set_engine_settings(app.state(), Some(1), Some(16))).unwrap();
+        let choice = EngineChoiceDto {
+            threads: Some(1),
+            hash_mb: Some(16),
+            time_limit_seconds: None,
+        };
+        block_on(set_engine_settings(app.state(), choice)).unwrap();
         let next = follow(&app);
         // Black threatens mate on f2, and White is to move.
         let text = "rnb1k1nr/pppp1ppp/8/2b1p3/2B1P2q/2N5/PPPP1PPP/R1BQK1NR w KQkq - 0 4".to_owned();
@@ -1106,12 +1171,47 @@ mod tests {
         let before = read(&app);
         assert_eq!((before.threads, before.hash_mb), (None, None));
         assert!(before.hash_sizes_mb.contains(&before.automatic_hash_mb));
-        block_on(set_engine_settings(app.state(), Some(1), Some(32))).unwrap();
+        assert_eq!(
+            before.time_limit_seconds, None,
+            "it thinks until told to stop"
+        );
+        let set = |app: &App<MockRuntime>, threads, hash_mb, time_limit_seconds| {
+            let choice = EngineChoiceDto {
+                threads,
+                hash_mb,
+                time_limit_seconds,
+            };
+            block_on(set_engine_settings(app.state(), choice))
+        };
+        set(&app, Some(1), Some(32), Some(30)).unwrap();
         let app = start(folder.path(), "not-used");
         let after = read(&app);
         assert_eq!((after.threads, after.hash_mb), (Some(1), Some(32)));
-        block_on(set_engine_settings(app.state(), None, Some(32))).unwrap();
-        assert_eq!(read(&app).threads, None);
+        assert_eq!(after.time_limit_seconds, Some(30));
+        set(&app, None, Some(32), None).unwrap();
+        let last = read(&app);
+        assert_eq!((last.threads, last.time_limit_seconds), (None, None));
+        assert!(set(&app, None, None, Some(31)).is_err());
+    }
+
+    // Verifies: FR-APP-09
+    #[test]
+    fn a_new_time_limit_holds_from_the_next_position_on() {
+        let folder = tempfile::tempdir().unwrap();
+        let app = start(folder.path(), "not-used");
+        let limit = || lock(&app.state::<Analyze>().0.engine).time_limit;
+        let set = |time_limit_seconds| {
+            let choice = EngineChoiceDto {
+                threads: None,
+                hash_mb: None,
+                time_limit_seconds,
+            };
+            block_on(set_engine_settings(app.state(), choice)).unwrap();
+        };
+        set(Some(60));
+        assert_eq!(limit(), Some(Duration::from_secs(60)));
+        set(None);
+        assert_eq!(limit(), None);
     }
 
     // Verifies: FR-ANA-02

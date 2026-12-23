@@ -8,6 +8,7 @@ import {
 	type RegularDto as Regular
 } from '#lib/bindings.ts';
 import { messageOf } from '#lib/errors.ts';
+import { m } from '#lib/paraglide/messages.js';
 import { gameList } from './games.svelte.ts';
 import { hasProblems } from './report.ts';
 
@@ -23,6 +24,9 @@ class Imports {
 	mine = $state.raw<string[]>([]);
 	/** Why the last request was refused. */
 	error = $state<string | null>(null);
+
+	/** Settles when the last mark is kept. */
+	#marked = Promise.resolve();
 
 	/** Starts listening. `onFinished` is called when an import ends while its window is closed. */
 	watch(onFinished: (state: ImportState & { kind: 'done' }) => void): Promise<void> {
@@ -64,13 +68,22 @@ class Imports {
 	start = () => this.#run(() => commands.startImport());
 	cancel = () => this.#run(() => commands.cancelImport());
 
-	/** Marks a player in the offer as the person using the app, or no longer. */
-	mark = (name: string, mine: boolean) =>
-		this.#run(async () => {
-			await commands.markMyName(name, mine);
-			gameList.reload();
-			if (this.state.kind === 'ready') await this.#findMine(this.state.offer.regulars);
-		});
+	/** Marks a player in the offer as the person using the app, or no longer. One after another, however fast. */
+	mark = (name: string, mine: boolean) => {
+		this.#marked = this.#marked.then(() => this.#run(() => this.#mark(name, mine)));
+		return this.#marked;
+	};
+
+	async #mark(name: string, mine: boolean): Promise<void> {
+		await commands.markMyName(name, mine);
+		gameList.reload();
+		if (this.state.kind !== 'ready') return;
+		await this.#findMine(this.state.offer.regulars);
+		// The name in the profile and those of the accounts stay the player's.
+		if (!mine && this.error === null && this.mine.includes(name)) {
+			this.error = m.profile_name_stays({ name });
+		}
+	}
 
 	async #findMine(regulars: Regular[]): Promise<void> {
 		if (regulars.length === 0) {

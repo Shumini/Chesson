@@ -3,6 +3,7 @@
 import { toast } from 'svelte-sonner';
 import { messageOf } from '#lib/errors.ts';
 import { m } from '#lib/paraglide/messages.js';
+import type { Game } from '#lib/library/games.svelte.ts';
 import type { Analyze, Change, Refusal } from './analyze.svelte.ts';
 import { numbered } from './move-rows.ts';
 import { problemText } from './setup.svelte.ts';
@@ -63,4 +64,26 @@ export async function changeAnalysis(analyze: Analyze, change: Change): Promise<
 			action: { label: m.common_undo(), onClick: () => void changeAnalysis(analyze, { kind: 'undo' }) }
 		});
 	return true;
+}
+
+let opening = false;
+
+/**
+ * Opens a game of the library, seen from the player's side, and then goes to it if it isn't on screen yet. Until it
+ * is there, the second press of a double click does nothing, or an undo would only go back to the same game.
+ */
+export async function openGame(
+	analyze: Analyze,
+	{ id, mySide }: Game,
+	show?: () => Promise<void>
+): Promise<void> {
+	if (opening) return;
+	opening = true;
+	try {
+		if (!(await changeAnalysis(analyze, { kind: 'open', game: id }))) return;
+		analyze.orientation = mySide === 'black' ? 'b' : 'w';
+		await show?.();
+	} finally {
+		opening = false;
+	}
 }

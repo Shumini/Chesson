@@ -2,7 +2,8 @@
   Chessboard. Chessground (the Lichess board) draws the position and handles mouse, touch and drag.
   A transparent ARIA grid on top keeps the board playable by keyboard and screen reader.
   The board never decides legality: `dests` are the legal moves from Rust's `legalMoves`.
-  Its look comes from the board theme, piece set and palette (FR-UI-01, FR-UI-05).
+  Its look comes from the player's settings: board theme, piece set and palette (FR-UI-01, FR-UI-05), coordinates, how
+  fast pieces glide, and whether they are dragged or clicked (FR-APP-09).
 -->
 <script lang="ts">
 	import '@lichess-org/chessground/assets/chessground.base.css';
@@ -19,12 +20,10 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import BoardArrows, { type Drawing } from '#lib/board/BoardArrows.svelte';
 	import BoardGrid from '#lib/board/BoardGrid.svelte';
+	import { boardLook } from '#lib/board/look.svelte.ts';
 	import PromotionPicker from '#lib/board/PromotionPicker.svelte';
 	import {
 		brushOf,
-		DEFAULT_BOARD_THEME,
-		DEFAULT_PALETTE,
-		DEFAULT_PIECE_SET,
 		pieceDuration,
 		trackSquareTones,
 		type BoardTheme,
@@ -32,6 +31,7 @@
 		type PieceSet
 	} from '#lib/board/theme.ts';
 	import {
+		inputOf,
 		promotionChoices,
 		targetsFrom,
 		toCgColor,
@@ -76,11 +76,11 @@
 		 * move the app rejects snaps back.
 		 */
 		onmove?: (orig: Square, dest: Square, promotion?: PromotionRole) => unknown;
-		/** Board theme. The high-contrast appearance always shows the High contrast board. */
+		/** Board theme, instead of the player's. The high-contrast appearance always shows the High contrast board. */
 		board?: BoardTheme;
-		/** Piece set: Chesson's own, or cburnett. */
+		/** Piece set, instead of the player's. */
 		pieceSet?: PieceSet;
-		/** Colours of the Chesson Regular pieces; cburnett has one look. */
+		/** Colours of the Chesson Regular pieces, instead of the player's. cburnett has one look. */
 		palette?: PiecePalette;
 	}
 
@@ -94,10 +94,15 @@
 		viewOnly = false,
 		shapes = [],
 		onmove,
-		board = DEFAULT_BOARD_THEME,
-		pieceSet = DEFAULT_PIECE_SET,
-		palette = DEFAULT_PALETTE
+		board: ownBoard,
+		pieceSet: ownPieceSet,
+		palette: ownPalette
 	}: Props = $props();
+
+	const look = $derived(boardLook.current);
+	const board = $derived(ownBoard ?? look.theme);
+	const pieceSet = $derived(ownPieceSet ?? look.pieceSet);
+	const palette = $derived(ownPalette ?? look.palette);
 
 	const uid = $props.id();
 
@@ -174,10 +179,14 @@
 		return { movable: { color: viewOnly ? undefined : toCgColor(turn), dests: toDests(dests) } };
 	}
 
+	/** Pieces glide for the --duration-piece motion token (FR-UI-07), which the board's `data-speed` picks. */
+	const animationOf = (element: HTMLElement) => ({
+		enabled: !prefersReducedMotion.current,
+		duration: pieceDuration(element)
+	});
+
 	// Chessground is created once on its element and only reconfigured afterwards.
 	const chessground: Attachment<HTMLElement> = (element) => {
-		// Pieces glide for the --duration-piece motion token (FR-UI-07).
-		const duration = pieceDuration(element);
 		const ground = untrack(() =>
 			Chessground(element, {
 				...positionConfig(),
@@ -187,7 +196,8 @@
 				ranksPosition: 'left',
 				disableContextMenu: true,
 				blockTouchScroll: true,
-				animation: { enabled: !prefersReducedMotion.current, duration },
+				animation: animationOf(element),
+				...inputOf(look.moveMethod),
 				highlight: { lastMove: true, check: true },
 				movable: {
 					free: false,
@@ -242,8 +252,14 @@
 		});
 	});
 
+	// Runs after the board has the attribute of the new speed.
 	$effect(() => {
-		api?.set({ animation: { enabled: !prefersReducedMotion.current } });
+		void look.speed;
+		if (api) api.set({ animation: animationOf(api.state.dom.elements.board) });
+	});
+
+	$effect(() => {
+		api?.set(inputOf(look.moveMethod));
 	});
 
 	/** A new position also takes away what the player has drawn. */
@@ -319,8 +335,9 @@
 		const current = api.state.selected && isSquare(api.state.selected) ? api.state.selected : null;
 		if (current === square) return clearSelection();
 		if (current && targetsFrom(dests, current).includes(square)) {
-			// Chessground plays the move and reports it through onBoardMove, exactly like a click.
-			api.selectSquare(square);
+			// Chessground plays the move and reports it through onBoardMove, exactly like a click. Forced, so that
+			// the keyboard also works for a player who only drags.
+			api.selectSquare(square, true);
 			syncSelection();
 			return;
 		}
@@ -372,6 +389,8 @@
 		data-slot="chessboard"
 		data-pieces={pieceSet}
 		data-palette={palette}
+		data-speed={look.speed}
+		data-coordinates={look.coordinates}
 		data-view-only={viewOnly || undefined}
 		class="relative isolate aspect-square w-full select-none"
 	>

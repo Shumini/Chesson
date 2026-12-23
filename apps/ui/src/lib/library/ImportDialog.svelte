@@ -39,6 +39,8 @@
 		/** Stops the count or the import, or drops the offer. */
 		oncancel?: () => void;
 		onclose: () => void;
+		/** Shows the games, after an import that brought some. */
+		ongames?: () => void;
 	}
 
 	let {
@@ -52,7 +54,8 @@
 		onmark,
 		onstart,
 		oncancel,
-		onclose
+		onclose,
+		ongames
 	}: Props = $props();
 
 	/** More broken games than this are only in the copied report. */
@@ -252,7 +255,11 @@
 				{#if problems.length > 0}
 					<Button variant="outline" onclick={copyReport}>{m.common_copy_report()}</Button>
 				{/if}
-				<Button {@attach focus} onclick={onclose}>{m.common_done()}</Button>
+				{#if ongames && current.report.totals.stored > 0}
+					<Button {@attach focus} onclick={ongames}>{m.import_see_games()}</Button>
+				{:else}
+					<Button {@attach focus} onclick={onclose}>{m.common_done()}</Button>
+				{/if}
 			</Dialog.Footer>
 		{/if}
 	</Dialog.Content>

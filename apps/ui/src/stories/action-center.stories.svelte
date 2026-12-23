@@ -4,6 +4,8 @@
 	import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
 	import { actionIds, boardKeys, catalogue, type ActionId } from '#lib/actions/catalogue.ts';
 	import { actions } from '#lib/actions/registry.svelte.ts';
+	import { shortcuts } from '#lib/actions/shortcuts.svelte.ts';
+	import ShortcutsCard from '#lib/actions/ShortcutsCard.svelte';
 	import ActionCenterDemo from './ActionCenterDemo.svelte';
 	import { animationsSettled } from './helpers.ts';
 
@@ -15,6 +17,7 @@
 		args: { run },
 		beforeEach: () => {
 			run.mockClear();
+			shortcuts.resetAll();
 		}
 	});
 
@@ -35,14 +38,15 @@
 	play={async () => {
 		// The palette itself is open already.
 		const offered = actions.available.filter((id) => id !== 'show-commands');
-		const labels = offered.map((id) => catalogue[id].label);
+		const expected = offered.map((id) => [catalogue[id].label, ...(shortcuts.keys(id) ?? [])].join(''));
 		const all = (await openPalette()).getAllByRole('option').map((option) => option.textContent);
-		await expect(labels.length).toBeGreaterThan(20);
-		for (const label of labels) await expect(all.filter((text) => text.includes(label))).toHaveLength(1);
+		await expect(expected.length).toBeGreaterThan(20);
+		const withoutSpaces = (texts: string[]) => texts.map((text) => text.replaceAll(/\s/g, ''));
+		await expect(withoutSpaces(all)).toEqual(withoutSpaces(expected));
 		await userEvent.keyboard('{Escape}');
 		await closed();
 		// One of each group does what it says.
-		const ids: ActionId[] = ['go-train', 'import-games', 'flip-board'];
+		const ids: ActionId[] = ['go-train', 'settings-sounds', 'import-games', 'flip-board'];
 		for (const id of ids) {
 			const palette = await openPalette();
 			await userEvent.click(palette.getByRole('option', { name: new RegExp(`^${catalogue[id].label}`) }));
@@ -86,6 +90,20 @@
 	}}
 />
 
+<!-- Verifies: FR-APP-04, FR-APP-05 -->
+<Story
+	name="Opened by a sign, which the search takes too"
+	play={async () => {
+		shortcuts.change('show-commands', '.');
+		await userEvent.keyboard('.');
+		const palette = within(await screen.findByRole('dialog', { name: 'Commands' }));
+		await animationsSettled(document.body);
+		await expect(palette.getByRole('combobox')).toHaveFocus();
+		await userEvent.keyboard('.');
+		await expect(palette.getByRole('combobox')).toHaveValue('.');
+	}}
+/>
+
 <Story
 	name="No match"
 	play={async () => {
@@ -124,6 +142,85 @@
 		await expect(names.toSorted()).toEqual(expected.toSorted());
 	}}
 />
+
+<!-- The player gives the import other keys. They work at once, and the sheet and the palette show them. -->
+<!-- Verifies: FR-APP-05, NFR-A11Y-02 -->
+<Story
+	name="Changed shortcuts"
+	asChild
+	play={async ({ canvasElement }) => {
+		const settled = () => animationsSettled(document.body);
+		await userEvent.click(within(canvasElement).getByRole('button', { name: 'Change shortcuts' }));
+		const editor = within(await screen.findByRole('dialog', { name: 'Change shortcuts' }));
+		// The list is longer than the window, and still leaves a margin.
+		await settled();
+		const { top, bottom } = screen.getByRole('dialog').getBoundingClientRect();
+		await expect(top).toBeGreaterThanOrEqual(15);
+		await expect(bottom).toBeLessThanOrEqual(window.innerHeight - 15);
+		const row = (name: string) => within(editor.getByText(name).closest('li')!);
+		const change = () => editor.getByRole('button', { name: 'Change the shortcut of “Import games”' });
+		const field = () => editor.getByRole('textbox', { name: 'New shortcut of “Import games”' });
+
+		change().focus();
+		await userEvent.keyboard('{Enter}');
+		await expect(field()).toHaveFocus();
+		// Keys that another action has, that belong to the system, or that work the controls.
+		await userEvent.keyboard('{Control>}k{/Control}');
+		await expect(editor.getByRole('alert')).toHaveTextContent(/^“Commands” has this shortcut already/);
+		await userEvent.keyboard('{Control>}c{/Control}');
+		await expect(editor.getByRole('alert')).toHaveTextContent(/^This is a shortcut of the system/);
+		await userEvent.keyboard('{Enter}');
+		await expect(editor.getByRole('alert')).toHaveTextContent(/^This key works the buttons/);
+		// Escape ends only the waiting for keys.
+		await userEvent.keyboard('{Escape}');
+		await expect(change()).toHaveFocus();
+		await expect(row('Import games').getByText('O')).toBeVisible();
+
+		await userEvent.click(change());
+		await expect(field()).toHaveFocus();
+		await userEvent.keyboard('{Control>}i{/Control}');
+		await expect(change()).toHaveFocus();
+		await expect(editor.getByRole('status')).toHaveTextContent('The shortcut of “Import games” is changed.');
+		await expect(row('Import games').getByText('I')).toBeVisible();
+		// Tab goes past Cancel and leaves without a change.
+		await userEvent.keyboard('{Enter}');
+		await userEvent.tab();
+		await userEvent.tab();
+		await expect(editor.queryByRole('textbox')).toBeNull();
+		await userEvent.click(editor.getByRole('button', { name: 'Done' }));
+		await closed();
+
+		await userEvent.keyboard('{Control>}o{/Control}');
+		await expect(run).not.toHaveBeenCalled();
+		await userEvent.keyboard('{Control>}i{/Control}');
+		await expect(run).toHaveBeenLastCalledWith('import-games');
+
+		const palette = await openPalette();
+		await expect(palette.getByRole('option', { name: /^Import games/ })).toHaveTextContent(/CtrlI$/);
+		await userEvent.keyboard('{Escape}');
+		await closed();
+		await userEvent.keyboard('?');
+		const sheet = within(await screen.findByRole('dialog', { name: 'Keyboard shortcuts' }));
+		await settled();
+		await expect(sheet.getByText('Import games').nextElementSibling).toHaveTextContent(/^CtrlI$/);
+		await userEvent.keyboard('{Escape}');
+		await closed();
+
+		await userEvent.click(within(canvasElement).getByRole('button', { name: 'Change shortcuts' }));
+		await settled();
+		const again = within(screen.getByRole('dialog'));
+		await userEvent.click(
+			again.getByRole('button', { name: 'Put back the first shortcut of “Import games”' })
+		);
+		await expect(shortcuts.of('import-games')).toBe('Mod+O');
+		await expect(again.getByRole('button', { name: 'Reset all' })).toBeDisabled();
+	}}
+>
+	<div class="grid gap-6">
+		<ShortcutsCard />
+		<ActionCenterDemo {run} />
+	</div>
+</Story>
 
 <!-- Verifies: FR-APP-01, FR-APP-05, NFR-A11Y-02 -->
 <Story

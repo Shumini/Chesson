@@ -1,6 +1,7 @@
 # Scoring model, version 2
 
-Implemented in `crates/analysis`. Any change bumps `SCORING_VERSION`.
+Implemented in `crates/analysis`. Any change to a formula or a threshold bumps `SCORING_VERSION`. Wording and the
+symbols below do not, because they change no result.
 
 ## Win probability
 
@@ -40,10 +41,31 @@ set TD-6, are tracked in [#36](https://github.com/Shumini/Chesson/issues/36).
 
 Brilliant and Great (sacrifices and only-moves) need multi-PV data and arrive in Phase 1.
 
+## Symbols
+
+How a label is shown on the board and in the move list (FR-UI-03). The review summary uses the words.
+
+| Label | Symbol |
+| --- | --- |
+| Brilliant | !! |
+| Great | ! |
+| Best | none |
+| Excellent | none |
+| Good | none |
+| Inaccuracy | ?! |
+| Mistake | ? |
+| Blunder | ?? |
+
+Scoring never gives !?. It appears only where a player, or an imported PGN, annotated a move with it (NAG `$5`,
+FR-REV-15).
+
 ## Game accuracy
 
 Each move's accuracy is weighted by the standard deviation of win probability in a
 sliding window (size `plies / 10`, clamped to 2..8; weights clamped to 0.5..12).
+The window starts `size / 2` positions before the position the move was played in, and
+moves so that it stays inside the game. Divisions round down, and the deviation is that
+of the whole window, not of a sample.
 Game accuracy per side is the average of that weighted mean and the harmonic mean
 of move accuracies.
 

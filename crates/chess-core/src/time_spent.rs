@@ -182,6 +182,36 @@ mod tests {
     }
 
     #[test]
+    fn a_game_can_start_with_no_time_but_the_increment() {
+        assert_eq!(
+            spent("0+2", &[0, 2, 1, 3]),
+            [Some(0), Some(0), Some(1), Some(1)]
+        );
+    }
+
+    #[test]
+    fn increments_are_unknown_around_each_new_stage() {
+        // Moves 1 and 2, moves 3 to 5, and the rest.
+        let stages = parse_stages("2/7200:3/3600+30:900+10").unwrap();
+        let increments: Vec<_> = (1..=8).map(|n| increment_at(&stages, n)).collect();
+        assert_eq!(
+            increments,
+            [
+                Some(0),
+                None,
+                None,
+                Some(30_000),
+                None,
+                None,
+                Some(10_000),
+                Some(10_000)
+            ]
+        );
+        // After the last stage nothing is known.
+        assert_eq!(increment_at(&stages[..1], 3), None);
+    }
+
+    #[test]
     fn time_controls_are_read_as_sites_write_them() {
         // Lichess: the first moves are free. Then White thinks 5 s, Black loses to rounding.
         assert_eq!(

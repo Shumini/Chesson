@@ -258,6 +258,27 @@ mod tests {
     }
 
     #[test]
+    fn moves_name_their_squares_and_promotion() {
+        let moves = legal_moves("8/4P3/8/8/8/7k/8/R3K3 w Q - 0 1").unwrap();
+        let squares = |uci: &str| {
+            let m = moves.iter().find(|m| m.uci == uci).unwrap();
+            (m.from.as_str(), m.to.as_str(), m.promotion)
+        };
+        assert_eq!(squares("e7e8q"), ("e7", "e8", Some('q')));
+        assert_eq!(squares("e7e8n"), ("e7", "e8", Some('n')));
+        assert_eq!(squares("e1c1"), ("e1", "c1", None));
+    }
+
+    /// Keys are kept in the player's library, so an update of shakmaty must not change them. These two are from the
+    /// Polyglot book format, which many programs use.
+    #[test]
+    fn keys_stay_the_same() {
+        assert_eq!(position_key(STARTING_FEN).unwrap(), 0x463b_9618_1691_fc9c);
+        let after_e4 = play(STARTING_FEN, "e4").unwrap().fen_after;
+        assert_eq!(position_key(&after_e4).unwrap(), 0x823c_9b50_fd11_4196);
+    }
+
+    #[test]
     fn transpositions_share_a_key() {
         let a = play(&play(STARTING_FEN, "Nf3").unwrap().fen_after, "Nf6").unwrap();
         let a = play(&play(&a.fen_after, "Nc3").unwrap().fen_after, "Nc6").unwrap();

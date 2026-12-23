@@ -4,6 +4,7 @@
 	Sits once in the root layout.
 -->
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { onMount, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { accounts } from '#lib/accounts/accounts.svelte.ts';
@@ -29,7 +30,7 @@
 	const added = $derived.by(() => {
 		if (imports.state.kind === 'done') return 'all';
 		const started = imports.state.kind === 'importing' && imports.state.totals.stored > 0;
-		return started && gameList.empty ? 'some' : 'none';
+		return started && gameList.mayBeEmpty ? 'some' : 'none';
 	});
 	$effect(() => {
 		if (added !== 'none') untrack(() => gameList.reload());
@@ -59,4 +60,9 @@
 	onstart={imports.start}
 	oncancel={imports.cancel}
 	onclose={imports.close}
+	ongames={() => {
+		imports.close();
+		gameList.showNewest();
+		void goto('/review');
+	}}
 />

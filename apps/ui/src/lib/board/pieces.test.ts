@@ -60,6 +60,28 @@ describe('piece sets', () => {
 			}
 	});
 
+	// Squares of 32 px and less take the small size, which the file itself picks by the width it is shown at.
+	it.each(PIECE_PALETTES)('Chesson Regular in %s has a small size without fine lines', (palette) => {
+		for (const color of ['w', 'b'] as const)
+			for (const role of ROLES) {
+				const svg = readFileSync(staticFile(pieceImage('chesson-regular', palette, color, role)), 'utf8');
+				expect(svg).toContain('@media (max-width:32px){.regular{display:none}.small{display:inline}}');
+				const small = /<g class="small" display="none">(.*?)<\/g>/.exec(svg)?.[1] ?? '';
+				expect(small).toContain('<path');
+				// The lines between the parts of the regular size are strokes.
+				expect(small).not.toContain('stroke');
+				expect(svg.replace(small, '')).toContain('stroke');
+			}
+	});
+
+	it('has no cast shadow at the small size', () => {
+		for (const name of ROLE_NAMES)
+			for (const file of [`${name}.svg`, `${name}-lifted.svg`])
+				expect(readFileSync(staticFile(`/pieces/chesson-regular/cast/${file}`), 'utf8')).toContain(
+					'<style>@media (max-width:32px){path{display:none}}</style>'
+				);
+	});
+
 	it('has a cast shadow at rest and lifted for every piece', () => {
 		for (const name of ROLE_NAMES) {
 			for (const file of [`${name}.svg`, `${name}-lifted.svg`]) {

@@ -2,7 +2,8 @@
 
 import { SvelteMap } from 'svelte/reactivity';
 import { actionIds, catalogue, type ActionId } from './catalogue.ts';
-import { matches } from './keys.ts';
+import { matches, whereOf } from './keys.ts';
+import { shortcuts } from './shortcuts.svelte.ts';
 
 export interface Handler {
 	run: () => void;
@@ -44,8 +45,8 @@ export class ActionRegistry {
 	onKeydown(event: KeyboardEvent): void {
 		if (event.defaultPrevented || event.isComposing) return;
 		const id = this.available.find((id) => {
-			const { shortcut } = catalogue[id];
-			return shortcut !== undefined && matches(event, shortcut) && worksAt(id, event.target);
+			const shortcut = shortcuts.of(id);
+			return shortcut !== undefined && matches(event, shortcut) && worksAt(shortcut, event.target);
 		});
 		if (!id) return;
 		// Also when it can't be done now, so that the key never does something else of the browser's.
@@ -54,17 +55,18 @@ export class ActionRegistry {
 	}
 }
 
-/** Whether the action's shortcut works while this element has the focus. */
-function worksAt(id: ActionId, target: EventTarget | null): boolean {
-	if (!(target instanceof Element)) return catalogue[id].where !== 'board';
+/** Whether the shortcut works while this element has the focus. */
+function worksAt(shortcut: string, target: EventTarget | null): boolean {
+	const where = whereOf(shortcut);
+	if (!(target instanceof Element)) return where !== 'board';
 	// A window or a menu on top keeps the keys to itself.
 	if (target.closest('dialog, [role="dialog"], [role="menu"], [role="listbox"]')) return false;
-	switch (catalogue[id].where) {
+	switch (where) {
 		case 'board':
 			return target.closest('[data-slot="chessboard"]') !== null;
 		case 'outsideText':
 			return target.closest('input, textarea, [contenteditable]') === null;
-		default:
+		case 'everywhere':
 			return true;
 	}
 }

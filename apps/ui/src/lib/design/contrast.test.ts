@@ -94,7 +94,12 @@ const textPairs: Pair[] = [
 	on('sidebar-accent-foreground', 'sidebar-accent'),
 	on('sidebar-primary-foreground', 'sidebar-primary'),
 	...moveLabels.flatMap((label) => surfaces.map((s) => on(`move-${label}`, s))),
-	on('eval-black', 'eval-white')
+	on('eval-black', 'eval-white'),
+	...['won', 'lost', 'drawn'].flatMap((outcome) => [
+		on('foreground', `outcome-${outcome}`),
+		on('muted-foreground', `outcome-${outcome}`),
+		on(`outcome-${outcome}-ink`, `outcome-${outcome}`)
+	])
 ];
 
 /** Fills that only light themes use (keyboard hints in tooltips). */

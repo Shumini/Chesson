@@ -4,6 +4,7 @@ import { Channel } from '@tauri-apps/api/core';
 import {
 	commands,
 	type AnalysisDto_Serialize as Analysis,
+	type EngineChoiceDto_Serialize as EngineChoice,
 	type EngineSettingsDto_Serialize as EngineSettings,
 	type RefusalDto as Refusal,
 	type StudyAnswerDto_Serialize as Answer,
@@ -17,7 +18,7 @@ import { alternative, lastOf, movesById, type Study, type StudyMove } from './mo
 import { START } from './setup.svelte.ts';
 import { evaluationOf, outcomeOf, type Evaluation } from './score.ts';
 
-export type { Analysis, Answer, Change, EngineSettings, Refusal };
+export type { Analysis, Answer, Change, EngineChoice, EngineSettings, Refusal };
 
 const start: StudyMove = {
 	id: 0,
@@ -181,8 +182,7 @@ class EngineOptions {
 
 	load = () => this.#run(async () => {});
 
-	set = (threads: number | null, hashMb: number | null) =>
-		this.#run(() => commands.setEngineSettings(threads, hashMb));
+	set = (choice: EngineChoice) => this.#run(() => commands.setEngineSettings(choice));
 
 	/** Reads them again after each change, so that the page never shows one that wasn't saved. */
 	async #run(change: () => Promise<unknown>): Promise<void> {

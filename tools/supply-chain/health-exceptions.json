@@ -1,0 +1,10 @@
+{
+	"exceptions": [
+		{
+			"registry": "npm",
+			"name": "@types/node",
+			"reason": "The types match the oldest Node.js that Chesson is built with, which is 24.",
+			"issue": "https://github.com/Shumini/Chesson/issues/11"
+		}
+	]
+}

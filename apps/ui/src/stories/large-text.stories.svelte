@@ -6,26 +6,39 @@
 	import { toast } from 'svelte-sonner';
 	import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
 	import type { GamePageDto_Serialize as GamePage } from '#lib/bindings.ts';
+	import ShortcutsCard from '#lib/actions/ShortcutsCard.svelte';
+	import ShortcutsEditor from '#lib/actions/ShortcutsEditor.svelte';
+	import BoardCard from '#lib/board/BoardCard.svelte';
+	import { Analyze } from '#lib/analyze/analyze.svelte.ts';
+	import AnalyzeScreen from '#lib/analyze/AnalyzeScreen.svelte';
 	import Chessboard from '#lib/board/Chessboard.svelte';
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
+	import AboutCard from '#lib/about/AboutCard.svelte';
+	import LicencesDialog from '#lib/about/LicencesDialog.svelte';
 	import AccountDialog from '#lib/accounts/AccountDialog.svelte';
-	import AccountsCard from '#lib/accounts/AccountsCard.svelte';
+	import AccountsSetting from '#lib/accounts/AccountsSetting.svelte';
 	import SyncDialog from '#lib/accounts/SyncDialog.svelte';
 	import DisplayCard from '#lib/design/DisplayCard.svelte';
 	import BackgroundCard from '#lib/jobs/BackgroundCard.svelte';
 	import JobsSheet from '#lib/jobs/JobsSheet.svelte';
 	import NetworkCard from '#lib/network/NetworkCard.svelte';
 	import { GameList } from '#lib/library/games.svelte.ts';
+	import DataCard from '#lib/library/DataCard.svelte';
+	import LatestGames from '#lib/library/LatestGames.svelte';
 	import GamesScreen from '#lib/library/GamesScreen.svelte';
 	import ImportDialog from '#lib/library/ImportDialog.svelte';
-	import MyNamesCard from '#lib/library/MyNamesCard.svelte';
+	import ProfileCard from '#lib/profile/ProfileCard.svelte';
+	import SoundsCard from '#lib/sounds/SoundsCard.svelte';
 	import AppShell from '#lib/shell/AppShell.svelte';
 	import TodayPage from '../routes/+page.svelte';
 	import AnalyzePage from '../routes/analyze/+page.svelte';
 	import ActionCenterDemo from './ActionCenterDemo.svelte';
 	import { PROMOTION } from './chessboard-positions.ts';
 	import { animationsSettled } from './helpers.ts';
+	import { LICENCES } from './licences.ts';
 	import { mockAnalysis } from './mock-analysis.ts';
+	import { mockSettings } from './mock-settings.ts';
+	import SettingsDemo from './SettingsDemo.svelte';
 	import { SIDE_LINES } from './studies.ts';
 
 	const phone = { viewport: { value: 'phone' } };
@@ -114,10 +127,20 @@
 		return within(dialog);
 	}
 
+	async function playEmpty({ canvasElement }: { canvasElement: HTMLElement }) {
+		await expect(await within(canvasElement).findByRole('heading')).toBeVisible();
+	}
+
 	async function playList({ canvasElement }: { canvasElement: HTMLElement }) {
 		// The story is in a window of that size, not only in a box.
 		await expect([360, 960]).toContain(window.innerWidth);
-		await waitFor(() => expect(canvasElement.querySelectorAll('[role="row"]').length).toBeGreaterThan(3));
+		await waitFor(() =>
+			expect(canvasElement.querySelectorAll('[role="listitem"]').length).toBeGreaterThan(3)
+		);
+		// The list scrolls sideways before a card gets too narrow for what is on it.
+		for (const card of canvasElement.querySelectorAll('[data-slot="game-card"]')) {
+			await expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth);
+		}
 	}
 
 	async function playPalette() {
@@ -131,6 +154,13 @@
 	async function playShortcuts() {
 		await userEvent.keyboard('?');
 		await opened();
+	}
+
+	/** Opens the one with the most texts. */
+	async function playLicences() {
+		const dialog = await opened();
+		await userEvent.click(dialog.getByText('unicode-ident'));
+		await expect(await dialog.findByText(/^MIT License/)).toBeInTheDocument();
 	}
 
 	async function playPromotion({ canvasElement }: { canvasElement: HTMLElement }) {
@@ -193,39 +223,75 @@
 	</div>
 {/snippet}
 
+{#snippet beginning()}
+	<div class="h-screen bg-background">
+		<AppShell path="/analyze">
+			<AnalyzeScreen analyze={new Analyze()}>
+				{#snippet start()}
+					<LatestGames games={games.slice(0, 3)} onopen={fn()} onimport={fn()} onretry={fn()} />
+				{/snippet}
+			</AnalyzeScreen>
+		</AppShell>
+	</div>
+{/snippet}
+
 {#snippet settings()}
 	<div class="grid gap-6 bg-background p-6">
-		<AccountsCard
-			accounts={[
-				{
-					id: 1,
-					site: 'chesscom',
-					name: 'WillemAlexanderVanDerBerg',
-					filters: { speeds: ['rapid', 'classical'], rated: true, from: '2026-01-01', to: null },
-					syncedAt: null,
-					sync: {
-						kind: 'failed',
-						reason: 'Chess.com can’t be read right now: it answered with error 503.',
-						report: sync
-					},
-					ended: 1
-				}
-			]}
-			syncEveryHours={6}
-			token={{ kind: 'refused' }}
-			now={0}
-			onadd={fn()}
-			onedit={fn()}
-			onremove={fn()}
-			onsync={fn()}
-			ondetails={fn()}
-			oninterval={fn()}
-			ontoken={fn()}
-			ontokenretry={fn()}
-			ontokenremove={fn()}
-		/>
+		<ProfileCard
+			profile={{
+				name: 'Willem-Alexander Johannes van der Berg',
+				otherNames: ['van der Berg, Willem-Alexander Johannes', 'W. A. J. van der Berg']
+			}}
+			onname={fn()}
+			onmark={fn()}
+		>
+			<AccountsSetting
+				accounts={[
+					{
+						id: 1,
+						site: 'chesscom',
+						name: 'WillemAlexanderVanDerBerg',
+						filters: { speeds: ['rapid', 'classical'], rated: true, from: '2026-01-01', to: null },
+						syncedAt: null,
+						sync: {
+							kind: 'failed',
+							reason: 'Chess.com can’t be read right now: it answered with error 503.',
+							report: sync
+						},
+						ended: 1
+					}
+				]}
+				syncEveryHours={6}
+				token={{ kind: 'refused' }}
+				now={0}
+				onadd={fn()}
+				onedit={fn()}
+				onremove={fn()}
+				onsync={fn()}
+				ondetails={fn()}
+				oninterval={fn()}
+				ontoken={fn()}
+				ontokenretry={fn()}
+				ontokenremove={fn()}
+			/>
+		</ProfileCard>
 		<DisplayCard />
-		<MyNamesCard names={['van der Berg, Willem-Alexander Johannes', 'anna_l77']} onmark={fn()} />
+		<BoardCard />
+		<SoundsCard />
+		<ShortcutsCard />
+		<DataCard
+			file={{
+				path: 'C:\\Users\\Anna\\AppData\\Local\\app.chesson.desktop\\library.sqlite',
+				bytes: 48_300_000
+			}}
+			onopen={() => {}}
+		/>
+		<AboutCard
+			info={{ version: '0.1.0', scoringVersion: 2 }}
+			engine="Stockfish 19"
+			onsource={fn()}
+			onlicences={fn()}
+		/>
 	</div>
 {/snippet}
 
@@ -356,13 +422,29 @@
 	<Toaster duration={Number.POSITIVE_INFINITY} />
 {/snippet}
 
+{#snippet keys()}
+	<ShortcutsEditor open />
+{/snippet}
+
 {#snippet commands()}
 	<ActionCenterDemo run={fn()} />
 {/snippet}
 
 <!-- Verifies: NFR-A11Y-05, FR-ACC-06 -->
-<Story name="Empty screen, phone" globals={phone} template={empty} />
-<Story name="Empty screen, desktop" globals={desktop} template={empty} />
+<Story
+	name="Empty screen, phone"
+	globals={phone}
+	beforeEach={() => mockAnalysis()}
+	template={empty}
+	play={playEmpty}
+/>
+<Story
+	name="Empty screen, desktop"
+	globals={desktop}
+	beforeEach={() => mockAnalysis()}
+	template={empty}
+	play={playEmpty}
+/>
 <Story name="Games, phone" globals={phone} template={list} play={playList} />
 <Story name="Games, desktop" globals={desktop} template={list} play={playList} />
 <Story
@@ -380,6 +462,20 @@
 	play={playAnalysis}
 />
 <Story
+	name="Analysis without a game, phone"
+	globals={phone}
+	beforeEach={() => mockAnalysis()}
+	template={beginning}
+	play={playAnalysis}
+/>
+<Story
+	name="Analysis without a game, desktop"
+	globals={desktop}
+	beforeEach={() => mockAnalysis()}
+	template={beginning}
+	play={playAnalysis}
+/>
+<Story
 	name="Set up a position, phone"
 	globals={phone}
 	beforeEach={inAnalysis}
@@ -388,6 +484,37 @@
 />
 <Story name="Settings, phone" globals={phone} template={settings} />
 <Story name="Settings, desktop" globals={desktop} template={settings} />
+<Story name="Index of Settings, phone" globals={phone} beforeEach={mockSettings}>
+	<SettingsDemo />
+</Story>
+<Story name="Index of Settings, desktop" globals={desktop} beforeEach={mockSettings}>
+	<SettingsDemo />
+</Story>
+<Story name="Section of Settings, phone" globals={phone} beforeEach={mockSettings}>
+	<SettingsDemo start="/settings/network" />
+</Story>
+<Story name="Section of Settings, desktop" globals={desktop} beforeEach={mockSettings}>
+	<SettingsDemo start="/settings/network" />
+</Story>
+<Story name="Licences, phone" globals={phone} play={playLicences}>
+	<LicencesDialog open licences={LICENCES} />
+</Story>
+<Story name="Licences, desktop" globals={desktop} play={playLicences}>
+	<LicencesDialog open licences={LICENCES} />
+</Story>
+<Story
+	name="Change shortcuts, phone"
+	globals={phone}
+	template={keys}
+	play={async () => {
+		await opened();
+		// The first action, which goes on waiting. Enter is refused.
+		await userEvent.click(
+			within(screen.getByRole('dialog')).getAllByRole('listitem')[0]!.querySelector('button')!
+		);
+		await userEvent.keyboard('{Enter}');
+	}}
+/>
 <Story name="Background and network, phone" globals={phone} template={background} />
 <Story name="Jobs, phone" globals={phone} template={jobs} play={async () => void (await opened())} />
 <Story name="Jobs, desktop" globals={desktop} template={jobs} play={async () => void (await opened())} />

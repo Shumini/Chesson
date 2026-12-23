@@ -58,10 +58,15 @@ record decisions.
 | Check a pull request description | `pnpm req:check-pr --body-file <file>` |
 | npm advisories | `pnpm audit` |
 | Added dependency versions are 3 days old | `pnpm deps:age --base origin/main` |
+| No dependency far behind (monthly in CI) | `pnpm deps:health` |
 | Licences of everything that ships | `pnpm licences:check` |
+| List of licences for the app (part of `pnpm build` and `pnpm e2e`) | `pnpm notices` |
 | Version fields agree (and match a tag) | `pnpm release:version [--tag v0.2.0]` |
 | Rust only | `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` |
 | UI only | `pnpm format:check && pnpm check && pnpm lint && pnpm test` |
+| Line coverage of `chess-core`, `analysis` and `training` (90%) | `just coverage`; needs `cargo install cargo-llvm-cov --version 0.9.4 --locked` |
+| Mutation tests of what a branch changes there | `just mutants`; needs `cargo install cargo-mutants --version 27.1.0 --locked` |
+| End-to-end tests of the desktop app (Linux) | `pnpm e2e`, or `xvfb-run -a -s "-screen 0 1440x1000x24" pnpm e2e` without a screen; needs what `docs/specs/test-strength.md` lists |
 | Storybook (components, tokens) | `just storybook` (<http://localhost:6006>) |
 | Storybook tests (every story in all four themes and on a touch screen, with axe and target sizes, and every screen with longer texts) | `pnpm --filter @chesson/ui test:storybook`; set `CHROME_PATH` to use an installed Chrome |
 | Build Storybook | `pnpm --filter @chesson/ui build-storybook` |
@@ -90,9 +95,11 @@ While fixing failures, re-run only the failing crate or test file; run the full 
 - `apps/desktop` Tauri shell, commands, capabilities, bindings exporter
 - `apps/ui` SvelteKit SPA; `src/lib` components, `src/routes` screens, `messages` every text
 - `docs/requirements` the requirements baseline and its change log; `docs/specs` one spec per slice
+- `tools/e2e` the end-to-end tests of the desktop app and their WebDriver client (`pnpm e2e`)
 - `tools/requirements` the requirement ID checker and traceability report (`pnpm req:*`)
-- `tools/supply-chain` the release-age check (`pnpm deps:age`), the licence check (`pnpm licences:check`) and the
-  release version check (`pnpm release:version`)
+- `tools/supply-chain` the release-age check (`pnpm deps:age`), the dependency health check (`pnpm deps:health`), the
+  licence check (`pnpm licences:check`), the list of licences in the app (`pnpm notices`) and the release version
+  check (`pnpm release:version`)
 
 ## Conventions
 

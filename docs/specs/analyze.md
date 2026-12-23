@@ -7,6 +7,7 @@ requirements:
   - FR-ANA-06
   - FR-ANA-08
   - FR-ANA-09
+  - FR-APP-06
   - FR-APP-09
   - FR-APP-14
   - NFR-PERF-08
@@ -35,6 +36,7 @@ tries moves and side lines, and keeps the result as a game. This is the Phase 1 
 | FR-ANA-06 | The arrows are the first moves of the lines; threat mode shows the other side's best move | Stories, live analysis tests |
 | FR-ANA-08 | A saved analysis is in the games list with its tree | Store and desktop tests |
 | FR-ANA-09 | “Nf3” plays the move, and an ambiguous text lists the moves it can mean | Tests of the suggestions, stories |
+| FR-APP-06 | Without a game, Analyze leads to the player's games or to the import | `latest-games.stories.svelte` |
 | FR-APP-09 | Threads and hash can be set and are kept | Desktop tests, stories |
 | NFR-COMP-01 | No engine is left after the app is killed | Guard test on all three systems; the soak test comes with beta readiness |
 | NFR-REL-02 | A crashed engine is started once more, then the reason is shown | Live analysis with a scripted engine |
@@ -44,6 +46,8 @@ tries moves and side lines, and keeps the result as a game. This is the Phase 1 
 
 1. Analyze opens with the engine running: up to five lines with their evaluation, the depth, the speed, and a bar beside
    the board. A switch stops and starts it.
+   Before anything is on the board, the panel offers the three newest games of the library and "All games", or the
+   import if there are none (FR-APP-06). A game opens at its start, seen from the player's side.
 2. The player plays moves on the board or types them. A move at an earlier point begins a side line. Side lines can be
    promoted, deleted and commented.
 3. **Set up** opens an editor for the position: pieces, side to move, castling rights, en passant where a pawn could
@@ -60,8 +64,8 @@ the same, in the colours that chessground gives them. `BoardArrows.svelte` draws
 When the game is over on the board, the bar shows its result. What replaces or deletes moves can be undone for 10 s
 (FR-APP-14).
 
-The engine is one of: off, starting, thinking, finished (a mate or a draw is on the board), or failed. A failed one
-shows the reason, what the engine itself wrote, and Try again.
+The engine is one of: off, starting, thinking, finished (a mate or a draw is on the board), at its time limit
+([settings.md](settings.md)), or failed. A failed one shows the reason, what the engine itself wrote, and Try again.
 
 ## The engine
 

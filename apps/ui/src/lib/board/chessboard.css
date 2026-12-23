@@ -74,6 +74,38 @@
 	);
 }
 
+/*
+ * A captured piece fades and shrinks to 90% while the other one glides in (FR-UI-07). The shrinking is added to the
+ * transform that puts the piece on its square. Chessground only marks the piece while it animates moves, so without
+ * animation, or with reduced motion, it is gone at once.
+ */
+[data-slot='chessboard'] .cg-wrap cg-board piece.fading {
+	opacity: 0;
+	animation-name: captured-fade, captured-shrink;
+	animation-duration: var(--duration-capture);
+	animation-timing-function: var(--ease-out);
+	animation-composition: replace, add;
+	animation-fill-mode: both;
+}
+
+@keyframes captured-fade {
+	from {
+		opacity: 1;
+	}
+	to {
+		opacity: 0;
+	}
+}
+
+@keyframes captured-shrink {
+	from {
+		transform: scale(1);
+	}
+	to {
+		transform: scale(0.9);
+	}
+}
+
 /* Check: a flat red tint on the king's square. */
 [data-slot='chessboard'] .cg-wrap cg-board square.check {
 	background-color: var(--board-check);
@@ -99,6 +131,11 @@
 	[data-slot='chessboard'] .cg-wrap coords {
 		display: none;
 	}
+}
+
+/* The player turned them off in Settings (FR-APP-09). */
+[data-slot='chessboard'][data-coordinates='false'] .cg-wrap coords {
+	display: none;
 }
 
 [data-slot='chessboard'] .cg-wrap coords.ranks {

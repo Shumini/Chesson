@@ -1,10 +1,14 @@
 import type { Decorator, Preview } from '@storybook/sveltekit';
 import { configure } from 'storybook/test';
 import '../src/app.css';
+import { boardLook, DEFAULT_LOOK } from '../src/lib/board/look.svelte.ts';
+import { appearance } from '../src/lib/design/appearance.svelte.ts';
 import { ENGINE_VIEW, remembered } from '../src/lib/layout/remembered.svelte.ts';
+import { DEFAULT_SOUNDS, sounds } from '../src/lib/sounds/sounds.svelte.ts';
 import { expectNothingCutOff } from './cut-off.ts';
 import { direction } from './direction.svelte.ts';
 import { expectMirrored } from './mirrored.ts';
+import { expectNoMotion } from './motion.ts';
 import { expectTargetSizes } from './target-size.ts';
 import ThemeDecorator from './ThemeDecorator.svelte';
 
@@ -73,12 +77,16 @@ const preview: Preview = {
 		direction.current = globals.direction === 'rtl' ? 'rtl' : 'ltr';
 		remembered.panel = null;
 		remembered.engine = ENGINE_VIEW;
+		boardLook.change(DEFAULT_LOOK);
+		appearance.theme = 'system';
+		sounds.change(DEFAULT_SOUNDS);
 		// `parameters: { textSize: 200 }` draws a story as with that text size in Settings, in percent.
 		const textSize = longTexts ? 100 : ((parameters.textSize as number | undefined) ?? 100);
 		document.documentElement.style.fontSize = `${textSize}%`;
 	},
-	// Verifies: NFR-A11Y-05, NFR-A11Y-06, NFR-I18N-04
+	// Verifies: FR-UI-07, NFR-A11Y-05, NFR-A11Y-06, NFR-I18N-04
 	afterEach: async ({ parameters }) => {
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches) await expectNoMotion();
 		await expectTargetSizes();
 		if (parameters.textSize !== undefined) await expectNothingCutOff();
 		if (checksMirror) await expectMirrored();
