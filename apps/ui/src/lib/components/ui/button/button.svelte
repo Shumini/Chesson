@@ -9,7 +9,7 @@
 		variants: {
 			variant: {
 				default:
-					'relative border-0 bg-primary pb-1 text-primary-foreground shadow-lip-primary hover:bg-primary-hover active:not-aria-[haspopup]:not-aria-busy:press-sink active:not-aria-[haspopup]:not-aria-busy:shadow-lip-primary-pressed',
+					'relative border-0 bg-primary pb-1 text-primary-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background shadow-lip-primary hover:bg-primary-hover active:not-aria-[haspopup]:not-aria-busy:press-sink active:not-aria-[haspopup]:not-aria-busy:shadow-lip-primary-pressed',
 				outline:
 					'relative border-0 bg-face pb-1 hover:bg-face-hover aria-expanded:bg-face-hover shadow-lip-secondary active:not-aria-[haspopup]:not-aria-busy:press-sink active:not-aria-[haspopup]:not-aria-busy:shadow-lip-secondary-pressed',
 				secondary:

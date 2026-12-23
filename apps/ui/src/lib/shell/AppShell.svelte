@@ -327,7 +327,7 @@
 	nav:not([data-form='sidebar']) a[aria-current] > span:first-child,
 	nav[data-form='sidebar'] a[aria-current]:not(:focus-visible) {
 		box-shadow:
-			inset 0 -4px 0 color-mix(in oklch, var(--tab) 70%, var(--sidebar)),
+			inset 0 -4px 0 color-mix(in oklab, var(--tab) 70%, var(--sidebar)),
 			var(--elevation-1);
 	}
 

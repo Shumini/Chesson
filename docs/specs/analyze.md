@@ -58,7 +58,7 @@ tries moves and side lines, and keeps the result as a game. This is the Phase 1 
 
 **Arrows.** Each first move of the lines has an arrow. All have one shape and size, and the pieces show through them. The
 best move is blue, the best threat red, and the others are grey and lighter; the best line is also the first and bold one
-in the panel. A thin dark edge keeps an arrow visible on every square, and in High contrast the edge is light and nothing
+in the panel. Where two of them share a line, the best one lies on top. A thin dark edge keeps an arrow visible on every square, and in High contrast the edge is light and nothing
 shows through. An arrow starts beside its piece, its head is one piece with the line, and all its corners are round. The
 arrow of a knight turns a corner, as the knight does. The arrows that the player draws look the same, in the colours that
 chessground gives them. `BoardArrows.svelte` draws them all (ADR 0004).
