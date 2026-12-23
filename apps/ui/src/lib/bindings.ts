@@ -391,9 +391,9 @@ wasThreatened: boolean } |
 /**  The game is drawn, because the other side has no move. */
 { kind: "stalemates" } | 
 /**  The answer of the other side wins something. */
-{ kind: "allows"; tactic?: TacticDto | null; gain: GainDto } | 
+{ kind: "allows"; tactic?: TacticDto | null; gain: GainDto_Deserialize } | 
 /**  The best move would have won something. */
-{ kind: "misses"; tactic?: TacticDto | null; gain: GainDto } | 
+{ kind: "misses"; tactic?: TacticDto | null; gain: GainDto_Deserialize } | 
 /**  Nothing is easier to say than how much worse the player stands. */
 { kind: "weakens"; swing: SwingDto };
 
@@ -408,9 +408,9 @@ wasThreatened: boolean } |
 /**  The game is drawn, because the other side has no move. */
 { kind: "stalemates" } | 
 /**  The answer of the other side wins something. */
-{ kind: "allows"; tactic: TacticDto | null; gain: GainDto } | 
+{ kind: "allows"; tactic: TacticDto | null; gain: GainDto_Serialize } | 
 /**  The best move would have won something. */
-{ kind: "misses"; tactic: TacticDto | null; gain: GainDto } | 
+{ kind: "misses"; tactic: TacticDto | null; gain: GainDto_Serialize } | 
 /**  Nothing is easier to say than how much worse the player stands. */
 { kind: "weakens"; swing: SwingDto };
 
@@ -444,9 +444,27 @@ export type FiltersDto_Serialize = {
 };
 
 /**  What a line of the engine wins. */
-export type GainDto = { kind: "piece"; role: RoleDto } | 
+export type GainDto = GainDto_Serialize | GainDto_Deserialize;
+
+/**  What a line of the engine wins. */
+export type GainDto_Deserialize = { kind: "piece"; role: RoleDto; 
+/**  Where it stands before the line begins, if that is worth saying. */
+square?: string | null } | 
 /**  A piece for another one that is worth less. */
-{ kind: "trade"; won: RoleDto; lost: RoleDto } | { kind: "pawns"; count: number } | 
+{ kind: "trade"; pieces: TradeDto } | { kind: "pawns"; count: number } | 
+/**  A pawn promotes. */
+{ kind: "promotion" } | 
+/**  Only what the other side has just won. */
+{ kind: "back" } | 
+/**  Something else, such as two rooks for a queen. */
+{ kind: "material" };
+
+/**  What a line of the engine wins. */
+export type GainDto_Serialize = { kind: "piece"; role: RoleDto; 
+/**  Where it stands before the line begins, if that is worth saying. */
+square: string | null } | 
+/**  A piece for another one that is worth less. */
+{ kind: "trade"; pieces: TradeDto } | { kind: "pawns"; count: number } | 
 /**  A pawn promotes. */
 { kind: "promotion" } | 
 /**  Only what the other side has just won. */
@@ -1144,6 +1162,9 @@ export type TotalsDto = {
 	variants: number,
 	broken: number,
 };
+
+/**  What is won, and for what. */
+export type TradeDto = "queenForRook" | "queenForBishop" | "queenForKnight" | "rookForBishop" | "rookForKnight";
 
 export type UnreadableDto = {
 	path: string,

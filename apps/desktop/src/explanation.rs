@@ -39,16 +39,17 @@ pub(crate) enum ExplanationDto {
 }
 
 /// What a line of the engine wins.
-#[derive(Debug, Clone, Copy, Serialize, Type)]
+#[derive(Debug, Clone, Serialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(crate) enum GainDto {
     Piece {
         role: RoleDto,
+        /// Where it stands before the line begins, if that is worth saying.
+        square: Option<String>,
     },
     /// A piece for another one that is worth less.
     Trade {
-        won: RoleDto,
-        lost: RoleDto,
+        pieces: TradeDto,
     },
     Pawns {
         count: u32,
@@ -59,6 +60,17 @@ pub(crate) enum GainDto {
     Back,
     /// Something else, such as two rooks for a queen.
     Material,
+}
+
+/// What is won, and for what.
+#[derive(Debug, Clone, Copy, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum TradeDto {
+    QueenForRook,
+    QueenForBishop,
+    QueenForKnight,
+    RookForBishop,
+    RookForKnight,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Type)]
@@ -151,11 +163,22 @@ impl From<&Explanation> for ExplanationDto {
 impl From<Gain> for GainDto {
     fn from(gain: Gain) -> Self {
         match gain {
-            Gain::Piece(role) => Self::Piece { role: role.into() },
-            Gain::Trade { won, lost } => Self::Trade {
-                won: won.into(),
-                lost: lost.into(),
+            Gain::Piece { role, square } => Self::Piece {
+                role: role.into(),
+                square: square.map(|square| square.to_string()),
             },
+            Gain::Trade { won, lost } => {
+                let pieces = match (won, lost) {
+                    (Role::Queen, Role::Rook) => TradeDto::QueenForRook,
+                    (Role::Queen, Role::Bishop) => TradeDto::QueenForBishop,
+                    (Role::Queen, Role::Knight) => TradeDto::QueenForKnight,
+                    (Role::Rook, Role::Bishop) => TradeDto::RookForBishop,
+                    (Role::Rook, Role::Knight) => TradeDto::RookForKnight,
+                    // Other trades win nothing by themselves.
+                    _ => return Self::Material,
+                };
+                Self::Trade { pieces }
+            }
             Gain::Pawns(count) => Self::Pawns { count },
             Gain::Promotion => Self::Promotion,
             Gain::Back => Self::Back,
@@ -229,7 +252,10 @@ mod tests {
             sent(Explanation::Allows {
                 reply: "b5c7".to_owned(),
                 tactic: Some(fork),
-                gain: Gain::Piece(Role::Rook),
+                gain: Gain::Piece {
+                    role: Role::Rook,
+                    square: None
+                },
             }),
             json!({
                 "kind": "allows",
@@ -241,14 +267,19 @@ mod tests {
                         { "role": "r", "square": "a8" },
                     ],
                 },
-                "gain": { "kind": "piece", "role": "r" },
+                "gain": { "kind": "piece", "role": "r", "square": null },
             })
         );
         let (won, lost) = (Role::Queen, Role::Bishop);
+        let (role, square) = (Role::Knight, Some(Square::F6));
         let gains = [
             (
+                Gain::Piece { role, square },
+                json!({ "kind": "piece", "role": "n", "square": "f6" }),
+            ),
+            (
                 Gain::Trade { won, lost },
-                json!({ "kind": "trade", "won": "q", "lost": "b" }),
+                json!({ "kind": "trade", "pieces": "queenForBishop" }),
             ),
             (Gain::Pawns(2), json!({ "kind": "pawns", "count": 2 })),
             (Gain::Promotion, json!({ "kind": "promotion" })),

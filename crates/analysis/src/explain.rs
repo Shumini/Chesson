@@ -6,7 +6,7 @@ use chesson_core::{
     CoreError, Followed, GameStatus, Motif, ParsedGame, Placed, Tactic, Taken, exchange, follow,
     material, play,
     shakmaty::{Role, Square},
-    tactics, threatened_mate, value,
+    tactics, threatened_mate, until_a_gift, value,
 };
 use serde::Serialize;
 
@@ -18,8 +18,14 @@ use crate::{
 /// What a line of the engine wins.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Gain {
-    /// This piece, perhaps for a pawn or with one.
-    Piece(Role),
+    /// A piece, perhaps for a pawn or with one.
+    Piece {
+        /// What it is.
+        role: Role,
+        /// Where it stands when the line begins. `None` if a tactic says it, or if other pieces of the same worth are
+        /// traded, so that nobody can say which one is lost.
+        square: Option<Square>,
+    },
     /// A piece for another one that is worth less, such as a rook for a knight.
     Trade {
         /// The better piece.
@@ -139,7 +145,7 @@ const RECENT: usize = 4;
 /// What a move must have cost in hundredths of a pawn, for each pawn that an explanation says it cost. A line can win a
 /// piece without the engine thinking much of it, because the other side gets something else for it. Then the piece is
 /// not the reason.
-const LEAST_COST: f64 = 30.0;
+const LEAST_COST: f64 = 35.0;
 
 /// Looks at every move of a reviewed game. The first entry is that of the start position and empty, so that the others
 /// have the numbers of their half-moves.
@@ -274,48 +280,50 @@ impl Turn<'_> {
         line.map_or(&[], |line| &line.moves)
     }
 
-    /// What the exchanges of both lines come to for the player: with the best move, and with the one that was played.
-    fn tallies(&self) -> Result<[Tally; 2], CoreError> {
-        let played: Vec<&str> = std::iter::once(self.uci)
-            .chain(self.answer().iter().map(String::as_str))
-            .collect();
-        Ok([
-            Tally::of(follow(self.fen, self.best())?),
-            Tally::of(follow(self.fen, &played)?),
-        ])
+    /// The engine's line with the move that was played before it.
+    fn played(&self) -> Vec<&str> {
+        let answer = self.answer().iter().map(String::as_str);
+        std::iter::once(self.uci).chain(answer).collect()
+    }
+
+    /// What the exchanges of a line come to for the player.
+    fn tally(&self, line: &[impl AsRef<str>]) -> Result<Tally, CoreError> {
+        Ok(Tally::of(follow(self.fen, line)?))
     }
 
     /// What the best move would have won, if the one that was played doesn't win as much.
     fn missed(&self) -> Result<Option<Win>, CoreError> {
-        let [best, played] = self.tallies()?;
         let Some(first) = self.best().first() else {
             return Ok(None);
         };
+        let best = self.tally(until_a_gift(self.fen, self.best(), false)?)?;
+        let played = self.tally(&self.played())?;
         if best.amount() <= played.amount().max(0) {
             return Ok(None);
         }
         let tactics = tactics(self.fen, first)?
             .into_iter()
             .filter(|tactic| !self.takes_back(tactic));
-        let win = best.win(tactics.collect(), Some);
+        let win = best.win(tactics.collect(), |square| square);
         Ok(win.and_then(|win| self.checked(win, self.is_white)))
     }
 
     /// What the other side wins now, if the best move loses less.
     fn allowed(&self) -> Result<Option<Win>, CoreError> {
-        let [best, played] = self.tallies()?;
         let Some(reply) = self.answer().first() else {
             return Ok(None);
         };
+        let best = self.tally(self.best())?;
+        let played = self.tally(until_a_gift(self.fen, &self.played(), true)?)?;
         if played.amount() >= best.amount().min(0) {
             return Ok(None);
         }
         let square = |text: Option<&str>| text.and_then(|text| text.parse::<Square>().ok());
         let (from, to) = (square(self.uci.get(..2)), square(self.uci.get(2..4)));
         // The line begins before the move, where the piece that made it stood elsewhere.
-        let origin = |on: Square| if Some(on) == to { from } else { Some(on) };
+        let now = |origin: Square| to.filter(|_| Some(origin) == from).unwrap_or(origin);
         let tactics = tactics(self.after, reply)?;
-        let win = played.for_the_other_side().win(tactics, origin);
+        let win = played.for_the_other_side().win(tactics, now);
         Ok(win.and_then(|win| self.checked(win, !self.is_white)))
     }
 
@@ -417,6 +425,8 @@ struct Tally {
     lost: Vec<Placed>,
     promoted: Vec<Role>,
     promoted_against: Vec<Role>,
+    /// What the pieces were worth that both sides lost.
+    traded: Vec<i32>,
 }
 
 impl Tally {
@@ -437,7 +447,7 @@ impl Tally {
                 .iter()
                 .position(|other| value(other.role) == value(piece.role));
             match traded {
-                Some(i) => drop(theirs.remove(i)),
+                Some(i) => tally.traded.push(value(theirs.remove(i).role)),
                 None => ours.push(piece),
             }
         }
@@ -457,6 +467,7 @@ impl Tally {
             lost: self.won,
             promoted: self.promoted_against,
             promoted_against: self.promoted,
+            traded: self.traded,
         }
     }
 
@@ -472,13 +483,13 @@ impl Tally {
         worth(&self.won) - worth(&self.lost) + more(&self.promoted) - more(&self.promoted_against)
     }
 
-    /// What this side wins, with those of the tactics that win it. `origin` says where a piece stood when the line
-    /// began.
-    fn win(self, tactics: Vec<Tactic>, origin: impl Fn(Square) -> Option<Square>) -> Option<Win> {
+    /// What this side wins, with those of the tactics that win it. `now` says where a piece that stood on this square when
+    /// the line began stands when the tactics come about.
+    fn win(self, tactics: Vec<Tactic>, now: impl Fn(Square) -> Square) -> Option<Win> {
         let gain = self.gain()?;
         let falls = |target: &&Placed| {
-            let from = origin(target.square);
-            self.won.iter().any(|piece| Some(piece.square) == from)
+            let mut won = self.won.iter();
+            won.any(|piece| now(piece.square) == target.square)
         };
         let falling = |tactic: &Tactic| {
             let fallen = tactic.targets.iter().filter(falls);
@@ -493,7 +504,7 @@ impl Tally {
                 // The other side has to answer the threat, and what it leaves falls.
                 Motif::MateThreat => true,
                 // A piece that takes something else on its last square was not left there by mistake.
-                Motif::HangingPiece => role.is_some() && matches!(gain, Gain::Piece(_)),
+                Motif::HangingPiece => role.is_some() && matches!(gain, Gain::Piece { .. }),
                 _ => role.is_some(),
             })
             .collect();
@@ -504,7 +515,11 @@ impl Tally {
         });
         // If the tactic wins one piece and the line another one later, the tactic's is the one to name.
         let gain = match (gain, paying.first()) {
-            (Gain::Piece(_), Some(&(Some(role), _))) => Gain::Piece(role),
+            (Gain::Piece { .. }, Some(&(Some(role), _))) => Gain::Piece { role, square: None },
+            (Gain::Piece { role, square }, _) => Gain::Piece {
+                role,
+                square: square.map(now),
+            },
             _ => gain,
         };
         Some(Win {
@@ -512,6 +527,18 @@ impl Tally {
             tactics: paying.into_iter().map(|(_, tactic)| tactic).collect(),
             gain,
         })
+    }
+
+    /// A piece that is won, with its square if there is only one that can be meant.
+    fn piece(&self, role: Role) -> Gain {
+        let mut alike = (self.won.iter()).filter(|piece| value(piece.role) == value(role));
+        let only = alike.next().filter(|_| alike.next().is_none());
+        Gain::Piece {
+            role,
+            square: only
+                .filter(|_| !self.traded.contains(&value(role)))
+                .map(|piece| piece.square),
+        }
     }
 
     fn gain(&self) -> Option<Gain> {
@@ -527,10 +554,10 @@ impl Tally {
                 Gain::Promotion
             }
             (Some(Role::Pawn), None) => Gain::Pawns(amount.unsigned_abs()),
-            (Some(role), None) if role != Role::Pawn => Gain::Piece(role),
+            (Some(role), None) if role != Role::Pawn => self.piece(role),
             // For a pawn or two. For more it is something else.
             (Some(role), Some(Role::Pawn)) if role != Role::Pawn && value(role) - amount <= 2 => {
-                Gain::Piece(role)
+                self.piece(role)
             }
             (Some(won), Some(lost))
                 if value(won) > value(lost)
@@ -623,7 +650,10 @@ mod tests {
             said(&missed),
             &Explanation::Misses {
                 tactic: Some(tactic),
-                gain: Gain::Piece(Role::Rook),
+                gain: Gain::Piece {
+                    role: Role::Rook,
+                    square: None
+                },
             }
         );
         assert_eq!(outcomes(&missed), [(Motif::Fork, Outcome::Missed)]);
@@ -653,7 +683,13 @@ mod tests {
             panic!("{allowed:?}");
         };
         assert_eq!((reply.as_str(), tactic.motif), ("b5c7", Motif::Fork));
-        assert_eq!(gain, &Gain::Piece(Role::Rook));
+        assert_eq!(
+            gain,
+            &Gain::Piece {
+                role: Role::Rook,
+                square: None
+            }
+        );
         assert_eq!(outcomes(&allowed), [(Motif::Fork, Outcome::Allowed)]);
     }
 
@@ -673,7 +709,10 @@ mod tests {
             &Explanation::Allows {
                 reply: "d1d4".to_owned(),
                 tactic: Some(tactic),
-                gain: Gain::Piece(Role::Knight),
+                gain: Gain::Piece {
+                    role: Role::Knight,
+                    square: None
+                },
             }
         );
     }
@@ -766,8 +805,24 @@ mod tests {
         let knight = "4k3/8/2p5/3n4/8/8/6PP/3Q2K1 w - - 0 1";
         assert_eq!(gain(knight, "d1a4 e8d7 a4a7 d5e3", 300), None);
         let free = "4k3/8/8/3n4/8/8/6PP/3Q2K1 w - - 0 1";
-        assert_eq!(gain(free, "d1d5", 700), Some(Gain::Piece(Role::Knight)));
+        assert_eq!(
+            gain(free, "d1d5", 700),
+            Some(Gain::Piece {
+                role: Role::Knight,
+                square: None
+            })
+        );
         assert_eq!(gain(free, "d1d5", -140), None);
+        // Where the knight stands says which one is meant. It falls later, on another square.
+        assert_eq!(
+            gain(free, "d1d4 d5f6 d4f6", 700),
+            Some(Gain::Piece {
+                role: Role::Knight,
+                square: Some(Square::D5),
+            })
+        );
+        // Here it isn't won, it is given away.
+        assert_eq!(gain(free, "d1f3 d5e7 g2g3 e7f5 f3f5", 700), None);
     }
 
     // Verifies: FR-REV-07
@@ -810,6 +865,12 @@ mod tests {
         });
         assert_eq!(tally.won, [placed(Role::Knight, "c5")]);
         assert_eq!(tally.lost, []);
-        assert_eq!(tally.gain(), Some(Gain::Piece(Role::Knight)));
+        assert_eq!(
+            tally.gain(),
+            Some(Gain::Piece {
+                role: Role::Knight,
+                square: Some(Square::C5)
+            })
+        );
     }
 }

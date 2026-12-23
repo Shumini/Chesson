@@ -151,6 +151,42 @@
 	}}
 />
 
+<!-- Verifies: FR-REV-07, UF-03 -->
+<Story
+	name="Mistakes in words"
+	globals={desktop}
+	template={app}
+	beforeEach={given()}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await canvas.findByRole('slider');
+		const moments = within(canvas.getByRole('region', { name: 'Critical moments' })).getAllByRole('button');
+		await expect(moments.map((moment) => moment.lastElementChild!.textContent.trim())).toEqual([
+			'Allows a discovered attack',
+			'Could have won back material',
+			'Could have won back material',
+			'Win chance down 11%',
+			'Could have won back material'
+		]);
+		const explanation = canvasElement.querySelector('[data-slot=explanation]')!;
+		await expect(explanation).toHaveTextContent('');
+		const { height } = explanation.getBoundingClientRect();
+		const sentences = [
+			'Allows Nxe3, a discovered attack on the queen by the bishop on e6 that wins material.',
+			'Misses Bxc4, which wins back the lost material.',
+			'Misses Nxc3, which wins back the lost material.',
+			'The chance to win falls from 48% to 36%. The best answer is Nxc3.',
+			'Misses Qxc4, which wins back the lost material.'
+		];
+		for (const [i, sentence] of sentences.entries()) {
+			await userEvent.click(moments[i]!);
+			await expect(explanation).toHaveTextContent(sentence);
+			// What is below it stays where it is.
+			await expect(explanation.getBoundingClientRect().height).toBe(height);
+		}
+	}}
+/>
+
 <!-- Without a pointer, from the first move to a critical moment. Verifies: FR-REV-19, FR-ACC-03 -->
 <Story
 	name="Keyboard only"
@@ -166,7 +202,9 @@
 		await userEvent.keyboard('{ArrowRight}');
 		await spoken('White: d4. Excellent. Evaluation +0.19.');
 		await userEvent.keyboard('nn');
-		await spoken('Black: f6. Mistake, best was h6. Evaluation -0.24.');
+		await spoken(
+			'Black: f6. Mistake, best was h6. The chance to win falls from 63% to 52%. The best answer is bishop to c1. Evaluation -0.24.'
+		);
 		await userEvent.keyboard('{End}');
 		await expect(graph).toHaveAttribute('aria-valuenow', '80');
 		await userEvent.keyboard('{ArrowLeft}{Home}');

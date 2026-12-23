@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 3a5f9f1a22d28e4063993e1d98854080f36d30e5470d5b8635e5a2e3d7d52ee1 # shrinks to start = 3, played = [19825], found = [(Cp(0), [0]), (Cp(-490), [34560, 7350, 18248]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0]), (Cp(0), [0])]

@@ -32,6 +32,8 @@
 	import DescribeDialog from '#lib/chess/DescribeDialog.svelte';
 	import { isSquare } from '#lib/chess/fen.ts';
 	import San from '#lib/chess/San.svelte';
+	import Sentence from '#lib/chess/Sentence.svelte';
+	import { inSentence } from '#lib/chess/sentence.ts';
 	import { copyText } from '#lib/clipboard.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
@@ -68,6 +70,9 @@
 	const view = $derived(remembered.engine);
 	const mark = $derived(review.marks.get(current.id));
 	const square = $derived(current.uci.slice(2, 4));
+	/** Whether the summary leads to moves. If not, the keyboard has to scroll it in another way. */
+	const hasLinks = $derived(!!report && (report.moments.length > 0 || report.leavesTheoryAt !== null));
+	const explanation = $derived(review.isInGame ? review.explanationAt(review.ply, inSentence) : null);
 
 	/** The live engine thinks about what the review doesn't know: side lines and threats. */
 	const isLive = $derived(board.threat || !review.isInGame);
@@ -235,27 +240,33 @@
 	{/if}
 {/snippet}
 
-<!-- What was played, how good it was and what was better, always at the same place. -->
+<!-- What was played, how good it was, what was better and why. There is always room for two lines of it, so that what is
+     below stays where it is from move to move. -->
 {#snippet verdict()}
-	<div class="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1">
-		{#if review.isInGame}
-			<p dir="ltr" class="font-semibold tabular-nums">
-				<San text={review.nameOf(review.ply)} />{#if mark}<MarkSign {mark} />{/if}
-			</p>
-			{#if review.better}
-				<p class="text-muted-foreground">
-					{m.review_better_was()}
-					<span dir="ltr" class="font-semibold text-foreground"><San text={review.better.san} /></span>
+	<div>
+		<div class="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1">
+			{#if review.isInGame}
+				<p dir="ltr" class="font-semibold tabular-nums">
+					<San text={review.nameOf(review.ply)} />{#if mark}<MarkSign {mark} />{/if}
 				</p>
+				{#if review.better}
+					<p class="text-muted-foreground">
+						{m.review_better_was()}
+						<span dir="ltr" class="font-semibold text-foreground"><San text={review.better.san} /></span>
+					</p>
+				{/if}
+			{:else}
+				<p dir="ltr" class="font-semibold tabular-nums"><San text={numbered(board.moves, current)} /></p>
+				<p class="text-muted-foreground">{m.review_side_line()}</p>
+				<Button class="ms-auto" aria-keyshortcuts={shortcutOf('back-to-game')} onclick={backToGame}>
+					<Undo2Icon data-icon="inline-start" class="rtl:-scale-x-100" />
+					{m.review_back()}
+				</Button>
 			{/if}
-		{:else}
-			<p dir="ltr" class="font-semibold tabular-nums"><San text={numbered(board.moves, current)} /></p>
-			<p class="text-muted-foreground">{m.review_side_line()}</p>
-			<Button class="ms-auto" aria-keyshortcuts={shortcutOf('back-to-game')} onclick={backToGame}>
-				<Undo2Icon data-icon="inline-start" class="rtl:-scale-x-100" />
-				{m.review_back()}
-			</Button>
-		{/if}
+		</div>
+		<p class="min-h-10 text-sm" data-slot="explanation">
+			{#if explanation}<Sentence text={explanation} />{/if}
+		</p>
 	</div>
 {/snippet}
 
@@ -346,7 +357,10 @@
 				</Tabs.List>
 			</div>
 			<Tabs.Content value="summary" class="flex min-h-moves flex-col">
-				<ScrollArea class="min-h-moves flex-1 contain-size">
+				<ScrollArea
+					class="min-h-moves flex-1 contain-size"
+					viewportLabel={hasLinks ? undefined : m.review_summary()}
+				>
 					<!-- What only screen readers read is placed within it, or it would make the card longer. -->
 					<div class="relative px-(--card-spacing) pb-2">
 						{#if game && report}
@@ -355,6 +369,7 @@
 								{report}
 								ply={review.isInGame ? review.ply : -1}
 								nameOf={(ply) => review.nameOf(ply)}
+								textOf={(moment) => review.momentAt(moment)}
 								onselect={review.goTo}
 							/>
 						{/if}

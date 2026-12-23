@@ -47,6 +47,7 @@ pub use study::Study;
 pub use suggest::suggest_moves;
 pub use tactics::{
     Followed, Motif, Placed, Tactic, Taken, follow, material, tactics, threatened_mate,
+    until_a_gift,
 };
 pub use time_spent::time_spent;
 pub use tree::{GameTree, Loaded, MoveId, TreeMove};

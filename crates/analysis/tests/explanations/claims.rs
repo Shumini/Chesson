@@ -129,12 +129,14 @@ impl Turn {
                 let mut line = vec![self.played.clone()];
                 line.extend(self.answer.iter().cloned());
                 self.gain(*gain, &line, mover.other());
+                named(*gain, &self.after(), &self.answer, mover.other());
                 if let Some(how) = how {
                     tactic(how, &self.after(), reply);
                 }
             }
             Explanation::Misses { tactic: how, gain } => {
                 self.gain(*gain, &self.best, mover);
+                named(*gain, &self.before, &self.best, mover);
                 if let Some(how) = how {
                     tactic(how, &self.before, &self.best[0]);
                 }
@@ -166,7 +168,7 @@ impl Turn {
         }
         assert!(is_ahead, "{gain:?} in {line:?}");
         match gain {
-            Gain::Piece(role) => assert!(taken.contains(&role), "{gain:?} in {line:?}"),
+            Gain::Piece { role, .. } => assert!(taken.contains(&role), "{gain:?} in {line:?}"),
             Gain::Trade { won, lost: given } => {
                 assert!(
                     taken.contains(&won) && lost.contains(&given),
@@ -181,6 +183,37 @@ impl Turn {
             Gain::Back | Gain::Material => {}
         }
     }
+}
+
+/// Whether the piece that `side` wins stands where the explanation says, and falls in the line, wherever it goes.
+fn named(gain: Gain, from: &Chess, line: &[String], side: Color) {
+    let Gain::Piece {
+        role,
+        square: Some(mut square),
+    } = gain
+    else {
+        return;
+    };
+    let stands = from.board().piece_at(square);
+    assert_eq!(
+        stands,
+        Some(role.of(side.other())),
+        "{gain:?} {} {line:?}",
+        from.board()
+    );
+    let mut position = from.clone();
+    for uci in line {
+        let m = uci.parse::<UciMove>().unwrap().to_move(&position).unwrap();
+        if position.turn() == side {
+            if m.is_capture() && m.to() == square {
+                return;
+            }
+        } else if m.from() == Some(square) {
+            square = m.to();
+        }
+        position.play_unchecked(m);
+    }
+    panic!("{gain:?} in {line:?}");
 }
 
 /// Whether `mv` brings this about in the position `from`.

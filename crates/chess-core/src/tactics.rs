@@ -498,6 +498,41 @@ pub struct Followed {
     pub promoted: Vec<(Role, bool)>,
 }
 
+/// The part of a line of moves (UCI) before one side gives something up that was not in danger. That is a choice, and
+/// nothing that the other side wins by force. `is_first` says whether it is the side that begins the line. The first
+/// move doesn't count: it is what the line is about.
+///
+/// # Errors
+/// Fails if the FEN is not a legal position.
+pub fn until_a_gift<'a, T: AsRef<str>>(
+    fen: &str,
+    moves: &'a [T],
+    is_first: bool,
+) -> Result<&'a [T], CoreError> {
+    let mut pos = parse_position(fen)?;
+    for (i, mv) in moves.iter().enumerate() {
+        let Ok(m) = resolve_move(&pos, mv.as_ref()) else {
+            break;
+        };
+        if i > 0 && i.is_multiple_of(2) == is_first && gives_up(&pos, m) {
+            return Ok(&moves[..i]);
+        }
+        pos.play_unchecked(m);
+    }
+    Ok(moves)
+}
+
+/// Whether the move puts a piece where it is lost for less, though it was safe and there was no check to answer.
+fn gives_up(before: &Chess, m: Move) -> bool {
+    let Some(from) = m.from().filter(|_| !before.is_check() && !m.is_castle()) else {
+        return false;
+    };
+    let mut after = before.clone();
+    after.play_unchecked(m);
+    let taken = m.capture().map_or(0, value);
+    recapture_worth(&after, m.to()) > taken && is_safe(before.board(), from)
+}
+
 /// What White has more than Black, in pawns.
 ///
 /// # Errors
@@ -514,7 +549,7 @@ pub fn material(fen: &str) -> Result<i32, CoreError> {
 }
 
 /// Plays `moves` (UCI) from `fen` and says what was taken. Ends before the first move that is not legal, and leaves out
-/// an exchange at the end that would go on: nobody knows yet what comes of it.
+/// the captures one after another at the end if they would go on: nobody knows yet what comes of them.
 ///
 /// # Errors
 /// Fails if the FEN is not a legal position.
@@ -522,7 +557,9 @@ pub fn follow(fen: &str, moves: &[impl AsRef<str>]) -> Result<Followed, CoreErro
     let mut pos = parse_position(fen)?;
     let first = pos.turn();
     let mut so_far = Followed::default();
-    let mut settled = so_far.clone();
+    // As it was before the captures that come one after another, and whether the last of them settles things.
+    let mut quiet = so_far.clone();
+    let mut is_settled = true;
     // Where the pieces that have moved came from.
     let mut origins: Vec<(Square, Square)> = Vec::new();
     for mv in moves {
@@ -530,6 +567,10 @@ pub fn follow(fen: &str, moves: &[impl AsRef<str>]) -> Result<Followed, CoreErro
             break;
         };
         let by_first = pos.turn() == first;
+        let changes = m.is_capture() || m.is_promotion();
+        if !changes {
+            quiet.clone_from(&so_far);
+        }
         if let Some(role) = m.capture() {
             let on = taken_on(m);
             let gone = origins.iter().position(|&(now, _)| now == on);
@@ -549,11 +590,9 @@ pub fn follow(fen: &str, moves: &[impl AsRef<str>]) -> Result<Followed, CoreErro
             so_far.promoted.push((role, by_first));
         }
         pos.play_unchecked(m);
-        if !m.is_capture() && m.promotion().is_none() || recapture_worth(&pos, m.to()) == 0 {
-            settled.clone_from(&so_far);
-        }
+        is_settled = !changes || recapture_worth(&pos, m.to()) == 0;
     }
-    Ok(settled)
+    Ok(if is_settled { so_far } else { quiet })
 }
 
 /// The square that a capture empties. En passant, that is not where the pawn goes.
@@ -712,6 +751,11 @@ mod tests {
             taken(fen, &["d1f3", "e8e7", "f3d5", "c6d5"]),
             ["+nd5", "-qd1"]
         );
+        // The knight takes back, and could be taken itself. So nothing is known about the pawn either.
+        let open = "3r2k1/8/8/4p3/3P4/5N2/8/6K1 b - - 0 1";
+        assert_eq!(taken(open, &["e5d4"]), ["+pd4"]);
+        assert_eq!(taken(open, &["e5d4", "f3d4"]), NOTHING);
+        assert_eq!(taken(open, &["e5d4", "f3d4", "g8h8"]), ["+pd4", "-pe5"]);
         // En passant, the pawn goes behind the one that it takes.
         let passing = "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1";
         let line = follow(passing, &["e5d6"]).unwrap();
@@ -721,6 +765,37 @@ mod tests {
         assert_eq!(taken(fen, &["d1d5", "a1a8"]), NOTHING);
         let promoted = follow("4k3/P7/8/8/8/8/8/4K3 w - - 0 1", &["a7a8q"]).unwrap();
         assert_eq!(promoted.promoted, [(Role::Queen, true)]);
+    }
+
+    #[test]
+    fn a_gift_ends_what_a_line_wins_by_force() {
+        // The knight goes where a pawn takes it.
+        let fen = "4k3/2p4p/8/8/8/2N5/7P/4K3 b - - 0 1";
+        let line = ["h7h5", "c3b5", "h5h4", "b5d6", "c7d6"];
+        assert_eq!(until_a_gift(fen, &line, false).unwrap(), &line[..3]);
+        assert_eq!(until_a_gift(fen, &line, true).unwrap(), line);
+        // It was in danger already.
+        let attacked = "4k3/2p4p/8/1p6/8/2N5/7P/4K3 b - - 0 1";
+        let line = ["b5b4", "c3d5", "h7h5", "d5c7"];
+        assert_eq!(until_a_gift(attacked, &line, false).unwrap(), line);
+        let desperate = ["b5b4", "c3b5", "h7h5", "b5d6", "c7d6"];
+        assert_eq!(
+            until_a_gift(attacked, &desperate, false).unwrap(),
+            &desperate[..3]
+        );
+        let taken = ["b5b4", "c3b5", "b4b3", "b5c7"];
+        assert_eq!(until_a_gift(attacked, &taken, false).unwrap(), taken);
+        // There is a check to answer, and the first move is what the line is about.
+        let check = "4k3/7p/8/8/7b/8/3N4/4K1R1 w - - 0 1";
+        assert_eq!(
+            until_a_gift(check, &["g1g3", "h4g3"], true).unwrap().len(),
+            2
+        );
+        let first = "4k3/2p5/8/1N6/8/8/8/4K3 w - - 0 1";
+        assert_eq!(
+            until_a_gift(first, &["b5d6", "c7d6"], true).unwrap().len(),
+            2
+        );
     }
 
     #[test]
