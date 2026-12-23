@@ -28,6 +28,8 @@ const STANDARD = new Map([
 	['GPL-3.0', 'GNU GENERAL PUBLIC LICENSE']
 ]);
 
+const file = (text: string, path = 'LICENSE') => ({ path, text });
+
 const pack = (name: string, more: Partial<Licensed> = {}): Licensed => ({
 	ecosystem: 'npm',
 	name,
@@ -35,7 +37,7 @@ const pack = (name: string, more: Partial<Licensed> = {}): Licensed => ({
 	licence: 'MIT',
 	source: `https://example.org/${name}`,
 	authors: [],
-	files: [`${name} ${filler}`],
+	files: [file(`${name} ${filler}`)],
 	...more
 });
 
@@ -91,8 +93,8 @@ describe('the list of licences in the app', () => {
 	it('keeps a text once, whatever its line breaks are', () => {
 		const result = list({
 			crates: [
-				pack('a', { files: [`\uFEFFLicence\r\n${filler}`] }),
-				pack('b', { files: [`Licence\n${filler}\n`, `Notice ${filler}`] })
+				pack('a', { files: [file(`\uFEFFLicence\r\n${filler}`)] }),
+				pack('b', { files: [file(`Licence\n${filler}\n`), file(`Notice ${filler}`, 'NOTICE')] })
 			]
 		});
 		expect(textsOf(result, 'a')).toEqual([`Licence\n${filler.trim()}`]);
@@ -105,7 +107,7 @@ describe('the list of licences in the app', () => {
 		const result = list({
 			crates: [
 				pack('bare', { files: [], authors }),
-				pack('pointer', { files: ['MIT OR Apache-2.0'], licence: 'Apache-2.0 OR MIT' }),
+				pack('pointer', { files: [file('MIT OR Apache-2.0')], licence: 'Apache-2.0 OR MIT' }),
 				pack('bsd', { files: [], licence: 'BSD-3-Clause' })
 			]
 		});
@@ -117,6 +119,16 @@ describe('the list of licences in the app', () => {
 			'MIT License\n\nCopyright (c) the authors of pointer\n\nPermission'
 		]);
 		expect(textsOf(result, 'bsd')[0]).toMatch(/^Copyright \(c\) the authors of bsd\s+Redistribution/);
+	});
+
+	it('has the licences of code inside a package, which are no licence for the package itself', () => {
+		const nested = file(`Unicode ${filler}`, 'src/tables/LICENSE-UNICODE');
+		const result = list({
+			crates: [pack('own', { files: [file(`Own ${filler}`), nested] }), pack('none', { files: [nested] })]
+		});
+		expect(textsOf(result, 'own')).toEqual([`Own ${filler.trim()}`, `Unicode ${filler.trim()}`]);
+		expect(textsOf(result, 'none')).toHaveLength(2);
+		expect(textsOf(result, 'none')[1]).toMatch(/^MIT License/);
 	});
 
 	it('refuses a package without any licence, and a licence without a text', () => {
@@ -148,12 +160,25 @@ describe('standard texts', () => {
 	});
 });
 
-it.each(['LICENSE', 'LICENCE.md', 'license-mit', 'LICENSE_APACHE-2.0', 'COPYING', 'NOTICE.txt', 'UNLICENSE'])(
-	'takes %s for a licence',
-	(name) => expect(isLicenceFile(name)).toBe(true)
-);
+it.each([
+	'LICENSE',
+	'LICENCE.md',
+	'license-mit',
+	'LICENSE_APACHE-2.0',
+	'COPYING',
+	'NOTICE.txt',
+	'UNLICENSE',
+	'src/tables/LICENSE'
+])('takes %s for a licence', (name) => expect(isLicenceFile(name)).toBe(true));
 
-it.each(['licenses.rs', 'README.md', 'license.json', 'noticeboard.txt', 'Cargo.toml', 'copyrighted'])(
-	'takes %s for something else',
-	(name) => expect(isLicenceFile(name)).toBe(false)
-);
+it.each([
+	'licenses.rs',
+	'README.md',
+	'license.json',
+	'noticeboard.txt',
+	'Cargo.toml',
+	'copyrighted',
+	'tests/LICENSE',
+	'a/node_modules/b/LICENSE',
+	'LICENSE/a.txt'
+])('takes %s for something else', (name) => expect(isLicenceFile(name)).toBe(false));

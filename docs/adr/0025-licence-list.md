@@ -15,7 +15,8 @@ reads `THIRD_PARTY.md`.
 ## Decision
 
 - `pnpm notices`, in `tools/supply-chain`, writes `apps/desktop/licences/third-party.json` from the same lists as the
-  licence check. It takes the licence files out of each package's own folder and keeps each text once.
+  licence check. It takes the licence files out of each package's folder, also those of code that the package holds in
+  folders below, and keeps each text once.
 - Every row of `THIRD_PARTY.md` is in the list, as the package that it names or as an entry of its own.
 - A package without a licence file gets the standard text of its licence with its authors' names. About 30 crates need
   that. The texts are in `tools/supply-chain/licence-texts`, from the npm package `spdx-license-list`.

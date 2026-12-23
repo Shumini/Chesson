@@ -30,13 +30,24 @@ export interface Notices {
 export interface Licensed extends Shipped {
 	source: string;
 	authors: string[];
-	files: string[];
+	files: { path: string; text: string }[];
 }
 
-/** Whether a file at the top of a package's folder is its licence or a notice that has to go with it. */
-export const isLicenceFile = (name: string): boolean =>
-	/^(?:licen[cs]es?|copying|copyright|unlicense|notices?)(?:[-_.]|$)/i.test(name) &&
-	!/\.(?:rs|toml|json|ya?ml|js|ts|html|tpl|hbs)$/i.test(name);
+/** Folders in a package whose files aren't in the app, or are packages of their own. */
+const NOT_SHIPPED = /(?:^|\/)(?:node_modules|tests?|benches|examples|fuzz)\//;
+
+/**
+ * Whether a file of a package, by its path in there, is its licence or a notice that has to go with it. Some packages
+ * hold code of others in a folder with a licence of its own, such as the Unicode tables of `regex-syntax`.
+ */
+export function isLicenceFile(path: string): boolean {
+	const name = path.slice(path.lastIndexOf('/') + 1);
+	return (
+		/^(?:licen[cs]es?|copying|copyright|unlicense|notices?)(?:[-_.]|$)/i.test(name) &&
+		!/\.(?:rs|toml|json|ya?ml|js|ts|html|tpl|hbs)$/i.test(name) &&
+		!NOT_SHIPPED.test(path)
+	);
+}
 
 /** How long a text must be to be a licence, in characters. The shortest one in use, ISC, has about 700. */
 const SHORTEST_LICENCE = 500;
@@ -123,14 +134,17 @@ export function notices(input: {
 			if (licence === undefined) throw new Error(`${p.name} has no licence`);
 			const authors = p.authors.map(nameOf).join(', ');
 			// Some files only name the licences.
-			const isWhole = p.files.some((text) => text.length >= SHORTEST_LICENCE);
+			const isWhole = p.files.some(
+				(file) => !file.path.includes('/') && file.text.length >= SHORTEST_LICENCE
+			);
+			const found = p.files.map(({ text }) => text);
 			return {
 				name: p.name,
 				version: p.version,
 				licence,
 				authors,
 				source: p.source,
-				texts: placesOf(isWhole ? p.files : [...p.files, ...standard(licence, p.name, authors)])
+				texts: placesOf(isWhole ? found : [...found, ...standard(licence, p.name, authors)])
 			};
 		})
 		.sort((a, b) => a.name.localeCompare(b.name, 'en') || a.version!.localeCompare(b.version!, 'en'));

@@ -2,7 +2,7 @@
 // apps/desktop/licences/third-party.json. The installers carry it and the About screen shows it (FR-APP-15, ADR 0025).
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { parseArgs } from 'node:util';
 import { thirdPartyRows } from './licences.ts';
 import { isLicenceFile, notices, type Licensed } from './notices.ts';
@@ -27,11 +27,13 @@ function hostTarget(): string {
 
 const withFiles = (p: Located): Licensed => ({
 	...p,
-	files: readdirSync(p.folder, { withFileTypes: true })
-		.filter((entry) => entry.isFile() && isLicenceFile(entry.name))
-		.map((entry) => entry.name)
-		.sort()
-		.map((name) => readFileSync(join(p.folder, name), 'utf8'))
+	files: readdirSync(p.folder, { recursive: true, withFileTypes: true })
+		.filter((entry) => entry.isFile())
+		.map((entry) => relative(p.folder, join(entry.parentPath, entry.name)).replaceAll('\\', '/'))
+		.filter(isLicenceFile)
+		// The package's own come before those of what it holds.
+		.sort((a, b) => a.split('/').length - b.split('/').length || (a < b ? -1 : 1))
+		.map((path) => ({ path, text: readFileSync(join(p.folder, path), 'utf8') }))
 });
 
 const texts = join(import.meta.dirname, '../licence-texts');
