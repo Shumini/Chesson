@@ -6,17 +6,19 @@ requirements:
   - FR-UI-01
   - FR-UI-05
   - FR-UI-07
+  - FR-UI-08
   - FR-UI-09
   - FR-ACC-05
   - FR-ACC-06
   - NFR-A11Y-02
   - NFR-A11Y-05
+  - NFR-LEG-02
 ---
 
-# Settings for the board, pieces and keys
+# Settings for the board, pieces, sounds and keys
 
 Slice 11 of Phase 1 ([#96](https://github.com/Shumini/Chesson/issues/96)). The player makes the app their own: the colours of
-the app and the board, the pieces, and how they move. Each choice works at once and is there after a
+the app and the board, the pieces, how they move, the sounds and the keys. Each choice works at once and is there after a
 restart. The player's names and accounts have [their own spec](your-profile.md).
 
 ## Requirements covered
@@ -28,6 +30,7 @@ restart. The player's names and accounts have [their own spec](your-profile.md).
 | FR-APP-09 | Coordinates, animation speed and the way to move pieces | `board-settings.stories.svelte`, `look.test.ts` |
 | FR-APP-16 | Whatever moves the pieces, the keyboard plays too | `board-settings.stories.svelte` |
 | FR-APP-05, NFR-A11Y-02 | Each action's shortcut can be changed and put back; it persists, works at once and shows in the sheet and the palette; one that another action has is refused, with that action's name | `shortcuts.test.ts`, `keys.test.ts`, `action-center.stories.svelte`, "Changed shortcuts" |
+| FR-UI-08, FR-APP-09 | Only sounds for a move, a capture and a check; each has a switch, and so have all together; volume; CC0 | `sounds.test.ts`, `sounds.stories.svelte`, `analyze-screen.stories.svelte`, "Sounds" |
 | FR-UI-07 | A captured piece fades and shrinks to 90% in 100 ms while the other one glides for 150 ms, both from tokens | `chessboard.stories.svelte`, "Capture" |
 | FR-UI-07, FR-ACC-06, NFR-A11Y-05 | With reduced motion every animation is instant | `.storybook/motion.ts`, after every story in the high-contrast run |
 | FR-ACC-05 | The chosen preview has a tick, not only another colour | `board-settings.stories.svelte` |
@@ -60,6 +63,19 @@ frame of the window takes the same colours.
 
 FR-UI-07 fixes the durations of the app. They are those of Normal, which everyone starts with.
 
+### Sounds
+
+- A move, a capture and a check each have a sound, and no other event has one (FR-UI-08). A move makes the most special
+  of its sounds that is on: check, then capture, then move. So a check without its own sound still sounds like a move.
+- They play for a move that the player makes and for one step forward through a game. Steps back, jumps and a game that
+  is loaded are silent.
+- Settings has one switch for all of them, the volume, and a switch for each. What is turned on, and a new volume, are heard
+  at once. At first all are on, at 60%.
+- The sounds are our own and CC0: `design/sounds/make_sounds.py` computes them from the tones of a piece on a wooden
+  board. They are part of the code, because the page may fetch nothing, and the app reads them itself, so it needs no
+  codec of the system.
+- After each sound the audio output rests, so the app doesn't keep a computer awake.
+
 ### Keyboard shortcuts
 
 Settings has a card that opens the window "Change shortcuts", with every action of the app, also those without a
@@ -75,7 +91,7 @@ shortcut. Change waits for the new keys, which work from then on instead of the 
 
 ### Where the settings are kept
 
-The look of the app and the board, and the shortcuts, belong to this computer's screen, mouse and keyboard. So the
+The look of the app and the board, the sounds and the shortcuts belong to this computer's screen, speakers and keyboard. So the
 webview keeps them, like the text size ([app-shell.md](app-shell.md)), and not the library. They are there before the
 first screen is drawn, so no board changes its colours before the player's eyes.
 
@@ -93,6 +109,8 @@ first screen is drawn, so no board changes its colours before the player's eyes.
 
 ## Out of scope
 
+- The low-time sound (FR-UI-08): Phase 1 has no clock that could run low. It comes with timed games (FR-PLY-03, Phase 2).
+- Commissioned sounds instead of these, before 1.0: [#38](https://github.com/Shumini/Chesson/issues/38).
 - Language (NFR-I18N-02): Phase 2.
 
 ## Plan
@@ -101,4 +119,5 @@ first screen is drawn, so no board changes its colours before the player's eyes.
 - `apps/ui/src/lib/design`: the colour theme in `appearance.svelte.ts`.
 - `apps/ui/src/lib/actions`: `shortcuts.svelte.ts` has the shortcuts as they are now, `keys.ts` reads new ones, and
   `ShortcutsEditor` changes them.
+- `apps/ui/src/lib/sounds`: the sounds, `player.ts` and the card. `design/sounds` has the script that makes them.
 - `apps/desktop`: `set_window_theme` for the frame of the window.

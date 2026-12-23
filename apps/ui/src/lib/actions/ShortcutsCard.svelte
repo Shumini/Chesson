@@ -17,7 +17,7 @@
 		<Card.Description>{m.shortcuts_about()}</Card.Description>
 	</Card.Header>
 	<Card.Content>
-		<Button variant="outline" onclick={() => (open = true)}>{m.shortcuts_change()}</Button>
+		<Button variant="outline" class="self-start" onclick={() => (open = true)}>{m.shortcuts_change()}</Button>
 	</Card.Content>
 </Card.Root>
 

@@ -14,6 +14,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { profile } from '#lib/profile/profile.svelte.ts';
 	import ProfileCard from '#lib/profile/ProfileCard.svelte';
+	import SoundsCard from '#lib/sounds/SoundsCard.svelte';
 
 	let now = $state(Date.now());
 
@@ -57,6 +58,7 @@
 		</ProfileCard>
 		<DisplayCard />
 		<BoardCard />
+		<SoundsCard />
 		<ShortcutsCard />
 		<EngineCard settings={engineOptions.settings} error={engineOptions.error} onchange={engineOptions.set} />
 		{#if network.error}

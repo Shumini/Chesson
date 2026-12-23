@@ -29,6 +29,7 @@
 	import BoardScreen from '#lib/layout/BoardScreen.svelte';
 	import { remembered } from '#lib/layout/remembered.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { sounds } from '#lib/sounds/sounds.svelte.ts';
 	import { changeAnalysis } from './actions.ts';
 	import type { Analyze, Change, Step } from './analyze.svelte.ts';
 	import { arrowsOf } from './arrows.ts';
@@ -109,6 +110,15 @@
 	$effect(() => () => {
 		void analyze.stop();
 		analyze.commentOn = null;
+	});
+
+	/** Where the player was before. */
+	let before = untrack(() => current.id);
+	$effect(() => {
+		const { id, parent, san, isCheck } = current;
+		// A move that was played, or one step forward. Jumps and steps back are silent.
+		if (parent !== null && parent === before) untrack(() => sounds.playMove({ san, isCheck }));
+		before = id;
 	});
 
 	/** The position that a screen reader was told about last. */

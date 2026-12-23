@@ -22,6 +22,7 @@
 	import GamesScreen from '#lib/library/GamesScreen.svelte';
 	import ImportDialog from '#lib/library/ImportDialog.svelte';
 	import ProfileCard from '#lib/profile/ProfileCard.svelte';
+	import SoundsCard from '#lib/sounds/SoundsCard.svelte';
 	import AppShell from '#lib/shell/AppShell.svelte';
 	import TodayPage from '../routes/+page.svelte';
 	import AnalyzePage from '../routes/analyze/+page.svelte';
@@ -230,6 +231,7 @@
 		</ProfileCard>
 		<DisplayCard />
 		<BoardCard />
+		<SoundsCard />
 		<ShortcutsCard />
 	</div>
 {/snippet}

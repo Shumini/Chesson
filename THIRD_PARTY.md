@@ -5,6 +5,7 @@ Chesson's own art is not third-party material, but it is listed here because it 
 | Component | Author | Licence | Used for |
 | --- | --- | --- | --- |
 | Chesson Regular piece set, board themes and piece palettes (`design/pieces/chesson-regular`, `apps/ui/static/pieces/chesson-regular`) | The Chesson authors | CC-BY-SA-4.0, see [`design/LICENSE.md`](design/LICENSE.md) | Default pieces and boards |
+| Sounds (`apps/ui/src/lib/sounds`), computed by `design/sounds/make_sounds.py` | The Chesson authors | CC0-1.0, see [`design/LICENSE.md`](design/LICENSE.md) | Sounds of a move, a capture and a check in the beta |
 
 No NonCommercial piece set (such as the Lichess sets under CC BY-NC-SA) is shipped or bundled.
 
@@ -55,4 +56,4 @@ check does not read them.
 | Perft counts in `standard.perft` | Chess Programming Wiki, "Perft Results" | Facts, not copyrightable | Move generation tests (NFR-FUNC-01) |
 
 A generated notices screen will ship inside the app before the first release ([#27](https://github.com/Shumini/Chesson/issues/27)).
-Sounds are not chosen yet ([#38](https://github.com/Shumini/Chesson/issues/38)).
+Commissioned sounds replace the present ones before 1.0 ([#38](https://github.com/Shumini/Chesson/issues/38)).
