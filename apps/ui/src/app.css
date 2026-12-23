@@ -687,6 +687,8 @@
 	--shadow-lip-secondary: inset 0 0 0 1px var(--face-line), inset 0 -5px 0 var(--edge), var(--elevation-1);
 	--shadow-lip-secondary-pressed:
 		inset 0 0 0 1px var(--face-line), inset 0 -2px 0 var(--edge), 1px 1px 0 var(--cast);
+	/* The choice that is made, among several with pictures. */
+	--shadow-lip-chosen: inset 0 0 0 2px var(--primary), inset 0 -5px 0 var(--primary), var(--elevation-1);
 	/* The open tab lies in its list, so it has the edge only. */
 	--shadow-lip-tab: inset 0 0 0 1px var(--face-line), inset 0 -3px 0 var(--edge);
 }
