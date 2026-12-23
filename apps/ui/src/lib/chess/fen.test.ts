@@ -4,6 +4,7 @@ import {
 	isSquare,
 	orderedSquares,
 	pieceName,
+	boardOf,
 	piecesFromFen,
 	sideToMove,
 	stepSquare
@@ -51,3 +52,10 @@ describe('fen helpers', () => {
 		expect(stepSquare('a1', -1, 1, 'w')).toBe('a1');
 	});
 });
+
+it.each(['8/8/8/8/8/8/8/8', '4k3/1P6/8/8/3Pp3/8/8/R3K2R', START.split(' ')[0]!])(
+	'writes the board %s again',
+	(board) => {
+		expect(boardOf(piecesFromFen(board))).toBe(board);
+	}
+);

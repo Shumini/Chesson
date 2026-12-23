@@ -6,6 +6,7 @@
  *   --board-coord-halo                                halo behind the ink on dark squares
  *   --board-cast-light, --board-cast-dark             cast-shadow tint of pieces on each square colour
  *   --board-edge                                      the 4 px frame
+ *   --board-arrow-halo                                edge around arrows (High contrast only)
  *   --board-highlight-ring                            ink ring on highlighted squares (High contrast only)
  * and every board shares --board-highlight, --board-selected, --board-hint, --board-capture,
  * --board-check, and the keyboard focus tokens --board-focus and --board-focus-ring.
@@ -137,6 +138,11 @@
 	color: var(--board-coord-on-dark);
 	-webkit-text-stroke: 0.14em var(--board-coord-halo);
 	paint-order: stroke fill;
+}
+
+/* The engine's arrows. Where they are dark on a dark square, in High contrast, a light edge shows them. */
+[data-slot='chessboard'] .cg-wrap .cg-shapes {
+	filter: drop-shadow(0 0 1px var(--board-arrow-halo)) drop-shadow(0 0 1px var(--board-arrow-halo));
 }
 
 /* Keyboard layer: transparent cells over the squares, visible only when focused from the keyboard. The

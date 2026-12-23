@@ -17,9 +17,10 @@
 	import { tick, untrack } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
 	import { prefersReducedMotion } from 'svelte/motion';
-	import { navigateSquare, toRows } from '#lib/board/keyboard.ts';
+	import BoardGrid from '#lib/board/BoardGrid.svelte';
 	import PromotionPicker from '#lib/board/PromotionPicker.svelte';
 	import {
+		BRUSHES,
 		DEFAULT_BOARD_THEME,
 		DEFAULT_PALETTE,
 		DEFAULT_PIECE_SET,
@@ -41,7 +42,6 @@
 	import {
 		describeSquare,
 		isSquare,
-		orderedSquares,
 		pieceName,
 		piecesFromFen,
 		sideToMove,
@@ -100,10 +100,9 @@
 
 	const uid = $props.id();
 
-	let gridEl = $state<HTMLDivElement>();
+	let grid = $state<ReturnType<typeof BoardGrid>>();
 	let api: Api | undefined;
 
-	let cursor = $state<Square>('e2');
 	let feedback = $state('');
 
 	interface PendingPromotion {
@@ -125,7 +124,6 @@
 
 	const turn = $derived(turnColor ?? sideToMove(fen));
 	const pieces = $derived(piecesFromFen(fen));
-	const rows = $derived(toRows(orderedSquares(orientation)));
 	const targets = $derived(new Set(selected ? targetsFrom(dests, selected) : []));
 
 	function positionConfig(): Config {
@@ -159,10 +157,13 @@
 					events: { after: onBoardMove }
 				},
 				premovable: { enabled: false },
-				drawable: { enabled: true, visible: true, autoShapes: $state.snapshot(shapes) as DrawShape[] },
+				// The effect below draws the shapes.
+				drawable: { enabled: true, visible: true },
 				events: { select: syncSelection }
 			})
 		);
+		// Besides the brushes that the player draws with.
+		Object.assign(ground.state.drawable.brushes, BRUSHES);
 		api = ground;
 		const stopTones = trackSquareTones(element);
 		return () => {
@@ -196,7 +197,7 @@
 			// Flipping drops chessground's selection and moves squares under the grid cells:
 			// keep the picked-up piece and the keyboard focus on the same squares.
 			if (selected) api.selectSquare(selected);
-			if (gridEl?.contains(document.activeElement)) focusCell(cursor);
+			grid?.keepFocus();
 		});
 	});
 
@@ -258,10 +259,6 @@
 		announce(m.board_promotion_cancelled());
 	}
 
-	function focusCell(square: Square) {
-		gridEl?.querySelector<HTMLElement>(`[data-square="${square}"]`)?.focus();
-	}
-
 	function clearSelection() {
 		api?.selectSquare(null);
 		syncSelection();
@@ -305,20 +302,11 @@
 		announce(turn === 'w' ? m.board_no_white_piece({ square }) : m.board_no_black_piece({ square }));
 	}
 
-	function onCellKeydown(event: KeyboardEvent, square: Square) {
-		if (event.altKey) return;
-		const next = navigateSquare(square, event, orientation);
-		if (next) {
-			event.preventDefault();
-			cursor = next;
-			focusCell(next);
-		} else if (event.key === 'Enter' || event.key === ' ') {
-			event.preventDefault();
-			activate(square);
-		} else if (event.key === 'Escape' && selected) {
-			event.preventDefault();
-			clearSelection();
-		}
+	/** Escape puts the piece back. */
+	function onKey(event: KeyboardEvent): boolean {
+		if (event.key !== 'Escape' || !selected) return false;
+		clearSelection();
+		return true;
 	}
 
 	function cellLabel(square: Square): string {
@@ -351,33 +339,15 @@
 	-->
 		<div aria-hidden="true" dir="ltr" {@attach chessground}></div>
 
-		<div
-			bind:this={gridEl}
-			role="grid"
-			dir="ltr"
-			aria-label={turn === 'w' ? m.board_label_white() : m.board_label_black()}
-			aria-describedby="{uid}-help"
-			class="pointer-events-none absolute inset-0 z-10 flex flex-col"
-		>
-			<!-- Cells are positional: flipping the board moves squares through them, so they are keyed by index. -->
-			{#each rows as row, r (r)}
-				<div role="row" class="flex flex-1">
-					{#each row as square, c (c)}
-						<div
-							role="gridcell"
-							tabindex={square === cursor ? 0 : -1}
-							data-square={square}
-							class="flex-1"
-							onfocus={() => (cursor = square)}
-							onkeydown={(event) => onCellKeydown(event, square)}
-							onclick={() => activate(square)}
-						>
-							<span class="sr-only">{cellLabel(square)}</span>
-						</div>
-					{/each}
-				</div>
-			{/each}
-		</div>
+		<BoardGrid
+			bind:this={grid}
+			{orientation}
+			label={turn === 'w' ? m.board_label_white() : m.board_label_black()}
+			describedby="{uid}-help"
+			describe={cellLabel}
+			onactivate={activate}
+			onkey={onKey}
+		/>
 
 		<p id="{uid}-help" class="sr-only">
 			{m.board_help()}

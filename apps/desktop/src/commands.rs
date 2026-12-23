@@ -9,6 +9,7 @@
     reason = "Tauri commands receive owned arguments"
 )]
 
+use chesson_core::{GameStatus, LegalMove};
 use serde::Serialize;
 use specta::Type;
 
@@ -57,7 +58,7 @@ pub(crate) struct MoveDto {
     pub(crate) promotion: Option<String>,
 }
 
-#[derive(Debug, Serialize, Type)]
+#[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum StatusDto {
     Ongoing,
@@ -66,14 +67,27 @@ pub(crate) enum StatusDto {
     InsufficientMaterial,
 }
 
-#[derive(Debug, Serialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct PlayedDto {
-    pub(crate) uci: String,
-    pub(crate) san: String,
-    pub(crate) fen_after: String,
-    pub(crate) is_check: bool,
-    pub(crate) status: StatusDto,
+impl From<LegalMove> for MoveDto {
+    fn from(m: LegalMove) -> Self {
+        Self {
+            uci: m.uci,
+            san: m.san,
+            from: m.from,
+            to: m.to,
+            promotion: m.promotion.map(String::from),
+        }
+    }
+}
+
+impl From<GameStatus> for StatusDto {
+    fn from(status: GameStatus) -> Self {
+        match status {
+            GameStatus::Ongoing => Self::Ongoing,
+            GameStatus::Checkmate => Self::Checkmate,
+            GameStatus::Stalemate => Self::Stalemate,
+            GameStatus::InsufficientMaterial => Self::InsufficientMaterial,
+        }
+    }
 }
 
 #[derive(Debug, Serialize, Type)]
@@ -124,35 +138,8 @@ pub(crate) fn app_info() -> AppInfo {
 
 #[tauri::command]
 pub(crate) fn legal_moves(fen: String) -> Result<Vec<MoveDto>, AppError> {
-    Ok(chesson_core::legal_moves(&fen)?
-        .into_iter()
-        .map(|m| MoveDto {
-            uci: m.uci,
-            san: m.san,
-            from: m.from,
-            to: m.to,
-            promotion: m.promotion.map(String::from),
-        })
-        .collect())
-}
-
-#[tauri::command]
-pub(crate) fn play_move(fen: String, mv: String) -> Result<PlayedDto, AppError> {
-    use chesson_core::GameStatus as S;
-    let p = chesson_core::play(&fen, &mv)?;
-    let status = match p.status {
-        S::Ongoing => StatusDto::Ongoing,
-        S::Checkmate => StatusDto::Checkmate,
-        S::Stalemate => StatusDto::Stalemate,
-        S::InsufficientMaterial => StatusDto::InsufficientMaterial,
-    };
-    Ok(PlayedDto {
-        uci: p.uci,
-        san: p.san,
-        fen_after: p.fen_after,
-        is_check: p.is_check,
-        status,
-    })
+    let moves = chesson_core::legal_moves(&fen)?;
+    Ok(moves.into_iter().map(Into::into).collect())
 }
 
 #[tauri::command]

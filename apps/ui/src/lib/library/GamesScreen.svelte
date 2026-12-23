@@ -21,12 +21,14 @@
 		importState: ImportState;
 		/** Opens the import window. */
 		onimport: () => void;
+		/** Opens a game on the Analyze screen. */
+		onanalyse: (game: Game) => void;
 		/** Leaves a game out of statistics, or counts it again. */
 		onexclude: (game: Game, excluded: boolean) => void;
 		ondelete: (game: Game) => void;
 	}
 
-	let { list, importState, onimport, onexclude, ondelete }: Props = $props();
+	let { list, importState, onimport, onanalyse, onexclude, ondelete }: Props = $props();
 
 	$effect(() => list.show(0, 0));
 
@@ -123,7 +125,7 @@
 				<Button variant="outline" onclick={() => list.clearFilters()}>{m.games_clear_filters()}</Button>
 			</div>
 		{:else}
-			<GamesTable {list} {onexclude} {ondelete} />
+			<GamesTable {list} {onanalyse} {onexclude} {ondelete} />
 		{/if}
 	</main>
 {/if}

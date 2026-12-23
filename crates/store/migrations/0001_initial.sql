@@ -4,9 +4,10 @@ PRAGMA application_id = 0x4368736e;
 -- One row per game, whatever it was imported from. The store decides what counts as the same game (identity.rs).
 CREATE TABLE games (
     id           INTEGER PRIMARY KEY,
-    source       TEXT    NOT NULL,            -- 'pgn', 'lichess', 'chesscom'
+    source       TEXT    NOT NULL,            -- 'pgn', 'lichess', 'chesscom' or 'analysis'
     site_id      TEXT,                        -- the game's id at the site it was played on, e.g. 'lichess:abcdefgh'
-    content_key  BLOB    NOT NULL,            -- hash of players, date, start position and main line
+    content_key  BLOB    NOT NULL,            -- hash of players, date, start position and main line;
+                                              -- random for an analysis, which is never a copy of a game
     white        TEXT    NOT NULL DEFAULT '?',
     black        TEXT    NOT NULL DEFAULT '?',
     white_elo    INTEGER,

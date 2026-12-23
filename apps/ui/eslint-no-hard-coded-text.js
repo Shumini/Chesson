@@ -36,7 +36,8 @@ function isTechnical(node) {
 			case 'BinaryExpression':
 				return parent.operator !== '+';
 			case 'Property':
-				if (at === parent.key) return true;
+				// A shortcut has the browser's names for the keys, such as `ArrowLeft` and `Home`.
+				if (at === parent.key || parent.key.name === 'shortcut') return true;
 				break;
 			case 'MemberExpression':
 				if (at === parent.property) return true;

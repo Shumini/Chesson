@@ -2,6 +2,8 @@
 	import { onMount } from 'svelte';
 	import { accounts } from '#lib/accounts/accounts.svelte.ts';
 	import AccountsSetting from '#lib/accounts/AccountsSetting.svelte';
+	import { engineOptions } from '#lib/analyze/analyze.svelte.ts';
+	import EngineCard from '#lib/analyze/EngineCard.svelte';
 	import DisplayCard from '#lib/design/DisplayCard.svelte';
 	import BackgroundCard from '#lib/jobs/BackgroundCard.svelte';
 	import { jobs } from '#lib/jobs/jobs.svelte.ts';
@@ -15,6 +17,7 @@
 
 	onMount(() => {
 		void profile.load();
+		void engineOptions.load();
 		const clock = setInterval(() => (now = Date.now()), 1000);
 		return () => clearInterval(clock);
 	});
@@ -51,6 +54,7 @@
 			/>
 		</ProfileCard>
 		<DisplayCard />
+		<EngineCard settings={engineOptions.settings} error={engineOptions.error} onchange={engineOptions.set} />
 		{#if network.error}
 			<p class="text-destructive" role="alert">{network.error}</p>
 		{/if}
