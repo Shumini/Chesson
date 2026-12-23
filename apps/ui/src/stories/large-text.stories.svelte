@@ -18,6 +18,8 @@
 	import JobsSheet from '#lib/jobs/JobsSheet.svelte';
 	import NetworkCard from '#lib/network/NetworkCard.svelte';
 	import { GameList } from '#lib/library/games.svelte.ts';
+	import { Review } from '#lib/review/review.svelte.ts';
+	import ReviewScreen from '#lib/review/ReviewScreen.svelte';
 	import LatestGames from '#lib/library/LatestGames.svelte';
 	import GamesScreen from '#lib/library/GamesScreen.svelte';
 	import ImportDialog from '#lib/library/ImportDialog.svelte';
@@ -29,6 +31,7 @@
 	import { PROMOTION } from './chessboard-positions.ts';
 	import { animationsSettled } from './helpers.ts';
 	import { mockAnalysis } from './mock-analysis.ts';
+	import { GAME, GAME_STUDY, REVIEW } from './reviewed-game.ts';
 	import { SIDE_LINES } from './studies.ts';
 
 	const phone = { viewport: { value: 'phone' } };
@@ -97,6 +100,12 @@
 	const reason = 'Illegal move Rxe8 in position rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2';
 
 	const inAnalysis = () => mockAnalysis({ study: SIDE_LINES });
+
+	const begun = () => {
+		const review = new Review();
+		void review.open(GAME);
+		return review;
+	};
 
 	/** Chessground fits its squares to the board a moment after the board has got its size. */
 	async function playAnalysis({ canvasElement }: { canvasElement: HTMLElement }) {
@@ -208,6 +217,14 @@
 {#snippet analysis()}
 	<div class="h-screen bg-background">
 		<AppShell path="/analyze"><AnalyzePage /></AppShell>
+	</div>
+{/snippet}
+
+{#snippet reviewed()}
+	<div class="h-screen bg-background">
+		<AppShell path="/review">
+			<ReviewScreen review={begun()} onanalyse={fn()} />
+		</AppShell>
 	</div>
 {/snippet}
 
@@ -426,6 +443,20 @@
 	globals={desktop}
 	beforeEach={inAnalysis}
 	template={analysis}
+	play={playAnalysis}
+/>
+<Story
+	name="Review, phone"
+	globals={phone}
+	beforeEach={() => mockAnalysis({ opened: { game: GAME, study: GAME_STUDY }, report: REVIEW })}
+	template={reviewed}
+	play={playAnalysis}
+/>
+<Story
+	name="Review, desktop"
+	globals={desktop}
+	beforeEach={() => mockAnalysis({ opened: { game: GAME, study: GAME_STUDY }, report: REVIEW })}
+	template={reviewed}
 	play={playAnalysis}
 />
 <Story

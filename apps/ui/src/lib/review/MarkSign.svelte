@@ -15,5 +15,5 @@
 </script>
 
 <span class={['font-bold', !isPlain && MARK_INKS[mark.label]]} title={mark.name}>
-	<span aria-hidden="true">{mark.sign}</span><span class="sr-only">{mark.name}</span>
+	<span aria-hidden="true">{mark.sign}</span><span class="sr-only">&nbsp;{mark.name}</span>
 </span>

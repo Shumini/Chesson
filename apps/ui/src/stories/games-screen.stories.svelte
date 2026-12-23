@@ -197,7 +197,7 @@
 	}}
 />
 
-<!-- Verifies: FR-IMP-10, FR-DB-06 -->
+<!-- Verifies: FR-IMP-10, FR-DB-01, FR-DB-06 -->
 <Story
 	name="Actions for a game"
 	args={{ ...windows.small, read: library(300) } as Args}
@@ -207,7 +207,9 @@
 		const cards = await loadedCards(canvasElement);
 		// The player's own name is "You", with the name itself on hover.
 		await expect(within(cards[0]!).getByText('You')).toBeVisible();
-		await expect(within(cards[0]!).getByTitle(/^Anna Lindqvist – Marek Dvorak\s+Blitz$/)).toBeVisible();
+		await expect(
+			within(cards[0]!).getByTitle(/^Anna Lindqvist – Marek Dvorak\s+Ruy Lopez: .+\s+Blitz$/)
+		).toBeVisible();
 		await expect(cards[2]).toHaveTextContent('Left out of statistics');
 
 		const choose = async (card: number, name: string) => {
@@ -220,21 +222,25 @@
 		};
 		await choose(1, 'Open in Analyze');
 		await expect(onanalyse).toHaveBeenCalledWith(game(1));
-		// So does the card itself, with the keyboard and with a press on it.
+		// The card itself opens the review, with the keyboard and with a press on it.
 		within(cards[3]!)
-			.getByRole('button', { name: /^Analyze/ })
+			.getByRole('button', { name: /^Review/ })
 			.focus();
 		await userEvent.keyboard('{Enter}');
-		await expect(onanalyse).toHaveBeenLastCalledWith(game(3));
-		await userEvent.click(within(cards[0]!).getByRole('button', { name: /^Analyze/ }));
-		await expect(onanalyse).toHaveBeenLastCalledWith(game(0));
-		await expect(onanalyse).toHaveBeenCalledTimes(3);
+		await expect(onopen).toHaveBeenLastCalledWith(game(3));
+		await userEvent.click(within(cards[0]!).getByRole('button', { name: /^Review/ }));
+		await expect(onopen).toHaveBeenLastCalledWith(game(0));
+		await expect(onopen).toHaveBeenCalledTimes(2);
 		// What looks like a button on the card belongs to it.
-		const label = within(cards[0]!).getByText('Analyze');
+		const label = within(cards[0]!).getByText('Review');
 		const { left, top, width, height } = label.getBoundingClientRect();
 		await expect(document.elementFromPoint(left + width / 2, top + height / 2)).toHaveAccessibleName(
-			'Analyze Anna Lindqvist – Marek Dvorak'
+			'Review Anna Lindqvist – Marek Dvorak'
 		);
+		// How accurate both players were, once the game is reviewed (FR-DB-01).
+		await expect(within(cards[0]!).getByText('82%')).toBeVisible();
+		await expect(cards[0]).toHaveTextContent(/Accuracy 82%.*Accuracy 74%/);
+		await expect(cards[1]).not.toHaveTextContent('Accuracy');
 		await choose(1, 'Leave out of statistics');
 		await expect(onexclude).toHaveBeenCalledWith(game(1), true);
 		await choose(2, 'Count in statistics');

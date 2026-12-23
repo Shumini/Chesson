@@ -22,7 +22,7 @@
 	const y = $derived(Math.max(centre[1] - 0.42, 0.22));
 </script>
 
-<div data-slot="board-mark" class="pointer-events-none absolute inset-0 z-3" aria-hidden="true">
+<div data-slot="board-mark" dir="ltr" class="pointer-events-none absolute inset-0 z-3" aria-hidden="true">
 	<span
 		class={['absolute grid place-items-center rounded-full text-background', MARK_FILLS[mark.label]]}
 		style:left="{x * 12.5}%"

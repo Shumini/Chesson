@@ -54,6 +54,8 @@ export interface Mock {
 	nothingToFind?: boolean;
 	/** What becomes of the analysis. Without it, a change changes nothing. */
 	change?: (change: Change, at: number) => Answer | undefined;
+	/** The moves that can be played, in every position. Without it, those of the start position. */
+	dests?: Move[];
 	suggestions?: Move[];
 	/** The games in the library. */
 	games?: Game[];
@@ -70,7 +72,16 @@ export interface Mock {
 export const asked = fn<(command: string, args: unknown) => void>();
 
 export function mockAnalysis(mock: Mock = {}): () => void {
-	const { news, nothingToFind = false, change, suggestions = [], games = [], check, opened } = mock;
+	const {
+		news,
+		nothingToFind = false,
+		change,
+		suggestions = [],
+		games = [],
+		check,
+		opened,
+		dests = START.dests
+	} = mock;
 	const study = opened?.study ?? mock.study ?? EMPTY;
 	let engine: Channel<Analysis> | undefined;
 	let revision = 1;
@@ -79,7 +90,7 @@ export function mockAnalysis(mock: Mock = {}): () => void {
 	function answer(command: string, args: Record<string, unknown>): unknown {
 		switch (command) {
 			case 'legal_moves':
-				return START.dests;
+				return dests;
 			case 'watch_analysis':
 				engine = args['events'] as Channel<Analysis>;
 				return null;

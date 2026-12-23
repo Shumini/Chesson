@@ -22,6 +22,7 @@
 	import EngineLines from '#lib/analyze/EngineLines.svelte';
 	import EnginePanel from '#lib/analyze/EnginePanel.svelte';
 	import EvalBar from '#lib/analyze/EvalBar.svelte';
+	import LastWords from '#lib/analyze/LastWords.svelte';
 	import { numbered } from '#lib/analyze/move-rows.ts';
 	import MoveTree from '#lib/analyze/MoveTree.svelte';
 	import StepButtons from '#lib/analyze/StepButtons.svelte';
@@ -37,6 +38,7 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import { Progress } from '#lib/components/ui/progress/index.ts';
 	import { ScrollArea } from '#lib/components/ui/scroll-area/index.ts';
+	import { Separator } from '#lib/components/ui/separator/index.ts';
 	import * as Tabs from '#lib/components/ui/tabs/index.ts';
 	import { messageOf } from '#lib/errors.ts';
 	import BoardScreen from '#lib/layout/BoardScreen.svelte';
@@ -75,10 +77,13 @@
 	const title = $derived(m.review_players({ white: name('white'), black: name('black') }));
 	const about = $derived(
 		game
-			? [RESULTS[game.result] ?? m.games_no_result(), game.playedOn ? formatDate(game.playedOn) : '']
-					.filter(Boolean)
-					.concat(m.games_moves({ moves: game.moves }))
-			: []
+			? joined(
+					[
+						RESULTS[game.result] ?? m.games_no_result(),
+						game.playedOn ? formatDate(game.playedOn) : ''
+					].filter(Boolean)
+				)
+			: ''
 	);
 
 	let tab = $state('summary');
@@ -213,19 +218,18 @@
 {#snippet progress()}
 	{#if report?.status.kind === 'reviewing'}
 		<div class="grid gap-1 text-sm">
-			<Progress max={report.of} value={report.done} aria-label={m.review_accuracy()} />
+			<Progress max={report.of} value={report.done} aria-label={m.review_progress_label()} />
 			<p class="text-muted-foreground tabular-nums">
 				{m.review_progress({ done: report.done, count: report.of })}
 			</p>
 		</div>
 	{:else if report?.status.kind === 'stopped'}
-		<div role="alert" class="flex flex-wrap items-center justify-between gap-2 text-sm">
+		<div role="alert" class="grid justify-items-start gap-2 text-sm">
 			<div>
 				<p class="font-medium text-destructive">{m.review_stopped()}</p>
-				<p class="text-muted-foreground" title={report.status.lastWords.join('\n')}>
-					{report.status.reason}
-				</p>
+				<p class="text-muted-foreground">{report.status.reason}</p>
 			</div>
+			<LastWords lines={report.status.lastWords} />
 			<Button variant="outline" onclick={() => void review.retry()}>{m.engine_try_again()}</Button>
 		</div>
 	{/if}
@@ -290,7 +294,7 @@
 {#snippet panel()}
 	<Card.Root size="sm" class="min-h-min flex-1" data-board-keys>
 		<Card.Header>
-			<div class="flex items-start gap-2">
+			<div class="flex flex-wrap items-start gap-2">
 				<Button
 					variant="ghost"
 					size="icon-xs"
@@ -300,17 +304,18 @@
 				>
 					<ArrowLeftIcon class="rtl:-scale-x-100" />
 				</Button>
-				<div class="min-w-0 flex-1">
+				<div class="min-w-32 flex-1">
 					<h1
 						bind:this={heading}
 						tabindex="-1"
 						dir="auto"
-						class="line-clamp-2 text-base font-semibold wrap-break-word outline-none"
+						class="text-base font-semibold wrap-break-word outline-none"
 					>
 						{title}
 					</h1>
-					<p class="text-sm text-muted-foreground tabular-nums">{joined(about)}</p>
+					<p class="text-sm text-muted-foreground tabular-nums">{about}</p>
 				</div>
+				<Button variant="outline" size="xs" onclick={onanalyse}>{m.review_analyze()}</Button>
 			</div>
 			<p role="status" class="sr-only">{announcer.text}</p>
 			{#if error}
@@ -342,7 +347,8 @@
 			</div>
 			<Tabs.Content value="summary" class="flex min-h-moves flex-col">
 				<ScrollArea class="min-h-moves flex-1 contain-size">
-					<div class="px-(--card-spacing) pb-2">
+					<!-- What only screen readers read is placed within it, or it would make the card longer. -->
+					<div class="relative px-(--card-spacing) pb-2">
 						{#if game && report}
 							<ReviewSummary
 								{game}
@@ -357,6 +363,7 @@
 			</Tabs.Content>
 			<Tabs.Content value="moves" class="flex min-h-min flex-col gap-2 px-(--card-spacing)">
 				{@render lines()}
+				<Separator />
 				<MoveTree
 					study={board.study}
 					at={board.at}
@@ -370,47 +377,47 @@
 			</Tabs.Content>
 		</Tabs.Root>
 
-		<Card.Footer class="flex-col items-stretch gap-3">
-			<StepButtons analyze={board}>
+		<Card.Footer class="flex-wrap gap-2">
+			<div class="flex-1">
+				<StepButtons analyze={board}>
+					<Button
+						variant="outline"
+						class="flex-1 px-0"
+						aria-label={m.review_next_mistake()}
+						title={m.review_next_mistake()}
+						aria-keyshortcuts={shortcutOf('next-mistake')}
+						disabled={review.nextMistake === null}
+						onclick={nextMistake}
+					>
+						<ChevronsRightIcon class="text-move-blunder" />
+					</Button>
+				</StepButtons>
+			</div>
+			<div class="flex pointer-coarse:gap-2">
 				<Button
-					variant="outline"
-					class="flex-1 px-0"
-					aria-label={m.review_next_mistake()}
-					title={m.review_next_mistake()}
-					aria-keyshortcuts={shortcutOf('next-mistake')}
-					disabled={review.nextMistake === null}
-					onclick={nextMistake}
+					variant="ghost"
+					size="icon"
+					aria-label={m.analysis_flip()}
+					title={m.analysis_flip()}
+					aria-keyshortcuts={shortcutOf('flip-board')}
+					onclick={flip}
 				>
-					<ChevronsRightIcon class="text-move-blunder" />
+					<FlipVerticalIcon />
 				</Button>
-			</StepButtons>
-			<div class="flex flex-wrap items-center gap-2">
-				<Button variant="outline" onclick={onanalyse}>{m.review_analyze()}</Button>
-				<div class="ms-auto flex flex-wrap pointer-coarse:gap-2">
-					<Button
-						variant="ghost"
-						size="icon"
-						aria-label={m.analysis_flip()}
-						title={m.analysis_flip()}
-						onclick={flip}
-					>
-						<FlipVerticalIcon />
-					</Button>
-					<Button
-						variant="ghost"
-						size="icon"
-						aria-label={m.analysis_more()}
-						title={m.analysis_more()}
-						aria-haspopup="menu"
-						aria-expanded={menuOpen}
-						onclick={(event) => {
-							menu = { id: current.id, anchor: event.currentTarget };
-							menuOpen = true;
-						}}
-					>
-						<EllipsisIcon />
-					</Button>
-				</div>
+				<Button
+					variant="ghost"
+					size="icon"
+					aria-label={m.analysis_more()}
+					title={m.analysis_more()}
+					aria-haspopup="menu"
+					aria-expanded={menuOpen}
+					onclick={(event) => {
+						menu = { id: current.id, anchor: event.currentTarget };
+						menuOpen = true;
+					}}
+				>
+					<EllipsisIcon />
+				</Button>
 			</div>
 		</Card.Footer>
 	</Card.Root>

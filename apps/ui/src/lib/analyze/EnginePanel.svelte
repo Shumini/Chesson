@@ -4,7 +4,6 @@
 	(FR-ANA-01), a switch, and how much of it is shown.
 -->
 <script lang="ts">
-	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import SwordsIcon from '@lucide/svelte/icons/swords';
 	import { ariaShortcut } from '#lib/actions/keys.ts';
@@ -16,6 +15,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Analysis } from './analyze.svelte.ts';
 	import EngineLines from './EngineLines.svelte';
+	import LastWords from './LastWords.svelte';
 	import { formatSpeed } from './score.ts';
 
 	interface Props {
@@ -128,21 +128,7 @@
 	{#if view.on && (error || failed)}
 		<div role="alert" class="grid justify-items-start gap-2 text-sm">
 			<p class="text-destructive">{error ?? failures[failed!.failure]}</p>
-			{#if failed && failed.lastWords.length > 0}
-				<details class="group w-full min-w-0">
-					<summary
-						class="flex min-h-7 cursor-pointer items-center gap-1 rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring pointer-coarse:min-h-12"
-					>
-						{m.engine_last_words()}
-						<ChevronDownIcon class="size-4 shrink-0 group-open:rotate-180" aria-hidden="true" />
-					</summary>
-					<pre
-						dir="ltr"
-						class="overflow-x-auto rounded-sm bg-muted p-2 font-mono text-xs">{failed.lastWords.join(
-							'\n'
-						)}</pre>
-				</details>
-			{/if}
+			{#if failed}<LastWords lines={failed.lastWords} />{/if}
 			<Button variant="outline" onclick={onretry}>{m.engine_try_again()}</Button>
 		</div>
 	{:else}

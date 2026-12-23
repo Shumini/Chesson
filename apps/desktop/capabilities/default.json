@@ -22,12 +22,16 @@
 		"allow-mark-my-name",
 		"allow-my-names",
 		"allow-offer-import-text",
+		"allow-open-review",
 		"allow-read-position",
 		"allow-remove-account",
 		"allow-remove-lichess-token",
 		"allow-restore-game",
 		"allow-retry-lichess-token",
+		"allow-review-pgn",
+		"allow-save-picture",
 		"allow-save-study",
+		"allow-set-automatic-reviews",
 		"allow-set-engine-settings",
 		"allow-set-lichess-token",
 		"allow-set-notifications",
@@ -45,6 +49,7 @@
 		"allow-watch-analysis",
 		"allow-watch-import",
 		"allow-watch-jobs",
+		"allow-watch-review",
 		"allow-which-are-mine"
 	]
 }

@@ -70,7 +70,7 @@
 {/snippet}
 
 <div class="grid grid-cols-1 gap-4 text-sm compact:gap-3">
-	<div class="grid grid-cols-2 gap-2">
+	<div class="grid grid-cols-pair gap-2">
 		{@render player('white')}
 		{@render player('black')}
 	</div>
@@ -98,7 +98,7 @@
 							<span class="ms-auto text-muted-foreground">
 								{moment.isMissedWin
 									? m.review_moment_missed()
-									: m.review_moment_loss({ count: Math.round(moment.loss) })}
+									: m.review_moment_loss({ percent: Math.round(moment.loss) })}
 							</span>
 						</button>
 					</li>

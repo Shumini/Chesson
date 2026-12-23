@@ -15,6 +15,7 @@
 	import { offerActions } from '#lib/actions/registry.svelte.ts';
 	import { commands } from '#lib/bindings.ts';
 	import MoveInput from '#lib/board/MoveInput.svelte';
+	import DescribeDialog from '#lib/chess/DescribeDialog.svelte';
 	import { sideToMove } from '#lib/chess/fen.ts';
 	import { copyText } from '#lib/clipboard.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -61,6 +62,7 @@
 	/** The move whose actions are open, and where. */
 	let menu = $state.raw<{ id: number; anchor: HTMLElement } | null>(null);
 	let menuOpen = $state(false);
+	let describing = $state(false);
 	/** Why a move could not be played, or the legal ones not be read. */
 	let error = $state<string | null>(null);
 	const announcer = new Announcer(
@@ -195,6 +197,7 @@
 			disabled: () => isEditing() || analyze.isBlank || analyze.study.isSaved
 		},
 		'copy-fen': { run: () => void copyFen(), disabled: isEditing },
+		'describe-position': { run: () => (describing = true), disabled: isEditing },
 		'copy-pgn': { run: () => void copyPgn(), disabled: isEditing }
 	});
 </script>
@@ -399,12 +402,17 @@
 			<DropdownMenu.Separator />
 			<DropdownMenu.Item onSelect={() => void copyFen()}>{m.analysis_copy_fen()}</DropdownMenu.Item>
 			<DropdownMenu.Item onSelect={() => void copyPgn()}>{m.analysis_copy_pgn()}</DropdownMenu.Item>
+			<DropdownMenu.Item onSelect={() => (describing = true)}>
+				{m.action_describe_position()}
+			</DropdownMenu.Item>
 			<DropdownMenu.Item disabled={analyze.isBlank} onSelect={() => void change({ kind: 'clear' })}>
 				{m.analysis_new()}
 			</DropdownMenu.Item>
 		</DropdownMenu.Content>
 	{/if}
 </DropdownMenu.Root>
+
+<DescribeDialog bind:open={describing} fen={current.fen} />
 
 {#if setup}
 	<BoardScreen board={editorBoard} panel={editor} panelLabel={m.setup_title()} />

@@ -32,11 +32,11 @@
 <style>
 	/* Inline, so that the letter and what follows it are one word. */
 	[data-slot='figurine'] {
-		padding-inline: 0.12em;
+		padding-inline: 0.16em;
 		background: currentcolor;
 		mask-position: center;
 		mask-repeat: no-repeat;
-		mask-size: contain;
+		mask-size: auto 1.35em; /* a piece leaves room around itself */
 		-webkit-text-fill-color: transparent;
 	}
 </style>

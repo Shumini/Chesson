@@ -30,10 +30,20 @@ export interface Look {
 	coordOnLight: string;
 	coordOnDark: string;
 	highlight: string;
+	/** The fonts of the coordinates, the best one first. */
+	font: string;
 	/** The colour of a CSS colour or variable, as other programs can read it. */
 	color: (css: string) => string;
 	/** The SVG of a piece. */
 	piece: (color: Color, role: PieceRole) => string;
+}
+
+/** An element of an SVG file. */
+function tag(name: string, attributes: Record<string, string | number>, content = ''): string {
+	const written = Object.entries(attributes).map(
+		([key, value]) => ` ${key}="${String(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"`
+	);
+	return `<${name}${written.join('')}>${content}</${name}>`;
 }
 
 /** The board as SVG, 8 units wide. Everything is inside it, so that it can be opened anywhere. */
@@ -45,42 +55,45 @@ export function drawBoard({ fen, orientation, lastMove, shapes }: Scene, look: L
 	squares.forEach((square, i) => {
 		const { x, y } = at(i);
 		const isLight = squareTone(square) === 'light';
-		const rect = (fill: string) => `<rect x="${x}" y="${y}" width="1" height="1" fill="${fill}"/>`;
+		const rect = (fill: string) => tag('rect', { x, y, width: 1, height: 1, fill });
 		parts.push(rect(isLight ? look.light : look.dark));
 		if (square === lastMove?.from || square === lastMove?.to) parts.push(rect(look.highlight));
-		const ink = isLight ? look.coordOnLight : look.coordOnDark;
-		const label = (dx: number, dy: number, text: string) =>
-			`<text x="${x + dx}" y="${y + dy}" fill="${ink}">${text}</text>`;
+		const fill = isLight ? look.coordOnLight : look.coordOnDark;
+		const label = (dx: number, dy: number, text: string) => tag('text', { x: x + dx, y: y + dy, fill }, text);
 		if (x === 0) parts.push(label(0.06, 0.22, square[1]!));
 		if (y === 7) parts.push(label(0.06, 0.92, square[0]!));
 	});
 	squares.forEach((square, i) => {
 		const piece = pieces.get(square);
 		if (!piece) return;
-		const { x, y } = at(i);
 		const svg = look.piece(piece.color, piece.role.toLowerCase() as PieceRole);
-		// The size of its own that the file has gives way to a square.
-		parts.push(
-			svg.replace(/<svg([^>]*)>/, (_, attributes: string) => {
-				const others = attributes.replace(/\s(?:xmlns|width|height)="[^"]*"/g, '');
-				return `<svg x="${x}" y="${y}" width="1" height="1"${others}>`;
-			})
-		);
+		const [, viewBox = '', content = ''] =
+			/^[^]*?<svg[^>]*?viewBox="([^"]*)"[^>]*>([^]*)<\/svg>/.exec(svg) ?? [];
+		parts.push(tag('svg', { ...at(i), width: 1, height: 1, viewBox }, content));
 	});
 	for (const { orig, dest, brush } of shapes) {
 		if (!dest || !brush || !isSquare(orig) || !isSquare(dest)) continue;
 		const { color, opacity, width } = brushOf(brush);
 		const { shaft, head, rounding } = arrowShape(orig as Square, dest as Square, orientation, width);
 		const ink = look.color(color);
+		const line = { d: shaft, fill: 'none', 'stroke-width': width, 'stroke-linecap': 'round' };
+		const tip = { d: head, fill: ink, 'stroke-width': rounding };
 		parts.push(
-			`<g stroke="${ink}" stroke-linejoin="round" opacity="${opacity}">` +
-				`<path d="${shaft}" fill="none" stroke-width="${width}" stroke-linecap="round"/>` +
-				`<path d="${head}" fill="${ink}" stroke-width="${rounding}"/></g>`
+			tag('g', { stroke: ink, 'stroke-linejoin': 'round', opacity }, tag('path', line) + tag('path', tip))
 		);
 	}
-	return (
-		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8" width="${PNG_SIZE}" height="${PNG_SIZE}" ` +
-		`font-family="Inter, Arial, sans-serif" font-size="0.19" font-weight="700">${parts.join('')}</svg>`
+	return tag(
+		'svg',
+		{
+			xmlns: 'http://www.w3.org/2000/svg',
+			viewBox: '0 0 8 8',
+			width: PNG_SIZE,
+			height: PNG_SIZE,
+			'font-family': look.font,
+			'font-size': 0.19,
+			'font-weight': 700
+		},
+		parts.join('')
 	);
 }
 
@@ -116,6 +129,7 @@ export async function boardSvg(scene: Scene, board: Element): Promise<string> {
 		coordOnLight: color('var(--board-coord-on-light)'),
 		coordOnDark: color('var(--board-coord-on-dark)'),
 		highlight: color('var(--board-highlight)'),
+		font: getComputedStyle(board).fontFamily,
 		color,
 		piece: (side, role) => files.get(`${side}${role}`) ?? ''
 	});

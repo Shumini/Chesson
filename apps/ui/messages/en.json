@@ -222,12 +222,12 @@
 	"label_inaccuracy": "Inaccuracy",
 	"label_mistake": "Mistake",
 	"label_blunder": "Blunder",
-	"review_title": "Review of {white} against {black}",
 	"review_all_games": "All games",
 	"review_players": "{white} – {black}",
 	"review_loading": "Opening the game…",
 	"review_not_opened": "This game can't be opened.",
 	"review_no_moves": "This game has no moves to review.",
+	"review_progress_label": "Progress of the review",
 	"review_progress": [
 		{
 			"declarations": ["input count", "input done", "local form = count: plural", "local n = count: number"],
@@ -246,22 +246,11 @@
 	"review_rating": "Estimated rating",
 	"review_rating_unknown": "Too few moves",
 	"review_rating_help": "The rating of players who are usually this accurate. One game can only give a rough idea.",
-	"review_white": "White: {name}",
-	"review_black": "Black: {name}",
 	"review_moves_by_quality": "Moves by quality",
 	"review_quality": "Quality",
 	"review_moments": "Critical moments",
 	"review_no_moments": "No move turned this game around.",
-	"review_moment_loss": [
-		{
-			"declarations": ["input count", "local form = count: plural", "local n = count: number"],
-			"selectors": ["form"],
-			"match": {
-				"form=one": "Chance to win down by {n} point",
-				"form=*": "Chance to win down by {n} points"
-			}
-		}
-	],
+	"review_moment_loss": "Win chance down {percent}%",
 	"review_moment_missed": "Missed a win",
 	"review_opening": "Opening",
 	"review_opening_unknown": "No named opening",
