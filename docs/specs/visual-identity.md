@@ -61,7 +61,8 @@ squares, cburnett pieces) and closes [#25](https://github.com/Shumini/Chesson/is
 - Figurines (FR-UI-04), move-quality badges (FR-UI-03), Source Serif 4 (FR-UI-06), sounds (FR-UI-08):
   their own slices. Their art decisions were settled on 22 December 2026.
 - Diagram export (FR-UI-10): Phase 2.
-- Arrow and circle brush colours: they keep chessground's defaults until the analysis slice styles them.
+- The colours of the arrows and circles that the player draws: they keep chessground's defaults. The engine's arrows
+  have their own colours (`BRUSHES` in `apps/ui/src/lib/board/theme.ts`, [Analyze](analyze.md)).
 
 ## Plan
 
