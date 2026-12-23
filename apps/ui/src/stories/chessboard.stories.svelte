@@ -341,10 +341,11 @@
 	{template}
 	play={async ({ canvasElement }) => {
 		const board = canvasElement.querySelector('cg-board')!;
+		const full = Number(getComputedStyle(board).getPropertyValue('--board-arrow-opacity'));
 		const arrows = () =>
 			Array.from(canvasElement.querySelectorAll('[data-slot="board-arrow"]'), (arrow) => [
 				arrow.getAttribute('data-move'),
-				Number(arrow.getAttribute('opacity'))
+				Number(getComputedStyle(arrow).opacity)
 			]);
 		const at = (square: string) => {
 			const box = canvasElement.querySelector(`[data-square="${square}"]`)!.getBoundingClientRect();
@@ -358,22 +359,22 @@
 		};
 
 		// The arrow is there while the button is still down.
-		await drag('b8', 'c6', [['b8c6', 0.8]]);
-		await waitFor(() => expect(arrows()).toEqual([['b8c6', 0.8]]));
+		await drag('b8', 'c6', [['b8c6', full]]);
+		await waitFor(() => expect(arrows()).toEqual([['b8c6', full]]));
 		await drag('d7', 'd5', [
-			['b8c6', 0.8],
-			['d7d5', 0.8]
+			['b8c6', full],
+			['d7d5', full]
 		]);
 		// The same one again takes it away, and fades before it goes.
 		await drag('b8', 'c6', [
-			['b8c6', 0.4],
-			['d7d5', 0.8]
+			['b8c6', full / 2],
+			['d7d5', full]
 		]);
-		await waitFor(() => expect(arrows()).toEqual([['d7d5', 0.8]]));
+		await waitFor(() => expect(arrows()).toEqual([['d7d5', full]]));
 		// A move takes them all away.
 		within(canvasElement).getByRole('gridcell', { name: /^d7\b/ }).focus();
 		await userEvent.keyboard('{Enter}{ArrowDown}{Enter}');
 		await waitFor(() => expect(arrows()).toEqual([]));
-		await drag('g8', 'f6', [['g8f6', 0.8]]);
+		await drag('g8', 'f6', [['g8f6', full]]);
 	}}
 />

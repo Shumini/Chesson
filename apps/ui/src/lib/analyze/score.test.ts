@@ -34,6 +34,6 @@ describe('arrows', () => {
 	});
 
 	it('draws threats in their own colour', () => {
-		expect(arrowsOf(lines, true).map(({ brush }) => brush)).toEqual(['threat', 'otherThreat']);
+		expect(arrowsOf(lines, true).map(({ brush }) => brush)).toEqual(['threat', 'other']);
 	});
 });

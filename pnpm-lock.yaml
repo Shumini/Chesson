@@ -194,9 +194,9 @@ importers:
 
   apps/ui:
     dependencies:
-      '@fontsource-variable/inter':
-        specifier: ^5.3.2
-        version: 5.3.2
+      '@fontsource-variable/google-sans-flex':
+        specifier: ^5.3.5
+        version: 5.3.5
       '@inlang/paraglide-js':
         specifier: ^3.5.1
         version: 3.5.1(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3)(vite@8.4.3(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0))
@@ -672,8 +672,8 @@ packages:
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
 
-  '@fontsource-variable/inter@5.3.2':
-    resolution: {integrity: sha512-uCZvVMkXSHx/ZIfx4ahVFFH1iyI+Lm2utPI5X12NXXfoAjWBm50tC6N9clm5vBrAl0Fm0sa5Vrnr1qYGcEs67A==}
+  '@fontsource-variable/google-sans-flex@5.3.5':
+    resolution: {integrity: sha512-M+OUgwQEUT/v24G9hBqaBH0VmGjCiKZA7ecv3lMoaVXf4QXk7fjoIPmkIdWyascy/mGNCGeyAm7zqoPdzcxPIg==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -2932,7 +2932,7 @@ snapshots:
 
   '@floating-ui/utils@0.2.12': {}
 
-  '@fontsource-variable/inter@5.3.2': {}
+  '@fontsource-variable/google-sans-flex@5.3.5': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

@@ -151,7 +151,7 @@
 			<ol
 				dir="ltr"
 				aria-label={threat ? m.engine_best_threats() : m.engine_best_lines()}
-				class="grid grid-cols-1 text-sm tabular-nums"
+				class="grid grid-cols-1 gap-1 text-sm tabular-nums"
 			>
 				{#each { length: view.lines }, i (i)}
 					{@const line = lines[i]}
@@ -160,11 +160,17 @@
 							<span
 								data-slot="score"
 								data-ahead={line.score.value >= 0 ? 'white' : 'black'}
-								class="min-w-12 shrink-0 rounded-sm px-1 text-center font-semibold"
+								class="min-w-12 shrink-0 rounded-sm px-2 text-center font-bold"
 							>
 								{formatScore(line.score)}
 							</span>
-							<span class="truncate" title={line.sans.join(' ')}>{line.sans.join(' ')}</span>
+							<!-- The best line is bold, and its arrow on the board has a colour of its own. -->
+							<span
+								class={['truncate', i === 0 ? 'font-semibold' : 'text-muted-foreground']}
+								title={line.sans.join(' ')}
+							>
+								{line.sans.join(' ')}
+							</span>
 						{/if}
 					</li>
 				{/each}
@@ -174,20 +180,20 @@
 </section>
 
 <style>
-	/* The same colours as the evaluation bar, and an edge for the same reason: White's melt into a light page, and
-	   Black's into a dark one. */
-	[data-slot='score'] {
-		outline: 1px solid var(--input);
-		outline-offset: -1px;
-	}
-
+	/* Light where White is better and dark where Black is, like the evaluation bar. */
 	[data-slot='score'][data-ahead='white'] {
-		background: var(--eval-white);
+		background: var(--score-white);
 		color: var(--eval-black);
 	}
 
 	[data-slot='score'][data-ahead='black'] {
 		background: var(--eval-black);
 		color: var(--eval-white);
+	}
+
+	/* In high contrast a badge has the colour of the panel, so a line goes around it. */
+	:global([data-contrast='more']) [data-slot='score'] {
+		outline: 1px solid var(--input);
+		outline-offset: -1px;
 	}
 </style>

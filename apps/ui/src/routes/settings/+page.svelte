@@ -29,7 +29,7 @@
 
 <main class="size-full overflow-y-auto">
 	<div class="mx-auto flex w-full max-w-xl flex-col gap-6 p-4 sm:p-6 compact:gap-3">
-		<h1 class="text-2xl font-semibold">{m.screen_settings()}</h1>
+		<h1 class="text-2xl font-bold">{m.screen_settings()}</h1>
 		<AccountsCard
 			accounts={accounts.all}
 			syncEveryHours={accounts.syncEveryHours}

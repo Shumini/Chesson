@@ -38,7 +38,7 @@
 {:else if games}
 	<section class="flex flex-col gap-1" aria-labelledby="latest-games">
 		<div class="flex flex-wrap items-center justify-between gap-x-2">
-			<h2 id="latest-games" class="font-semibold">{m.analysis_your_games()}</h2>
+			<h2 id="latest-games" class="font-bold">{m.analysis_your_games()}</h2>
 			<Button variant="link" class="min-h-7 px-0" href="/review">{m.analysis_all_games()}</Button>
 		</div>
 		<ul class="flex flex-col gap-2">
@@ -91,7 +91,7 @@
 	[data-slot='latest-game'] {
 		background: var(--outcome);
 		box-shadow:
-			inset 0 -3px 0 var(--outcome-lip),
+			inset 0 -4px 0 var(--outcome-lip),
 			var(--elevation-1);
 		transition:
 			translate var(--duration-fast) var(--ease-out),
@@ -101,11 +101,11 @@
 	[data-slot='latest-game']:focus-visible {
 		box-shadow:
 			0 0 0 3px var(--ring),
-			inset 0 -3px 0 var(--outcome-lip);
+			inset 0 -4px 0 var(--outcome-lip);
 	}
 
 	[data-slot='latest-game']:active {
 		translate: 0 var(--press-depth);
-		box-shadow: inset 0 -1px 0 var(--outcome-lip);
+		box-shadow: inset 0 -2px 0 var(--outcome-lip);
 	}
 </style>
