@@ -6,6 +6,7 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
+	import { accounts } from '#lib/accounts/accounts.svelte.ts';
 	import { gameList } from './games.svelte.ts';
 	import { imports } from './import.svelte.ts';
 	import ImportDialog from './ImportDialog.svelte';
@@ -47,6 +48,10 @@
 	open={imports.open}
 	mine={imports.mine}
 	error={imports.error}
+	onaccount={() => {
+		imports.close();
+		accounts.window = { kind: 'add' };
+	}}
 	onchoose={imports.choose}
 	onpaste={imports.paste}
 	onmark={imports.mark}

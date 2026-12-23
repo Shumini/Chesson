@@ -9,7 +9,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use chesson_import::{Cancel, Source, Totals, import};
+use chesson_import::{Cancel, Report, Source, Totals, import};
 use chesson_store::Store;
 use rusqlite::Connection;
 
@@ -25,7 +25,14 @@ fn round_trip(name: &str) -> Vec<Game> {
     let library = dir.path().join("profile.sqlite");
     let mut store = Store::open(&library).unwrap();
     let sources = [Source::File(path(name))];
-    let report = import(&mut store, &sources, &Cancel::default(), |_| {});
+    let mut report = Report::default();
+    import(
+        &mut store,
+        &sources,
+        &mut report,
+        &Cancel::default(),
+        |_| {},
+    );
     assert_eq!((report.broken, report.unreadable), (vec![], vec![]));
     let all_stored = Totals {
         read: report.totals.read,

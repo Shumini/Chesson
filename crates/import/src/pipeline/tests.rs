@@ -1,12 +1,13 @@
 use std::{
     fs,
+    io::Write,
     time::{Duration, Instant},
 };
 
 use chesson_store::GameQuery;
 
 use super::*;
-use crate::find_pgn_files;
+use crate::{Totals, find_pgn_files};
 
 fn text(pgn: impl Into<String>) -> Source {
     Source::Text(pgn.into())
@@ -33,8 +34,12 @@ fn many_games(count: usize, broken_every: usize) -> String {
         .collect()
 }
 
+/// Imports everything.
 fn run(store: &mut Store, sources: &[Source]) -> Report {
-    import(store, sources, &Cancel::default(), |_| {})
+    let mut report = Report::default();
+    let end = import(store, sources, &mut report, &Cancel::default(), |_| {});
+    assert!(matches!(end, End::Finished), "{end:?}");
+    report
 }
 
 // Verifies: FR-IMP-07
@@ -42,7 +47,6 @@ fn run(store: &mut Store, sources: &[Source]) -> Report {
 fn five_percent_broken_games_are_listed_and_the_rest_imported() {
     let mut store = Store::open_in_memory().unwrap();
     let report = run(&mut store, &[text(many_games(2000, 20))]);
-    assert!(matches!(report.end, End::Finished));
     let expected = Totals {
         read: 2000,
         stored: 1900,
@@ -108,7 +112,6 @@ fn an_unreadable_file_does_not_stop_the_others() {
     let sources = [Source::File(gone.clone()), text(many_games(2, 100))];
     assert_eq!(count_games(&sources, &Cancel::default()).unwrap().games, 2);
     let report = run(&mut Store::open_in_memory().unwrap(), &sources);
-    assert!(matches!(report.end, End::Finished));
     assert_eq!(report.totals.stored, 2);
     assert_eq!(report.unreadable.len(), 1);
     assert_eq!(report.unreadable[0].path, gone);
@@ -131,15 +134,16 @@ fn cancelling_stops_soon_and_a_second_import_adds_the_rest() {
     let sources = [text(many_games(3000, 10_000))];
     let cancel = Cancel::default();
     let mut cancelled_at = None;
-    let report = import(&mut store, &sources, &cancel, |totals| {
+    let mut report = Report::default();
+    let end = import(&mut store, &sources, &mut report, &cancel, |report| {
         assert!(cancelled_at.is_none(), "went on after the cancel");
-        if totals.read >= 1000 {
+        if report.totals.read >= 1000 {
             cancel.cancel();
             cancelled_at = Some(Instant::now());
         }
     });
     assert!(cancelled_at.unwrap().elapsed() < Duration::from_secs(2));
-    assert!(matches!(report.end, End::Cancelled));
+    assert!(matches!(end, End::Cancelled));
     assert_eq!(report.totals.stored, 1000);
     assert_eq!(count_games(&sources, &cancel), None);
 
@@ -162,9 +166,17 @@ fn a_full_library_ends_the_import_with_what_was_stored() {
              BEGIN SELECT raise(ABORT, 'disk full'); END;",
         )
         .unwrap();
-    let report = run(&mut store, &[text(many_games(2000, 10_000))]);
-    let End::Failed(e) = &report.end else {
-        panic!("{:?}", report.end)
+    let sources = [text(many_games(2000, 10_000))];
+    let mut report = Report::default();
+    let end = import(
+        &mut store,
+        &sources,
+        &mut report,
+        &Cancel::default(),
+        |_| {},
+    );
+    let End::Failed(e) = &end else {
+        panic!("{end:?}")
     };
     assert!(e.to_string().contains("disk full"));
     assert_eq!((report.totals.read, report.totals.stored), (500, 500));
@@ -210,9 +222,10 @@ fn a_file_without_games_can_be_cancelled() {
         Instant::now()
     });
     let mut store = Store::open_in_memory().unwrap();
-    let report = import(&mut store, &sources, &cancel, |_| {});
+    let mut report = Report::default();
+    let end = import(&mut store, &sources, &mut report, &cancel, |_| {});
     assert!(stopper.join().unwrap().elapsed() < Duration::from_secs(2));
-    assert!(matches!(report.end, End::Cancelled));
+    assert!(matches!(end, End::Cancelled));
     assert_eq!(report.unreadable, []);
 }
 
@@ -222,4 +235,67 @@ fn all(limit: u32) -> GameQuery {
         limit,
         ..GameQuery::default()
     }
+}
+
+#[test]
+fn games_from_a_site_are_numbered_one_by_one() {
+    let mut store = Store::open_in_memory().unwrap();
+    let cancel = Cancel::default();
+    let mut import = |report: &mut Report| {
+        let games = ["1. e4 *", "1. e5 *", "1. d4 *"].map(str::to_owned);
+        import_games(&mut store, "lichess", games.into(), report, &cancel)
+    };
+    let mut report = Report::default();
+    assert!(matches!(import(&mut report), End::Finished));
+    assert_eq!((report.totals.read, report.totals.stored), (3, 2));
+    assert_eq!(report.broken.len(), 1);
+    assert_eq!(report.broken[0].number, 2);
+    cancel.cancel();
+    assert!(matches!(import(&mut report), End::Cancelled));
+}
+
+// Verifies: FR-IMP-13, NFR-REL-06
+#[test]
+fn an_interrupted_import_goes_on_without_reading_a_game_twice() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("a.pgn");
+    fs::write(&path, many_games(2000, 700)).unwrap();
+    let sources = [
+        text(game("Pasted", "1. d4 *")),
+        Source::File(dir.path().join("gone.pgn")),
+        Source::File(path.clone()),
+    ];
+    let whole = run(&mut Store::open_in_memory().unwrap(), &sources);
+
+    let mut store = Store::open_in_memory().unwrap();
+    let mut stop_after = |report: &mut Report, read| {
+        let cancel = Cancel::default();
+        import(&mut store, &sources, report, &cancel, |report| {
+            if report.totals.read >= read {
+                cancel.cancel();
+            }
+        })
+    };
+    let mut report = Report::default();
+    for read in [1, 500, 1000] {
+        assert!(matches!(stop_after(&mut report, read), End::Cancelled));
+        // As after a restart.
+        let json = serde_json::to_string(&report).unwrap();
+        report = serde_json::from_str(&json).unwrap();
+    }
+    let mut changed = report.clone();
+    assert!(matches!(stop_after(&mut report, u64::MAX), End::Finished));
+    assert_eq!(report, whole, "as if it had not been interrupted");
+
+    // The file is another one now, so its games are read and counted from the start.
+    assert_eq!(changed.broken.len(), 1);
+    let file = fs::File::create(&path).unwrap();
+    (&file).write_all(many_games(2, 100).as_bytes()).unwrap();
+    file.set_modified(UNIX_EPOCH - Duration::from_secs(5))
+        .unwrap();
+    stop_after(&mut changed, u64::MAX);
+    assert_eq!((changed.totals.read, changed.totals.broken), (1 + 2, 0));
+    assert_eq!(changed.broken, []);
+    let json = serde_json::to_string(&changed).unwrap();
+    assert_eq!(serde_json::from_str::<Report>(&json).unwrap(), changed);
 }

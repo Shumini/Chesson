@@ -16,6 +16,7 @@
 	}
 
 	const actions = {
+		onaccount: fn(),
 		onchoose: fn(),
 		onpaste: fn(),
 		onmark: fn(),
@@ -73,6 +74,8 @@
 	template={dialog}
 	play={async () => {
 		const view = await openDialog('Import games');
+		await userEvent.click(view.getByRole('button', { name: 'Chess.com or Lichess' }));
+		await expect(actions.onaccount).toHaveBeenCalledOnce();
 		await userEvent.click(view.getByRole('button', { name: 'Choose files' }));
 		await userEvent.click(view.getByRole('button', { name: 'Choose a folder' }));
 		await expect(actions.onchoose.mock.calls).toEqual([[false], [true]]);

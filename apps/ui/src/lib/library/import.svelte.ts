@@ -33,6 +33,10 @@ class Imports {
 						case 'dragging':
 							this.dragging = event.data;
 							break;
+						case 'dropped':
+							this.error = null;
+							this.open = true;
+							break;
 						case 'refused':
 							this.error = event.data;
 							this.open = true;
@@ -40,11 +44,6 @@ class Imports {
 						case 'state': {
 							const before = this.state.kind;
 							this.state = event.data;
-							// Dropped files open the window by themselves.
-							if (event.data.kind === 'counting') {
-								this.open = true;
-								this.mine = [];
-							}
 							if (event.data.kind === 'ready') void this.#findMine(event.data.offer.regulars);
 							if (event.data.kind === 'done' && before === 'importing' && !this.open) onFinished(event.data);
 						}
@@ -74,7 +73,10 @@ class Imports {
 		});
 
 	async #findMine(regulars: Regular[]): Promise<void> {
-		if (regulars.length === 0) return;
+		if (regulars.length === 0) {
+			this.mine = [];
+			return;
+		}
 		await this.#run(async () => {
 			this.mine = await commands.whichAreMine(regulars.map(({ name }) => name));
 		});

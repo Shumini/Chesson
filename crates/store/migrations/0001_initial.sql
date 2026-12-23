@@ -51,6 +51,36 @@ CREATE TABLE game_positions (
     PRIMARY KEY (game_id, ply)
 ) STRICT, WITHOUT ROWID;
 
+-- Games the player deleted, so that the next sync of an account doesn't bring them back.
+-- Same columns as in `games`, because a copy from a file may not say where the game was played.
+CREATE TABLE deleted_games (
+    content_key BLOB NOT NULL,
+    site_id     TEXT,
+    started_at  TEXT
+) STRICT;
+
+CREATE INDEX deleted_games_content_key ON deleted_games (content_key);
+CREATE INDEX deleted_games_site_id ON deleted_games (site_id) WHERE site_id IS NOT NULL;
+
+-- The player's names at chess sites whose games are fetched from there.
+CREATE TABLE accounts (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT, -- never used twice: a sync of a removed one may still run
+    site      TEXT    NOT NULL,               -- 'chesscom' or 'lichess', as in games.source
+    plain     TEXT    NOT NULL,               -- the name as it is compared
+    name      TEXT    NOT NULL,               -- the name as the site writes it
+    filters   TEXT    NOT NULL,               -- JSON: which games to fetch (crates/online)
+    progress  TEXT    NOT NULL DEFAULT '{}',  -- JSON: what was fetched so far (crates/online)
+    synced_at INTEGER,                        -- Unix time when the last complete sync ended
+    UNIQUE (site, plain)
+) STRICT;
+
+-- Work in the background that isn't finished, so that it goes on after a restart.
+CREATE TABLE jobs (
+    id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    task   TEXT NOT NULL,                     -- JSON: what to do (crates/jobs)
+    state  TEXT NOT NULL,                     -- JSON: whether it waits, is paused or has failed
+    report TEXT NOT NULL                      -- JSON: what was done so far
+) STRICT;
 
 -- Small settings and flags.
 CREATE TABLE kv (

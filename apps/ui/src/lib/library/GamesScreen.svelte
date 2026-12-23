@@ -85,7 +85,7 @@
 {:else if list.empty}
 	<EmptyScreen
 		title="Review"
-		text="Your games will be here. Import them from a PGN file, which every chess program and site can export."
+		text="Your games will be here. Import them from Chess.com, Lichess or a PGN file."
 		actions={importButton}
 	/>
 {:else}

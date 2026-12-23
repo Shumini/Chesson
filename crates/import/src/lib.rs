@@ -6,12 +6,14 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod find;
+mod path;
 mod pipeline;
 mod regulars;
 mod session;
 mod source;
 
 use std::{
+    ops::AddAssign,
     path::PathBuf,
     sync::{
         Arc,
@@ -20,16 +22,18 @@ use std::{
 };
 
 use chesson_store::StoreError;
+use serde::{Deserialize, Serialize};
 
 pub use find::{Found, find_pgn_files};
-pub use pipeline::{count_games, import};
-pub use session::{Offer, Refused, Session, State};
+pub use pipeline::{count_games, import, import_games};
+pub use session::{Offer, Session, State};
 
 /// Something to read games from.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Source {
     /// A PGN file, whatever its name ends in.
-    File(PathBuf),
+    File(#[serde(with = "path")] PathBuf),
     /// PGN text, such as from the clipboard.
     Text(String),
 }
@@ -51,7 +55,8 @@ impl Cancel {
 }
 
 /// How far an import has come.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Totals {
     /// Games read so far, whatever became of them.
     pub read: u64,
@@ -59,7 +64,7 @@ pub struct Totals {
     pub stored: u64,
     /// Unfinished games in the library that got new moves or a result.
     pub continued: u64,
-    /// Games the library already had.
+    /// Games the library already had, and those fetched from a site that the player had deleted from it.
     pub already_present: u64,
     /// Games of a chess variant, which are skipped.
     pub variants: u64,
@@ -67,8 +72,19 @@ pub struct Totals {
     pub broken: u64,
 }
 
+impl AddAssign for Totals {
+    fn add_assign(&mut self, more: Self) {
+        self.read += more.read;
+        self.stored += more.stored;
+        self.continued += more.continued;
+        self.already_present += more.already_present;
+        self.variants += more.variants;
+        self.broken += more.broken;
+    }
+}
+
 /// A game that could not be read.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BrokenGame {
     /// Position of its source in the list that was imported, from 0.
     pub source: usize,
@@ -81,9 +97,10 @@ pub struct BrokenGame {
 }
 
 /// A file or folder that could not be read, or not to its end.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Unreadable {
     /// The file or folder.
+    #[serde(with = "path")]
     pub path: PathBuf,
     /// What the system says.
     pub reason: String,
@@ -109,28 +126,50 @@ pub struct Regular {
     pub games: u64,
 }
 
-/// How an import ended. The games counted in [`Report::totals`] are in the library in every case.
+/// How an import ended. The games counted in its [`Report`] are in the library in every case.
 #[derive(Debug)]
 pub enum End {
     /// Every source was read.
     Finished,
-    /// It was cancelled. Importing the same sources again adds the rest.
+    /// It was cancelled. It can go on with the same report.
     Cancelled,
     /// The library could not take more games, for example because the disk is full.
     Failed(StoreError),
 }
 
-/// What an import did.
-#[derive(Debug)]
+/// What an import did so far. An import that was interrupted goes on from here.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Report {
-    /// How it ended.
-    pub end: End,
     /// How many games there were, and what became of them.
     pub totals: Totals,
     /// The first [`MAX_LISTED`] games that could not be read, in order. [`Totals::broken`] counts them all.
     pub broken: Vec<BrokenGame>,
     /// Files that could not be read. The games before the problem are imported.
     pub unreadable: Vec<Unreadable>,
+    /// Where to go on.
+    pub next: Position,
+}
+
+/// The next game to import.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Position {
+    /// Position of its source in the list, from 0.
+    source: usize,
+    /// How many games come before it in its source.
+    games: u64,
+    /// What the file was like. A file that has changed is read from its start.
+    version: Option<Version>,
+    /// What the report had when its source was begun, to go back to then.
+    totals_before: Totals,
+    broken_before: usize,
+}
+
+/// Tells one version of a file from another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+struct Version {
+    bytes: u64,
+    /// In nanoseconds of Unix time.
+    changed: Option<i64>,
 }
 
 /// How many broken games a report lists, so that a file that isn't PGN at all doesn't fill the memory.

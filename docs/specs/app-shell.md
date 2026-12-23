@@ -22,7 +22,7 @@ from a phone to a large monitor. The first pull request brings the navigation. T
 | FR-APP-04 | The palette lists every action on offer, finds it by some of its letters, and does what its button does | `action-center.stories.svelte` |
 | FR-APP-05 | The sheet lists every shortcut. Rebinding comes with the settings slice | `action-center.stories.svelte`, `keys.test.ts`, `catalogue.test.ts` |
 | FR-APP-11 | After a restart the window, the divider and the screen are as they were, within 1 px | `board-screen.stories.svelte`, `board-size.test.ts`, `remembered.test.ts`; the restart itself by hand in the real app |
-| FR-APP-07 | The online import slice | |
+| FR-APP-07 | The jobs panel and its button in the navigation: see [online import](online-import.md) | `jobs.stories.svelte`, `app-shell.stories.svelte` |
 
 ## Flow, screens and states
 
