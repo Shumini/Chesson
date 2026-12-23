@@ -111,7 +111,7 @@ Statistics read the view `counted_games`, which has neither deleted nor excluded
 
 - Online import, filters by time control and resuming after a restart: the online import slice.
 - Openings by name and accuracy in the list: the review slice. Both columns stay hidden until then.
-- Opening a game from the list: the review slice, which has the screen to open it in.
+- Opening a game from the list: it opens on the Analyze screen (`docs/specs/analyze.md`), and later in its review.
 - Watched folders (FR-IMP-09) and search by position (FR-DB-02): Phase 2.
 
 ## Plan
