@@ -44,6 +44,12 @@ const EMPTY: Study = {
 	isSaved: false
 };
 
+/**
+ * How deep the engine looks at a new position before it looks for the threat there. Enough to tell who is better, and
+ * done in a moment.
+ */
+const FIRST_LOOK_DEPTH = 14;
+
 export type Step = 'first' | 'previous' | 'next' | 'last' | 'lineAbove' | 'lineBelow';
 
 export class Analyze {
@@ -62,15 +68,22 @@ export class Analyze {
 	/** Goes up with each wish, so that late news about an earlier position is told apart. */
 	#wish = $state(0);
 	#nothingToFind = $state(false);
-	/** The last evaluation, and the position it is of. */
-	#evaluated = $state.raw<{ fen: string; evaluation: Evaluation } | null>(null);
-	/** The position that the engine was asked about last. */
+	/** The threat is asked for, but the engine evaluates the position first, because a threat doesn't say who is better. */
+	#isFirstLook = $state(false);
+	/** The last evaluation, the position it is of, and whether the engine looked deep enough to go on to the threat. */
+	#evaluated = $state.raw<{ fen: string; evaluation: Evaluation; isEnough: boolean } | null>(null);
+	/** The position that the engine was asked about last, and whether for the threat in it. */
 	#askedAbout = '';
+	#isAboutThreat = false;
 
 	readonly moves = $derived(movesById(this.study));
 	readonly current: StudyMove = $derived(this.moves.get(this.at) ?? this.study.moves[0]!);
 	/** What the engine says about the position on the board. `null` until it says something. */
-	readonly news = $derived(this.#news?.id === this.#wish ? this.#news : null);
+	readonly news = $derived.by(() => {
+		if (this.#news?.id !== this.#wish) return null;
+		// These lines are not the threats that the player waits for.
+		return this.#isFirstLook ? { ...this.#news, depth: 0, lines: [] } : this.#news;
+	});
 	/** In check there is no threat to look for. */
 	readonly nothingToFind = $derived(this.threat && this.#nothingToFind);
 
@@ -83,7 +96,7 @@ export class Analyze {
 
 	/** Who is better. The last evaluation stays until the one of a new position is there, if it is on its way. */
 	get evaluation(): Evaluation | null {
-		const isComing = !this.threat && !this.engineError && this.news?.state.kind !== 'failed';
+		const isComing = !this.engineError && this.news?.state.kind !== 'failed';
 		const isShown = isComing || this.#evaluated?.fen === this.current.fen;
 		return outcomeOf(this.current) ?? (isShown ? (this.#evaluated?.evaluation ?? null) : null);
 	}
@@ -114,9 +127,12 @@ export class Analyze {
 
 	#hear(news: Analysis): void {
 		this.#news = news;
-		// The side to move isn't the one that threatens, so a threat says nothing about who is better.
-		const evaluation = news.id === this.#wish && !this.threat ? evaluationOf(news.lines) : null;
-		if (evaluation) this.#evaluated = { fen: this.#askedAbout, evaluation };
+		if (news.id !== this.#wish || this.#isAboutThreat) return;
+		const evaluation = evaluationOf(news.lines);
+		if (!evaluation) return;
+		const isEnough = news.depth >= FIRST_LOOK_DEPTH || ['finished', 'timeUp'].includes(news.state.kind);
+		this.#evaluated = { fen: this.#askedAbout, evaluation, isEnough };
+		if (this.#isFirstLook && isEnough) void this.think();
 	}
 
 	/** Lets the engine think about the position on the board. */
@@ -125,8 +141,12 @@ export class Analyze {
 		this.engineError = null;
 		this.#askedAbout = this.current.fen;
 		this.#nothingToFind = false;
+		const isOver = this.current.status !== 'ongoing';
+		const isEvaluated = this.#evaluated?.fen === this.current.fen && this.#evaluated.isEnough;
+		this.#isFirstLook = this.threat && !isOver && !isEvaluated;
+		this.#isAboutThreat = this.threat && !this.#isFirstLook;
 		try {
-			const order = { id, at: this.at, lines: remembered.engine.lines, isThreat: this.threat };
+			const order = { id, at: this.at, lines: remembered.engine.lines, isThreat: this.#isAboutThreat };
 			const isAsked = await commands.startAnalysis(order);
 			if (id !== this.#wish) return;
 			this.#nothingToFind = !isAsked;

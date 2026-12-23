@@ -180,18 +180,23 @@
 	}}
 />
 
-<!-- Verifies: FR-ANA-06 -->
+<!-- Verifies: FR-ANA-01, FR-ANA-06 -->
 <Story
 	name="Threat"
 	globals={desktop}
 	template={app}
 	beforeEach={given({
 		study: SIDE_LINES,
-		news: { lines: [{ ...LINES[0]!, score: { kind: 'mate', value: -1 }, first: 'd8h4', sans: ['Qh4#'] }] }
+		news: ({ at, isThreat }) => ({
+			lines: isThreat
+				? [{ ...LINES[0]!, score: { kind: 'mate', value: -1 }, first: 'd8h4', sans: ['Qh4#'] }]
+				: [{ ...LINES[0]!, score: { kind: 'cp', value: 34 + 100 * at }, whitePercent: 53 + 9 * at }]
+		})
 	})}
 	play={async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
-		await waitFor(() => expect(canvas.getByRole('meter')).toHaveAttribute('aria-valuetext', '-M1'));
+		const bar = canvas.getByRole('meter');
+		await waitFor(() => expect(bar).toHaveAttribute('aria-valuetext', '+0.34'));
 		const threat = canvas.getByRole('button', { name: 'Show the threat' });
 		await userEvent.click(threat);
 		await expect(threat).toHaveAttribute('aria-pressed', 'true');
@@ -204,13 +209,45 @@
 				'var(--board-arrow-threat)'
 			)
 		);
-		// A threat doesn't say who is better, so a new position has no evaluation.
-		const bar = canvas.getByRole('meter');
-		await expect(bar).toHaveAttribute('aria-valuetext', '-M1');
+		// A threat doesn't say who is better, so the bar keeps what the engine said about the position.
+		await expect(bar).toHaveAttribute('aria-valuetext', '+0.34');
+		// It evaluates a new position first, and then looks for the threat there.
+		const before = orders().length;
 		await userEvent.keyboard('{ArrowRight}');
-		await waitFor(() => expect(bar).toHaveAttribute('aria-valuetext', 'Not evaluated yet'));
+		await waitFor(() => expect(bar).toHaveAttribute('aria-valuetext', '+1.34'));
+		await waitFor(() => expect(lines).toHaveTextContent('-M1 Qh4#'));
+		await expect(orders().slice(before)).toMatchObject([
+			{ at: 1, isThreat: false },
+			{ at: 1, isThreat: true }
+		]);
 		await userEvent.keyboard('{ArrowLeft}');
-		await waitFor(() => expect(bar).toHaveAttribute('aria-valuetext', '-M1'));
+		await waitFor(() => expect(bar).toHaveAttribute('aria-valuetext', '+0.34'));
+		await animationsSettled(bar);
+		const white = bar.firstElementChild!.getBoundingClientRect().height;
+		await expect((100 * white) / bar.getBoundingClientRect().height).toBeCloseTo(53, 0);
+	}}
+/>
+
+<!-- The threat is asked for when the engine has only glanced at the position, so it looks deeper before that. -->
+<!-- Verifies: FR-ANA-01 -->
+<Story
+	name="Threat right after a move"
+	globals={desktop}
+	template={app}
+	beforeEach={given({
+		news: ({ isThreat }) => {
+			const isGlance = !isThreat && orders().length === 1;
+			const value = isGlance ? -500 : 34;
+			return { depth: isGlance ? 3 : 24, lines: [{ ...LINES[0]!, score: { kind: 'cp', value } }] };
+		}
+	})}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		const bar = canvas.getByRole('meter');
+		await waitFor(() => expect(bar).toHaveAttribute('aria-valuetext', '-5.00'));
+		await userEvent.click(canvas.getByRole('button', { name: 'Show the threat' }));
+		await waitFor(() => expect(bar).toHaveAttribute('aria-valuetext', '+0.34'));
+		await waitFor(() => expect(orders().map(({ isThreat }) => isThreat)).toEqual([false, false, true]));
 	}}
 />
 

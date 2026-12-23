@@ -82,6 +82,15 @@ export class Element {
 		return send('GET', `${this.#url}/property/${name}`);
 	}
 
+	async attribute(name: string): Promise<string | null> {
+		return (await send('GET', `${this.#url}/attribute/${name}`)) as string | null;
+	}
+
+	/** Its height as it is drawn now, in pixels of the page. */
+	async height(): Promise<number> {
+		return ((await send('GET', `${this.#url}/rect`)) as { height: number }).height;
+	}
+
 	async click(): Promise<void> {
 		await send('POST', `${this.#url}/click`, {});
 	}

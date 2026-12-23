@@ -2,7 +2,7 @@
 // The move list and the squares change only after Rust has answered.
 import assert from 'node:assert/strict';
 import { setTimeout } from 'node:timers/promises';
-import { appTest, message, occupied } from '../src/app.ts';
+import { appTest, message, occupied, type App } from '../src/app.ts';
 import { Key, until } from '../src/webdriver.ts';
 
 // Verifies: FR-ANA-09, FR-APP-16
@@ -164,6 +164,63 @@ appTest('Stockfish says what it thinks of the position', async (app) => {
 	}
 	await app.see(message('analysis_checkmate_black_wins'));
 	await app.see(message('analysis_game_over'));
+});
+
+/** Waits until the evaluation bar says that White's chance to win is in this range, and is drawn as big as it says. */
+const barShows = async (app: App, least: number, most: number): Promise<void> => {
+	let last = '';
+	await until(`the bar between ${least} and ${most}`, async () => {
+		const [bar] = await app.session.find('//*[@role="meter"]');
+		const [white] = await app.session.find('//*[@role="meter"]/div');
+		if (!bar || !white) return false;
+		const [value, text] = [
+			Number(await bar.attribute('aria-valuenow')),
+			await bar.attribute('aria-valuetext')
+		];
+		const drawn = (100 * (await white.height())) / (await bar.height());
+		last = `${text}, ${value}, drawn as ${drawn.toFixed(1)}`;
+		const isEvaluated = text !== message('engine_not_evaluated');
+		return isEvaluated && value >= least && value <= most && Math.abs(drawn - value) < 2;
+	}).catch((e: unknown) => {
+		throw new Error(`the bar is at ${last}`, { cause: e });
+	});
+};
+
+// Verifies: FR-ANA-01
+appTest('the evaluation bar follows the board, also while the threat is shown', async (app) => {
+	await app.openBoard();
+	await barShows(app, 45, 65);
+	for (const [move, moves] of [
+		['e4', '1. e4'],
+		['e5', '1. e4 e5'],
+		['Qh5', '1. e4 e5 2. Qh5'],
+		['Nc6', '1. e4 e5 2. Qh5 Nc6']
+	] as const) {
+		await app.typeMove(move);
+		await app.moves(moves);
+	}
+	await barShows(app, 35, 60);
+	// The queen is lost for a pawn.
+	await app.typeMove('Qxf7');
+	await barShows(app, 0, 10);
+	const previous = await app.get('button', message('analysis_previous'));
+	await previous.click();
+	await barShows(app, 35, 60);
+
+	await (await app.get('button', message('engine_threat'))).click();
+	const threats = `//ol[@aria-label=${JSON.stringify(message('engine_best_threats'))}]`;
+	await until('the threats', async () => (await app.session.find(threats)).length > 0);
+	await barShows(app, 35, 60);
+	await (await app.get('button', message('analysis_last'))).click();
+	await barShows(app, 0, 10);
+	await previous.click();
+	await barShows(app, 35, 60);
+
+	await (await app.get('button', message('analysis_last'))).click();
+	await setTimeout(1000);
+	await app.restart();
+	await (await app.get('link', message('screen_analyze'))).click();
+	await barShows(app, 0, 10);
 });
 
 // Verifies: FR-ANA-02

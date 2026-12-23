@@ -31,6 +31,7 @@ tries moves and side lines, and keeps the result as a game. This is the Phase 1 
 | ID | Acceptance criteria this slice meets | Test that proves it |
 | --- | --- | --- |
 | FR-ANA-01, NFR-PERF-10 | A new position restarts the search within 100 ms, Stop ends it within 200 ms | Live analysis with a scripted engine, and with Stockfish in CI |
+| FR-ANA-01 | The evaluation bar shows the position on the board after moves, steps back and a restart, also while the threat is shown | `board.e2e.ts`, story "Threat" |
 | FR-ANA-02 | A position with two white kings is refused with the reason | Position check tests, stories of the editor |
 | FR-ANA-03 | Side lines can be promoted, deleted and commented, and come back from PGN unchanged | Property test of the move tree |
 | FR-ANA-04 | Pasting a FEN or a PGN anywhere in Analyze loads it | Stories of the screen |
@@ -65,6 +66,10 @@ tries moves and side lines, and keeps the result as a game. This is the Phase 1 
 0.085 wide and pale, and threats are red. An arrow starts beside its piece, its head is one piece with the line, and all
 its corners are round. The arrow of a knight turns a corner, as the knight does. The arrows that the player draws look
 the same, in the colours that chessground gives them. `BoardArrows.svelte` draws them all (ADR 0004).
+
+**The bar while the threat is shown.** What the other side threatens doesn't say who is better. So on a new position the
+engine first evaluates the position, to depth 14, and then looks for the threat. The bar keeps that evaluation, and the
+threats appear a moment later.
 
 When the game is over on the board, the bar shows its result. What replaces or deletes moves can be undone for 10 s
 (FR-APP-14). That message, like every other on this screen, lies on the list of moves: above the field for moves and the
