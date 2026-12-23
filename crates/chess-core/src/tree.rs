@@ -936,6 +936,33 @@ mod tests {
         assert!(loaded.has_cut_lines);
     }
 
+    // Verifies: FR-APP-11
+    #[test]
+    fn a_place_is_found_again_by_the_moves_to_it() {
+        let tree = GameTree::from_pgn(ANNOTATED).unwrap().tree;
+        for (id, _) in tree.moves() {
+            assert_eq!(tree.follow(&tree.line_to(id).unwrap()), id);
+        }
+
+        // A line that the tree has only the beginning of ends there.
+        let line = ["e2e4", "c7c5", "a2a3", "d7d6"].map(str::to_owned);
+        let c5 = tree.follow(&line[..2]);
+        assert_eq!(tree.get(c5).unwrap().san, "c5");
+        assert_eq!(tree.follow(&line), c5);
+    }
+
+    // Verifies: FR-APP-11
+    #[test]
+    fn a_result_can_be_forgotten() {
+        let mut tree = GameTree::from_pgn("[Result \"1-0\"]\n\n1. e4")
+            .unwrap()
+            .tree;
+        assert!(tree.says_result());
+        tree.forget_result();
+        assert!(!tree.says_result());
+        assert_eq!(tree.result(), "*");
+    }
+
     #[test]
     fn the_result_is_what_the_game_says_or_how_it_ends() {
         let result = |text: &str| GameTree::from_pgn(text).unwrap().tree.result();

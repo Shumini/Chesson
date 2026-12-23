@@ -131,6 +131,23 @@ mod tests {
         assert_eq!(study.undo(), None);
     }
 
+    // Verifies: FR-APP-11
+    #[test]
+    fn a_reopened_analysis_is_the_first_one() {
+        let mut tree = GameTree::default();
+        tree.play(MoveId::START, "e4").unwrap();
+        let mut study = Study::reopened(tree.clone());
+        assert_eq!(study.tree(), &tree);
+        assert!(!study.can_undo());
+
+        let reopened = study.analysis();
+        study.load(MoveId::START, GameTree::default());
+        assert_ne!(study.analysis(), reopened);
+        study.undo();
+        assert_eq!(study.analysis(), reopened);
+        assert_eq!(study.tree(), &tree);
+    }
+
     #[test]
     fn an_undo_brings_the_analysis_before_back() {
         let mut study = Study::default();
