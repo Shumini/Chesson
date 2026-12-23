@@ -113,6 +113,8 @@
 			canvasElement.querySelector(selector)?.getBoundingClientRect().width ?? 0;
 		await waitFor(() => expect(width('cg-container')).toBeGreaterThan(0));
 		await waitFor(() => expect(width('cg-container')).toBe(width('[data-slot="chessboard"]')));
+		// The engine's lines, or the moves of the review.
+		await waitFor(() => expect(canvasElement.querySelector('[data-slot="figurine"]')).not.toBeNull());
 	}
 
 	/** The editor has more in its panel than any other state of the screen. */

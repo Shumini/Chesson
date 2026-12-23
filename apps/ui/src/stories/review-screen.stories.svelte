@@ -359,7 +359,8 @@
 		await expect(new TextDecoder().decode(new Uint8Array(svg!.bytes))).toMatch(/^<svg /);
 		await withoutMessages();
 		await choose('Save board as PNG');
-		await waitFor(() => expect(callsOf('save_picture')).toHaveLength(2));
+		// Drawing 1200 × 1200 pixels takes its time on a busy computer.
+		await waitFor(() => expect(callsOf('save_picture')).toHaveLength(2), { timeout: 10_000 });
 		const png = callsOf('save_picture')[1] as { bytes: number[] };
 		await expect(png.bytes.slice(0, 4)).toEqual([0x89, 0x50, 0x4e, 0x47]);
 		await withoutMessages();
