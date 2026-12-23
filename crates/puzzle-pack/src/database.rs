@@ -9,9 +9,19 @@ use chesson_core::play;
 
 use crate::build::BuildError;
 
-/// The columns of the file. If Lichess changes them, the build stops instead of guessing.
-const HEADER: &str =
-    "PuzzleId,FEN,Moves,Rating,RatingDeviation,Popularity,NbPlays,Themes,GameUrl,OpeningTags";
+/// The columns that a pack needs, by their names in the first line of the file. Lichess adds columns now and then, so
+/// others are ignored. If one of these is missing, the build stops instead of guessing.
+const COLUMNS: [&str; 9] = [
+    "PuzzleId",
+    "FEN",
+    "Moves",
+    "Rating",
+    "RatingDeviation",
+    "Popularity",
+    "NbPlays",
+    "Themes",
+    "GameUrl",
+];
 
 /// How the address of every source game starts.
 const LICHESS: &str = "https://lichess.org/";
@@ -52,7 +62,7 @@ pub(crate) enum Refusal {
 impl Refusal {
     pub(crate) fn reason(self) -> &'static str {
         match self {
-            Self::Columns => "not ten columns",
+            Self::Columns => "more or fewer columns than the first line",
             Self::Number => "a rating or count that is not a number in range",
             Self::Theme => "no theme, or more than 65,536 different ones",
             Self::Game => "a game that is not on lichess.org",
@@ -78,10 +88,7 @@ impl Database {
     pub(crate) fn read(mut file: impl BufRead) -> Result<Self, BuildError> {
         let mut line = String::new();
         file.read_line(&mut line).map_err(BuildError::Read)?;
-        if line.trim_end() != HEADER {
-            return Err(BuildError::Header(line.trim_end().to_owned()));
-        }
-        let mut reader = Reader::default();
+        let mut reader = Reader::new(line.trim_end())?;
         loop {
             line.clear();
             if file.read_line(&mut line).map_err(BuildError::Read)? == 0 {
@@ -93,8 +100,11 @@ impl Database {
 }
 
 /// A database while it is being read.
-#[derive(Default)]
 struct Reader {
+    /// Where each of [`COLUMNS`] is in a line.
+    columns: [usize; COLUMNS.len()],
+    /// How many columns a line has.
+    width: usize,
     database: Database,
     /// The place of each theme in [`Database::themes`].
     theme_places: HashMap<String, u16>,
@@ -102,6 +112,28 @@ struct Reader {
 }
 
 impl Reader {
+    /// `header` is the first line of the file.
+    fn new(header: &str) -> Result<Self, BuildError> {
+        let names: Vec<&str> = header.split(',').collect();
+        let mut columns = [0; COLUMNS.len()];
+        for (column, needed) in columns.iter_mut().zip(COLUMNS) {
+            *column = names
+                .iter()
+                .position(|&name| name == needed)
+                .ok_or_else(|| BuildError::Header {
+                    missing: needed,
+                    header: header.to_owned(),
+                })?;
+        }
+        Ok(Self {
+            columns,
+            width: names.len(),
+            database: Database::default(),
+            theme_places: HashMap::new(),
+            ids: HashSet::new(),
+        })
+    }
+
     fn line(&mut self, line: &str) {
         match self.puzzle(line) {
             Ok(puzzle) => self.database.puzzles.push(puzzle),
@@ -111,7 +143,10 @@ impl Reader {
 
     /// No column contains a comma or a quotation mark, so the file needs no CSV parser.
     fn puzzle(&mut self, line: &str) -> Result<Puzzle, Refusal> {
-        let columns: Vec<&str> = line.split(',').collect();
+        let texts: Vec<&str> = line.split(',').collect();
+        if texts.len() != self.width {
+            return Err(Refusal::Columns);
+        }
         let [
             id,
             fen,
@@ -122,11 +157,7 @@ impl Reader {
             plays,
             themes,
             game,
-            _,
-        ] = columns[..]
-        else {
-            return Err(Refusal::Columns);
-        };
+        ] = self.columns.map(|column| texts[column]);
         let mut puzzle = Puzzle {
             id: id.into(),
             fen: fen.into(),
@@ -206,7 +237,8 @@ mod tests {
         https://lichess.org/787zsVup/black#48,";
 
     fn read(lines: &[&str]) -> Database {
-        let file = format!("{HEADER}\n{}\n", lines.join("\n"));
+        let (header, _) = PUZZLES.split_once('\n').unwrap();
+        let file = format!("{header}\n{}\n", lines.join("\n"));
         Database::read(file.as_bytes()).unwrap()
     }
 
@@ -287,10 +319,38 @@ mod tests {
     }
 
     #[test]
-    fn a_file_with_other_columns_is_refused() {
-        for file in ["", "PuzzleId,FEN\n", LINE] {
+    fn columns_are_found_by_name() {
+        // The database has a newer column `DailyDate` at the end. Here it is in the middle, and the first two are swapped.
+        let moved: String = PUZZLES
+            .lines()
+            .map(|line| {
+                let mut columns: Vec<&str> = line.split(',').collect();
+                let new = if columns[0] == "PuzzleId" {
+                    "DailyDate"
+                } else {
+                    ""
+                };
+                columns.insert(5, new);
+                columns.swap(0, 1);
+                columns.join(",") + "\n"
+            })
+            .collect();
+        assert_eq!(
+            Database::read(moved.as_bytes()).unwrap().puzzles,
+            Database::read(PUZZLES.as_bytes()).unwrap().puzzles
+        );
+    }
+
+    #[test]
+    fn a_file_without_a_needed_column_is_refused() {
+        for needed in COLUMNS {
+            let file = PUZZLES.replacen(needed, "Other", 1);
             let error = Database::read(file.as_bytes()).unwrap_err();
-            assert!(matches!(error, BuildError::Header(_)));
+            assert!(matches!(error, BuildError::Header { missing, .. } if missing == needed));
+        }
+        for file in ["", LINE] {
+            let error = Database::read(file.as_bytes()).unwrap_err();
+            assert!(matches!(error, BuildError::Header { .. }));
         }
     }
 }

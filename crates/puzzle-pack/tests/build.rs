@@ -228,10 +228,12 @@ fn a_few_bad_lines_are_left_out_but_not_many() {
         1999
     );
     let report = fs::read_to_string(&built.report).unwrap();
-    assert!(report.contains("- 2: not ten columns"));
+    assert!(report.contains("- 2: more or fewer columns than the first line"));
 
     let error = build_from(&(many_puzzles(1997) + bad + bad), Size::Full).unwrap_err();
-    assert!(matches!(&error, BuildError::Refused(reasons) if reasons == "- 2: not ten columns\n"));
+    assert!(
+        matches!(&error, BuildError::Refused(reasons) if reasons == "- 2: more or fewer columns than the first line\n")
+    );
 }
 
 #[test]

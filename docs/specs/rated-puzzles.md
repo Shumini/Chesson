@@ -77,7 +77,8 @@ cargo run --release -p chesson-puzzle-pack -- lichess_db_puzzle.csv.zst 2026-12-
 
 **What is refused.** Every puzzle is played through with `chess-core`, as the app will do. A line is left out and counted
 in the report when a move is illegal, when the player does not have the last move, or when a column makes no sense. If
-more than one line in 1,000 is left out, or if the columns have changed, the build fails.
+more than one line in 1,000 is left out, or if a column that the pack needs is missing, the build fails.
+Other columns are ignored, because Lichess adds some now and then.
 
 **How the starter pack is chosen.**
 

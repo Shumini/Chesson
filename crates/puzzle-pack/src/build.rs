@@ -34,9 +34,14 @@ pub enum BuildError {
     /// The database could not be read or unpacked.
     #[error("the puzzle database could not be read: {0}")]
     Read(io::Error),
-    /// The file has other columns than the Lichess puzzle database.
-    #[error("this is not the Lichess puzzle database, or its columns changed: {0}")]
-    Header(String),
+    /// The file is not the Lichess puzzle database, or Lichess took a column away.
+    #[error("the database has no column {missing}. Its first line is: {header}")]
+    Header {
+        /// The first column that was not found.
+        missing: &'static str,
+        /// The first line of the file.
+        header: String,
+    },
     /// Too much of the database makes no sense.
     #[error("too many lines can't be used:\n{0}")]
     Refused(String),
