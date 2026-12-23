@@ -1,6 +1,6 @@
 /** How the games list writes the values of a game. */
 
-import type { SideDto as Side, SpeedDto as Speed } from '#lib/bindings.ts';
+import type { GameSortDto as GameSort, SideDto as Side, SpeedDto as Speed } from '#lib/bindings.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 
@@ -19,21 +19,43 @@ export const RESULTS: Record<string, string> = {
 	'0-1': '0–1'
 };
 
-/** What White and Black scored, for the results above. */
-export const SCORES: Record<string, Record<Side, string>> = {
-	'1-0': { white: '1', black: '0' },
-	'1/2-1/2': { white: '½', black: '½' },
-	'0-1': { white: '0', black: '1' }
-};
+/** Who won, if anybody did. */
+export const winnerOf = (result: string): Side | null =>
+	result === '1-0' ? 'white' : result === '0-1' ? 'black' : null;
 
 export type Outcome = 'won' | 'lost' | 'drawn';
 
+export const OUTCOMES: Record<Outcome, string> = {
+	won: m.games_won(),
+	lost: m.games_lost(),
+	drawn: m.games_drawn()
+};
+
 /** How the game ended for the player on this side. `null` if it has no result, or neither side is the player. */
 export function outcomeFor(side: Side | null, result: string): Outcome | null {
-	if (side === null || !(result in SCORES)) return null;
-	if (result === '1/2-1/2') return 'drawn';
-	return (result === '1-0') === (side === 'white') ? 'won' : 'lost';
+	if (side === null || !(result in RESULTS)) return null;
+	const winner = winnerOf(result);
+	if (winner === null) return 'drawn';
+	return winner === side ? 'won' : 'lost';
 }
+
+/** What the list can be sorted by. */
+export const SORTS: Record<GameSort, string> = {
+	date: m.games_date(),
+	white: m.games_white(),
+	black: m.games_black(),
+	result: m.games_result(),
+	speed: m.games_speed()
+};
+
+/** What comes first in each order, for the two ways round. */
+export const ORDERS: Record<GameSort, { ascending: string; descending: string }> = {
+	date: { ascending: m.games_oldest_first(), descending: m.games_newest_first() },
+	white: { ascending: m.games_a_to_z(), descending: m.games_z_to_a() },
+	black: { ascending: m.games_a_to_z(), descending: m.games_z_to_a() },
+	result: { ascending: m.games_black_wins_first(), descending: m.games_draws_first() },
+	speed: { ascending: m.games_fastest_first(), descending: m.games_slowest_first() }
+};
 
 const SOURCES: Record<string, string> = {
 	pgn: 'PGN',

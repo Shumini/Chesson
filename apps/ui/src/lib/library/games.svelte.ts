@@ -68,11 +68,10 @@ export class GameList {
 		this.reload();
 	}
 
-	/** Lists in the order of this column, or turns the order round if it is that already. */
+	/** Sorts by this, starting at the end that players look for first. */
 	sortBy(sort: GameSort): void {
-		const { sort: before, ascending } = this.filters;
 		// Dates start at the newest, the rest at A or the fastest.
-		this.change({ sort, ascending: sort === before ? !ascending : sort !== 'date' });
+		this.change({ sort, ascending: sort !== 'date' });
 	}
 
 	clearFilters(): void {

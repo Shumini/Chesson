@@ -107,7 +107,7 @@ open there too. `pnpm dev` keeps the browser's menu everywhere, for Inspect Elem
 | Buttons, inputs, menu items | 36 | 48 |
 | A screen's primary button, and what is in its row | 40 | 48 |
 | Icon buttons, compact buttons | 28 | 48 |
-| Rows of the games list | 56 | 56 |
+| Cards of the games list | 96, or 120 with less than 768 px of room | the same |
 
 - The components do this themselves with Tailwind's `pointer-coarse`, which follows the main pointer. A laptop with a
   touch screen and a trackpad keeps the smaller sizes.
@@ -128,8 +128,8 @@ them, like the layout below.
 - **The system's text size** comes from Windows' "Text size" setting and from GNOME's on Linux. The webviews enlarge the whole page by it, so the app turns that off (`text_scale.rs`) and applies the
   size itself: otherwise both would add up. macOS has no text size for all apps, so there it is 100%. The app reads
   it when it starts and when its window gets the focus.
-- **Density**, with a pointer only: compact makes buttons and inputs 28 px, rows of the games list 44 px, and menus
-  and cards tighter, with gaps of 12 px.
+- **Density**, with a pointer only: compact makes buttons and inputs 28 px, cards of the games list 72 px, and
+  menus and other cards tighter, with gaps of 12 px.
 - With large text, buttons and rows of keys wrap, windows scroll, and the list of games scrolls sideways instead of
   squeezing the names.
 - A label of the bar or the rail that is held down for half a second shows large, once the text is more than 1.3 times

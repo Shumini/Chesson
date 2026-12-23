@@ -85,14 +85,14 @@
 		parameters: { layout: 'fullscreen' }
 	});
 
-	/** The rows after the header, once their games have been read. */
-	async function loadedRows(canvasElement: HTMLElement): Promise<HTMLElement[]> {
-		const table = await within(canvasElement).findByRole('table', { name: 'Games' });
+	/** The cards of the games in view, once their games have been read. */
+	async function loadedCards(canvasElement: HTMLElement): Promise<HTMLElement[]> {
+		const list = await within(canvasElement).findByRole('list', { name: 'Games' });
 		await waitFor(() => {
-			void expect(within(table).queryByText('Loading')).toBeNull();
-			void expect(within(table).getAllByRole('row').length).toBeGreaterThan(1);
+			void expect(within(list).queryByText('Loading')).toBeNull();
+			void expect(within(list).getAllByRole('listitem').length).toBeGreaterThan(0);
 		});
-		return within(table).getAllByRole('row').slice(1);
+		return within(list).getAllByRole('listitem');
 	}
 </script>
 
@@ -108,50 +108,58 @@
 	args={{ ...windows.small, read: library(50_000) } as Args}
 	template={app}
 	play={async ({ canvasElement }) => {
-		const rows = await loadedRows(canvasElement);
-		await expect(rows[0]).toHaveTextContent(/20 Dec 2026.*Blitz.*3\+2.*You.*Marek Dvorak.*1–0.*Won/);
+		const cards = await loadedCards(canvasElement);
+		await expect(cards[0]).toHaveTextContent(
+			/Blitz.*3\+2.*You.*Marek Dvorak.*1480.*Won.*1–0.*20 Dec 2026.*12 moves.*PGN/
+		);
 		// Only what is in view is in the page.
-		await expect(rows.length).toBeLessThan(60);
-		await expect(canvasElement.querySelector('[role="table"]')).toHaveAttribute('aria-rowcount', '50001');
+		await expect(cards.length).toBeLessThan(30);
+		await expect(cards[0]).toHaveAttribute('aria-setsize', '50000');
 
 		const viewport = within(canvasElement).getByRole('region', { name: 'Games list' });
 		viewport.scrollTop = viewport.scrollHeight;
 		await waitFor(async () =>
-			expect((await loadedRows(canvasElement)).at(-1)).toHaveAttribute('aria-rowindex', '50001')
+			expect((await loadedCards(canvasElement)).at(-1)).toHaveAttribute('aria-posinset', '50000')
 		);
 
-		// Another order starts at the top.
-		const header = within(canvasElement).getByRole('columnheader', { name: 'White' });
-		await userEvent.click(within(header).getByRole('button'));
-		await waitFor(() => expect(header).toHaveAttribute('aria-sort', 'ascending'));
+		// Another order starts at the top. The menu stays open, to turn the order round as well.
+		const sort = (by: string) => within(canvasElement).findByRole('button', { name: `Sort by: ${by}` });
+		await userEvent.click(await sort('Date Newest first'));
+		await userEvent.click(await screen.findByRole('menuitemradio', { name: 'White' }));
+		await expect(await sort('White A to Z')).toBeVisible();
 		await waitFor(() => expect(viewport.scrollTop).toBe(0));
-		await loadedRows(canvasElement);
+		await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Z to A' }));
+		await expect(await sort('White Z to A')).toBeVisible();
+		await userEvent.keyboard('{Escape}');
+		await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+		await loadedCards(canvasElement);
 	}}
 />
 
-<!-- The signs, the shapes and the words say what the colours say (FR-ACC-05). -->
+<!-- The words and the shapes say what the colours say (FR-ACC-05). -->
 <!-- Verifies: FR-ACC-05 -->
 <Story
 	name="Results and time controls"
 	args={{ ...windows.small, read: async () => ({ total: endings.length, games: endings }) } as Args}
 	template={app}
 	play={async ({ canvasElement }) => {
-		const rows = await loadedRows(canvasElement);
-		const badge = (row: number) => within(rows[row]!).queryByTitle(/^(Won|Lost|Drawn)$/);
-		await expect(badge(0)).toHaveTextContent('Won');
-		await expect(badge(1)).toHaveTextContent('Lost');
-		await expect(badge(2)).toHaveTextContent('Drawn');
-		const icons = [0, 1, 2].map((row) => badge(row)?.querySelector('svg')?.innerHTML);
-		await expect(new Set(icons).size).toBe(3);
+		const cards = await loadedCards(canvasElement);
+		const outcome = (card: number) => within(cards[card]!).queryByText(/^(Won|Lost|Drawn)$/);
+		await expect(outcome(0)).toHaveTextContent('Won');
+		await expect(outcome(1)).toHaveTextContent('Lost');
+		await expect(outcome(2)).toHaveTextContent('Drawn');
+		const colour = (card: number) =>
+			getComputedStyle(cards[card]!.querySelector('[data-slot="game-card"]')!).backgroundColor;
+		await expect(new Set([0, 1, 2, 4].map(colour)).size).toBe(4);
 		// No result yet, and a game of other people.
-		await expect(badge(3)).toBeNull();
-		await expect(rows[3]).toHaveTextContent('No result');
-		await expect(badge(4)).toBeNull();
-		await expect(within(rows[4]!).getByText('Marek Dvorak')).toHaveClass('font-semibold');
+		await expect(outcome(3)).toBeNull();
+		await expect(cards[3]).toHaveTextContent('No result');
+		await expect(outcome(4)).toBeNull();
+		await expect(within(cards[4]!).getByText('Marek Dvorak')).toHaveClass('font-semibold');
 
 		// The kind of time control is in words only where there is no time to show.
-		await expect(within(rows[1]!).getByText('Blitz')).toHaveClass('sr-only');
-		await expect(within(rows[3]!).getByText('Classical')).not.toHaveClass('sr-only');
+		await expect(within(cards[1]!).getByText('Blitz')).toHaveClass('sr-only');
+		await expect(within(cards[3]!).getByText('Classical')).not.toHaveClass('sr-only');
 	}}
 />
 
@@ -162,13 +170,14 @@
 	template={app}
 	play={async ({ canvasElement }) => {
 		for (const action of [onanalyse, onexclude, ondelete]) action.mockClear();
-		const rows = await loadedRows(canvasElement);
+		const cards = await loadedCards(canvasElement);
 		// The player's own name is "You", with the name itself on hover.
-		await expect(within(rows[0]!).getByText('You')).toHaveAttribute('title', 'Anna Lindqvist');
-		await expect(rows[2]).toHaveTextContent('Left out of statistics');
+		await expect(within(cards[0]!).getByText('You')).toBeVisible();
+		await expect(within(cards[0]!).getByTitle(/^Anna Lindqvist – Marek Dvorak\s+Blitz$/)).toBeVisible();
+		await expect(cards[2]).toHaveTextContent('Left out of statistics');
 
-		const choose = async (row: number, name: string) => {
-			const button = within(rows[row]!).getByRole('button', { name: /^Actions for/ });
+		const choose = async (card: number, name: string) => {
+			const button = within(cards[card]!).getByRole('button', { name: /^Actions for/ });
 			button.focus();
 			await userEvent.keyboard('{Enter}');
 			await userEvent.click(await screen.findByRole('menuitem', { name }));
@@ -177,6 +186,19 @@
 		};
 		await choose(1, 'Open in Analyze');
 		await expect(onanalyse).toHaveBeenCalledWith(game(1));
+		// So does the card itself, with the keyboard and with a press on it.
+		within(cards[3]!).getByRole('button', { name: /^Open/ }).focus();
+		await userEvent.keyboard('{Enter}');
+		await expect(onanalyse).toHaveBeenLastCalledWith(game(3));
+		await userEvent.click(within(cards[0]!).getByRole('button', { name: /^Open/ }));
+		await expect(onanalyse).toHaveBeenLastCalledWith(game(0));
+		await expect(onanalyse).toHaveBeenCalledTimes(3);
+		// A double click opens the game once.
+		let opened = () => {};
+		onanalyse.mockImplementationOnce(() => new Promise<void>((resolve) => (opened = resolve)));
+		await userEvent.dblClick(within(cards[0]!).getByRole('button', { name: /^Open/ }));
+		await expect(onanalyse).toHaveBeenCalledTimes(4);
+		opened();
 		await choose(1, 'Leave out of statistics');
 		await expect(onexclude).toHaveBeenCalledWith(game(1), true);
 		await choose(2, 'Count in statistics');
@@ -191,13 +213,41 @@
 	args={{ ...windows.phone, read: library(300) } as Args}
 	template={app}
 	play={async ({ canvasElement }) => {
-		await loadedRows(canvasElement);
+		const cards = await loadedCards(canvasElement);
 		const viewport = within(canvasElement).getByRole('region', { name: 'Games list' });
 		await expect(viewport.scrollWidth).toBe(viewport.clientWidth);
-		await expect(within(canvasElement).queryByRole('columnheader', { name: 'Source' })).toBeNull();
-		// The time control stands under the date, so its header has no room for a button.
-		const time = within(canvasElement).getByRole('columnheader', { name: 'Time' });
-		await expect(within(time).queryByRole('button')).toBeNull();
+		// The ratings show here too. A game without them has nothing in their place.
+		await expect(within(cards[1]!).getByText('1501')).toBeVisible();
+		await expect(within(cards[1]!).getByText('1481')).toBeVisible();
+		await expect(within(cards[3]!).getByText('1483')).toBeVisible();
+		await expect(cards[3]).not.toHaveTextContent(/null|1503/);
+	}}
+/>
+
+<Story
+	name="Another width"
+	args={{ ...windows.small, read: library(300) } as Args}
+	template={app}
+	play={async ({ canvasElement }) => {
+		await loadedCards(canvasElement);
+		const viewport = within(canvasElement).getByRole('region', { name: 'Games list' });
+		viewport.scrollTop = 100 * viewport.querySelector<HTMLElement>('[role="listitem"]')!.offsetHeight;
+		const top = () => {
+			const { top } = viewport.getBoundingClientRect();
+			const cards = [...viewport.querySelectorAll('[role="listitem"]')];
+			return cards
+				.find((card) => card.getBoundingClientRect().bottom > top + 8)
+				?.getAttribute('aria-posinset');
+		};
+		await waitFor(() => expect(top()).toBe('101'));
+		// The cards are taller in a narrow window. The game at the top stays there.
+		const app = canvasElement.querySelector<HTMLElement>('.bg-background')!;
+		app.style.width = '600px';
+		await waitFor(() => expect(viewport.scrollTop).toBeGreaterThan(100 * 120));
+		await waitFor(() => expect(top()).toBe('101'));
+		app.style.width = '960px';
+		await waitFor(() => expect(viewport.scrollTop).toBeLessThan(100 * 120));
+		await waitFor(() => expect(top()).toBe('101'));
 	}}
 />
 
@@ -207,7 +257,7 @@
 	args={{ ...windows.small, read: library(300) } as Args}
 	template={app}
 	play={async ({ canvasElement }) => {
-		await loadedRows(canvasElement);
+		await loadedCards(canvasElement);
 		await userEvent.click(within(canvasElement).getByRole('button', { name: /Time control/ }));
 		await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Rapid' }));
 		await animationsSettled(document.body);
@@ -222,11 +272,11 @@
 	args={{ ...windows.small, read: library(300) } as Args}
 	template={app}
 	play={async ({ canvasElement }) => {
-		await loadedRows(canvasElement);
+		await loadedCards(canvasElement);
 		const player = within(canvasElement).getByRole('searchbox', { name: 'Player' });
 		await userEvent.type(player, 'nobody');
 		await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Clear filters' }));
-		await loadedRows(canvasElement);
+		await loadedCards(canvasElement);
 		await expect(player).toHaveValue('');
 		await userEvent.type(player, 'nobody');
 		await expect(await within(canvasElement).findByText('No games match these filters.')).toBeVisible();
@@ -279,7 +329,7 @@
 	} as Args}
 	template={app}
 	play={async ({ canvasElement }) => {
-		await loadedRows(canvasElement);
+		await loadedCards(canvasElement);
 		await expect(within(canvasElement).getByRole('button', { name: 'Importing, 62%' })).toBeVisible();
 	}}
 />

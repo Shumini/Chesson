@@ -80,12 +80,10 @@ describe('GameList', () => {
 		expect(list.empty).toBe(false);
 	});
 
-	it('sorts by a column and turns the order round', () => {
+	it('starts each order at the end that players look for first', () => {
 		const list = new GameList(library(1));
 		list.sortBy('white');
 		expect(list.filters).toMatchObject({ sort: 'white', ascending: true });
-		list.sortBy('white');
-		expect(list.filters).toMatchObject({ sort: 'white', ascending: false });
 		list.sortBy('date');
 		expect(list.filters).toMatchObject({ sort: 'date', ascending: false });
 	});

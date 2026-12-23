@@ -117,7 +117,13 @@
 	async function playList({ canvasElement }: { canvasElement: HTMLElement }) {
 		// The story is in a window of that size, not only in a box.
 		await expect([360, 960]).toContain(window.innerWidth);
-		await waitFor(() => expect(canvasElement.querySelectorAll('[role="row"]').length).toBeGreaterThan(3));
+		await waitFor(() =>
+			expect(canvasElement.querySelectorAll('[role="listitem"]').length).toBeGreaterThan(3)
+		);
+		// The list scrolls sideways before a card gets too narrow for what is on it.
+		for (const card of canvasElement.querySelectorAll('[data-slot="game-card"]')) {
+			await expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth);
+		}
 	}
 
 	async function playPalette() {

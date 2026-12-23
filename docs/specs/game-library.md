@@ -40,7 +40,7 @@ storage that online import, review and Today build on.
 | FR-DAT-07 | A forced migration failure leaves the database untouched | Failing migration on a copy of a version 1 file |
 | FR-DAT-09 | One SQLite file holds the profile | Files in the app-data folder after an import |
 | FR-APP-14 | Undo restores a deleted game | Delete, undo and compare every row |
-| FR-ACC-05 | Wins, losses, draws and time controls differ by sign and shape, not by colour alone | `games-screen.stories.svelte` |
+| FR-ACC-05 | Wins, losses, draws and time controls differ by word and shape, not by colour alone | `games-screen.stories.svelte` |
 | NFR-FUNC-03 | 1,000,000 Lichess games round-trip | Monthly run on the Lichess database; a file per program on every pull request |
 | NFR-COMP-02 | Lichess, Chess.com, ChessBase and SCID samples import without loss | One file per program, SCID's made by SCID itself |
 | NFR-REL-03 | No corruption after 1,000 forced kills | Monthly run; 10 kills on every pull request |
@@ -61,7 +61,7 @@ finds the owner of an export under all their names, and nobody in a collection o
 at once, whether the import follows or not. Settings has the same names, to add and remove. In the list, the player's
 own name is "You". Names are compared as in "When two games are the same".
 
-Each row has a menu: "Open in Analyze", "Leave out of statistics" (or "Count in statistics") and "Delete". A deleted
+A press on a game opens it in Analyze. Each game also has a menu: "Open in Analyze", "Leave out of statistics" (or "Count in statistics") and "Delete". A deleted
 game leaves the list at once, and a message offers Undo for 10 seconds. Deletions in quick succession share one
 message, which undoes all of them.
 
@@ -69,22 +69,26 @@ The import window can be closed while an import runs. The button on Review then 
 When the import ends, the window shows the result if it is open. Otherwise a message shows it on whatever screen the
 player is.
 
-The list has date, White, Black, ratings, result, time control, number of moves and source. Date, players, result and
-time control sort. The player's name, the kind of time control and the result filter. Only the rows in view are read
-from the library and drawn.
+The list has date, White, Black, ratings, result, time control, number of moves and source. The player's name, the
+kind of time control and the result filter. One menu sorts by date, White, Black, result or time control, and turns the
+order round. Only the games in view are read from the library and drawn.
 
-A row has two lines, 56 px together (44 px in the compact density with a pointer):
+Every game is a card of 96 px with 8 px between two cards (72 px in the compact density with a pointer). A list of cards
+reads as games, where a table read as data:
 
-- White stands above Black, each with a disc in the colour of their pieces, and their score is on the same line. The
-  player is in bold. In a game of other people the winner is.
-- A game of the player has a badge beside the score: a green plus for a win, a red minus for a loss, a grey equals
-  sign for a draw. A game of other people has none, and neither has one without a result. The sign and the word for
-  screen readers say the same as the colour (FR-ACC-05).
-- The kind of time control is a picture, each with its own shape and colour, beside the time: a rocket for bullet, a
-  bolt for blitz, a stopwatch for rapid, an hourglass for classical, a sun for daily. The word shows on hover, in the
-  filter, and in the row itself when the PGN's time control can't be written shortly.
-- The source stands under the date. Under 768 px of room the time control does, and the ratings, the moves and the
-  source are left out.
+- The whole card has the colour of how the game ended for the player: green for a win, red for a loss, grey for a
+  draw. A game of other people, or without a result, is a plain card. The word "Won", "Lost" or "Drawn" stands on the
+  card above the score, so nothing is said by colour alone (FR-ACC-05). The colours are the `--outcome-*` tokens, and
+  the text on them has the contrast of all other text in every theme.
+- White stands above Black, each with their king on a square of the board and their rating beside the name. A game
+  whose PGN has no rating has nothing in its place. The player is in bold. In a game of other people the winner is.
+- The kind of time control is a picture on a tile, each with its own shape and colour, above the time: a rocket for
+  bullet, a bolt for blitz, a stopwatch for rapid, an hourglass for classical, a sun for daily. The word shows on hover,
+  in the filter, and on the tile itself when the PGN's time control can't be written shortly.
+- When the window changes its size, the game at the top of the list stays there.
+- The card stands on a lip and sinks when it is pressed, like the app's buttons.
+- With less than 768 px of room, the date, the moves and the source stand under the players, and the card is 120 px
+  tall (104 px in the compact density). Nothing is left out, except the tile where there is less than 320 px.
 
 ## When two games are the same
 

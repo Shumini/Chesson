@@ -551,16 +551,33 @@
 	"games_date": "Date",
 	"games_white": "White",
 	"games_black": "Black",
-	"games_time": "Time",
-	"games_moves": "Moves",
-	"games_source": "Source",
-	"games_actions": "Actions",
+	"games_sort": "Sort by",
+	"games_order": "Order",
+	"games_newest_first": "Newest first",
+	"games_oldest_first": "Oldest first",
+	"games_a_to_z": "A to Z",
+	"games_z_to_a": "Z to A",
+	"games_black_wins_first": "Black’s wins first",
+	"games_draws_first": "Draws first",
+	"games_fastest_first": "Fastest first",
+	"games_slowest_first": "Slowest first",
+	"games_moves": [
+		{
+			"declarations": ["input moves", "local form = moves: plural", "local n = moves: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "{n} move",
+				"form=*": "{n} moves"
+			}
+		}
+	],
 	"games_unknown_player": "Unknown",
 	"games_no_result": "No result",
 	"games_won": "Won",
 	"games_lost": "Lost",
 	"games_drawn": "Drawn",
 	"games_excluded": "Left out of statistics",
+	"games_open": "Open {game}",
 	"games_actions_for": "Actions for {game}",
 	"games_players": "{white} – {black}",
 	"games_loading_row": "Loading",
