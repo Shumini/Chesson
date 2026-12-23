@@ -99,4 +99,17 @@ mod tests {
             )
             .unwrap();
     }
+
+    /// Tauri writes this into the Mac app, and macOS then refuses to open it on anything older. Tauri's default is
+    /// 10.13, where the styling would be broken.
+    // Verifies: NFR-FLEX-01
+    #[test]
+    fn mac_app_asks_for_the_oldest_supported_macos() {
+        let config: tauri::Config =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(
+            config.bundle.macos.minimum_system_version.as_deref(),
+            Some("13.3")
+        );
+    }
 }
