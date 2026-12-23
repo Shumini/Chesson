@@ -54,6 +54,8 @@ jobs:
         run: |
           version="$(date --utc --reference=lichess_db_puzzle.csv.zst +%F)"
           target/release/build-puzzle-pack lichess_db_puzzle.csv.zst "$version" "$SIZE" packs
+          # In the log too, which GitHub keeps longer than the files.
+          cat packs/*.json packs/*.md
           cat packs/*.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
