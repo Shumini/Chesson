@@ -6,6 +6,8 @@
 
 #![allow(clippy::unwrap_used)]
 
+use std::time::Instant;
+
 use chesson_import::Cancel;
 use chesson_net::{Client, Request, Site};
 use chesson_online::{Filters, OnlineError, Sync, SyncReport, SystemClock, find_player, link};
@@ -14,11 +16,30 @@ use chesson_store::{GameQuery, Store};
 const CHESS_COM: &str = "erik";
 const LICHESS: &str = "thibault";
 
+/// How often a test waits for a busy site. The computers of GitHub share their addresses, so a site can be busy with
+/// somebody else's requests, which says nothing about its answers.
+const WAITS: usize = 3;
+
+/// Looks a player up, and again when a busy site wants to be asked later.
+fn find(client: &Client, site: Site, player: &str) -> Result<String, OnlineError> {
+    for _ in 0..WAITS {
+        let found = find_player(client, site, player, &Cancel::default());
+        let rest = client
+            .rests_until(site)
+            .map(|until| until.saturating_duration_since(Instant::now()));
+        match rest {
+            Some(rest) if found.is_err() && !rest.is_zero() => std::thread::sleep(rest),
+            _ => return found,
+        }
+    }
+    find_player(client, site, player, &Cancel::default())
+}
+
 /// Reads two months or pages of a player's games, and stops there.
 fn begin_sync(site: Site, player: &str) {
     let client = Client::new();
     let cancel = Cancel::default();
-    let name = find_player(&client, site, &player.to_uppercase(), &cancel).unwrap();
+    let name = find(&client, site, &player.to_uppercase()).unwrap();
     assert_eq!(name.to_lowercase(), player);
 
     let mut store = Store::open_in_memory().unwrap();
@@ -27,7 +48,7 @@ fn begin_sync(site: Site, player: &str) {
         .unwrap();
     let mut report = SyncReport::default();
     let mut read = 0;
-    let mut waited = None;
+    let mut waits = 0;
     let result = Sync {
         client: &client,
         store: &mut store,
@@ -36,9 +57,11 @@ fn begin_sync(site: Site, player: &str) {
         report: &mut report,
         on_progress: &mut |report| {
             if report.waiting.is_some() {
-                // The app would ask again. Whether the site answers is what the test is about.
-                waited = report.waiting;
-                cancel.cancel();
+                // The sync asks again by itself, for longer than this test has.
+                waits += 1;
+                if waits > WAITS {
+                    cancel.cancel();
+                }
             } else if report.totals.read > read {
                 let is_second = read > 0;
                 read = report.totals.read;
@@ -50,7 +73,7 @@ fn begin_sync(site: Site, player: &str) {
     }
     .run(account);
     assert!(matches!(result, Err(OnlineError::Cancelled)), "{result:?}");
-    assert_eq!(waited, None, "the site was busy or can't be reached");
+    assert!(waits <= WAITS, "the site stays busy or can't be reached");
     assert!(report.totals.stored > 0, "{report:?}");
     assert_eq!(report.totals.broken, 0, "{:?}", report.problems);
     assert_eq!(
@@ -99,7 +122,7 @@ fn a_player_who_does_not_exist_is_told() {
     let client = Client::new();
     for site in Site::ALL {
         let nobody = "chesson-has-no-such-player";
-        let found = find_player(&client, site, nobody, &Cancel::default());
+        let found = find(&client, site, nobody);
         assert!(
             matches!(found, Err(OnlineError::NoSuchPlayer { .. })),
             "{found:?}"
