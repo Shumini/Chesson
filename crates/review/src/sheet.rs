@@ -1,6 +1,6 @@
 //! A game and what the engines found in it so far.
 
-use chesson_analysis::{Eval, Found, GameReview, Line, SCORING_VERSION, review};
+use chesson_analysis::{Eval, Found, GameReview, Insight, Line, SCORING_VERSION, insights, review};
 use chesson_core::{CoreError, GameTree, ParsedGame, standing};
 use chesson_engine::{Answer, Question, Recipe, Score};
 use chesson_store::MadeWith;
@@ -62,6 +62,14 @@ impl Sheet {
     pub fn review(&self) -> Result<GameReview, CoreError> {
         let known: Vec<Found> = self.found.iter().map_while(Clone::clone).collect();
         review(&self.game, &known)
+    }
+
+    /// What there is to say about the moves of its review, by their half-move.
+    ///
+    /// # Errors
+    /// Never fails for a game that was read.
+    pub fn insights(&self, review: &GameReview) -> Result<Vec<Insight>, CoreError> {
+        insights(&self.game, review)
     }
 
     /// What the review was made with. `None` until every position is known.

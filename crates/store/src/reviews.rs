@@ -1,9 +1,9 @@
 //! What an engine made of the games (FR-REV-02, FR-REV-03, ADR 0022).
 
 use chesson_analysis::{
-    BothSides, Eval, Found, GameReview, Label, Line, ReviewedMove, ReviewedPosition,
+    BothSides, Eval, Found, GameReview, Insight, Label, Line, ReviewedMove, ReviewedPosition,
 };
-use chesson_core::Phases;
+use chesson_core::{Phases, Placed};
 use rusqlite::{OptionalExtension, Row, TransactionBehavior, params, types::Type};
 
 use crate::{ANALYSIS, Store, StoreError};
@@ -33,8 +33,8 @@ pub struct StoredReview {
 }
 
 impl Store {
-    /// Keeps the review of a game in the place of the one before. Returns whether it was kept: not if the game is gone
-    /// or got more moves meanwhile.
+    /// Keeps the review of a game in the place of the one before, with the tactics in it (FR-REV-21). Returns whether it
+    /// was kept: not if the game is gone or got more moves meanwhile.
     ///
     /// # Errors
     /// Fails on database errors. Then nothing has changed.
@@ -43,6 +43,7 @@ impl Store {
         game: i64,
         made_with: &MadeWith,
         review: &GameReview,
+        insights: &[Insight],
     ) -> Result<bool, StoreError> {
         let tx = self
             .conn
@@ -101,6 +102,29 @@ impl Store {
                 played.map(|played| played.accuracy),
                 played.map(|played| &played.best),
             ])?;
+        }
+        drop(insert);
+        let mut insert = tx.prepare_cached(
+            "INSERT INTO motifs (review_id, ply, side, outcome, motif, piece, square, targets)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        )?;
+        for (ply, insight) in (0_u32..).zip(insights) {
+            // The first half-move is 1.
+            let is_white = ply.is_multiple_of(2) != review.is_white_first;
+            for record in &insight.motifs {
+                let tactic = &record.tactic;
+                let targets: Vec<String> = tactic.targets.iter().copied().map(named).collect();
+                insert.execute(params![
+                    id,
+                    ply,
+                    if is_white { "white" } else { "black" },
+                    record.outcome.as_str(),
+                    tactic.motif.as_str(),
+                    tactic.by.role.char().to_string(),
+                    tactic.by.square.to_string(),
+                    targets.join(" "),
+                ])?;
+            }
         }
         drop(insert);
         tx.commit()?;
@@ -179,6 +203,11 @@ impl Store {
     }
 }
 
+/// A piece on its square, as `ke8`.
+fn named(piece: Placed) -> String {
+    format!("{}{}", piece.role.char(), piece.square)
+}
+
 /// One line per row, as `cp 31 e2e4 e7e5` or `mate -2 ...`.
 fn written(lines: &[Line]) -> String {
     let rows: Vec<String> = lines
@@ -237,7 +266,11 @@ fn position(row: &Row<'_>) -> rusqlite::Result<ReviewedPosition> {
 
 #[cfg(test)]
 mod tests {
-    use chesson_core::{GameStatus, GameTree, ParsedGame};
+    use chesson_analysis::{MotifRecord, Outcome};
+    use chesson_core::{
+        GameStatus, GameTree, Motif, ParsedGame, Tactic,
+        shakmaty::{Role, Square},
+    };
 
     use super::*;
     use crate::{GameQuery, GameSort, Inserted, NewGame};
@@ -316,7 +349,7 @@ mod tests {
         assert_eq!(accuracy, BothSides::default());
 
         let review = reviewed(MATE, &SCORES);
-        assert!(store.save_review(game, &made_with(), &review).unwrap());
+        assert!(store.save_review(game, &made_with(), &review, &[]).unwrap());
         let stored = store.review(game).unwrap().unwrap();
         assert_eq!(stored.made_with, made_with());
         assert_eq!(stored.review, review);
@@ -331,14 +364,73 @@ mod tests {
             engine,
             ..made_with()
         };
-        assert!(store.save_review(game, &other, &review).unwrap());
+        assert!(store.save_review(game, &other, &review, &[]).unwrap());
         assert_eq!(store.review(game).unwrap().unwrap().made_with, other);
 
         // Only a whole review is kept, and only of a game that is there.
         let mut part = review.clone();
         part.positions.pop();
-        assert!(!store.save_review(game, &other, &part).unwrap());
-        assert!(!store.save_review(99, &other, &review).unwrap());
+        assert!(!store.save_review(game, &other, &part, &[]).unwrap());
+        assert!(!store.save_review(99, &other, &review, &[]).unwrap());
+    }
+
+    // Verifies: FR-REV-21
+    #[test]
+    fn the_tactics_are_kept_with_the_review() {
+        let mut store = Store::open_in_memory().unwrap();
+        let game = insert(&mut store, MATE);
+        let review = reviewed(MATE, &SCORES);
+        let placed = |role, square| Placed { role, square };
+        let fork = Tactic {
+            motif: Motif::Fork,
+            by: placed(Role::Knight, Square::C7),
+            targets: vec![
+                placed(Role::King, Square::E8),
+                placed(Role::Rook, Square::A8),
+            ],
+        };
+        let threat = Tactic {
+            motif: Motif::MateThreat,
+            by: placed(Role::Queen, Square::H4),
+            targets: vec![placed(Role::King, Square::E1)],
+        };
+        let insight = |tactic: &Tactic, outcome| Insight {
+            explanation: None,
+            motifs: vec![MotifRecord {
+                tactic: tactic.clone(),
+                outcome,
+            }],
+        };
+        let insights = [
+            Insight::default(),
+            insight(&fork, Outcome::Missed),
+            insight(&threat, Outcome::Found),
+            insight(&threat, Outcome::Allowed),
+        ];
+        let rows = |store: &Store| -> Vec<String> {
+            let mut rows = store
+                .conn
+                .prepare(
+                    "SELECT concat_ws(' ', ply, side, outcome, motif, piece, square, targets) FROM motifs ORDER BY id",
+                )
+                .unwrap();
+            let rows = rows.query_map([], |row| row.get(0)).unwrap();
+            rows.collect::<Result<_, _>>().unwrap()
+        };
+        let expected = [
+            "1 white missed fork n c7 ke8 ra8",
+            "2 black found mate_threat q h4 ke1",
+            "3 white allowed mate_threat q h4 ke1",
+        ];
+        // The second review takes the place of the first, and so do its tactics.
+        for _ in 0..2 {
+            store
+                .save_review(game, &made_with(), &review, &insights)
+                .unwrap();
+            assert_eq!(rows(&store), expected);
+        }
+        store.save_review(game, &made_with(), &review, &[]).unwrap();
+        assert_eq!(rows(&store), [""; 0]);
     }
 
     // Verifies: FR-APP-14
@@ -347,7 +439,7 @@ mod tests {
         let mut store = Store::open_in_memory().unwrap();
         let game = insert(&mut store, MATE);
         let review = reviewed(MATE, &SCORES);
-        store.save_review(game, &made_with(), &review).unwrap();
+        store.save_review(game, &made_with(), &review, &[]).unwrap();
         store.delete_game(game).unwrap();
         assert_eq!(store.review(game).unwrap(), None);
         assert_eq!(store.summary(game).unwrap(), None);
@@ -377,7 +469,9 @@ mod tests {
         assert_eq!(store.unreviewed(3).unwrap(), [games[1], games[2], games[0]]);
         assert_eq!(store.unreviewed(0).unwrap(), []);
         let review = reviewed(MATE, &SCORES);
-        store.save_review(games[2], &made_with(), &review).unwrap();
+        store
+            .save_review(games[2], &made_with(), &review, &[])
+            .unwrap();
         assert_eq!(store.unreviewed(3).unwrap(), [games[1], games[0]]);
         assert_eq!(store.unreviewed(9).unwrap(), [games[1], games[0], games[3]]);
     }
@@ -389,11 +483,11 @@ mod tests {
         let short = format!("{tags}1. f3 *");
         let game = insert(&mut store, &short);
         let review = reviewed(&short, &SCORES[..2]);
-        assert!(store.save_review(game, &made_with(), &review).unwrap());
+        assert!(store.save_review(game, &made_with(), &review, &[]).unwrap());
         assert_eq!(insert(&mut store, &format!("{tags}1. f3 e5 *")), game);
         assert_eq!(store.review(game).unwrap(), None);
         // One that was made meanwhile comes too late.
-        assert!(!store.save_review(game, &made_with(), &review).unwrap());
+        assert!(!store.save_review(game, &made_with(), &review, &[]).unwrap());
     }
 
     // Verifies: FR-DB-01

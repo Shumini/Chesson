@@ -1,0 +1,815 @@
+//! What was wrong with a move, and which tactics the players found, missed and allowed (FR-REV-07, FR-REV-21).
+//!
+//! An explanation says only what the engine's lines and the tactics in them show. `docs/spec/tactics.md` has the rules.
+
+use chesson_core::{
+    CoreError, Followed, GameStatus, Motif, ParsedGame, Placed, Tactic, Taken, exchange, follow,
+    material, play,
+    shakmaty::{Role, Square},
+    tactics, threatened_mate, value,
+};
+use serde::Serialize;
+
+use crate::{
+    Eval, GameReview, Label, ReviewedPosition,
+    review::{DECIDED, LOST},
+};
+
+/// What a line of the engine wins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Gain {
+    /// This piece, perhaps for a pawn or with one.
+    Piece(Role),
+    /// A piece for another one that is worth less, such as a rook for a knight.
+    Trade {
+        /// The better piece.
+        won: Role,
+        /// What is given for it.
+        lost: Role,
+    },
+    /// So many pawns.
+    Pawns(u32),
+    /// A pawn promotes.
+    Promotion,
+    /// Only what the other side has just won.
+    Back,
+    /// Something else, such as two rooks for a queen.
+    Material,
+}
+
+/// Why a move was an Inaccuracy, a Mistake or a Blunder. The moves are in UCI notation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Explanation {
+    /// The other side can mate.
+    AllowsMate {
+        /// In so many moves.
+        moves: u32,
+        /// How it begins.
+        reply: String,
+        /// The same move threatened to mate before, and nothing was done about it.
+        was_threatened: bool,
+    },
+    /// The player could have mated in so many moves.
+    MissesMate {
+        /// In so many moves.
+        moves: u32,
+    },
+    /// The game is drawn, because the other side has no move.
+    Stalemates,
+    /// The answer of the other side wins something.
+    Allows {
+        /// The answer.
+        reply: String,
+        /// What it brings about, if that is how it wins.
+        tactic: Option<Tactic>,
+        /// What it wins.
+        gain: Gain,
+    },
+    /// The best move would have won something.
+    Misses {
+        /// What it brings about, if that is how it wins.
+        tactic: Option<Tactic>,
+        /// What it wins.
+        gain: Gain,
+    },
+    /// The engine's lines show nothing that is easier to say than how much worse the player stands.
+    Weakens {
+        /// What it changes.
+        swing: Swing,
+        /// The answer of the other side. `None` if the game is over.
+        reply: Option<String>,
+    },
+}
+
+/// What a move does to the player's chance to win.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Swing {
+    /// The player was winning, and no longer is.
+    NoLongerWinning,
+    /// The player is losing now, and wasn't before.
+    NowLosing,
+    /// Less than either.
+    Worse,
+}
+
+/// What became of a tactic.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Outcome {
+    /// The player played it.
+    Found,
+    /// The player could have, and played something worse.
+    Missed,
+    /// The player's move let the other side play it.
+    Allowed,
+}
+
+impl Outcome {
+    /// The name it is stored under.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Found => "found",
+            Self::Missed => "missed",
+            Self::Allowed => "allowed",
+        }
+    }
+}
+
+/// A tactic in a game, and what became of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MotifRecord {
+    /// The tactic.
+    pub tactic: Tactic,
+    /// What the player whose move this was made of it.
+    pub outcome: Outcome,
+}
+
+/// What there is to say about a move beyond its label.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Insight {
+    /// What was wrong with it. `None` for a move that is no Inaccuracy, Mistake or Blunder.
+    pub explanation: Option<Explanation>,
+    /// The tactics in it.
+    pub motifs: Vec<MotifRecord>,
+}
+
+/// So many half-moves back, what was taken still belongs to the same exchange.
+const RECENT: usize = 4;
+
+/// What a move must have cost in hundredths of a pawn, for each pawn that an explanation says it cost. A line can win a
+/// piece without the engine thinking much of it, because the other side gets something else for it. Then the piece is
+/// not the reason.
+const LEAST_COST: f64 = 30.0;
+
+/// Looks at every move of a reviewed game. The first entry is that of the start position and empty, so that the others
+/// have the numbers of their half-moves.
+///
+/// # Errors
+/// Fails if a move of the game is not legal, which never happens in a game that was read.
+pub fn insights(game: &ParsedGame, review: &GameReview) -> Result<Vec<Insight>, CoreError> {
+    let fens = game.fens();
+    let mut insights = vec![Insight::default(); review.positions.len()];
+    let balances = fens
+        .iter()
+        .map(|fen| material(fen))
+        .collect::<Result<Vec<i32>, _>>()?;
+    let mut took = None;
+    for (from, pair) in review.positions.windows(2).enumerate() {
+        let (Some(move_), Some(fen), Some(after)) =
+            (game.moves.get(from), fens.get(from), fens.get(from + 1))
+        else {
+            break;
+        };
+        let turn = Turn {
+            fen,
+            after,
+            uci: &move_.uci,
+            is_white: from.is_multiple_of(2) == review.is_white_first,
+            before: &pair[0],
+            then: &pair[1],
+            took,
+            won_by_white: balances[from] - balances[from.saturating_sub(RECENT)],
+        };
+        insights[from + 1] = turn.insight()?;
+        let captures = exchange(fen, &move_.uci)?;
+        took = Some((captures.to, captures.taken));
+    }
+    Ok(insights)
+}
+
+/// A move of the game with the positions around it.
+struct Turn<'a> {
+    fen: &'a str,
+    after: &'a str,
+    uci: &'a str,
+    is_white: bool,
+    before: &'a ReviewedPosition,
+    then: &'a ReviewedPosition,
+    /// Where the other side has just moved, and the worth of what it took there.
+    took: Option<(Square, i32)>,
+    /// What White has won lately, in pawns.
+    won_by_white: i32,
+}
+
+/// Something that a line of the engine wins for one side, and how.
+struct Win {
+    tactics: Vec<Tactic>,
+    gain: Gain,
+    /// In pawns.
+    amount: i32,
+}
+
+impl Turn<'_> {
+    fn insight(&self) -> Result<Insight, CoreError> {
+        let Some(label) = self.then.played.as_ref().map(|played| played.label) else {
+            return Ok(Insight::default());
+        };
+        if label < Label::Inaccuracy {
+            let found = tactics(self.fen, self.uci)?.into_iter();
+            let found = found.filter(|tactic| !self.takes_back(tactic));
+            return Ok(Insight {
+                explanation: None,
+                motifs: with_outcome(found, Outcome::Found),
+            });
+        }
+        let missed = self.missed()?;
+        let allowed = self.allowed()?;
+        let mut motifs = self.quiet_mates()?;
+        for (win, outcome) in [(&missed, Outcome::Missed), (&allowed, Outcome::Allowed)] {
+            let tactics = win.iter().flat_map(|win| win.tactics.iter().cloned());
+            for record in with_outcome(tactics, outcome) {
+                if !motifs.contains(&record) {
+                    motifs.push(record);
+                }
+            }
+        }
+        Ok(Insight {
+            explanation: Some(self.explain(missed, allowed)?),
+            motifs,
+        })
+    }
+
+    /// Whether it only takes a piece that has just taken one of the same worth.
+    fn takes_back(&self, tactic: &Tactic) -> bool {
+        tactic.motif == Motif::HangingPiece
+            && self.took.is_some_and(|(on, worth)| {
+                tactic.by.square == on
+                    && tactic
+                        .targets
+                        .iter()
+                        .all(|piece| value(piece.role) <= worth)
+            })
+    }
+
+    /// The threats to mate with which the engine mates by force: they take nothing, so no exchange shows them.
+    fn quiet_mates(&self) -> Result<Vec<MotifRecord>, CoreError> {
+        let threat = |fen: &str, line: &[String], outcome| {
+            let Some(first) = line.first() else {
+                return Ok(Vec::new());
+            };
+            let threats = tactics(fen, first)?.into_iter();
+            let threats = threats.filter(|tactic| tactic.motif == Motif::MateThreat);
+            Ok(with_outcome(threats, outcome))
+        };
+        let (was, is) = (self.before.found.score, self.then.found.score);
+        let mut found = Vec::new();
+        if mates(was, self.is_white).is_some() && mates(is, self.is_white).is_none() {
+            found.extend(threat(self.fen, self.best(), Outcome::Missed)?);
+        }
+        if mates(is, !self.is_white).is_some() {
+            found.extend(threat(self.after, self.answer(), Outcome::Allowed)?);
+        }
+        Ok(found)
+    }
+
+    /// The engine's best line instead of the move.
+    fn best(&self) -> &[String] {
+        let line = self.before.found.lines.first();
+        line.map_or(&[], |line| &line.moves)
+    }
+
+    /// The engine's best line after the move.
+    fn answer(&self) -> &[String] {
+        let line = self.then.found.lines.first();
+        line.map_or(&[], |line| &line.moves)
+    }
+
+    /// What the exchanges of both lines come to for the player: with the best move, and with the one that was played.
+    fn tallies(&self) -> Result<[Tally; 2], CoreError> {
+        let played: Vec<&str> = std::iter::once(self.uci)
+            .chain(self.answer().iter().map(String::as_str))
+            .collect();
+        Ok([
+            Tally::of(follow(self.fen, self.best())?),
+            Tally::of(follow(self.fen, &played)?),
+        ])
+    }
+
+    /// What the best move would have won, if the one that was played doesn't win as much.
+    fn missed(&self) -> Result<Option<Win>, CoreError> {
+        let [best, played] = self.tallies()?;
+        let Some(first) = self.best().first() else {
+            return Ok(None);
+        };
+        if best.amount() <= played.amount().max(0) {
+            return Ok(None);
+        }
+        let tactics = tactics(self.fen, first)?
+            .into_iter()
+            .filter(|tactic| !self.takes_back(tactic));
+        let win = best.win(tactics.collect(), Some);
+        Ok(win.and_then(|win| self.checked(win, self.is_white)))
+    }
+
+    /// What the other side wins now, if the best move loses less.
+    fn allowed(&self) -> Result<Option<Win>, CoreError> {
+        let [best, played] = self.tallies()?;
+        let Some(reply) = self.answer().first() else {
+            return Ok(None);
+        };
+        if played.amount() >= best.amount().min(0) {
+            return Ok(None);
+        }
+        let square = |text: Option<&str>| text.and_then(|text| text.parse::<Square>().ok());
+        let (from, to) = (square(self.uci.get(..2)), square(self.uci.get(2..4)));
+        // The line begins before the move, where the piece that made it stood elsewhere.
+        let origin = |on: Square| if Some(on) == to { from } else { Some(on) };
+        let tactics = tactics(self.after, reply)?;
+        let win = played.for_the_other_side().win(tactics, origin);
+        Ok(win.and_then(|win| self.checked(win, !self.is_white)))
+    }
+
+    /// A win that explains what the move cost, or `None`. `for_white` says who wins it.
+    fn checked(&self, mut win: Win, for_white: bool) -> Option<Win> {
+        let [was, is] = [self.before, self.then].map(|position| position.found.score);
+        // Before the move it was the player's turn, and after it the other side's.
+        let cost = was.to_cp(self.is_white) - is.to_cp(!self.is_white);
+        let cost = if self.is_white { cost } else { -cost };
+        if cost < LEAST_COST * f64::from(win.amount) {
+            return None;
+        }
+        let lately = if for_white {
+            self.won_by_white
+        } else {
+            -self.won_by_white
+        };
+        let is_free = win.tactics.first().map(|tactic| tactic.motif) == Some(Motif::HangingPiece);
+        if lately <= -win.amount && !is_free {
+            win.gain = Gain::Back;
+        }
+        Some(win)
+    }
+
+    fn explain(&self, missed: Option<Win>, allowed: Option<Win>) -> Result<Explanation, CoreError> {
+        if play(self.fen, self.uci)?.status == GameStatus::Stalemate {
+            return Ok(Explanation::Stalemates);
+        }
+        let (was, is) = (self.before.found.score, self.then.found.score);
+        if let (Some(moves), Some(reply)) = (mates(is, !self.is_white), self.answer().first()) {
+            let threat = if moves == 1 {
+                threatened_mate(self.fen)?
+            } else {
+                None
+            };
+            return Ok(Explanation::AllowsMate {
+                moves,
+                reply: reply.clone(),
+                was_threatened: threat.as_ref() == Some(reply),
+            });
+        }
+        if let (Some(moves), None) = (mates(was, self.is_white), mates(is, self.is_white)) {
+            return Ok(Explanation::MissesMate { moves });
+        }
+        let amount = |win: &Option<Win>| win.as_ref().map_or(0, |win| win.amount);
+        // What now happens says more than what didn't, if both are worth the same.
+        if amount(&missed) > amount(&allowed)
+            && let Some(Win { tactics, gain, .. }) = missed
+        {
+            let tactic = tactics.into_iter().next();
+            return Ok(Explanation::Misses { tactic, gain });
+        }
+        if let (Some(Win { tactics, gain, .. }), Some(reply)) = (allowed, self.answer().first()) {
+            return Ok(Explanation::Allows {
+                reply: reply.clone(),
+                tactic: tactics.into_iter().next(),
+                gain,
+            });
+        }
+        let win = |position: &ReviewedPosition| {
+            if self.is_white {
+                position.white_win
+            } else {
+                100.0 - position.white_win
+            }
+        };
+        let (was, is) = (win(self.before), win(self.then));
+        Ok(Explanation::Weakens {
+            swing: if was >= DECIDED && is < DECIDED {
+                Swing::NoLongerWinning
+            } else if is <= LOST && was > LOST {
+                Swing::NowLosing
+            } else {
+                Swing::Worse
+            },
+            reply: self.answer().first().cloned(),
+        })
+    }
+}
+
+fn with_outcome(tactics: impl Iterator<Item = Tactic>, outcome: Outcome) -> Vec<MotifRecord> {
+    tactics
+        .map(|tactic| MotifRecord { tactic, outcome })
+        .collect()
+}
+
+/// In how many moves this side mates.
+fn mates(score: Eval, is_white: bool) -> Option<u32> {
+    match score {
+        Eval::Mate(n) if n != 0 && (n > 0) == is_white => Some(n.unsigned_abs()),
+        _ => None,
+    }
+}
+
+/// What both sides take in a line, without what is only traded.
+#[derive(Debug, Default)]
+struct Tally {
+    won: Vec<Placed>,
+    lost: Vec<Placed>,
+    promoted: Vec<Role>,
+    promoted_against: Vec<Role>,
+}
+
+impl Tally {
+    /// For the side that begins the line.
+    fn of(line: Followed) -> Self {
+        let mut tally = Self::default();
+        for Taken {
+            piece, by_first, ..
+        } in without_retaken(line.taken)
+        {
+            let (ours, theirs) = if by_first {
+                (&mut tally.won, &mut tally.lost)
+            } else {
+                (&mut tally.lost, &mut tally.won)
+            };
+            // A piece for one of the same worth is a trade.
+            let traded = theirs
+                .iter()
+                .position(|other| value(other.role) == value(piece.role));
+            match traded {
+                Some(i) => drop(theirs.remove(i)),
+                None => ours.push(piece),
+            }
+        }
+        for (role, by_first) in line.promoted {
+            if by_first {
+                tally.promoted.push(role);
+            } else {
+                tally.promoted_against.push(role);
+            }
+        }
+        tally
+    }
+
+    fn for_the_other_side(self) -> Self {
+        Self {
+            won: self.lost,
+            lost: self.won,
+            promoted: self.promoted_against,
+            promoted_against: self.promoted,
+        }
+    }
+
+    /// In pawns.
+    fn amount(&self) -> i32 {
+        let worth = |pieces: &[Placed]| pieces.iter().map(|piece| value(piece.role)).sum::<i32>();
+        let more = |roles: &[Role]| {
+            roles
+                .iter()
+                .map(|&role| value(role) - value(Role::Pawn))
+                .sum::<i32>()
+        };
+        worth(&self.won) - worth(&self.lost) + more(&self.promoted) - more(&self.promoted_against)
+    }
+
+    /// What this side wins, with those of the tactics that win it. `origin` says where a piece stood when the line
+    /// began.
+    fn win(self, tactics: Vec<Tactic>, origin: impl Fn(Square) -> Option<Square>) -> Option<Win> {
+        let gain = self.gain()?;
+        let falls = |target: &&Placed| {
+            let from = origin(target.square);
+            self.won.iter().any(|piece| Some(piece.square) == from)
+        };
+        let falling = |tactic: &Tactic| {
+            let fallen = tactic.targets.iter().filter(falls);
+            fallen
+                .map(|target| target.role)
+                .max_by_key(|&role| value(role))
+        };
+        let mut paying: Vec<(Option<Role>, Tactic)> = tactics
+            .into_iter()
+            .map(|tactic| (falling(&tactic), tactic))
+            .filter(|(role, tactic)| match tactic.motif {
+                // The other side has to answer the threat, and what it leaves falls.
+                Motif::MateThreat => true,
+                // A piece that takes something else on its last square was not left there by mistake.
+                Motif::HangingPiece => role.is_some() && matches!(gain, Gain::Piece(_)),
+                _ => role.is_some(),
+            })
+            .collect();
+        // What is taken at once needs no other reason. Then the one that wins the most.
+        paying.sort_by_key(|(role, tactic)| {
+            let worth = role.map_or(0, value);
+            (tactic.motif != Motif::HangingPiece, -worth, tactic.motif)
+        });
+        // If the tactic wins one piece and the line another one later, the tactic's is the one to name.
+        let gain = match (gain, paying.first()) {
+            (Gain::Piece(_), Some(&(Some(role), _))) => Gain::Piece(role),
+            _ => gain,
+        };
+        Some(Win {
+            amount: self.amount(),
+            tactics: paying.into_iter().map(|(_, tactic)| tactic).collect(),
+            gain,
+        })
+    }
+
+    fn gain(&self) -> Option<Gain> {
+        let amount = self.amount();
+        if amount <= 0 {
+            return None;
+        }
+        let largest = |pieces: &[Placed]| pieces.iter().map(|p| p.role).max_by_key(|&r| value(r));
+        let (won, lost) = (largest(&self.won), largest(&self.lost));
+        Some(match (won, lost) {
+            _ if !self.promoted_against.is_empty() => Gain::Material,
+            (None | Some(Role::Pawn), None | Some(Role::Pawn)) if !self.promoted.is_empty() => {
+                Gain::Promotion
+            }
+            (Some(Role::Pawn), None) => Gain::Pawns(amount.unsigned_abs()),
+            (Some(role), None) if role != Role::Pawn => Gain::Piece(role),
+            // For a pawn or two. For more it is something else.
+            (Some(role), Some(Role::Pawn)) if role != Role::Pawn && value(role) - amount <= 2 => {
+                Gain::Piece(role)
+            }
+            (Some(won), Some(lost))
+                if value(won) > value(lost)
+                    && lost != Role::Pawn
+                    && (value(won) - value(lost) - amount).abs() <= 1 =>
+            {
+                Gain::Trade { won, lost }
+            }
+            _ => Gain::Material,
+        })
+    }
+}
+
+/// Without the pieces that were taken where they had just taken one of the same worth: those are only traded.
+fn without_retaken(taken: Vec<Taken>) -> Vec<Taken> {
+    let mut left: Vec<Taken> = Vec::with_capacity(taken.len());
+    for next in taken {
+        let is_retaken = |last: &mut Taken| {
+            last.on == next.on
+                && last.by_first != next.by_first
+                && value(last.piece.role) == value(next.piece.role)
+        };
+        if left.pop_if(is_retaken).is_none() {
+            left.push(next);
+        }
+    }
+    left
+}
+
+#[cfg(test)]
+mod tests {
+    use chesson_core::{GameTree, standing};
+
+    use super::*;
+    use crate::{Found, Line, review};
+
+    /// A line of the engine: its score for White, and the moves.
+    type Known<'a> = (Eval, &'a str);
+
+    fn found((score, moves): Known<'_>) -> Found {
+        let moves = moves.split_whitespace().map(str::to_owned).collect();
+        Found::from_lines(vec![Line { score, moves }]).unwrap()
+    }
+
+    /// What there is to say about the last move of `moves`, played from `fen`. `best` was the engine's line before it,
+    /// and `answer` is the one after it. The moves before that were as good as any.
+    fn insight(fen: &str, moves: &str, best: Known<'_>, answer: Known<'_>) -> Insight {
+        let pgn = format!("[SetUp \"1\"]\n[FEN \"{fen}\"]\n\n{moves} *");
+        let game = GameTree::from_pgn(&pgn).unwrap().tree.to_game().unwrap().1;
+        let last = game.moves.len();
+        let end = standing(&game.fens()[last], &[""; 0]).unwrap().status;
+        let positions = (0..=last).map(|ply| match ply {
+            _ if ply == last => Found::at_the_end(end).unwrap_or_else(|| found(answer)),
+            _ if ply == last - 1 => found(best),
+            _ => found((best.0, &game.moves[ply].uci)),
+        });
+        let review = review(&game, &positions.collect::<Vec<_>>()).unwrap();
+        insights(&game, &review).unwrap().pop().unwrap()
+    }
+
+    fn placed(role: Role, square: &str) -> Placed {
+        Placed {
+            role,
+            square: square.parse().unwrap(),
+        }
+    }
+
+    fn said(insight: &Insight) -> &Explanation {
+        insight.explanation.as_ref().unwrap()
+    }
+
+    fn outcomes(insight: &Insight) -> Vec<(Motif, Outcome)> {
+        let records = insight.motifs.iter();
+        records.map(|r| (r.tactic.motif, r.outcome)).collect()
+    }
+
+    const FORK: &str = "r3k3/8/8/1N6/8/8/6PP/6K1 w - - 0 1";
+
+    // Verifies: FR-REV-07, FR-REV-21
+    #[test]
+    fn a_tactic_that_was_not_played_is_missed() {
+        let line = (Eval::Cp(600), "b5c7 e8d7 c7a8");
+        let missed = insight(FORK, "1. h3", line, (Eval::Cp(-200), "a8b8 b5d4"));
+        let tactic = Tactic {
+            motif: Motif::Fork,
+            by: placed(Role::Knight, "c7"),
+            targets: vec![placed(Role::King, "e8"), placed(Role::Rook, "a8")],
+        };
+        assert_eq!(
+            said(&missed),
+            &Explanation::Misses {
+                tactic: Some(tactic),
+                gain: Gain::Piece(Role::Rook),
+            }
+        );
+        assert_eq!(outcomes(&missed), [(Motif::Fork, Outcome::Missed)]);
+    }
+
+    // Verifies: FR-REV-21
+    #[test]
+    fn a_tactic_that_was_played_is_found() {
+        let line = (Eval::Cp(600), "b5c7 e8d7 c7a8");
+        let found = insight(FORK, "1. Nc7+", line, (Eval::Cp(600), "e8d7 c7a8"));
+        assert_eq!(found.explanation, None);
+        assert_eq!(outcomes(&found), [(Motif::Fork, Outcome::Found)]);
+    }
+
+    // Verifies: FR-REV-07, FR-REV-21
+    #[test]
+    fn a_tactic_of_the_other_side_is_allowed() {
+        let fen = "r2k4/8/8/1N6/8/8/6PP/6K1 b - - 0 1";
+        let quiet = (Eval::Cp(-200), "a8a5 b5c3 d8c7");
+        let allowed = insight(fen, "1... Ke8", quiet, (Eval::Cp(300), "b5c7 e8d7 c7a8"));
+        let Explanation::Allows {
+            reply,
+            tactic: Some(tactic),
+            gain,
+        } = said(&allowed)
+        else {
+            panic!("{allowed:?}");
+        };
+        assert_eq!((reply.as_str(), tactic.motif), ("b5c7", Motif::Fork));
+        assert_eq!(gain, &Gain::Piece(Role::Rook));
+        assert_eq!(outcomes(&allowed), [(Motif::Fork, Outcome::Allowed)]);
+    }
+
+    // Verifies: FR-REV-07, FR-REV-21
+    #[test]
+    fn a_piece_that_moves_into_danger_hangs() {
+        let fen = "4k3/8/2n5/8/8/8/6PP/3Q2K1 b - - 0 1";
+        let quiet = (Eval::Cp(300), "c6e7 d1d4");
+        let hangs = insight(fen, "1... Nd4", quiet, (Eval::Cp(900), "d1d4 e8e7"));
+        let tactic = Tactic {
+            motif: Motif::HangingPiece,
+            by: placed(Role::Queen, "d4"),
+            targets: vec![placed(Role::Knight, "d4")],
+        };
+        assert_eq!(
+            said(&hangs),
+            &Explanation::Allows {
+                reply: "d1d4".to_owned(),
+                tactic: Some(tactic),
+                gain: Gain::Piece(Role::Knight),
+            }
+        );
+    }
+
+    // Verifies: FR-REV-07
+    #[test]
+    fn mates_that_are_allowed_missed_and_overlooked() {
+        let fen = "6k1/5ppp/8/8/8/8/r4PPP/3R2K1 w - - 0 1";
+        let missed = insight(
+            fen,
+            "1. h3",
+            (Eval::Mate(1), "d1d8"),
+            (Eval::Cp(0), "g7g6 d1d8"),
+        );
+        assert_eq!(said(&missed), &Explanation::MissesMate { moves: 1 });
+
+        // The threat was there, and nothing was done about it.
+        let fen = "6k1/5ppp/8/8/8/8/r4PPP/3R2K1 b - - 0 1";
+        let quiet = (Eval::Cp(-300), "a2a8 g1f1");
+        let overlooked = insight(fen, "1... Rb2", quiet, (Eval::Mate(1), "d1d8"));
+        let Explanation::AllowsMate { was_threatened, .. } = said(&overlooked) else {
+            panic!("{overlooked:?}");
+        };
+        assert!(was_threatened);
+        // The move itself takes the guard away.
+        let fen = "r5k1/5ppp/8/8/8/8/5PPP/3R2K1 b - - 0 1";
+        let quiet = (Eval::Cp(0), "h7h6 h2h3");
+        let allowed = insight(fen, "1... Ra2", quiet, (Eval::Mate(1), "d1d8"));
+        assert_eq!(
+            said(&allowed),
+            &Explanation::AllowsMate {
+                moves: 1,
+                reply: "d1d8".to_owned(),
+                was_threatened: false,
+            }
+        );
+    }
+
+    // Verifies: FR-REV-07
+    #[test]
+    fn a_move_that_only_makes_things_worse_says_what_changes() {
+        let swing = |best: i32, now: i32| {
+            let fen = "4k3/pppp4/8/8/8/8/4PPPP/4K3 w - - 0 1";
+            let best = (Eval::Cp(best), "e1d2 e8e7");
+            match said(&insight(fen, "1. h4", best, (Eval::Cp(now), "e8f7 h4h5"))) {
+                Explanation::Weakens { swing, reply } => {
+                    assert_eq!(reply.as_deref(), Some("e8f7"));
+                    *swing
+                }
+                other => panic!("{other:?}"),
+            }
+        };
+        assert_eq!(swing(600, 200), Swing::NoLongerWinning);
+        assert_eq!(swing(0, -500), Swing::NowLosing);
+        assert_eq!(swing(100, -50), Swing::Worse);
+    }
+
+    // Verifies: FR-REV-07
+    #[test]
+    fn a_stalemate_gives_the_win_away() {
+        let fen = "7k/8/5K2/6Q1/8/8/8/8 w - - 0 1";
+        let best = (Eval::Mate(1), "g5g7");
+        let drawn = insight(fen, "1. Qg6", best, (Eval::Cp(0), ""));
+        assert_eq!(said(&drawn), &Explanation::Stalemates);
+    }
+
+    // Verifies: FR-REV-07
+    #[test]
+    fn a_win_is_named_after_what_it_wins() {
+        let gain = |fen: &str, line: &str, cp: i32| {
+            let quiet = (Eval::Cp(-200), "e8e7");
+            match said(&insight(fen, "1. Kh1", (Eval::Cp(cp), line), quiet)).clone() {
+                Explanation::Misses { gain, .. } => Some(gain),
+                _ => None,
+            }
+        };
+        let two = "4k3/8/8/pp6/8/8/6PP/R5K1 w - - 0 1";
+        assert_eq!(gain(two, "a1a5 e8d7 a5b5", 300), Some(Gain::Pawns(2)));
+        let rook = "4k3/7p/6r1/8/4B3/8/6PP/6K1 w - - 0 1";
+        assert_eq!(
+            gain(rook, "e4g6 h7g6", 300),
+            Some(Gain::Trade {
+                won: Role::Rook,
+                lost: Role::Bishop,
+            })
+        );
+        let pawn = "4k3/P7/8/8/8/8/6PP/6K1 w - - 0 1";
+        assert_eq!(gain(pawn, "a7a8q", 900), Some(Gain::Promotion));
+        // The engine thinks little of the knight, so it is not the reason.
+        let knight = "4k3/8/2p5/3n4/8/8/6PP/3Q2K1 w - - 0 1";
+        assert_eq!(gain(knight, "d1a4 e8d7 a4a7 d5e3", 300), None);
+        let free = "4k3/8/8/3n4/8/8/6PP/3Q2K1 w - - 0 1";
+        assert_eq!(gain(free, "d1d5", 700), Some(Gain::Piece(Role::Knight)));
+        assert_eq!(gain(free, "d1d5", -140), None);
+    }
+
+    // Verifies: FR-REV-07
+    #[test]
+    fn what_was_just_lost_is_won_back() {
+        let fen = "4k3/8/2p5/3n4/8/4N3/6PP/3R2K1 b - - 0 1";
+        let best = (Eval::Cp(0), "c6d5 d1d5");
+        let left = insight(
+            fen,
+            "1... Kf7 2. Nxd5 Ke6",
+            best,
+            (Eval::Cp(500), "d5c7 e6e7"),
+        );
+        assert_eq!(
+            said(&left),
+            &Explanation::Misses {
+                tactic: None,
+                gain: Gain::Back,
+            }
+        );
+        // To take back is no tactic.
+        assert_eq!(outcomes(&left), []);
+    }
+
+    #[test]
+    fn a_trade_wins_nothing() {
+        let taken = |role, on: &str, by_first| Taken {
+            piece: placed(role, on),
+            on: on.parse().unwrap(),
+            by_first,
+        };
+        let tally = Tally::of(Followed {
+            taken: vec![
+                taken(Role::Knight, "c5", true),
+                taken(Role::Bishop, "g2", false),
+                // It was taken where it had just taken a bishop, so the knight is what was won.
+                taken(Role::Bishop, "g2", true),
+            ],
+            promoted: Vec::new(),
+        });
+        assert_eq!(tally.won, [placed(Role::Knight, "c5")]);
+        assert_eq!(tally.lost, []);
+        assert_eq!(tally.gain(), Some(Gain::Piece(Role::Knight)));
+    }
+}

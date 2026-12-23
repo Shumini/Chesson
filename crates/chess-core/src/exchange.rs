@@ -103,14 +103,18 @@ fn most_worth(captures: &[(Move, i32)]) -> Option<(Move, i32)> {
 fn worth(pos: &Chess, capture: Move) -> i32 {
     let mut after = pos.clone();
     after.play_unchecked(capture);
-    let to = capture.to();
+    gain(capture) - recapture_worth(&after, capture.to())
+}
+
+/// What the side to move wins by taking on this square, or 0 if it had better not.
+pub(crate) fn recapture_worth(pos: &Chess, on: Square) -> i32 {
     // With the least valuable piece first, as anyone would.
-    let reply = after
+    let reply = pos
         .capture_moves()
         .into_iter()
-        .filter(|m| m.to() == to)
+        .filter(|m| m.to() == on)
         .min_by_key(|m| value(m.role()));
-    gain(capture) - reply.map_or(0, |reply| worth(&after, reply).max(0))
+    reply.map_or(0, |reply| worth(pos, reply).max(0))
 }
 
 fn gain(m: Move) -> i32 {
@@ -119,7 +123,8 @@ fn gain(m: Move) -> i32 {
             .map_or(0, |role| value(role) - value(Role::Pawn))
 }
 
-fn value(role: Role) -> i32 {
+/// What a piece is worth in pawns.
+pub fn value(role: Role) -> i32 {
     match role {
         Role::Pawn => 1,
         Role::Knight | Role::Bishop => 3,

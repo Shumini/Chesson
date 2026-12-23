@@ -86,6 +86,21 @@ CREATE TABLE review_positions (
     CHECK ((cp IS NULL) <> (mate IS NULL))
 ) STRICT, WITHOUT ROWID;
 
+-- The tactics in a reviewed game (docs/spec/tactics.md).
+CREATE TABLE motifs (
+    id        INTEGER PRIMARY KEY,
+    review_id INTEGER NOT NULL REFERENCES reviews (id) ON DELETE CASCADE,
+    ply       INTEGER NOT NULL,               -- the move that found, missed or allowed it
+    side      TEXT    NOT NULL,               -- whose move that was: 'white' or 'black'
+    outcome   TEXT    NOT NULL,               -- 'found', 'missed' or 'allowed'
+    motif     TEXT    NOT NULL,               -- 'fork', 'pin', 'skewer', 'discovered_attack', ...
+    piece     TEXT    NOT NULL,               -- the piece that does it: 'n'
+    square    TEXT    NOT NULL,               -- and its square: 'c7'
+    targets   TEXT    NOT NULL                -- what it is aimed at: 'ke8 ra8'
+) STRICT;
+
+CREATE INDEX motifs_review_id ON motifs (review_id);
+
 -- Games the player deleted, so that the next sync of an account doesn't bring them back.
 -- Same columns as in `games`, because a copy from a file may not say where the game was played.
 CREATE TABLE deleted_games (
