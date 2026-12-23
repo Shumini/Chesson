@@ -10,7 +10,9 @@ use std::time::Instant;
 
 use chesson_import::Cancel;
 use chesson_net::{Client, Request, Site};
-use chesson_online::{Filters, OnlineError, Sync, SyncReport, SystemClock, find_player, link};
+use chesson_online::{
+    Filters, OnlineError, Problem, Sync, SyncReport, SystemClock, find_player, link,
+};
 use chesson_store::{GameQuery, Store};
 
 const CHESS_COM: &str = "erik";
@@ -75,7 +77,14 @@ fn begin_sync(site: Site, player: &str) {
     assert!(matches!(result, Err(OnlineError::Cancelled)), "{result:?}");
     assert!(waits <= WAITS, "the site stays busy or can't be reached");
     assert!(report.totals.stored > 0, "{report:?}");
-    assert_eq!(report.totals.broken, 0, "{:?}", report.problems);
+    // Players may set up any position on Lichess, also one that no game can reach. The app refuses those (FR-IMP-07).
+    let is_set_up = |problem: &&Problem| problem.reason.starts_with("position is not legal");
+    assert_eq!(
+        report.totals.broken,
+        report.problems.iter().filter(is_set_up).count() as u64,
+        "{:?}",
+        report.problems
+    );
     assert_eq!(
         report.totals.already_present, 0,
         "a game came twice: {report:?}"
