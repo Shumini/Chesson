@@ -152,7 +152,7 @@
 		const settled = () => animationsSettled(document.body);
 		const card = within(canvasElement);
 		const row = (name: string) => within(card.getByText(name).closest('li')!);
-		const change = () => card.getByRole('button', { name: 'Change the shortcut of “Import games”' });
+		const change = () => card.getByRole('button', { name: /^Change the shortcut of “Import games”/ });
 		const field = () => card.getByRole('textbox', { name: 'New shortcut of “Import games”' });
 
 		change().focus();
@@ -217,29 +217,39 @@
 	asChild
 	play={async ({ canvasElement }) => {
 		const card = within(canvasElement);
-		const labelsIn = (group: string) =>
+		const namesIn = (group: string) =>
 			within(card.getByRole('region', { name: group }))
 				.getAllByRole('listitem')
-				.map((row) => row.querySelector('span')!.textContent);
-		// Every action is there once, also those without a shortcut, in the groups of the sheet.
-		const groups = card.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
-		await expect(groups).toEqual(['Go to', 'Games', 'Board', 'App', 'While the board has the focus']);
-		const all = actionIds.map((id) => catalogue[id].label);
-		await expect(groups.flatMap(labelsIn).toSorted()).toEqual(all.toSorted());
-		await expect(labelsIn('While the board has the focus')).toContain('Flip the board');
+				.map((row) => row.querySelector('p')!.textContent);
+		// Every action is there once, also those without a shortcut.
+		const names = card.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
+		await expect(names).toEqual(['Go to', 'Games', 'Settings', 'Moves', 'Board and analysis', 'App']);
+		const all = actionIds.map((id) => catalogue[id].inGroup ?? catalogue[id].label);
+		await expect(names.flatMap(namesIn)).toEqual(all);
 
-		// Other keys can move an action to another group. The focus goes with it.
-		const change = () => card.getByRole('button', { name: 'Change the shortcut of “Flip the board”' });
-		await userEvent.click(change());
-		await userEvent.keyboard('{Control>}b{/Control}');
-		await waitFor(() => expect(change()).toHaveFocus());
-		await expect(labelsIn('Board')).toContain('Flip the board');
-		await expect(labelsIn('While the board has the focus')).not.toContain('Flip the board');
+		// An action without a shortcut gets one. Keys that need the board say so.
+		const hints = () => card.getAllByText('Only while the board has the focus').length;
+		const before = hints();
 		await userEvent.click(
-			card.getByRole('button', { name: 'Put back the first shortcut of “Flip the board”' })
+			card.getByRole('button', { name: 'Add a shortcut for “Copy the analysis as PGN”' })
 		);
+		await userEvent.keyboard('p');
+		const change = () =>
+			card.getByRole('button', { name: /^Change the shortcut of “Copy the analysis as PGN”/ });
 		await waitFor(() => expect(change()).toHaveFocus());
-		await expect(labelsIn('While the board has the focus')).toContain('Flip the board');
+		await expect(change()).toHaveAccessibleName('Change the shortcut of “Copy the analysis as PGN” P');
+		await expect(hints()).toBe(before + 1);
+		// The keys read from left to right in every language (NFR-I18N-04).
+		await expect(within(change()).getByText('P').parentElement).toHaveAttribute('dir', 'ltr');
+		await userEvent.click(
+			card.getByRole('button', { name: 'Put back the first shortcut of “Copy the analysis as PGN”' })
+		);
+		await waitFor(() =>
+			expect(
+				card.getByRole('button', { name: 'Add a shortcut for “Copy the analysis as PGN”' })
+			).toHaveFocus()
+		);
+		await expect(hints()).toBe(before);
 
 		// Reset all keeps the focus, though there is nothing left to put back.
 		const resetAll = card.getByRole('button', { name: 'Reset all' });
@@ -266,13 +276,13 @@
 	play={async ({ canvasElement }) => {
 		shortcuts.change('go-today', 'Mod+I');
 		const card = within(canvasElement);
-		await userEvent.click(card.getByRole('button', { name: 'Change the shortcut of “Review”' }));
+		await userEvent.click(card.getByRole('button', { name: /^Change the shortcut of “Review”/ }));
 		await userEvent.keyboard('{Control>}k{/Control}');
 		const reason = card.getByRole('alert');
 		await expect(reason).toBeVisible();
 
 		// The rows stay where they are while the mouse button is down, or the click would miss.
-		const next = card.getByRole('button', { name: 'Change the shortcut of “Train”' });
+		const next = card.getByRole('button', { name: /^Change the shortcut of “Train”/ });
 		const mouse = userEvent.setup();
 		await mouse.pointer({ keys: '[MouseLeft>]', target: next });
 		await expect(reason).toBeVisible();
@@ -283,7 +293,7 @@
 		await userEvent.click(card.getByText('Analyze'));
 		await expect(card.queryByRole('textbox')).toBeNull();
 
-		await userEvent.click(card.getByRole('button', { name: 'Change the shortcut of “Review”' }));
+		await userEvent.click(card.getByRole('button', { name: /^Change the shortcut of “Review”/ }));
 		await userEvent.keyboard('{Control>}k{/Control}');
 	}}
 >

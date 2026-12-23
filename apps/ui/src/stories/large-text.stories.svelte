@@ -316,7 +316,8 @@
 {/snippet}
 
 {#snippet background()}
-	<div class="grid gap-6 bg-background p-6">
+	<!-- With the margin of the section on the smallest phone. -->
+	<div class="grid gap-6 bg-background p-4">
 		<BackgroundCard activity="failed" notifications onjobs={fn()} onnotifications={fn()} />
 		<NetworkCard
 			offline

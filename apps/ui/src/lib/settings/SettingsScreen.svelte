@@ -148,7 +148,7 @@
 		<!-- Each section starts at its top. What is hidden in it, for screen readers only, scrolls with it. -->
 		{#key shown}
 			<section aria-label={shown.label} class="relative size-full min-w-0 overflow-y-auto">
-				<div class="mx-auto flex w-full max-w-xl flex-col gap-6 p-4 md:p-6 compact:gap-3">
+				<div class="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4 md:p-6 compact:gap-3">
 					{#if !isWide}
 						<Button href="/settings" variant="ghost" class="self-start">
 							<ChevronLeftIcon data-icon="inline-start" class="rtl:rotate-180" />

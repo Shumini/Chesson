@@ -90,18 +90,3 @@ it('gives a shortcut that was saved twice to one action only', async () => {
 	const { shortcuts } = await start();
 	expect([shortcuts.of('import-games'), shortcuts.of('flip-board')]).toEqual(['Mod+J', 'F']);
 });
-
-// Verifies: FR-APP-05
-it('groups every action once, and those that need the board apart', async () => {
-	const { shortcuts } = await start();
-	const { actionIds } = await import('./catalogue.ts');
-	const groupOf = (id: string) => shortcuts.groups.find(({ actions }) => actions.some((it) => it === id))?.id;
-	expect(shortcuts.groups.flatMap(({ actions }) => actions).toSorted()).toEqual(actionIds.toSorted());
-	expect(groupOf('flip-board')).toBe('onBoard');
-	expect(groupOf('copy-pgn')).toBe('board');
-
-	shortcuts.change('flip-board', 'Mod+B');
-	shortcuts.change('import-games', 'I');
-	expect(groupOf('flip-board')).toBe('board');
-	expect(groupOf('import-games')).toBe('onBoard');
-});

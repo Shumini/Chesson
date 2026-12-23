@@ -31,7 +31,7 @@
 
 <Card.Root>
 	<Card.Header>
-		<Card.Title><h2>{m.about_title()}</h2></Card.Title>
+		<Card.Title class="text-xl"><h2>{m.about_title()}</h2></Card.Title>
 		<Card.Description>{m.about_help()}</Card.Description>
 	</Card.Header>
 	<Card.Content>
