@@ -21,6 +21,9 @@ names" box for a Chess.com or Lichess name ([#96](https://github.com/Shumini/Che
 - Must change: FR-APP-09 gains an index of the sections in Settings, from which each opens with one click, tap or key
   press. The project owner [asked for it](https://github.com/Shumini/Chesson/issues/96#issuecomment-7988500917) on the
   same day, because the right section was hard to find on one long page.
+- Must change: the acceptance criterion of FR-APP-15 no longer names cargo-about. The list of licences comes from our own
+  tool, with full texts, and covers every row of `THIRD_PARTY.md`. The project owner chose this on the same day (decision
+  card in the project thread: "Yes, our own tool"). Why: [ADR 0025](../adr/0025-licence-list.md).
 - Unchanged: several profiles stay a decision for phase 3 (Q-13), and there is no online Chesson account.
 
 ## 1.4 (2026-12-22)

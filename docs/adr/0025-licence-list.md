@@ -1,6 +1,6 @@
 # ADR 0025: Our own tool writes the list of licences in the app
 
-Date: 2026-12-23. Status: proposed.
+Date: 2026-12-23. Status: accepted.
 
 ## Context
 
@@ -8,7 +8,7 @@ The app has to show the licences of everything in it, with their full texts (FR-
 and copyright line to go with every copy. There are about 360 Rust crates, 23 npm packages, and what no package manager
 knows: pieces, sounds, Stockfish and the Rust standard library.
 
-FR-APP-15 named cargo-about and pnpm's licence report for this, before the licence check
+FR-APP-15 used to name cargo-about and pnpm's licence report for this, before the licence check
 ([licences.md](../specs/licences.md)) existed. That check already knows every crate and npm package that ships, and it
 reads `THIRD_PARTY.md`.
 
