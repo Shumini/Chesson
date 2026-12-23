@@ -67,3 +67,34 @@ jobs:
       - run: cargo test -p chesson-store --release --locked --test games_list -- --nocapture
         env:
           CHESSON_LIST_GAMES: 50000
+
+  # Verifies: NFR-FUNC-03
+  lichess:
+    name: 1,000,000 Lichess games round-trip
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      # A fixed month, so that every run reads the same games. They are CC0: https://database.lichess.org
+      MONTH: 2026-01
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: '1.100.0'
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Only main's caches are kept: see ci.yml.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo test -p chesson-import --release --locked --test lichess_database --no-run
+      # The month is about 30 GB. The test closes the pipe once it has read enough, which ends the download, and it
+      # fails when there are too few games.
+      - run: |
+          curl --fail --silent --show-error --location \
+            "https://database.lichess.org/standard/lichess_db_standard_rated_$MONTH.pgn.zst" |
+            zstd --decompress --stdout |
+            cargo test -p chesson-import --release --locked --test lichess_database -- --nocapture
+        env:
+          CHESSON_LICHESS_PGN: /dev/stdin
+          CHESSON_LICHESS_GAMES: 1000000
