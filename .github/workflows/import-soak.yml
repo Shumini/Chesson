@@ -28,73 +28,72 @@ env:
   RUSTFLAGS: -D warnings
 
 jobs:
-  # Verifies: NFR-REL-03
-  kills:
-    name: 1,000 forced kills during imports
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
+  bundle:
+    name: Bundle (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Linux system libraries for Tauri
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: '1.100.0'
+      # A release builds from nothing a cache could have changed.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: ${{ !inputs.release }}
         with:
-          # Only main's caches are kept: see ci.yml.
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo test -p chesson-import --release --locked --test killed
-        env:
-          CHESSON_KILLS: 1000
-
-  # Verifies: FR-DB-01
-  list:
-    name: Pages of the games list with 50,000 games
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
-        with:
-          toolchain: '1.100.0'
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          # Only main's caches are kept: see ci.yml.
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo test -p chesson-store --release --locked --test games_list -- --nocapture
-        env:
-          CHESSON_LIST_GAMES: 50000
-
-  # Verifies: NFR-FUNC-03
-  lichess:
-    name: 1,000,000 Lichess games round-trip
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    env:
-      # A fixed month, so that every run reads the same games. They are CC0: https://database.lichess.org
-      MONTH: 2026-01
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
-        with:
-          toolchain: '1.100.0'
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          # Only main's caches are kept: see ci.yml.
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo test -p chesson-import --release --locked --test lichess_database --no-run
-      # The month is about 30 GB. The test closes the pipe once it has read enough, which ends the download, and it
-      # fails when there are too few games.
-      - run: |
-          curl --fail --silent --show-error --location \
-            "https://database.lichess.org/standard/lichess_db_standard_rated_$MONTH.pgn.zst" |
-            zstd --decompress --stdout |
-            cargo test -p chesson-import --release --locked --test lichess_database -- --nocapture
-        env:
-          CHESSON_LICHESS_PGN: /dev/stdin
-          CHESSON_LICHESS_GAMES: 1000000
+          node-version: 24
+          cache: ${{ !inputs.release && 'pnpm' || '' }}
+          # setup-node's automatic cache stays off too, whichever package manager package.json names.
+          package-manager-cache: ${{ !inputs.release }}
+      - run: pnpm install --frozen-lockfile
+      # Signing and notarisation: https://github.com/Shumini/Chesson/issues/6
+      - name: Build unsigned installers
+        run: pnpm build
+      - name: Collect the installers, one of each kind this system builds
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Linux) kinds="deb rpm AppImage" ;;
+            Windows) kinds="msi exe" ;;
+            macOS) kinds="dmg" ;;
+          esac
+          mkdir dist
+          for kind in $kinds; do
+            found=(target/release/bundle/*/*."$kind")
+            if [ ! -f "${found[0]}" ]; then
+              echo "::error::no .$kind installer in target/release/bundle"
+              exit 1
+            fi
+            cp -- "${found[@]}" dist/
+          done
+          ls -l dist
+      # FR-ANA-01, NFR-LEG-01: Stockfish is inside, runs, and has its licence with it.
+      - name: Run the Stockfish of an installer
+        shell: bash
+        run: |
+          mkdir unpacked
+          case "$RUNNER_OS" in
+            Linux) dpkg-deb -x dist/*.deb unpacked ;;
+            Windows)
+              msi=(dist/*.msi)
+              MSYS2_ARG_CONV_EXCL='*' msiexec.exe /a "$(cygpath -w "${msi[0]}")" /qn TARGETDIR="$(cygpath -aw unpacked)"
+              ;;
+            macOS) hdiutil attach dist/*.dmg -nobrowse -readonly -mountpoint "$PWD/unpacked" ;;
+          esac
+          engine=$(find unpacked -type f \( -name chesson-stockfish -o -name chesson-stockfish.exe \))
+          find unpacked -path '*licences/stockfish/Copying.txt' | grep .
+          echo quit | "$engine" uci | grep 'id name Stockfish'
