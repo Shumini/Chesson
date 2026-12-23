@@ -21,9 +21,7 @@ fn insert(store: &mut Store, pgn: &str) -> Inserted {
 fn insert_new(store: &mut Store, pgn: &str) -> i64 {
     match insert(store, pgn) {
         Inserted::New(id) => id,
-        Inserted::AlreadyPresent(id) | Inserted::Continued(id) => {
-            panic!("same as game {id}: {pgn}")
-        }
+        other => panic!("{other:?}: {pgn}"),
     }
 }
 

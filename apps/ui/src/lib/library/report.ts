@@ -1,6 +1,10 @@
 /** The words for the outcome of an import. */
 
-import type { BrokenGameDto_Serialize as BrokenGame, ReportDto_Serialize as Report } from '#lib/bindings.ts';
+import type {
+	BrokenGameDto_Serialize as BrokenGame,
+	ReportDto_Serialize as Report,
+	TotalsDto as Totals
+} from '#lib/bindings.ts';
 
 const numbers = new Intl.NumberFormat('en');
 
@@ -11,22 +15,25 @@ export function games(n: number): string {
 	return `${formatNumber(n)} ${n === 1 ? 'game' : 'games'}`;
 }
 
-/** One line, such as `1,240 games imported, 3 skipped`. */
-export function summary({ end, totals }: Report): string {
-	const imported = `${games(totals.stored + totals.continued)} imported`;
-	const skipped = totals.broken + totals.variants;
-	const counts = [
-		imported,
+/** One line, such as `1,240 games imported, 3 skipped`. `filtered` counts those that the filters left out. */
+export function counts(totals: Totals, filtered = 0): string {
+	const skipped = totals.broken + totals.variants + filtered;
+	return [
+		`${games(totals.stored + totals.continued)} imported`,
 		...(totals.alreadyPresent > 0 ? [`${formatNumber(totals.alreadyPresent)} already in your library`] : []),
 		...(skipped > 0 ? [`${formatNumber(skipped)} skipped`] : [])
 	].join(', ');
+}
+
+/** The counts of an import, and whether it came to its end. */
+export function summary({ end, totals }: Report): string {
 	switch (end.kind) {
 		case 'finished':
-			return counts;
+			return counts(totals);
 		case 'cancelled':
-			return `Import cancelled. ${counts}`;
+			return `Import cancelled. ${counts(totals)}`;
 		case 'failed':
-			return `Import stopped. ${counts}`;
+			return `Import stopped. ${counts(totals)}`;
 	}
 }
 

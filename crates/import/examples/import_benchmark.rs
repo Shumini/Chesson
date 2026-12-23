@@ -15,7 +15,7 @@ use std::{
 };
 
 use chesson_core::{STARTING_FEN, legal_moves, play};
-use chesson_import::{Cancel, Source, count_games, find_pgn_files, import};
+use chesson_import::{Cancel, Report, Source, count_games, find_pgn_files, import};
 use chesson_store::Store;
 
 fn main() {
@@ -40,9 +40,16 @@ fn main() {
 
     let mut store = Store::open(dir.path().join("profile.sqlite")).unwrap();
     let started = Instant::now();
-    let report = import(&mut store, &sources, &Cancel::default(), |_| {});
+    let mut report = Report::default();
+    let end = import(
+        &mut store,
+        &sources,
+        &mut report,
+        &Cancel::default(),
+        |_| {},
+    );
     let seconds = started.elapsed().as_secs_f64();
-    println!("{:?}, {:?}", report.end, report.totals);
+    println!("{:?}, {:?}", end, report.totals);
     println!(
         "imported in {seconds:.1} s, {:.0} games a second",
         games as f64 / seconds
