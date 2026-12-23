@@ -338,9 +338,10 @@
 		canvas.getByRole('gridcell', { name: 'e1, white king' }).focus();
 		await userEvent.keyboard('d');
 		const dialog = await screen.findByRole('dialog', { name: 'This position in words' });
-		await expect(within(dialog).getByText('White: king e1, pawn e2.')).toBeVisible();
+		await animationsSettled(document.body);
+		await expect(within(dialog).getByText('White: king on e1, pawn on e2.')).toBeVisible();
 		await userEvent.click(within(dialog).getByRole('tab', { name: 'By rank' }));
-		await expect(within(dialog).getByText('Black, rank 8: king e8.')).toBeVisible();
+		await expect(within(dialog).getByText('Black, rank 8: king on e8.')).toBeVisible();
 		await userEvent.keyboard('{Escape}');
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 		await animationsSettled(document.body);

@@ -65,30 +65,32 @@ have been better. The newest games are reviewed by themselves after an import. T
 2. Pressing a game, anywhere in the app, opens its review. One without a review is reviewed at once, before all others.
    The board can be used meanwhile, and the graph grows with each position.
 3. Beside the board are, from top to bottom:
-   - **Summary:** the result, the accuracy and the estimated rating of both players, how many moves of each kind they
-     played, the opening and the move that left it.
-   - **Graph:** White's chance to win after each move. Mistakes are marked, and lines show where the middlegame and the
-     endgame begin. A press or the arrow keys go to a move.
-   - **Critical moments:** up to five, the largest first.
-   - **Moves,** with the marks `!!`, `!`, `?!`, `?` and `??`.
-4. At a move, the board shows its mark and two arrows: the move that was played and the better one. A line above the
-   moves says it in words, with the engine's best lines.
+   - **Graph:** White's chance to win after each move. Dots mark the Inaccuracies, Mistakes and Blunders, a worse move has
+     a bigger one, and lines show where the middlegame and the endgame begin. A press or a key goes to a move.
+   - **The move on the board** with its mark, and what was better.
+   - **Summary,** the first of two tabs: the accuracy and the estimated rating of both players, up to five critical
+     moments with the largest first, the opening and the move that left it, and how many moves of each kind they played.
+   - **Moves,** the other tab: the engine's best lines, and the moves with the marks `!!`, `!`, `?!`, `?` and `??`.
+4. At a move that could have been better, the board shows its mark and two arrows: the better move, and the one that was
+   played.
 5. A move on the board that wasn't played begins a side line. The live engine thinks about it, and **Back to game**
-   returns to the move where the player left.
-6. The menu copies the PGN with the marks and evaluations or the FEN, saves the board as PNG or SVG, and opens the game
-   in Analyze.
+   returns to the move where the player left. The live engine also shows what the opponent threatens (FR-REV-08).
+6. The menu copies the PGN with the marks and evaluations or the FEN, saves the board as PNG or SVG, and describes the
+   position in words, by piece or by rank. **Analyze** goes on with the game and its side lines on the Analyze screen.
+7. The games list shows the opening and both accuracies, and can be sorted by them.
 
 | State | What the screen shows |
 | --- | --- |
 | No game open | The games list, as before |
 | Being reviewed | The board and the moves, a bar with the progress, and what is known so far |
 | Reviewed | Everything |
-| Engine stopped | What is done, "The engine stopped", the reason and Try again (E1) |
+| Engine stopped | What is done, that the review is not complete, the reason, what the engine wrote, and Try again (E1) |
 | Nothing to review | A game without moves says so |
 | Gone | A game that was deleted leads back to the list |
 
 **Keys.** Left and right for moves, up and down for side lines, Home and End for the start and the end, N for the next
-mistake, Enter on a moment opens it.
+Mistake or Blunder, B for back to the game, X for the threat, D for the position in words. Enter on a moment opens it.
+Single letters work while the focus is on the board or in the panel beside it (WCAG 2.1.4).
 
 ## The review
 

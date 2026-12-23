@@ -82,6 +82,7 @@ While fixing failures, re-run only the failing crate or test file; run the full 
 - `crates/import` reads PGN files, folders and pasted text into the store
 - `crates/net` the only way out to the network: HTTPS to a fixed list of sites, one request at a time, and Offline
 - `crates/online` fetches games from Chess.com and Lichess into the store
+- `crates/review` reviews games: asks the engines, has the moves judged, keeps the result (ADR 0022)
 - `crates/secrets` keeps tokens in the system's keychain, and nowhere else
 - `crates/logs` writes the log files, without tokens or keys
 - `crates/jobs` runs imports and syncs in the background: pause, resume, cancel, retry, and going on after a restart

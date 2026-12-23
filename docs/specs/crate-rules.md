@@ -24,6 +24,8 @@ The other half of NFR-MNT-01, "Tauri commands and UI hold no business logic", st
 | `chesson-analysis` | `chesson-core` | Yes |
 | `chesson-engine` | `chesson-core` | No |
 | `chesson-store` | `chesson-core`, `chesson-analysis` | No |
+| `chesson-review` | `chesson-core`, `chesson-analysis`, `chesson-engine`, `chesson-store` | No |
+| `chesson-jobs` | `chesson-core`, `chesson-net`, `chesson-store`, `chesson-import`, `chesson-online`, `chesson-review` | No |
 | `chesson-desktop` (the shell) | all of the above | No |
 
 - **May use** covers normal, build and dev dependencies.

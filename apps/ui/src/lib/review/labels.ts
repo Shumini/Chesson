@@ -31,9 +31,10 @@ export function markOf({ label, glyph }: { label: Label; glyph: number | null })
 	return sign === undefined ? null : { label, sign, name: LABELS[label] };
 }
 
-/** Whether something better is worth pointing out. */
-export const isLapse = (label: Label): boolean =>
-	label === 'inaccuracy' || label === 'mistake' || label === 'blunder';
+/** The kinds of moves where something better is worth pointing out, the worst last. */
+export const LAPSES: readonly Label[] = ['inaccuracy', 'mistake', 'blunder'];
+
+export const isLapse = (label: Label): boolean => LAPSES.includes(label);
 
 /** The colours of the signs. Brilliant and Great share theirs with the kinds that have no sign. */
 export const MARK_INKS: Readonly<Record<Label, string>> = {

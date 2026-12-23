@@ -7,7 +7,7 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
 	import San from '#lib/chess/San.svelte';
-	import { isLapse, LABELS, MARK_FILLS, markOf } from './labels.ts';
+	import { isLapse, LABELS, LAPSES, MARK_FILLS, markOf } from './labels.ts';
 	import MarkSign from './MarkSign.svelte';
 	import type { Report } from './review.svelte.ts';
 
@@ -34,12 +34,15 @@
 		return `M0 100${points.join('')}L${x(positions.length - 1)} 100Z`;
 	});
 
+	/** The worst last, so that it is drawn over the others. */
 	const dots = $derived(
-		positions.flatMap(({ played, whitePercent }, ply) => {
-			const label = played?.label;
-			if (!label || !isLapse(label)) return [];
-			return [{ ply, top: 100 - whitePercent, label }];
-		})
+		positions
+			.flatMap(({ played, whitePercent }, ply) => {
+				const label = played?.label;
+				if (!label || !isLapse(label)) return [];
+				return [{ ply, top: 100 - whitePercent, label }];
+			})
+			.toSorted((a, b) => LAPSES.indexOf(a.label) - LAPSES.indexOf(b.label))
 	);
 
 	const phases = $derived.by(() => {
@@ -190,23 +193,24 @@
 		translate: -50% 0;
 	}
 
+	/* Small, because a long game has many. The worst ones lie on top. */
 	[data-slot='lapse'] {
 		position: absolute;
-		inline-size: 10px;
-		block-size: 10px;
+		inline-size: 8px;
+		block-size: 8px;
 		translate: -50% -50%;
 		border-radius: 50%;
-		box-shadow: 0 0 0 2px var(--background);
+		box-shadow: 0 0 0 1px var(--background);
 	}
 
 	[data-label='inaccuracy'] {
-		inline-size: 8px;
-		block-size: 8px;
+		inline-size: 6px;
+		block-size: 6px;
 	}
 
 	[data-label='blunder'] {
-		inline-size: 12px;
-		block-size: 12px;
+		inline-size: 11px;
+		block-size: 11px;
 	}
 
 	/* Above the graph, and never past its ends. */

@@ -39,4 +39,9 @@
 		mask-size: auto 1.35em; /* a piece leaves room around itself */
 		-webkit-text-fill-color: transparent;
 	}
+
+	/* Where a line is cut short, WebKit would draw the three dots over half a piece. */
+	:global(.truncate) [data-slot='figurine'] {
+		display: inline-block;
+	}
 </style>

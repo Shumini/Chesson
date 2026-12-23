@@ -61,9 +61,10 @@ finds the owner of an export under all their names, and nobody in a collection o
 at once, whether the import follows or not. Settings has the same names, to add and remove. In the list, the player's
 own name is "You". Names are compared as in "When two games are the same".
 
-Each game has a button, "Analyze", and a press anywhere on its card does the same: it opens the game in Analyze, seen
-from the player's side. When the player comes back, the list is where it was. Until games are reviewed (UF-03), this is
-the way to look at a game. Each game also has a menu: "Open in Analyze", "Leave out of statistics" (or "Count in
+Each game has a button, "Review", and a press anywhere on its card does the same: it opens the
+[review](game-review.md), seen from the player's side. An analysis that the player saved opens in Analyze instead. When
+the player comes back, the list is where it was. The card shows the opening, and how accurate both players were once
+the game is reviewed (FR-DB-01). The list can be sorted by both. Each game also has a menu: "Open in Analyze", "Leave out of statistics" (or "Count in
 statistics") and "Delete". A deleted game leaves the list at once, and a message offers Undo for 10 seconds. Deletions
 in quick succession share one message, which undoes all of them.
 
@@ -131,7 +132,6 @@ Statistics read the view `counted_games`, which has neither deleted nor excluded
 ## Out of scope
 
 - Online import, filters by time control and resuming after a restart: the online import slice.
-- Openings by name and accuracy in the list: the review slice. Both columns stay hidden until then.
 - Watched folders (FR-IMP-09) and search by position (FR-DB-02): Phase 2.
 
 ## Plan

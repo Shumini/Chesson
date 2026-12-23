@@ -131,9 +131,9 @@
 		const sizes = (label: string) =>
 			[...graph.querySelectorAll<HTMLElement>(`[data-label=${label}]`)].map(({ offsetWidth }) => offsetWidth);
 		await expect([sizes('inaccuracy'), sizes('mistake'), sizes('blunder')]).toEqual([
-			[8],
-			[10, 10, 10, 10, 10],
-			[12]
+			[6],
+			[8, 8, 8, 8, 8],
+			[11]
 		]);
 		await expect(graph).toHaveAttribute('aria-valuetext', '11. e3, Blunder: White has a 18% chance to win');
 		const { left, top, width } = graph.getBoundingClientRect();
