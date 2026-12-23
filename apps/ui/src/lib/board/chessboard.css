@@ -146,8 +146,8 @@
 	paint-order: stroke fill;
 }
 
-/* The engine's arrows. Where they are dark on a dark square, in High contrast, a light edge shows them. */
-[data-slot='chessboard'] .cg-wrap .cg-shapes {
+/* Arrows. Where they are dark on a dark square, in High contrast, a light edge shows them. */
+[data-slot='chessboard'] [data-slot='board-arrows'] {
 	filter: drop-shadow(0 0 1px var(--board-arrow-halo)) drop-shadow(0 0 1px var(--board-arrow-halo));
 }
 
