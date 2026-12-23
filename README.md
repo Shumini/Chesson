@@ -20,6 +20,8 @@ devices. Open source under the GPL-3.0.
 | `crates/online` | Fetches games from Chess.com and Lichess and stores them. |
 | `crates/net` | The only way to the network: allowed sites, waiting times, offline mode. |
 | `crates/jobs` | Runs long work, such as imports, in the background: queue, pause, retry, restart. |
+| `crates/secrets` | Keeps tokens in the system's keychain. |
+| `crates/logs` | Writes the app's log to small files on this computer, without tokens or keys. |
 | `crates/training` | Training logic, starting with the Glicko-2 puzzle rating. Pure, no I/O. |
 | `crates/puzzle-pack` | Builds the puzzle packs from the Lichess puzzle database. Not part of the app. |
 | `apps/desktop` | Tauri 2 shell. Thin commands that call the crates; exports typed TS bindings. |
@@ -28,7 +30,7 @@ devices. Open source under the GPL-3.0.
 | `docs/requirements` | What to build: the approved requirements and their change log. |
 | `docs/specs` | One spec per feature slice. |
 | `docs/spec` | Specifications that several slices share, starting with the scoring model. |
-| `tools` | The checks of requirement IDs, crate dependencies, licences and versions that CI runs. |
+| `tools` | The checks that CI runs, such as requirement IDs, crate dependencies and licences, and the download of Stockfish. |
 
 ## Requirements
 

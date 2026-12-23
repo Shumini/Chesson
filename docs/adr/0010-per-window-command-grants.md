@@ -16,7 +16,7 @@ app manifest. Chesson declared none, so any local window could call `legal_moves
   command.
 - **Grant per window, by use.** Each window's capability lists the `allow-` permissions of the commands that
   window's pages call, and no others. `capabilities/default.json` holds those of the main window. A command that no
-  page calls stays declared but ungranted, such as `app_info`.
+  page calls stays declared but ungranted, such as `preview_pgn`.
 - **Keep the generated permission files out of git.** They follow from the list on every build. The list is what
   reviewers read.
 - **Test the grants on the mock runtime.** Tests in `src/command_grants.rs` build the app from the real
