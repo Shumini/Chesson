@@ -104,7 +104,7 @@ time again, and it goes on from what it remembers.
 ### Your data
 
 The last card shows the file with the player's games, analyses and profile, its size with what SQLite has not written
-into it yet, and **Open folder** ([ADR 0023](../adr/0023-open-folder.md)). It also says to quit Chesson before copying
+into it yet, and **Open folder** ([ADR 0024](../adr/0024-open-folder.md)). It also says to quit Chesson before copying
 the file, because until then a part of it can be in another file.
 
 ### Where the settings are kept

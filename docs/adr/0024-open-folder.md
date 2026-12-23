@@ -1,4 +1,4 @@
-# ADR 0023: Open the data folder with the `open` crate, from Rust only
+# ADR 0024: Open the data folder with the `open` crate, from Rust only
 
 Date: 2026-12-23. Status: accepted.
 
