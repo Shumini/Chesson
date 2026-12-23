@@ -50,6 +50,10 @@ export const commands = {
 	/** Marks a name as the player's, or no longer. Their own name and those of their accounts stay theirs. */
 	markMyName: (name: string, mine: boolean, options?: InvokeOptions) =>
 		__TAURI_INVOKE<null>('mark_my_name', { name, mine }, options),
+	/** The one file with all of the player's data (FR-DAT-09). */
+	dataFile: (options?: InvokeOptions) => __TAURI_INVOKE<DataFileDto>('data_file', undefined, options),
+	/** Opens the folder of that file in the system's file manager. The page can't say which folder. */
+	openDataFolder: (options?: InvokeOptions) => __TAURI_INVOKE<null>('open_data_folder', undefined, options),
 	/** Sends what the engine finds out to the page from now on. */
 	watchAnalysis: (events: Channel<AnalysisDto_Serialize>, options?: InvokeOptions) =>
 		__TAURI_INVOKE<void>('watch_analysis', { events }, options),
@@ -84,9 +88,9 @@ export const commands = {
 	/** What the engine may use. */
 	engineSettings: (options?: InvokeOptions) =>
 		__TAURI_INVOKE<EngineSettingsDto_Serialize>('engine_settings', undefined, options),
-	/** Changes what the engine may use, at once (FR-APP-09). `null` leaves the choice to the app. */
-	setEngineSettings: (threads: number | null, hashMb: number | null, options?: InvokeOptions) =>
-		__TAURI_INVOKE<null>('set_engine_settings', { threads, hashMb }, options),
+	/** Changes what the engine may use (FR-APP-09): threads and memory at once, the time from the next position on. */
+	setEngineSettings: (choice: EngineChoiceDto_Deserialize, options?: InvokeOptions) =>
+		__TAURI_INVOKE<null>('set_engine_settings', { choice }, options),
 	/**
 	 * Sends the accounts to the page, now and whenever something about them changes. Replaces the page that listened
 	 * before.
@@ -314,6 +318,12 @@ export type CastlingDto = {
 	blackLong: boolean;
 };
 
+/**  Where the player's data is, and how much there is of it. */
+export type DataFileDto = {
+	path: string;
+	bytes: number;
+};
+
 export type DraftCheckDto = DraftCheckDto_Serialize | DraftCheckDto_Deserialize;
 
 export type DraftCheckDto_Deserialize = {
@@ -361,6 +371,25 @@ export type DraftDto_Serialize = {
 
 export type EndDto = { kind: 'finished' } | { kind: 'cancelled' } | { kind: 'failed'; reason: string };
 
+/**  What the player chooses for the engine. `null` leaves threads and memory to the app, and the time without an end. */
+export type EngineChoiceDto = EngineChoiceDto_Serialize | EngineChoiceDto_Deserialize;
+
+/**  What the player chooses for the engine. `null` leaves threads and memory to the app, and the time without an end. */
+export type EngineChoiceDto_Deserialize = {
+	threads?: number | null;
+	hashMb?: number | null;
+	/**  One of [`EngineSettingsDto::time_limits_seconds`]. */
+	timeLimitSeconds?: number | null;
+};
+
+/**  What the player chooses for the engine. `null` leaves threads and memory to the app, and the time without an end. */
+export type EngineChoiceDto_Serialize = {
+	threads: number | null;
+	hashMb: number | null;
+	/**  One of [`EngineSettingsDto::time_limits_seconds`]. */
+	timeLimitSeconds: number | null;
+};
+
 /**  What the engine may use, and what there is to choose from. */
 export type EngineSettingsDto = EngineSettingsDto_Serialize | EngineSettingsDto_Deserialize;
 
@@ -374,6 +403,9 @@ export type EngineSettingsDto_Deserialize = {
 	automaticHashMb: number;
 	maxThreads: number;
 	hashSizesMb: number[];
+	/**  How long it may think about one position. `null` is until it is stopped. */
+	timeLimitSeconds?: number | null;
+	timeLimitsSeconds: number[];
 };
 
 /**  What the engine may use, and what there is to choose from. */
@@ -386,6 +418,9 @@ export type EngineSettingsDto_Serialize = {
 	automaticHashMb: number;
 	maxThreads: number;
 	hashSizesMb: number[];
+	/**  How long it may think about one position. `null` is until it is stopped. */
+	timeLimitSeconds: number | null;
+	timeLimitsSeconds: number[];
 };
 
 export type EngineStateDto =
@@ -393,6 +428,8 @@ export type EngineStateDto =
 	| { kind: 'thinking' }
 	/**  It has nothing more to find out. */
 	| { kind: 'finished' }
+	/**  It has thought for as long as the player lets it. */
+	| { kind: 'timeUp' }
 	/**  There is nothing to think about: the game is over here. */
 	| { kind: 'gameOver' }
 	| { kind: 'stopped' }

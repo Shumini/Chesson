@@ -752,6 +752,55 @@ pub(crate) struct ProfileDto {
     pub(crate) other_names: Vec<String>,
 }
 
+/// Where the player's data is, and how much there is of it.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DataFileDto {
+    path: String,
+    #[specta(type = specta_typescript::Number)]
+    bytes: u64,
+}
+
+/// The one file with all of the player's data (FR-DAT-09).
+#[tauri::command]
+pub(crate) async fn data_file(library: State<'_, Library>) -> Result<DataFileDto, AppError> {
+    let store = library.store.clone();
+    run_blocking(move || {
+        // The first to need the library makes it.
+        store.with(|_| Ok(()))?;
+        let bytes = chesson_store::size_on_disk(store.path())
+            .map_err(|e| AppError::Library(format!("The library could not be read: {e}")))?;
+        Ok(DataFileDto {
+            path: store.path().to_string_lossy().into_owned(),
+            bytes,
+        })
+    })
+    .await?
+}
+
+/// Opens the folder of that file in the system's file manager. The page can't say which folder.
+#[tauri::command]
+pub(crate) async fn open_data_folder(library: State<'_, Library>) -> Result<(), AppError> {
+    let store = library.store.clone();
+    run_blocking(move || {
+        let folder = store.path().parent().unwrap_or(store.path());
+        show_folder(folder)
+            .map_err(|e| AppError::Internal(format!("The folder could not be opened: {e}")))
+    })
+    .await?
+}
+
+#[cfg(desktop)]
+fn show_folder(folder: &Path) -> std::io::Result<()> {
+    open::that_detached(folder)
+}
+
+/// A phone keeps an app's files to itself.
+#[cfg(mobile)]
+fn show_folder(_: &Path) -> std::io::Result<()> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
+
 /// The player's name and the names they play under at clubs and tournaments.
 #[tauri::command]
 pub(crate) async fn profile(library: State<'_, Library>) -> Result<ProfileDto, AppError> {
@@ -894,6 +943,22 @@ mod tests {
             if event["kind"] == "state" && event["data"]["kind"] == kind {
                 return event["data"].clone();
             }
+        }
+    }
+
+    // Verifies: FR-DAT-09, FR-APP-09
+    #[test]
+    fn all_data_is_in_one_file_with_its_path_and_size() {
+        let (folder, app, _events) = app();
+        let before = block_on(data_file(app.state())).unwrap();
+        assert_eq!(before.path, folder.path().join(FILE_NAME).to_string_lossy());
+        block_on(set_profile_name(app.state(), "Anna".to_owned())).unwrap();
+        let after = block_on(data_file(app.state())).unwrap();
+        assert!(before.bytes > 0 && after.bytes >= before.bytes);
+        // SQLite keeps files of its own beside the library while it is open.
+        for file in std::fs::read_dir(folder.path()).unwrap() {
+            let name = file.unwrap().file_name().into_string().unwrap();
+            assert!(name.starts_with(FILE_NAME), "{name}");
         }
     }
 

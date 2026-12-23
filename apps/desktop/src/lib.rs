@@ -48,6 +48,8 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         library::set_profile_name,
         library::which_are_mine,
         library::mark_my_name,
+        library::data_file,
+        library::open_data_folder,
         analyze::watch_analysis,
         analyze::start_analysis,
         analyze::stop_analysis,

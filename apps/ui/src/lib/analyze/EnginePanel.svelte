@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
+	import PlayIcon from '@lucide/svelte/icons/play';
 	import SwordsIcon from '@lucide/svelte/icons/swords';
 	import { shortcuts } from '#lib/actions/shortcuts.svelte.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -28,6 +29,7 @@
 		error?: string | null;
 		onview: (view: EngineView) => void;
 		onthreat: (threat: boolean) => void;
+		/** Asks the engine about the position again. */
 		onretry: () => void;
 	}
 
@@ -63,6 +65,8 @@
 				return m.engine_starting();
 			case 'gameOver':
 				return m.analysis_game_over();
+			case 'timeUp':
+				return joined([m.engine_depth({ depth: news.depth }), m.engine_time_up()]);
 			case 'thinking':
 			case 'finished':
 			case 'stopped':
@@ -84,6 +88,17 @@
 			bind:checked={() => view.on, (on) => onview({ ...view, on })}
 			class="me-auto"
 		/>
+		{#if view.on && news?.state.kind === 'timeUp'}
+			<Button
+				variant="ghost"
+				size="icon-xs"
+				aria-label={m.engine_think_on()}
+				title={m.engine_think_on()}
+				onclick={onretry}
+			>
+				<PlayIcon />
+			</Button>
+		{/if}
 		<Button
 			variant={threat ? 'secondary' : 'ghost'}
 			size="icon-xs"

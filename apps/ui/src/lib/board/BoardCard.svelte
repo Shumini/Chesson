@@ -52,11 +52,11 @@
 			onchange={() => boardLook.change(change)}
 		/>
 		<BoardPreview theme={shown.theme} pieceSet={shown.pieceSet} palette={shown.palette} />
-		<span class="flex flex-wrap items-start justify-between gap-1">
-			{name}
-			<!-- Not by colour alone (FR-ACC-05). -->
-			{#if isChosen}<CheckIcon class="size-5 shrink-0 text-primary-ink" />{/if}
-		</span>
+		{name}
+		<!-- Not by colour alone (FR-ACC-05). On the corner, so that no name has to make room for it. -->
+		{#if isChosen}
+			<CheckIcon class="absolute -end-2 -top-2 size-5 rounded-full bg-primary p-1 text-primary-foreground" />
+		{/if}
 	</label>
 {/snippet}
 

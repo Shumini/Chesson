@@ -47,6 +47,7 @@ fn order(id: u32, moves: &[&str], lines: u32) -> Order {
             moves: moves.iter().map(|&mv| mv.to_owned()).collect(),
         },
         lines,
+        time: None,
     }
 }
 
@@ -109,6 +110,38 @@ fn the_engine_rests_when_it_is_told_to_and_when_there_is_nothing_to_search() {
         assert!(Instant::now() < end, "{}", read());
         std::thread::sleep(Duration::from_millis(20));
     }
+}
+
+// Verifies: FR-APP-09, FR-ANA-01
+#[test]
+fn a_search_ends_when_its_time_is_up_and_keeps_what_it_found() {
+    let _computer = shared();
+    let folder = tempfile::tempdir().unwrap();
+    let diary = folder.path().join("diary");
+    let (live, news) = live(Program::new(FAKE).arg("--think-aloud").arg(&diary));
+    let time = Duration::from_millis(400);
+    let begin = Instant::now();
+    live.analyse(Order {
+        time: Some(time),
+        ..order(1, &[], 1)
+    });
+    let end = until(&news, |news| news.state == State::TimeUp);
+    assert!(begin.elapsed() >= time);
+    assert_eq!((end.id, end.lines.len()), (1, 1));
+    assert_eq!(
+        std::fs::read_to_string(&diary).unwrap(),
+        "go infinite\nstop\n",
+        "the engine rests"
+    );
+
+    // Asked again, it goes on, and a new wish comes before the end of the time.
+    live.analyse(Order {
+        time: Some(Duration::from_secs(60)),
+        ..order(2, &[], 1)
+    });
+    until(&news, |news| news.id == 2 && !news.lines.is_empty());
+    live.stop();
+    until(&news, |news| news.state == State::Stopped);
 }
 
 #[test]
@@ -204,6 +237,7 @@ fn stockfish_does_all_of_it_too() {
         id: 99,
         question: Question::about("7k/8/8/8/8/8/6q1/7K w - - 0 1"),
         lines: 3,
+        time: None,
     });
     let forced = until(&news, |news| news.id == 99 && !news.lines.is_empty());
     assert_eq!(forced.lines.len(), 1);

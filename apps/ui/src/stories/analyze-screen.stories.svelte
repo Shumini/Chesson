@@ -242,6 +242,24 @@
 	}}
 />
 
+<!-- Verifies: FR-APP-09 -->
+<Story
+	name="Time limit reached"
+	globals={desktop}
+	template={app}
+	beforeEach={given({ news: { state: { kind: 'timeUp' } } })}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await expect(await canvas.findByText(/^Depth \d+, time limit reached$/)).toBeVisible();
+		await expect(
+			within(canvas.getByRole('list', { name: 'Best lines' })).getAllByRole('listitem')[0]
+		).toBeVisible();
+		const before = orders().length;
+		await userEvent.click(canvas.getByRole('button', { name: 'Think longer' }));
+		await waitFor(() => expect(orders()).toHaveLength(before + 1));
+	}}
+/>
+
 <!-- Verifies: NFR-REL-02 -->
 <Story
 	name="Engine failed"

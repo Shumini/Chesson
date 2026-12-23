@@ -19,6 +19,7 @@
 	import JobsSheet from '#lib/jobs/JobsSheet.svelte';
 	import NetworkCard from '#lib/network/NetworkCard.svelte';
 	import { GameList } from '#lib/library/games.svelte.ts';
+	import DataCard from '#lib/library/DataCard.svelte';
 	import GamesScreen from '#lib/library/GamesScreen.svelte';
 	import ImportDialog from '#lib/library/ImportDialog.svelte';
 	import ProfileCard from '#lib/profile/ProfileCard.svelte';
@@ -233,6 +234,13 @@
 		<BoardCard />
 		<SoundsCard />
 		<ShortcutsCard />
+		<DataCard
+			file={{
+				path: 'C:\\Users\\Anna\\AppData\\Local\\app.chesson.desktop\\library.sqlite',
+				bytes: 48_300_000
+			}}
+			onopen={() => {}}
+		/>
 	</div>
 {/snippet}
 

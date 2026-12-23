@@ -59,6 +59,8 @@ workspace = true
 tauri-plugin-window-state = "2"
 # Shows the system's notifications (FR-APP-08, ADR 0017).
 notify-rust = "4.19"
+# Opens the library's folder in the system's file manager (FR-DAT-09, ADR 0023).
+open = "5.4.5"
 
 # These two read the system's text size (FR-ACC-06). Tauri uses the same versions.
 [target.'cfg(target_os = "linux")'.dependencies]

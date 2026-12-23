@@ -11,6 +11,8 @@
 	import { jobs } from '#lib/jobs/jobs.svelte.ts';
 	import { network } from '#lib/network/network.svelte.ts';
 	import NetworkCard from '#lib/network/NetworkCard.svelte';
+	import { data } from '#lib/library/data-file.svelte.ts';
+	import DataCard from '#lib/library/DataCard.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { profile } from '#lib/profile/profile.svelte.ts';
 	import ProfileCard from '#lib/profile/ProfileCard.svelte';
@@ -21,6 +23,7 @@
 	onMount(() => {
 		void profile.load();
 		void engineOptions.load();
+		void data.load();
 		const clock = setInterval(() => (now = Date.now()), 1000);
 		return () => clearInterval(clock);
 	});
@@ -74,5 +77,6 @@
 			/>
 			<NetworkCard {offline} {hosts} onoffline={network.setOffline} />
 		{/if}
+		<DataCard file={data.file} error={data.error} onopen={data.openFolder} />
 	</div>
 </main>

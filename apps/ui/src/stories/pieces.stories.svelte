@@ -36,7 +36,11 @@
 <Story
 	name="Sizes"
 	asChild
-	play={async () => {
+	play={async ({ canvasElement }) => {
+		for (const box of canvasElement.querySelectorAll<HTMLElement>('[data-size]')) {
+			const board = box.querySelector('cg-board')!;
+			await waitFor(() => expect(board.getBoundingClientRect().width).toBe(8 * Number(box.dataset.size)));
+		}
 		const files = PIECE_PALETTES.flatMap((palette) =>
 			ROLES.flatMap((role) => [
 				pieceImage('chesson-regular', palette, 'w', role),

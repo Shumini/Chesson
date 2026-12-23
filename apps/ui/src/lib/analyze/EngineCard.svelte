@@ -1,29 +1,31 @@
 <!--
 	@component
-	The engine on the Settings screen (FR-APP-09): how many processor threads and how much memory it may use.
+	The engine on the Settings screen (FR-APP-09): how many processor threads and how much memory it may
+	use, and how long it thinks about a position.
 -->
 <script lang="ts">
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import SettingMenu from '#lib/design/SettingMenu.svelte';
+	import { formatTime } from '#lib/locale.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { EngineSettings } from './analyze.svelte.ts';
+	import type { EngineChoice, EngineSettings } from './analyze.svelte.ts';
 
 	interface Props {
 		/** `null` until they are read. */
 		settings: EngineSettings | null;
 		error?: string | null;
-		/** `null` leaves the choice to the app. */
-		onchange: (threads: number | null, hashMb: number | null) => void;
+		onchange: (choice: EngineChoice) => void;
 	}
 
 	let { settings, error = null, onchange }: Props = $props();
 
-	const AUTOMATIC = 'automatic';
-	const toValue = (choice: number | null) => (choice === null ? AUTOMATIC : String(choice));
-	const toChoice = (value: string) => (value === AUTOMATIC ? null : Number(value));
+	/** The first choice of each setting: up to the app, or no limit. */
+	const NONE = 'none';
+	const toValue = (choice: number | null) => (choice === null ? NONE : String(choice));
+	const toChoice = (value: string) => (value === NONE ? null : Number(value));
 
-	const options = (choices: number[], automatic: string, label: (choice: number) => string) => [
-		{ value: AUTOMATIC, label: m.engine_automatic({ value: automatic }) },
+	const options = (choices: number[], none: string, label: (choice: number) => string) => [
+		{ value: NONE, label: none },
 		...choices.map((choice) => ({ value: String(choice), label: label(choice) }))
 	];
 	const megabytes = (size: number) => m.engine_megabytes({ size });
@@ -39,24 +41,36 @@
 			<p class="text-destructive" role="alert">{error}</p>
 		{/if}
 		{#if settings}
-			{@const { threads, hashMb } = settings}
+			{@const { threads, hashMb, timeLimitSeconds } = settings}
+			{@const choice = { threads, hashMb, timeLimitSeconds }}
 			<SettingMenu
 				name={m.engine_threads()}
 				help={m.engine_threads_help()}
 				options={options(
 					Array.from({ length: settings.maxThreads }, (_, i) => i + 1),
-					String(settings.automaticThreads),
+					m.engine_automatic({ value: String(settings.automaticThreads) }),
 					String
 				)}
 				value={toValue(threads)}
-				onchange={(value) => onchange(toChoice(value), hashMb)}
+				onchange={(value) => onchange({ ...choice, threads: toChoice(value) })}
 			/>
 			<SettingMenu
 				name={m.engine_hash()}
 				help={m.engine_hash_help()}
-				options={options(settings.hashSizesMb, megabytes(settings.automaticHashMb), megabytes)}
+				options={options(
+					settings.hashSizesMb,
+					m.engine_automatic({ value: megabytes(settings.automaticHashMb) }),
+					megabytes
+				)}
 				value={toValue(hashMb)}
-				onchange={(value) => onchange(threads, toChoice(value))}
+				onchange={(value) => onchange({ ...choice, hashMb: toChoice(value) })}
+			/>
+			<SettingMenu
+				name={m.engine_time_limit()}
+				help={m.engine_time_limit_help()}
+				options={options(settings.timeLimitsSeconds, m.engine_no_time_limit(), formatTime)}
+				value={toValue(timeLimitSeconds)}
+				onchange={(value) => onchange({ ...choice, timeLimitSeconds: toChoice(value) })}
 			/>
 		{/if}
 	</Card.Content>

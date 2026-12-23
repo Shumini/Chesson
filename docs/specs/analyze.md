@@ -55,8 +55,8 @@ tries moves and side lines, and keeps the result as a game. This is the Phase 1 
 When the game is over on the board, the bar shows its result. What replaces or deletes moves can be undone for 10 s
 (FR-APP-14).
 
-The engine is one of: off, starting, thinking, finished (a mate or a draw is on the board), or failed. A failed one
-shows the reason, what the engine itself wrote, and Try again.
+The engine is one of: off, starting, thinking, finished (a mate or a draw is on the board), at its time limit
+([settings.md](settings.md)), or failed. A failed one shows the reason, what the engine itself wrote, and Try again.
 
 ## The engine
 

@@ -250,6 +250,11 @@
 	"engine_threads_help": "More threads find good moves faster, but leave less for other programs.",
 	"engine_hash": "Memory for positions",
 	"engine_hash_help": "The engine remembers positions here, up to a quarter of this computer's memory.",
+	"engine_time_limit": "Thinking time",
+	"engine_time_limit_help": "How long the engine thinks about each position.",
+	"engine_no_time_limit": "No limit",
+	"engine_time_up": "time limit reached",
+	"engine_think_on": "Think longer",
 	"engine_automatic": "Automatic ({value})",
 	"engine_megabytes": [
 		{
@@ -416,6 +421,11 @@
 	"display_density_help": "Compact shows more games at once.",
 	"display_comfortable": "Comfortable",
 	"display_compact": "Compact",
+	"data_title": "Your data",
+	"data_help": "Your games, analyses and profile are in this one file on this computer. Quit Chesson before you copy it.",
+	"data_file": "File",
+	"data_size": "Size",
+	"data_open_folder": "Open folder",
 	"network_title": "Network",
 	"network_about": "Chesson contacts only these sites. It sends no statistics and no reports.",
 	"network_sites": "Sites that Chesson can contact",
