@@ -54,6 +54,7 @@ check does not read them.
 | Perft suite `chess960.perft` (`crates/chess-core/tests/perft`), copied unchanged from shakmaty 0.30.3 | Niklas Fiekas; positions and counts from Ethereal's `fischer.epd` (Andrew Grant) and the Chess Programming Wiki, as the file's header says | GPL-3.0-or-later | Move generation tests (NFR-FUNC-01) |
 | Perft suite `tricky.perft` (`crates/chess-core/tests/perft`), copied unchanged from shakmaty 0.30.3 | Niklas Fiekas; positions from the Chess Programming Wiki and TalkChess threads named in the file | GPL-3.0-or-later | Move generation tests (NFR-FUNC-01) |
 | Perft counts in `standard.perft` | Chess Programming Wiki, "Perft Results" | Facts, not copyrightable | Move generation tests (NFR-FUNC-01) |
+| Four puzzles in `puzzles.csv` (`crates/puzzle-pack/tests`) | The [Lichess puzzle database](https://database.lichess.org/#puzzles) | CC0-1.0 | Puzzle pack tests (FR-TAC-09) |
 
 A generated notices screen will ship inside the app before the first release ([#27](https://github.com/Shumini/Chesson/issues/27)).
 Sounds are not chosen yet ([#38](https://github.com/Shumini/Chesson/issues/38)).

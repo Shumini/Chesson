@@ -1,0 +1,30 @@
+[package]
+name = "chesson-puzzle-pack"
+description = "Builds Chesson's puzzle packs from the Lichess puzzle database. A maintainer's tool, not part of the app."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+chesson-core.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json = "1"
+sha2 = "0.11.3"
+tempfile.workspace = true
+thiserror.workspace = true
+zstd = { version = "0.13.6", features = ["zstdmt"] }
+
+[dev-dependencies]
+proptest = "1"
+
+[[bin]]
+name = "build-puzzle-pack"
+path = "src/bin/build_puzzle_pack.rs"
+test = false
+doc = false
+
+[lints]
+workspace = true
