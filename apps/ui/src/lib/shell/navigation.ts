@@ -35,13 +35,13 @@ export interface NavigationSizes extends BoardSizes {
 
 /**
  * A bottom bar in windows under 600 px wide. Otherwise a rail, or the labelled sidebar where that costs the board
- * nothing. Short windows, such as phones held sideways, always have the rail.
+ * nothing. Short windows, such as phones held sideways, always have the rail. The navigation is the same on every screen,
+ * so the board that counts is the one with an evaluation bar, which needs the most width.
  */
 export function navigationForm(width: number, height: number, sizes: NavigationSizes): NavigationForm {
 	if (width < 600) return 'bar';
 	if (height < 480) return 'rail';
+	const board = (navigation: number) => boardSize(width - navigation, height, { ...sizes, hasBar: true });
 	// Beside the sidebar the board can even be bigger, because a narrower screen has smaller margins.
-	return boardSize(width - sizes.sidebar, height, sizes) >= boardSize(width - sizes.rail, height, sizes)
-		? 'sidebar'
-		: 'rail';
+	return board(sizes.sidebar) >= board(sizes.rail) ? 'sidebar' : 'rail';
 }
