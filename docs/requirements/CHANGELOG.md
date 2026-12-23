@@ -20,16 +20,19 @@ names" box for a Chess.com or Lichess name ([#96](https://github.com/Shumini/Che
 - UF-02 and the glossary's "Profile" follow.
 - Unchanged: several profiles stay a decision for phase 3 (Q-13), and there is no online Chesson account.
 
-## 1.4 (2026-12-22)
+## 1.4 (2026-12-23)
 
 The project owner decided two points that the review of the project had left open, on 22 December 2026 (decision cards
-in the project thread: "Keep all eight words" and "Small, on the pawn's column").
+in the project thread: "Keep all eight words" and "Small, on the pawn's column"), and a third one on 23 December 2026
+([in #94](https://github.com/Shumini/Chesson/issues/94#issuecomment-7988431435)).
 
 - Must changes:
   - C-8 and NFR-LEG-03: ordinary chess words for a move are allowed, so the eight labels keep their names. The ban on
     the brands, texts, artwork and sounds of other sites stays.
   - FR-UI-02: the promotion chooser may lie on the board, on the promotion file, over at most four squares. Nothing
     else may.
+  - FR-TAC-09: where the Lichess database has fewer than 200 puzzles of a theme in a rating band, the starter pack has
+    all of them. That is so in 339 of the 1,606 combinations.
 - Corrections after the same review, in which no Must asks for something new:
   - Recorded decision: NFR-SEC-04 now says what Q-19 decided, an unsigned first Windows beta and signed Windows builds
     before v1.0. The long-lead task for Windows signing moves to phase 2 with it. Q-19 pointed to D-14 and now points
