@@ -111,7 +111,7 @@ jobs:
   # How well the tests hold the rules of chess and the scoring: docs/specs/test-strength.md
   # Verifies: NFR-MNT-02
   coverage:
-    name: Line coverage of chess-core and analysis
+    name: Line coverage of chess-core, analysis and training
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -124,10 +124,10 @@ jobs:
           components: llvm-tools-preview
       - name: Install cargo-llvm-cov
         run: cargo install cargo-llvm-cov --version 0.9.4 --locked
-      # Each crate by itself, because a total can hide one that falls. `training` joins them once it exists.
+      # Each crate by itself, because a total can hide one that falls.
       - name: At least 90% of the lines of each crate
         run: |
-          for crate in chesson-core chesson-analysis; do
+          for crate in chesson-core chesson-analysis chesson-training; do
             cargo llvm-cov -p "$crate" --locked --summary-only --fail-under-lines 90
           done
 
@@ -146,7 +146,7 @@ jobs:
       - name: What changes in the crates that .cargo/mutants.toml names
         id: changes
         run: |
-          git diff HEAD^1 HEAD -- crates/chess-core/src crates/analysis/src > mutants.diff
+          git diff HEAD^1 HEAD -- crates/chess-core/src crates/analysis/src crates/training/src > mutants.diff
           if [ -s mutants.diff ]; then
             echo 'any=true' >> "$GITHUB_OUTPUT"
           else
@@ -381,6 +381,19 @@ jobs:
       # Signing and notarisation: https://github.com/Shumini/Chesson/issues/6
       - name: Build unsigned installers
         run: pnpm build
+      # Tauri only logs an error when it cannot compile the layered icon, and builds the app without it (FR-UI-11).
+      - name: Check the Mac app's icon and oldest macOS version
+        if: runner.os == 'macOS'
+        run: |
+          contents=target/release/bundle/macos/Chesson.app/Contents
+          test -s "$contents/Resources/Assets.car" \
+            || { echo "::error::the app has no Assets.car: actool did not compile icons/Icon.icon"; exit 1; }
+          assetutil --info "$contents/Resources/Assets.car" | jq -r '.[] | [.AssetType, .Name, .Appearance] | @tsv' | sort -u
+          name=$(plutil -extract CFBundleIconName raw "$contents/Info.plist")
+          oldest=$(plutil -extract LSMinimumSystemVersion raw "$contents/Info.plist")
+          echo "Icon: $name. Oldest macOS: $oldest."
+          test -n "$name"
+          test "$oldest" = "$(jq -r .bundle.macOS.minimumSystemVersion apps/desktop/tauri.conf.json)"
       - name: Collect the installers, one of each kind this system builds
         shell: bash
         run: |

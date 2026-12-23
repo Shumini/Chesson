@@ -1,7 +1,7 @@
 # Mutation tests (NFR-MNT-02): docs/specs/test-strength.md. `just mutants` runs them on what a branch changes.
 
-# The crates that hold the rules of chess and the scoring. `training` joins them once it exists.
-examine_globs = ["crates/chess-core/src/**/*.rs", "crates/analysis/src/**/*.rs"]
+# The crates that hold the rules of chess, the scoring and the training.
+examine_globs = ["crates/chess-core/src/**/*.rs", "crates/analysis/src/**/*.rs", "crates/training/src/**/*.rs"]
 
 # A mutant often leaves something unused. CI turns warnings into errors, and a mutant that does not compile tests nothing.
 cap_lints = true
