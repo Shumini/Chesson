@@ -58,6 +58,8 @@ const distance = (box: Box, mirrored: Box, width: number): number =>
 
 /** Waits until nothing on the page has moved for a while: sizes that scripts measure, menus that open. */
 async function settled() {
+	// The first story asks for the font when it is drawn. Until it is there, the words are as wide as in another font.
+	await document.fonts.ready;
 	// Boxes that scroll start where their content does, whichever way that is.
 	for (const element of document.querySelectorAll('body *')) {
 		if (element.scrollTop !== 0 || element.scrollLeft !== 0) element.scrollTo(0, 0);

@@ -37,12 +37,14 @@ mod tests {
 
     #[test]
     fn paths_are_read_back() {
-        let mut paths = vec!["/games/Müller.pgn".into()];
-        #[cfg(unix)]
-        paths.push({
-            use std::os::unix::ffi::OsStringExt;
-            std::ffi::OsString::from_vec(vec![b'a', 0xff]).into()
-        });
+        let paths = [
+            "/games/Müller.pgn".into(),
+            #[cfg(unix)]
+            {
+                use std::os::unix::ffi::OsStringExt;
+                std::ffi::OsString::from_vec(vec![b'a', 0xff]).into()
+            },
+        ];
         for path in paths {
             let source = Source::File(path);
             let json = serde_json::to_string(&source).unwrap();
