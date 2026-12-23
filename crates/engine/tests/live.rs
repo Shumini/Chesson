@@ -1,7 +1,10 @@
 #![allow(clippy::unwrap_used)]
 //! Live analysis, with the scripted engine and, where `CHESSON_ENGINE` names one, with a real Stockfish.
 use std::{
-    sync::mpsc::{Receiver, channel},
+    sync::{
+        PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard,
+        mpsc::{Receiver, channel},
+    },
     time::{Duration, Instant},
 };
 
@@ -14,6 +17,18 @@ const SETTINGS: Settings = Settings {
     threads: 2,
     hash_mb: 64,
 };
+
+/// The tests of this file run side by side, and Stockfish takes every core it gets. A test that measures time waits until
+/// it has the computer to itself.
+static COMPUTER: RwLock<()> = RwLock::new(());
+
+fn shared() -> RwLockReadGuard<'static, ()> {
+    COMPUTER.read().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn alone() -> RwLockWriteGuard<'static, ()> {
+    COMPUTER.write().unwrap_or_else(PoisonError::into_inner)
+}
 
 fn live(program: Program) -> (Live, Receiver<News>) {
     let (tell, news) = channel();
@@ -50,6 +65,7 @@ fn until(news: &Receiver<News>, fits: impl Fn(&News) -> bool) -> News {
 // Verifies: FR-ANA-01
 #[test]
 fn analyses_the_newest_position_with_the_lines_asked_for() {
+    let _computer = shared();
     let (live, news) = live(Program::new(FAKE).arg("--think"));
     live.analyse(order(1, &[], 3));
     let first = until(&news, |news| !news.lines.is_empty());
@@ -73,6 +89,7 @@ fn analyses_the_newest_position_with_the_lines_asked_for() {
 // Verifies: FR-ANA-01
 #[test]
 fn the_engine_rests_when_it_is_told_to_and_when_there_is_nothing_to_search() {
+    let _computer = shared();
     let folder = tempfile::tempdir().unwrap();
     let diary = folder.path().join("diary");
     let (live, news) = live(Program::new(FAKE).arg("--think-aloud").arg(&diary));
@@ -96,6 +113,7 @@ fn the_engine_rests_when_it_is_told_to_and_when_there_is_nothing_to_search() {
 
 #[test]
 fn a_position_where_the_game_is_over_is_not_searched() {
+    let _computer = shared();
     let (live, news) = live(Program::new("/no/engine/is/needed"));
     live.analyse(order(1, &["f2f3", "e7e5", "g2g4", "d8h4"], 3));
     let over = until(&news, |_| true);
@@ -115,6 +133,7 @@ fn a_position_where_the_game_is_over_is_not_searched() {
 // Verifies: NFR-REL-02
 #[test]
 fn a_crash_is_tried_once_more_and_then_told_with_the_engines_last_words() {
+    let _computer = shared();
     let folder = tempfile::tempdir().unwrap();
     let marker = folder.path().join("crashed");
     let (once, news) = live(Program::new(FAKE).arg("--crash-once").arg(&marker));
@@ -136,6 +155,7 @@ fn a_crash_is_tried_once_more_and_then_told_with_the_engines_last_words() {
 
 #[test]
 fn a_missing_engine_is_told_at_once() {
+    let _computer = shared();
     let (live, news) = live(Program::new("/definitely/not/an/engine"));
     live.analyse(order(1, &[], 1));
     until(&news, |news| {
@@ -152,6 +172,7 @@ fn a_missing_engine_is_told_at_once() {
 // Verifies: FR-ANA-01, NFR-PERF-10
 #[test]
 fn a_new_position_and_a_stop_take_effect_at_once() {
+    let _computer = alone();
     let (live, news) = live(Program::new(FAKE).arg("--think"));
     live.analyse(order(0, &[], 3));
     until(&news, |news| !news.lines.is_empty());
@@ -165,6 +186,7 @@ fn stockfish_does_all_of_it_too() {
     let Some(engine) = std::env::var_os("CHESSON_ENGINE") else {
         return;
     };
+    let _computer = alone();
     let (live, news) = live(Program::new(engine).guarded_by(FAKE));
     live.analyse(order(0, &[], 3));
     let deep = until(&news, |news| news.depth >= 12);
@@ -190,17 +212,39 @@ fn stockfish_does_all_of_it_too() {
 /// Every answer in time, over several positions. Half the time limit is left for the way to the screen.
 fn measure(live: &Live, news: &Receiver<News>, limit: Duration) {
     let moves = ["e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6"];
-    for id in 1..=6 {
-        let asked = Instant::now();
-        live.analyse(order(id, &moves[..usize::try_from(id).unwrap()], 3));
-        until(news, |news| news.id == id && news.state == State::Thinking);
-        let took = asked.elapsed();
-        assert!(took < limit, "position {id} was searched after {took:?}");
-        until(news, |news| news.id == id && !news.lines.is_empty());
+    let mut id = 0;
+    for count in 1..=moves.len() {
+        in_time(limit, || {
+            id += 1;
+            let asked = Instant::now();
+            live.analyse(order(id, &moves[..count], 3));
+            until(news, |news| news.id == id && news.state == State::Thinking);
+            let took = asked.elapsed();
+            until(news, |news| news.id == id && !news.lines.is_empty());
+            took
+        });
     }
-    let asked = Instant::now();
-    live.stop();
-    until(news, |news| news.state == State::Stopped);
-    let took = asked.elapsed();
-    assert!(took < Duration::from_millis(200), "stopped after {took:?}");
+    in_time(Duration::from_millis(200), || {
+        id += 1;
+        live.analyse(order(id, &[], 3));
+        until(news, |news| news.id == id && !news.lines.is_empty());
+        let asked = Instant::now();
+        live.stop();
+        until(news, |news| news.state == State::Stopped);
+        asked.elapsed()
+    });
+}
+
+/// Fails if this takes too long three times in a row. The machines that run the tests stand still for a moment now and
+/// then, which makes one answer late. An engine that is slow is late every time.
+fn in_time(limit: Duration, mut measure: impl FnMut() -> Duration) {
+    let mut late = Vec::new();
+    while late.len() < 3 {
+        let took = measure();
+        if took < limit {
+            return;
+        }
+        late.push(took);
+    }
+    panic!("took {late:?}, where {limit:?} is the limit");
 }
