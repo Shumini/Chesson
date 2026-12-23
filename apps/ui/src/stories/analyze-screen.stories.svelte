@@ -119,6 +119,7 @@
 		await userEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Arrows on the board' }));
 		await waitFor(() => expect(canvasElement.querySelectorAll('.cg-shapes line')).toHaveLength(0));
 		await userEvent.keyboard('{Escape}');
+		await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
 		await animationsSettled(document.body);
 		await userEvent.click(canvas.getByRole('switch', { name: 'Engine' }));
 		await expect(canvas.getByText('The engine is off.')).toBeVisible();
@@ -155,6 +156,7 @@
 		const choose = async (name: string) => {
 			await userEvent.pointer({ target: move('1... c5'), keys: '[MouseRight]' });
 			await userEvent.click(await screen.findByRole('menuitem', { name }));
+			await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
 			await animationsSettled(document.body);
 		};
 		await choose('Move this line up');
@@ -334,6 +336,7 @@
 			keys: '[MouseRight]'
 		});
 		await userEvent.click(await screen.findByRole('menuitem', { name: 'Add a comment' }));
+		await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
 		await animationsSettled(document.body);
 		await userEvent.type(await canvas.findByRole('textbox', { name: 'Comment on 1... c5' }), 'Sharper');
 		paste(document.body, GAME);
