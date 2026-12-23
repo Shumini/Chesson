@@ -27,12 +27,15 @@ and announces moves to screen readers.
     each move from Rust's SAN in words ("knight takes e5, check");
   - the keyboard-focused square gets a two-tone focus ring on its grid cell, drawn above the pieces;
     the contrast test checks it against both square colours in every theme;
-  - promotion uses a native modal `<dialog>`: focus is trapped and Escape cancels;
+  - promotion choices lie on the promotion file, from the promotion square into the board
+    (`PromotionPicker.svelte`, amended 2026-12-22, see `docs/specs/promotion-chooser.md`). They form a modal dialog:
+    the focus stays inside, and Escape or a press anywhere else cancels. It is not a native `<dialog>`, because the
+    browser's top layer cannot be placed against a square of the board;
   - a labelled text field takes moves in SAN or UCI.
 - Theme through the board tokens of the design system (ADR 0003): `--board-light`, `--board-dark`,
   `--board-highlight`, `--board-hint`, `--board-check`, `--board-focus` and `--board-focus-ring`,
-  defined in all four themes in `apps/ui/src/app.css`. The promotion dialog's scrim is the `overlay`
-  token. Pieces are Chesson Regular (amended 2026-12-20, see ADR 0003 and `docs/specs/visual-identity.md`), with
+  defined in all four themes in `apps/ui/src/app.css`. The promotion chooser has the colour of a light square.
+  Pieces are Chesson Regular (amended 2026-12-20, see ADR 0003 and `docs/specs/visual-identity.md`), with
   cburnett as the alternative set. Animation is off under `prefers-reduced-motion`.
 
 ## Alternatives considered

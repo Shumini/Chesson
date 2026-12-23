@@ -31,6 +31,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::{
     accounts::{self, Accounts},
+    analyze::{Analyze, bundled_engine},
     background::{Background, JobId},
     commands::{AppError, run_blocking},
     store::SharedStore,
@@ -46,7 +47,7 @@ const MAX_PAGE: u32 = 500;
 
 /// The open library and the work in the background that feeds it.
 pub(crate) struct Library {
-    store: SharedStore,
+    pub(crate) store: SharedStore,
     imports: Arc<Imports>,
     pub(crate) accounts: Arc<Accounts>,
     pub(crate) background: Arc<Background>,
@@ -247,9 +248,10 @@ impl Imports {
     }
 }
 
-/// Makes the library available to the commands. Its folder is the app's data folder (FR-DAT-09).
+/// Makes the library available to the commands. Its folder is the app's data folder (FR-DAT-09). On Windows that is the
+/// local one: a roaming folder is copied over the network at every sign-in, which a library of gigabytes can't be.
 pub(crate) fn set_up<R: Runtime>(app: &tauri::App<R>) -> Result<(), Box<dyn std::error::Error>> {
-    let folder = app.path().app_data_dir()?;
+    let folder = app.path().app_local_data_dir()?;
     std::fs::create_dir_all(&folder)?;
     let (sender, notices) = channel();
     let library = Library::new(&folder, Client::new(), Keychain::new(), move |notice| {
@@ -267,6 +269,7 @@ pub(crate) fn set_up<R: Runtime>(app: &tauri::App<R>) -> Result<(), Box<dyn std:
     // Opening the library goes on with the jobs that the last run left.
     accounts::keep_current(Arc::clone(&library.accounts));
     accounts::load_token(Arc::clone(&library.accounts));
+    app.manage(Analyze::new(library.store.clone(), bundled_engine()?));
     app.manage(library);
     Ok(())
 }

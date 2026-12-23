@@ -1,5 +1,5 @@
 ---
-requirements: [NFR-MNT-02, FR-APP-16, FR-ANA-09, FR-ACC-01, FR-ACC-02, NFR-A11Y-02]
+requirements: [NFR-MNT-02, FR-APP-16, FR-ANA-01, FR-ANA-02, FR-ANA-09, FR-ACC-01, FR-ACC-02, NFR-A11Y-02]
 ---
 
 # Test strength
@@ -17,6 +17,8 @@ ADR 0022 records the choice of tools.
 | NFR-MNT-02 | No surviving mutants in changed code | The `No surviving mutants in changed code` CI job |
 | FR-APP-16 | Drag and drop, click-click and keyboard moves, promotion and flipping, in the real app | `tools/e2e/test/board.e2e.ts` |
 | FR-ANA-09, FR-ACC-01 | A typed move is played, or refused with the reason, in the real app | `tools/e2e/test/board.e2e.ts` |
+| FR-ANA-01 | Stockfish analyses the position on the board, in the real app | `tools/e2e/test/board.e2e.ts` |
+| FR-ANA-02 | A piece dragged in the position editor moves no other piece, in the real app | `tools/e2e/test/board.e2e.ts` |
 | FR-ACC-02, NFR-A11Y-02 | A move is played with the keyboard alone, in the real app | `tools/e2e/test/board.e2e.ts` |
 
 The component tests check the other criteria of the board. `training` joins the first two rows once the crate exists.
@@ -39,7 +41,8 @@ every test still passes. On a pull request it changes only the lines that the pu
 
 ## End-to-end tests
 
-`pnpm e2e` builds the UI and a debug build of the app that contains it, then plays in the app's window as a player would.
+`pnpm e2e` fetches Stockfish, builds the UI and a debug build of the app that contains it, then plays in the app's window
+as a player would.
 `tauri-driver` passes the commands on to WebKit. The page, the IPC and Rust are the real ones, so these tests find what
 the component tests cannot: a command without a grant, or a type that does not match.
 

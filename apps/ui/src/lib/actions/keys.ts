@@ -31,11 +31,20 @@ export function matches(event: KeyPress, shortcut: string, apple = isApple()): b
 	return event.code === (/\d/.test(key) ? `Digit${key}` : `Key${key}`);
 }
 
+/** Keys whose names are signs. */
+const SIGNS: Readonly<Record<string, string>> = {
+	ArrowLeft: '←',
+	ArrowRight: '→',
+	ArrowUp: '↑',
+	ArrowDown: '↓'
+};
+
 /** The keys of a shortcut, as they are written on the keyboard and in the order of the system's own menus. */
 export function keyLabels(shortcut: string, apple = isApple()): string[] {
 	const { key, mod, shift } = parse(shortcut);
 	const modifiers = apple ? [shift && '⇧', mod && '⌘'] : [mod && m.key_ctrl(), shift && m.key_shift()];
-	return [...modifiers.filter((name) => name !== false), key];
+	const names: Record<string, string> = { ...SIGNS, Home: m.key_home(), End: m.key_end() };
+	return [...modifiers.filter((name) => name !== false), names[key] ?? key];
 }
 
 /** The shortcut for `aria-keyshortcuts`. */

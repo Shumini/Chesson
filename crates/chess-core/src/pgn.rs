@@ -20,7 +20,7 @@ pub struct Ply {
     pub clock_ms: Option<u64>,
 }
 
-/// A game's headers and validated main line. Variations are not kept yet.
+/// A game's headers and validated main line. [`GameTree`](crate::GameTree) reads the side lines and comments too.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ParsedGame {
     /// Tag pairs in file order, e.g. `("White", "Carlsen")`.
@@ -70,6 +70,9 @@ pub(crate) fn parse_game(text: &str) -> Result<ParsedGame, CoreError> {
             headers.push((text_of(name), unescape(&text_of(value))));
             continue;
         }
+        if let Token::Glyph(_) = token {
+            continue;
+        }
         if let Token::Comment(comment) = token {
             if let Some(line) = &mut main_line
                 && depth == 0
@@ -88,7 +91,7 @@ pub(crate) fn parse_game(text: &str) -> Result<ParsedGame, CoreError> {
             Token::VariationStart => depth += 1,
             Token::VariationEnd => depth = depth.saturating_sub(1),
             Token::Word(word) if depth == 0 => line.word(word)?,
-            Token::Word(_) | Token::Tag { .. } | Token::Comment(_) => {}
+            Token::Word(_) | Token::Tag { .. } | Token::Comment(_) | Token::Glyph(_) => {}
         }
     }
     if depth > 0 {
@@ -104,7 +107,7 @@ pub(crate) fn parse_game(text: &str) -> Result<ParsedGame, CoreError> {
     Ok(line.finish(headers))
 }
 
-fn damaged(why: &str) -> CoreError {
+pub(crate) fn damaged(why: &str) -> CoreError {
     CoreError::InvalidPgn(why.to_owned())
 }
 
@@ -128,7 +131,7 @@ pub(crate) fn unescape(value: &str) -> String {
     plain
 }
 
-fn find_header<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
+pub(crate) fn find_header<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
     headers
         .iter()
         .find(|(k, _)| k.eq_ignore_ascii_case(name))
@@ -137,7 +140,7 @@ fn find_header<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a st
 
 /// Whether a `Variant` tag names standard chess. Lichess writes `From Position` for standard chess from a
 /// position other than the usual one.
-fn is_standard_chess(variant: &str) -> bool {
+pub(crate) fn is_standard_chess(variant: &str) -> bool {
     ["", "?", "standard", "chess", "normal", "from position"]
         .contains(&variant.trim().to_ascii_lowercase().as_str())
 }

@@ -7,17 +7,24 @@ export interface BoardSizes {
 	panelMin: number;
 	/** The width that the player gave the panel beside the board, if any. */
 	chosen?: number | null;
+	/** Whether an evaluation bar stands beside the board, or lies above it on a phone. */
+	hasBar?: boolean;
 }
 
 const gapOf = (rem: number) => rem * 1.5;
 
 /** The width of the board that is drawn in a box of this size. */
-export function boardSize(width: number, height: number, { rem, panelMin, chosen }: BoardSizes): number {
+export function boardSize(
+	width: number,
+	height: number,
+	{ rem, panelMin, chosen, hasBar }: BoardSizes
+): number {
 	const margin = rem * (width < 600 || height < 480 ? 1 : width >= 1600 ? 2 : 1.5);
 	const gap = gapOf(rem);
 	const frame = rem / 2;
-	const innerWidth = width - 2 * margin;
-	const innerHeight = height - 2 * margin;
+	const isAbove = height >= width && width < 600;
+	const innerWidth = width - 2 * margin - (hasBar && !isAbove ? 2 * rem : 0);
+	const innerHeight = height - 2 * margin - (hasBar && isAbove ? rem : 0);
 	const available =
 		height >= width
 			? // The screen scrolls, so the panel's part doesn't grow with the text.
@@ -37,13 +44,14 @@ export interface PanelLimits {
  */
 export function panelWidthAt(
 	x: number,
-	{ width, height }: { width: number; height: number },
+	{ width, height, hasBar = false }: { width: number; height: number; hasBar?: boolean },
 	rem: number,
 	{ min, max }: PanelLimits
 ): number {
 	const gap = gapOf(rem);
 	const distance = (panel: number) => {
-		const board = boardSize(width, height, { rem, panelMin: min, chosen: panel });
+		const board =
+			boardSize(width, height, { rem, panelMin: min, chosen: panel, hasBar }) + (hasBar ? 2 * rem : 0);
 		const divider = (width - board - gap - panel) / 2 + board + gap / 2;
 		return Math.abs(divider - x);
 	};

@@ -35,6 +35,19 @@ export function piecesFromFen(fen: string): Map<Square, Piece> {
 	return pieces;
 }
 
+/** The board part of a FEN with these pieces. */
+export function boardOf(pieces: ReadonlyMap<Square, Piece>): string {
+	return RANKS.map((rank) =>
+		FILES.map((file) => {
+			const piece = pieces.get(`${file}${rank}`);
+			if (!piece) return '1';
+			return piece.color === 'w' ? piece.role : piece.role.toLowerCase();
+		})
+			.join('')
+			.replace(/1+/g, (empty) => String(empty.length))
+	).join('/');
+}
+
 export function sideToMove(fen: string): Color {
 	return fen.trim().split(/\s+/)[1] === 'b' ? 'b' : 'w';
 }

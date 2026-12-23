@@ -56,6 +56,7 @@
 		};
 
 	const onimport = fn();
+	const onanalyse = fn();
 	const onexclude = fn();
 	const ondelete = fn();
 	const windows = { small: { width: 960, height: 640 }, phone: { width: 360, height: 640 } };
@@ -78,7 +79,7 @@
 
 {#snippet app({ width, height, read, importState = { kind: 'idle' } }: Args)}
 	<div style:width="{width}px" style:height="{height}px" class="bg-background">
-		<GamesScreen list={new GameList(read)} {importState} {onimport} {onexclude} {ondelete} />
+		<GamesScreen list={new GameList(read)} {importState} {onimport} {onanalyse} {onexclude} {ondelete} />
 	</div>
 {/snippet}
 
@@ -115,7 +116,7 @@
 	args={{ ...windows.small, read: library(300) } as Args}
 	template={app}
 	play={async ({ canvasElement }) => {
-		for (const action of [onexclude, ondelete]) action.mockClear();
+		for (const action of [onanalyse, onexclude, ondelete]) action.mockClear();
 		const rows = await loadedRows(canvasElement);
 		// The player's own name is "You", with the name itself on hover.
 		await expect(within(rows[0]!).getByText('You')).toHaveAttribute('title', 'Anna Lindqvist');
@@ -129,6 +130,8 @@
 			await waitFor(() => expect(button).toHaveFocus());
 			await animationsSettled(document.body);
 		};
+		await choose(1, 'Open in Analyze');
+		await expect(onanalyse).toHaveBeenCalledWith(game(1));
 		await choose(1, 'Leave out of statistics');
 		await expect(onexclude).toHaveBeenCalledWith(game(1), true);
 		await choose(2, 'Count in statistics');

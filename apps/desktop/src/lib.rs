@@ -5,6 +5,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod accounts;
+mod analyze;
 mod background;
 #[cfg(test)]
 mod command_grants;
@@ -32,7 +33,6 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
     Builder::<R>::new().commands(collect_commands![
         commands::app_info,
         commands::legal_moves,
-        commands::play_move,
         commands::preview_pgn,
         library::watch_import,
         library::import_report,
@@ -47,6 +47,18 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         library::my_names,
         library::which_are_mine,
         library::mark_my_name,
+        analyze::watch_analysis,
+        analyze::start_analysis,
+        analyze::stop_analysis,
+        analyze::study,
+        analyze::change_study,
+        analyze::save_study,
+        analyze::study_pgn,
+        analyze::suggest_moves,
+        analyze::read_position,
+        analyze::check_position,
+        analyze::engine_settings,
+        analyze::set_engine_settings,
         accounts::watch_accounts,
         accounts::add_account,
         accounts::cancel_lookup,
@@ -66,6 +78,8 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
     ])
 }
 
+/// Runs this process as the guard of an engine if the app started it as one. `main` calls this before anything else.
+pub use chesson_engine::guard_if_asked;
 pub use entry::run;
 
 /// Where the app starts. `run` has a module of its own because on iOS, `tauri::mobile_entry_point` adds a

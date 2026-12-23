@@ -64,6 +64,8 @@
 	--grid-template-columns-content-action: minmax(0, 1fr) auto;
 	--grid-template-rows-title-description: auto auto;
 	/* Move list: move number, then white's and black's move. */
+	/* Two columns, or one where large text needs the room. */
+	--grid-template-columns-pair: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
 	--grid-template-columns-move-pairs: auto minmax(0, 1fr) minmax(0, 1fr);
 	/* Games list: date, White, Black, result, where there is room time control, moves and source, and the
 	   button for the game's actions. */
@@ -446,6 +448,10 @@
 	--board-hint: oklch(0.227 0.03 72.1 / 0.26);
 	--board-capture: oklch(0.227 0.03 72.1 / 0.32);
 	--board-check: oklch(0.579 0.2 26.9 / 0.55);
+	/* Arrows of the engine: its best moves, and what the other side threatens. */
+	--board-arrow: oklch(0.23 0.1 264);
+	--board-arrow-threat: oklch(0.27 0.1 27);
+	--board-arrow-halo: oklch(0 0 0 / 0);
 }
 
 [data-board='maple'] {
@@ -507,6 +513,7 @@
 	--board-cast-dark: oklch(0.265 0.088 255.5 / 0.6);
 	--board-edge: oklch(0.343 0.084 244);
 	--board-highlight-ring: oklch(0.241 0.016 62.6);
+	--board-arrow-halo: oklch(1 0 0);
 	/* Legal-move dots and capture rings in solid ink, 3:1 or more on every square and highlight, and a
 	   stronger check tint. */
 	--board-hint: oklch(0.241 0.016 62.6);

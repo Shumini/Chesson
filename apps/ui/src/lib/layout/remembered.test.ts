@@ -38,3 +38,15 @@ it.each(['', 'wide', '-5', '0', 'Infinity'])('ignores a stored width of "%s"', a
 	stored.set('chesson.panel-width', width);
 	expect((await start()).panel).toBeNull();
 });
+
+// Verifies: FR-APP-11
+it('remembers how the engine is shown', async () => {
+	expect((await start()).engine).toEqual({ on: true, lines: 3, arrows: true });
+	(await start()).engine = { on: false, lines: 5, arrows: false };
+	expect((await start()).engine).toEqual({ on: false, lines: 5, arrows: false });
+});
+
+it.each(['', 'null', '[1]', '{"lines":9,"on":"no"}'])('ignores what is wrong in "%s"', async (engine) => {
+	stored.set('chesson.engine', engine);
+	expect((await start()).engine).toEqual({ on: true, lines: 3, arrows: true });
+});

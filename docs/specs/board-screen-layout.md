@@ -45,6 +45,8 @@ The layout follows its own box, not the device. So it works the same in any wind
   - Enter or a double-click goes back to the automatic layout.
   - The width is remembered (FR-APP-11). A smaller window narrows the panel for as long as it has to, and the chosen
     width comes back with the room. Portrait boxes and touch screens have no divider.
+- **Evaluation bar** (Review and Analyze). It takes 32 px from the board's column: 24 px for the bar and a gap of 8 px.
+  On phones it lies across the top instead, 8 px high.
 - **Text size.** The panel limits are in rem, so they grow with the text, but only up to 1.5 times (480 to
   840 px).
 
@@ -72,7 +74,6 @@ Reference boards, without navigation or an eval bar:
   [#16](https://github.com/Shumini/Chesson/issues/16), Phase 3.
 - Navigation (FR-APP-01): see [app-shell.md](app-shell.md). It takes its width or height out of the box this
   component lays out.
-- The eval bar on Review and Analyze: it comes with those slices and takes 32 px from the board column.
 - Text size and density (FR-APP-09), and target sizes (NFR-A11Y-06): see [app-shell.md](app-shell.md).
 
 ## Plan

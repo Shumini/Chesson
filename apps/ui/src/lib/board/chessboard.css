@@ -6,6 +6,7 @@
  *   --board-coord-halo                                halo behind the ink on dark squares
  *   --board-cast-light, --board-cast-dark             cast-shadow tint of pieces on each square colour
  *   --board-edge                                      the 4 px frame
+ *   --board-arrow-halo                                edge around arrows (High contrast only)
  *   --board-highlight-ring                            ink ring on highlighted squares (High contrast only)
  * and every board shares --board-highlight, --board-selected, --board-hint, --board-capture,
  * --board-check, and the keyboard focus tokens --board-focus and --board-focus-ring.
@@ -139,14 +140,20 @@
 	paint-order: stroke fill;
 }
 
-/* Keyboard layer: transparent cells over the squares, visible only when focused from the keyboard. */
-[data-slot='chessboard'] [data-square] {
+/* The engine's arrows. Where they are dark on a dark square, in High contrast, a light edge shows them. */
+[data-slot='chessboard'] .cg-wrap .cg-shapes {
+	filter: drop-shadow(0 0 1px var(--board-arrow-halo)) drop-shadow(0 0 1px var(--board-arrow-halo));
+}
+
+/* Keyboard layer: transparent cells over the squares, visible only when focused from the keyboard. The
+   promotion chooser's pieces lie on squares too, so they share the focus ring. */
+[data-slot='chessboard'] :is([data-square], [data-slot='promotion-choice']) {
 	outline: none;
 }
 
 /* Two-tone ring: the outer ring and the inner band are far apart in contrast, so one of them
    stands out on either square colour (src/lib/design/contrast.test.ts checks this). */
-[data-slot='chessboard'] [data-square]:focus-visible {
+[data-slot='chessboard'] :is([data-square], [data-slot='promotion-choice']):focus-visible {
 	outline: 3px solid var(--board-focus);
 	outline-offset: -3px;
 	box-shadow: inset 0 0 0 5px var(--board-focus-ring);

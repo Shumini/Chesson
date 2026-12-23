@@ -9,8 +9,11 @@ import { isSquare, type Color, type Square } from '#lib/chess/fen.ts';
 /** The part of a Rust `MoveDto` the board needs. */
 export type LegalMove = Pick<MoveDto, 'from' | 'to' | 'promotion'>;
 
-/** Promotion pieces in UCI letters, strongest first (the order the chooser shows them). */
-export const PROMOTION_ROLES = ['q', 'r', 'b', 'n'] as const;
+/**
+ * Promotion pieces in UCI letters, in the order the chooser shows them: the queen, then the knight, which is the
+ * usual reason not to take a queen.
+ */
+export const PROMOTION_ROLES = ['q', 'n', 'r', 'b'] as const;
 export type PromotionRole = (typeof PROMOTION_ROLES)[number];
 
 export type CgColor = 'white' | 'black';
@@ -37,7 +40,7 @@ export function targetsFrom(moves: readonly LegalMove[], from: Square): Square[]
 }
 
 /**
- * Promotion pieces Rust allows for this origin and target, strongest first.
+ * Promotion pieces Rust allows for this origin and target, in the chooser's order.
  * Empty when the move is not a promotion, so the board can play it straight away.
  */
 export function promotionChoices(moves: readonly LegalMove[], orig: string, dest: string): PromotionRole[] {
