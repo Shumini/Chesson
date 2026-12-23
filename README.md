@@ -52,4 +52,5 @@ pnpm build            # build installers for this OS
 
 ## Licence
 
-GPL-3.0-or-later. See [LICENSE](LICENSE) and [THIRD_PARTY.md](THIRD_PARTY.md).
+GPL-3.0-or-later, with [a permission for Apple's App Store](LICENSE-APP-STORE.md). See [LICENSE](LICENSE) and
+[THIRD_PARTY.md](THIRD_PARTY.md).
