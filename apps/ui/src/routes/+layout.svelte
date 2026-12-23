@@ -25,7 +25,7 @@
 
 	let { children }: LayoutProps = $props();
 
-	// Light/dark (mode-watcher) and high contrast follow the OS until the app has its own setting.
+	// Light or dark is mode-watcher's part, see `appearance.svelte.ts`.
 	followContrastPreference();
 
 	onMount(() => void network.load());

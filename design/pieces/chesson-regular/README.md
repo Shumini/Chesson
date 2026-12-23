@@ -6,10 +6,10 @@ Chesson's own chess pieces, final after thirteen drafts (20 December 2026). Thes
 
 | Path | What it is |
 |---|---|
-| `chesson-regular-sprite.svg` | The sprite the app uses: symbols `pc-K` to `pc-P`, plus lifted `pc-N-l` and `pc-Q-l` for dragging. Colours come from CSS variables. |
+| `chesson-regular-sprite.svg` | The sprite the app uses: symbols `pc-K` to `pc-P`, plus lifted `pc-N-l` and `pc-Q-l` for dragging and the small size, `pc-K-s` to `pc-P-s`. Colours come from CSS variables. |
 | `themes.css` | The boards (`.bt-*`) and palettes (`.pp-*`) the sprite reads. `.w` and `.k` pick the side. |
 | `masters/` | One editable SVG per piece type. This is the drawing itself, with no shading. |
-| `apps/ui/static/pieces/chesson-regular/<palette>/` | Twelve standalone SVGs for each palette: `ivory-walnut` (the default), `pearl-graphite` and `cream-burgundy`. The app's board draws these, and they are ready to drop into a document. They have no cast shadow, because the shadow's tint depends on the square under the piece. |
+| `apps/ui/static/pieces/chesson-regular/<palette>/` | Twelve standalone SVGs for each palette: `ivory-walnut` (the default), `pearl-graphite` and `cream-burgundy`. The app's board draws these, and they are ready to drop into a document. Each file holds both sizes and shows the small one when it is drawn at 32 px or less. They have no cast shadow, because the shadow's tint depends on the square under the piece. |
 | `apps/ui/static/pieces/chesson-regular/cast/` | Each piece's cast shadow at rest and lifted, as plain silhouettes. The board uses them as CSS masks and fills them with the shadow tint of the square under the piece. |
 | `construction.html` | Construction drawings with every point and handle. |
 | `preview-set.png` | Not committed: the set in the default palette, and a start position in each palette. Build it with the command under Rebuilding. |
@@ -92,6 +92,23 @@ All values are in grid units. The shading is locked from the second issue.
 - The outlined silhouette shifted 4.6 right and 3.6 down, in a darker tint of the square under it.
 - The lifted pose shifts it 8.5 right and 10.5 down.
 
+## The small size
+
+Squares of 32 px and less take a simpler drawing, made from the same masters by `source/small.py`. What can't be read at
+that size goes, and what tells the pieces apart grows.
+
+- **Outline.** One contour of 2.7 round the whole piece, 1.8 times as heavy as the regular one, with 0.5 and 0.6 more
+  toward the shadow side. That is about two thirds of a pixel at 24 px per square. There is no line inside a piece.
+- **Shade and highlight.** One band, shifted 9.0 and 2.4, and one highlight, shifted 7.0 and 2.0, for the whole piece. Bits
+  of light under 20 square units go. There is no cast shadow, and the knight's far ear has the piece's own colour.
+- **Queen.** Three points with pearls 1.25 times as large. At 24 px five points close up into a bar.
+- **King.** The cross is 1.35 times as wide and 1.12 times as high, so its arms stay clear of the outline.
+- **Bishop and knight.** The slit and the eye are larger and in the outline's colour. The nostril goes.
+
+The files choose by themselves: a media query in an SVG image asks for the width that the image is shown at. So boards,
+the promotion chooser and the previews in Settings all get the right size, on screens of every pixel density. Chromium
+rounds that width to whole pixels and WebKit doesn't, so between 32 and 32.5 px they may differ.
+
 ## Rebuilding and editing
 
 Run everything from `source/`.
@@ -132,8 +149,6 @@ lifted shadow while a piece is dragged. The figurines in notation can use the sp
   ([#42](https://github.com/Shumini/Chesson/issues/42)). [`design/LICENSE.md`](../../LICENSE.md) is the one place that sets it.
 - **Refinement.** The set keeps being refined in-house, with an illustrator's review before the paid 1.0 if the budget
   allows.
-- **Small size.** A simplified small size for game-list thumbnails, before the paid 1.0
-  ([#43](https://github.com/Shumini/Chesson/issues/43)).
 
 ## History
 

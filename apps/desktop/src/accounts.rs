@@ -655,8 +655,8 @@ mod tests {
         assert_eq!(done["name"], "Ann");
         assert_eq!(done["sync"]["report"]["totals"]["stored"], 1);
         assert!(done["syncedAt"].is_number());
-        let mine = app.state::<Library>().accounts.store.with(|s| s.my_names());
-        assert_eq!(mine.unwrap(), ["Ann"]);
+        let store = &app.state::<Library>().accounts.store;
+        assert!(store.with(|s| s.my_names_set()).unwrap().contains("Ann"));
 
         let rapid = FiltersDto {
             speeds: vec![SpeedDto::Rapid],

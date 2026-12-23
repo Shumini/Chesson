@@ -1,10 +1,10 @@
-<!-- The player's accounts: the card on the Settings screen, and their windows (UF-02). -->
+<!-- The player's accounts: their part of the profile on the Settings screen, and their windows (UF-02). -->
 <script module lang="ts">
 	import { defineMeta } from '@storybook/sveltekit';
 	import type { ComponentProps } from 'svelte';
 	import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
 	import AccountDialog from '#lib/accounts/AccountDialog.svelte';
-	import AccountsCard from '#lib/accounts/AccountsCard.svelte';
+	import AccountsSetting from '#lib/accounts/AccountsSetting.svelte';
 	import SyncDialog from '#lib/accounts/SyncDialog.svelte';
 	import TokenDialog from '#lib/accounts/TokenDialog.svelte';
 	import { NO_FILTERS, type Account, type SyncReport } from '#lib/accounts/format.ts';
@@ -52,7 +52,7 @@
 
 	const { Story } = defineMeta({ title: 'Settings/Accounts' });
 
-	type CardArgs = Partial<ComponentProps<typeof AccountsCard>>;
+	type SettingArgs = Partial<ComponentProps<typeof AccountsSetting>>;
 	type DialogArgs = ComponentProps<typeof AccountDialog>;
 	type TokenArgs = ComponentProps<typeof TokenDialog>;
 
@@ -71,8 +71,8 @@
 	}
 </script>
 
-{#snippet card(args: CardArgs)}
-	<AccountsCard
+{#snippet setting(args: SettingArgs)}
+	<AccountsSetting
 		accounts={[ann, lichess]}
 		syncEveryHours={6}
 		token={{ kind: 'none' }}
@@ -93,7 +93,7 @@
 <!-- Verifies: FR-IMP-04 -->
 <Story
 	name="Up to date"
-	template={card}
+	template={setting}
 	play={async ({ canvasElement }) => {
 		const view = within(canvasElement);
 		await expect(view.getAllByText('Checked 5 minutes ago')).toHaveLength(2);
@@ -107,7 +107,7 @@
 	}}
 />
 
-<Story name="None yet" args={{ accounts: [] }} template={card} />
+<Story name="None yet" args={{ accounts: [] }} template={setting} />
 
 <Story
 	name="Syncing"
@@ -117,7 +117,7 @@
 			{ ...lichess, sync: { kind: 'queued' } }
 		]
 	}}
-	template={card}
+	template={setting}
 	play={async ({ canvasElement }) => {
 		const view = within(canvasElement);
 		await expect(view.getByRole('progressbar', { name: 'Progress of Anna_L77 at Chess.com' })).toBeVisible();
@@ -131,7 +131,7 @@
 	args={{
 		accounts: [{ ...ann, sync: { kind: 'running', report: { ...report, waitingUntil: NOW + 60_000 } } }]
 	}}
-	template={card}
+	template={setting}
 	play={async ({ canvasElement }) => {
 		await expect(within(canvasElement).getByText('Waiting 60 s for Chess.com')).toBeVisible();
 	}}
@@ -147,14 +147,14 @@
 			}
 		]
 	}}
-	template={card}
+	template={setting}
 	play={async ({ canvasElement }) => {
 		await userEvent.click(within(canvasElement).getByRole('button', { name: /^Retry/ }));
 		await expect(actions.onsync).toHaveBeenLastCalledWith(expect.objectContaining({ id: 1 }));
 	}}
 />
 
-<Story name="Error" args={{ accounts: null, error: 'The library file is damaged.' }} template={card} />
+<Story name="Error" args={{ accounts: null, error: 'The library file is damaged.' }} template={setting} />
 
 <!-- Verifies: FR-IMP-05, UF-02 -->
 <Story
@@ -264,7 +264,7 @@
 <Story
 	name="Without a Lichess account"
 	args={{ accounts: [ann] }}
-	template={card}
+	template={setting}
 	play={async ({ canvasElement }) => {
 		await expect(within(canvasElement).queryByText('Lichess token')).toBeNull();
 	}}
@@ -273,7 +273,7 @@
 <Story
 	name="With a token"
 	args={{ token: { kind: 'sent' } }}
-	template={card}
+	template={setting}
 	play={async ({ canvasElement }) => {
 		const view = within(canvasElement);
 		await expect(view.getByText('Lichess sends your own games faster with it.')).toBeVisible();
@@ -285,7 +285,7 @@
 <Story
 	name="Token refused"
 	args={{ token: { kind: 'refused' } }}
-	template={card}
+	template={setting}
 	play={async ({ canvasElement }) => {
 		const view = within(canvasElement);
 		await expect(view.getByText(/^Lichess no longer takes your token/)).toBeVisible();
@@ -299,7 +299,7 @@
 	args={{
 		token: { kind: 'unreadable', reason: 'The system’s keychain can’t be used: the collection is locked' }
 	}}
-	template={card}
+	template={setting}
 	play={async ({ canvasElement }) => {
 		await userEvent.click(within(canvasElement).getByRole('button', { name: 'Try again' }));
 		await expect(actions.ontokenretry).toHaveBeenCalled();

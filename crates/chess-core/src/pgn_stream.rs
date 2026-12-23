@@ -646,6 +646,35 @@ mod tests {
     }
 
     #[test]
+    fn a_game_of_the_greatest_length_is_read() {
+        let game = b"[Event \"A\"]\n\n1. e4 *";
+        let read = |max| {
+            let mut games = PgnGames::with_max_game_bytes(&game[..], max);
+            games.next().unwrap().unwrap().text
+        };
+        assert!(read(game.len()).is_ok());
+        assert!(read(game.len() - 1).is_err());
+    }
+
+    #[test]
+    fn an_interrupted_read_is_tried_again() {
+        struct Interrupted(bool);
+        impl io::Read for Interrupted {
+            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+                if std::mem::replace(&mut self.0, true) {
+                    Ok(0)
+                } else {
+                    Err(io::ErrorKind::Interrupted.into())
+                }
+            }
+        }
+        let reader = io::Read::chain(Interrupted(false), &b"1. e4 *"[..]);
+        let mut games = PgnGames::new(io::BufReader::new(reader));
+        assert!(games.next().unwrap().is_ok());
+        assert!(games.next().is_none());
+    }
+
+    #[test]
     fn a_failing_reader_ends_the_games_with_an_error() {
         struct Failing;
         impl io::Read for Failing {

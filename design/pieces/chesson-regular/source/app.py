@@ -5,14 +5,15 @@
 
 The board (chessground) draws each piece as a background image, which cannot read CSS variables, so:
 - <palette>/<side>-<piece>.svg is the piece with its palette's colours written in and no cast shadow
-  (the same drawing as ../shaded/);
+  (the same drawing as in the sprite);
 - cast/<piece>.svg and cast/<piece>-lifted.svg are the cast shadow at rest and lifted, as plain silhouettes the
   board uses as CSS masks. The board fills them with the shadow tint of the square under the piece, which is
   what the sprite does with --cast.
+Each file also fits squares of 32 px and less: a piece turns into its small size (small.py), and a cast shadow is empty.
 Needs skia-pathops and fontTools, like the rest of the source."""
 import os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-import shade3, svgio
+import shade3, small, svgio
 
 REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..', '..'))
 OUT = os.path.join(REPO, 'apps', 'ui', 'static', 'pieces', 'chesson-regular')
@@ -29,7 +30,8 @@ def cast_path(t, lift):
 def main(args):
     if '--from-svg' in args:
         shade3.P, shade3.DET, shade3.CARVE, shade3.SUB, shade3.BAND = svgio.load(args[args.index('--from-svg') + 1])
-    syms = ''.join(shade3.build(t) for t in 'KQRBNP')
+        small.P, small.DET, small.CARVE = shade3.P, shade3.DET, shade3.CARVE
+    syms = ''.join(shade3.build(t) for t in 'KQRBNP') + ''.join(small.build(t) for t in 'KQRBNP')
     css = open(os.path.join(HERE, 'themes.css')).read()
     for pal, name in PALETTES:
         svgio.standalone(syms, css, os.path.join(OUT, name), pal)
@@ -38,6 +40,7 @@ def main(args):
         for lift, suffix in ((False, ''), (True, '-lifted')):
             with open(os.path.join(OUT, 'cast', f'{name}{suffix}.svg'), 'w') as f:
                 f.write(f'<svg xmlns="{SVGNS}" viewBox="0 0 100 100" width="100" height="100">'
+                        f'<style>@media (max-width:{svgio.SMALL_PX}px){{path{{display:none}}}}</style>'
                         f'<path d="{cast_path(t, lift)}"/></svg>\n')
     print('wrote the app pieces to', OUT)
 

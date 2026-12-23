@@ -8,6 +8,7 @@
  *   mask of the shadow's shape, filled with the board's shadow tint for the square the piece stands on.
  *   Chessboard.svelte marks each piece with `data-tone` for that square. The shadow never overlaps the
  *   piece, so it can be painted above the background.
+ * - Each file also holds the small size, and shows it on squares of 32 px and less. The shadow is empty there.
  * - No filter or box-shadow touches a piece (pieces.test.ts checks this), so moving pieces cost nothing
  *   extra to draw.
  */

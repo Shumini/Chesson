@@ -64,8 +64,8 @@ the same, in the colours that chessground gives them. `BoardArrows.svelte` draws
 When the game is over on the board, the bar shows its result. What replaces or deletes moves can be undone for 10 s
 (FR-APP-14).
 
-The engine is one of: off, starting, thinking, finished (a mate or a draw is on the board), or failed. A failed one
-shows the reason, what the engine itself wrote, and Try again.
+The engine is one of: off, starting, thinking, finished (a mate or a draw is on the board), at its time limit
+([settings.md](settings.md)), or failed. A failed one shows the reason, what the engine itself wrote, and Try again.
 
 ## The engine
 

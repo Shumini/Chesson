@@ -13,7 +13,7 @@ from a phone to a large monitor. The first pull request brings the navigation. T
 | --- | --- | --- |
 | FR-APP-01 | Four primary items and Settings in one order; bar, rail or sidebar by the window rule; Mod and 1 to 4 | `navigation.test.ts`, `app-shell.stories.svelte`, `action-center.stories.svelte` |
 | C-9 | The labelled sidebar never makes the board smaller | `app-shell.stories.svelte` |
-| FR-APP-09 | Text size and density, at once and after a restart. The other settings come with their slices | `display-settings.stories.svelte`, `appearance.test.ts` |
+| FR-APP-09 | Text size and density, at once and after a restart. The colour theme and the other settings: [settings.md](settings.md) | `display-settings.stories.svelte`, `appearance.test.ts` |
 | FR-ACC-06 | The text starts at the system's size | `appearance.test.ts`, `text_scale.rs` |
 | FR-ACC-06, NFR-A11Y-05 | With text at 200% nothing is cut off, on any screen | `large-text.stories.svelte` with `.storybook/cut-off.ts` |
 | FR-ACC-06, NFR-A11Y-05 | Labels in the bar and the rail stop growing at 1.3 times and show large while held down | `app-shell.stories.svelte`, the two stories with text at 200% |
@@ -23,7 +23,7 @@ from a phone to a large monitor. The first pull request brings the navigation. T
 | NFR-I18N-04 | Every screen is mirrored for text from right to left, and the board and its notation are not | `.storybook/mirrored.ts`, after every story in the light theme and on a touch screen; `board-screen.stories.svelte`, "Divider with text from right to left"; `toast.stories.svelte` |
 | FR-APP-06 | Screens without content say what will be there | `app-shell.stories.svelte`, "Screen without content" |
 | FR-APP-04 | The palette lists every action on offer, finds it by some of its letters, and does what its button does | `action-center.stories.svelte` |
-| FR-APP-05 | The sheet lists every shortcut. Rebinding comes with the settings slice | `action-center.stories.svelte`, `keys.test.ts`, `catalogue.test.ts` |
+| FR-APP-05 | The sheet lists every shortcut. The player can change them: [settings.md](settings.md) | `action-center.stories.svelte`, `keys.test.ts`, `catalogue.test.ts` |
 | FR-APP-11 | After a restart the window, the divider and the screen are as they were, within 1 px | `board-screen.stories.svelte`, `board-size.test.ts`, `remembered.test.ts`; the restart itself by hand in the real app |
 | FR-APP-07 | The jobs panel and its button in the navigation: see [online import](online-import.md) | `jobs.stories.svelte`, `app-shell.stories.svelte` |
 
@@ -79,20 +79,26 @@ layout runs them.
 - **Command palette**, Mod+K: the actions on offer now, by group, with their shortcuts. An action that can't be
   done now is greyed out. The palette opens on the first one every time.
 - **Shortcuts sheet**, `?`: every shortcut of the app, also those of other screens, and the keys of the board.
-- A single letter works only while the board has the focus (WCAG 2.1.4). `?` works outside text fields. A window or a
-  menu on top keeps all keys to itself.
+- The keys decide where a shortcut works (`whereOf` in `keys.ts`), also one that the player chose. A single letter or
+  digit, of any alphabet, works only while the board has the focus (WCAG 2.1.4). Signs such as `?`, keys such as the
+  arrows, and what text fields do with Mod (Z, Y, the arrows, Home, End and the page keys) work outside text fields.
+  Everything else with Mod works everywhere. A window or a menu on top keeps all keys to itself.
 
 Mod is Cmd on a Mac and Ctrl on Windows and Linux. The other key does nothing, because on a Mac Ctrl belongs to the
 system and to text fields. The app writes the keys as the system's own menus do: ⇧⌘C on a Mac, Ctrl Shift C elsewhere.
+
+At first the shortcuts are these. The arrows, Home and End go through the moves of an analysis.
 
 | Action | Shortcut |
 | --- | --- |
 | Today, Review, Train, Analyze | Mod and 1 to 4 |
 | Settings | Mod and , |
 | Import games | Mod+O |
-| Take back the last move | Mod+Z |
+| Undo the last change | Mod+Z |
+| Save the analysis | Mod+S |
 | Copy the position as FEN | Mod+Shift+C |
-| Flip the board | F |
+| Flip the board, turn the engine on or off, show the threat | F, E, X |
+| Commands, shortcuts sheet | Mod+K, `?` |
 
 ### Right click
 
@@ -120,8 +126,8 @@ open there too. `pnpm dev` keeps the browser's menu everywhere, for Inspect Elem
 
 ### Text size and density
 
-Settings has a Display card with both. They change the app at once and belong to this computer, so the webview keeps
-them, like the layout below.
+Settings has both under Display, below the colour theme ([settings.md](settings.md)). They change the app at once and
+belong to this computer, so the webview keeps them, like the layout below.
 
 - **Text size**: 100, 110, 125, 150, 175 or 200%, or the same as the system. It sets the root's font size. Every size
   of a control or a gap is in rem, so they grow with the text.
@@ -160,7 +166,6 @@ board is a square that grows in steps of 8 px and is centred together with its p
 - On a Mac the navigation starts below the standard title bar. Drawing it up to the window's top edge:
   [#72](https://github.com/Shumini/Chesson/issues/72).
 - Trying the system's text size on a real Windows desktop: [#79](https://github.com/Shumini/Chesson/issues/79).
-- Changing the shortcuts (FR-APP-05): [#77](https://github.com/Shumini/Chesson/issues/77).
 
 ## Plan
 

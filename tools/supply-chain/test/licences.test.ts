@@ -206,6 +206,7 @@ describe('the licence check', () => {
 		licence
 	});
 	const row = (component: string, licence: string, ...names: string[]): Row => ({
+		author: '',
 		component,
 		licence,
 		names

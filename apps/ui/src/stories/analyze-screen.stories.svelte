@@ -2,11 +2,12 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/sveltekit';
 	import { toast } from 'svelte-sonner';
-	import { expect, screen, userEvent, waitFor, within } from 'storybook/test';
+	import { expect, screen, spyOn, userEvent, waitFor, within } from 'storybook/test';
 	import ActionCenter from '#lib/actions/ActionCenter.svelte';
 	import { Analyze } from '#lib/analyze/analyze.svelte.ts';
 	import AnalyzeScreen from '#lib/analyze/AnalyzeScreen.svelte';
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
+	import { sounds } from '#lib/sounds/sounds.svelte.ts';
 	import { START } from './chessboard-positions.ts';
 	import { animationsSettled } from './helpers.ts';
 	import { asked, LINES, mockAnalysis, type Mock } from './mock-analysis.ts';
@@ -243,6 +244,24 @@
 	}}
 />
 
+<!-- Verifies: FR-APP-09 -->
+<Story
+	name="Time limit reached"
+	globals={desktop}
+	template={app}
+	beforeEach={given({ news: { state: { kind: 'timeUp' } } })}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await expect(await canvas.findByText(/^Depth \d+, time limit reached$/)).toBeVisible();
+		await expect(
+			within(canvas.getByRole('list', { name: 'Best lines' })).getAllByRole('listitem')[0]
+		).toBeVisible();
+		const before = orders().length;
+		await userEvent.click(canvas.getByRole('button', { name: 'Think longer' }));
+		await waitFor(() => expect(orders()).toHaveLength(before + 1));
+	}}
+/>
+
 <!-- Verifies: NFR-REL-02 -->
 <Story
 	name="Engine failed"
@@ -427,3 +446,23 @@
 />
 
 <Story name="Small window" globals={small} template={app} beforeEach={given({ study: SIDE_LINES })} />
+
+<!-- One step forward sounds like a move that is played. Going back and jumping are silent. -->
+<!-- Verifies: FR-UI-08 -->
+<Story
+	name="Sounds"
+	template={app}
+	beforeEach={given({ study: SIDE_LINES })}
+	play={async () => {
+		await waitFor(() => expect(screen.getByRole('button', { name: 'Next move' })).toBeEnabled());
+		const heard = spyOn(AudioBufferSourceNode.prototype, 'start');
+		await userEvent.keyboard('{ArrowRight}');
+		await waitFor(() => expect(heard).toHaveBeenCalledTimes(1));
+		await userEvent.keyboard('{ArrowRight}');
+		await waitFor(() => expect(heard).toHaveBeenCalledTimes(2));
+		await userEvent.keyboard('{ArrowLeft}{Home}{End}');
+		sounds.change({ on: false });
+		await userEvent.keyboard('{Home}{ArrowRight}');
+		await expect(heard).toHaveBeenCalledTimes(2);
+	}}
+/>

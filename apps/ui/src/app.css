@@ -48,6 +48,9 @@
 	--height-10: 2.5rem; /* 40 px large control */
 	--height-72: 18rem; /* 288 px command list */
 	--max-height-72: 18rem; /* 288 px scrolling part of a dialog */
+	--max-height-dialog: calc(
+		100% - 2 * var(--spacing-4)
+	); /* a dialog, as far from the edges above and below as beside it */
 	--width-0\.5: 0.125rem;
 	--width-5: 1.25rem;
 	--width-board-thumbnail: 10rem; /* 160 px board in lists and previews */
@@ -95,6 +98,11 @@
 	--min-width-nav: min(4rem, 83px);
 	--height-nav: min(4rem, 83px);
 	--width-sidebar: 14rem;
+
+	/* Settings (lib/settings/SettingsScreen.svelte): the index beside the open section, which is never narrower there
+	   than on the smallest phone, and the width that both need. */
+	--grid-template-columns-settings: minmax(11rem, 14rem) minmax(22.5rem, 1fr);
+	--width-settings-both: 33.5rem;
 
 	/* Type: six sizes with line heights, four weights. */
 	--font-*: initial;
@@ -153,6 +161,8 @@
 	--duration-lift: 90ms;
 	--duration-fast: 120ms;
 	--duration-piece: 150ms;
+	/* A captured piece fades and shrinks while the other one glides in. */
+	--duration-capture: 100ms;
 	--duration-normal: 200ms;
 	--duration-slow: 300ms;
 
@@ -698,6 +708,25 @@
 	}
 }
 
+/*
+ * The animation speeds of Settings (FR-APP-09): how long a piece glides, and a captured one fades. `normal` is the
+ * default above. Chessground skips an animation of less than 70 ms.
+ */
+[data-speed='off'] {
+	--duration-piece: 0ms;
+	--duration-capture: 0ms;
+}
+
+[data-speed='fast'] {
+	--duration-piece: 80ms;
+	--duration-capture: 60ms;
+}
+
+[data-speed='slow'] {
+	--duration-piece: 300ms;
+	--duration-capture: 200ms;
+}
+
 /* Compact density: every control is as tall as the smallest target. */
 @media not (pointer: coarse) {
 	:root[data-density='compact'] {
@@ -767,12 +796,17 @@
 	border-radius: inherit;
 }
 
-/* Reduced motion: no transitions or animations; spinners stop instead of flickering. */
+/*
+ * Reduced motion: no transitions or animations; spinners stop instead of flickering. A transition of any length, however
+ * short, would show each change of a size one frame late, also to the code that measures it. Animations keep a moment,
+ * because windows and menus wait for the end of theirs.
+ */
 @media (prefers-reduced-motion: reduce) {
 	*,
 	*::before,
 	*::after {
-		transition-duration: 0.01ms !important;
+		transition-duration: 0s !important;
+		transition-delay: 0s !important;
 		animation-duration: 0.01ms !important;
 		animation-iteration-count: 1 !important;
 		scroll-behavior: auto !important;

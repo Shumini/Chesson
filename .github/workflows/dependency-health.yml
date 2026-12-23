@@ -1,0 +1,68 @@
+# Whether a dependency has fallen too far behind (NFR-MNT-07): docs/specs/supply-chain.md. Time makes this fail, not a
+# change, so it runs once a month and never on a pull request. When it finds one, an issue is opened. While that is open,
+# later runs don't open another.
+name: Dependency health
+
+on:
+  schedule:
+    - cron: '10 5 3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Verifies: NFR-MNT-07
+  behind:
+    name: No dependency far behind without an issue
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      found: ${{ steps.check.outputs.found }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # For `cargo metadata`, which lists the crates' dependencies.
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: '1.100.0'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          # The check uses only Node built-ins, so nothing is installed.
+          package-manager-cache: false
+      # It ends with 2 when a dependency is too far behind, and with 1 when it could not ask, such as when a registry is
+      # down. Only the first is worth an issue.
+      - id: check
+        run: |
+          status=0
+          node tools/supply-chain/src/health-cli.ts || status=$?
+          if [ "$status" = 2 ]; then echo 'found=true' >> "$GITHUB_OUTPUT"; fi
+          exit "$status"
+
+  report:
+    name: Open an issue
+    needs: behind
+    if: failure() && needs.behind.outputs.found && github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: A dependency has fallen far behind
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - run: |
+          open=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq length)
+          if [ "$open" -gt 0 ]; then
+            echo 'The issue is open already.'
+            exit 0
+          fi
+          gh issue create --title "$TITLE" --body "The monthly check of the dependencies failed (NFR-MNT-07): $RUN
+
+          The log names each dependency and since when it is two or more major versions behind.
+
+          **Done when** \`pnpm deps:health\` passes: the dependency is updated, or an exception in \`tools/supply-chain/health-exceptions.json\` names an issue that says why it stays."

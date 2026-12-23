@@ -1,20 +1,11 @@
 // `pnpm licences:check [--out <file>]`: fails when anything that ships with the app has a licence Chesson may not
 // use, or is missing from THIRD_PARTY.md and the generated list (NFR-LEG-02). With --out, it also writes the
 // generated list of shipped packages and their licences.
-import { execFileSync, execSync } from 'node:child_process';
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { parseArgs } from 'node:util';
-import {
-	bundledPackages,
-	check,
-	denyAllowList,
-	importedPackages,
-	shippedCrates,
-	shipsInUi,
-	thirdPartyRows,
-	type Shipped
-} from './licences.ts';
+import { check, denyAllowList, thirdPartyRows, type Shipped } from './licences.ts';
+import { cratesFor, npmPackages, packagesImported, packagesInBundle, read, root } from './shipped.ts';
 
 /** The platforms Chesson builds for: the desktop release targets and the mobile ones. */
 const TARGETS = [
@@ -24,29 +15,12 @@ const TARGETS = [
 	'aarch64-linux-android',
 	'aarch64-apple-ios'
 ];
-const BUFFER = 256 * 1024 * 1024;
 
 const { values } = parseArgs({ options: { out: { type: 'string' } } });
-const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
-const read = (path: string) => readFileSync(join(root, path), 'utf8');
-const cargo = (args: string[]) =>
-	execFileSync('cargo', args, { cwd: root, encoding: 'utf8', maxBuffer: BUFFER });
-// pnpm is a `.cmd` shim on Windows, which only a shell can start. The command lines below are fixed text.
-const pnpm = (command: string, stdout: 'pipe' | 'inherit' = 'pipe') =>
-	execSync(`pnpm ${command}`, {
-		cwd: root,
-		encoding: 'utf8',
-		maxBuffer: BUFFER,
-		stdio: ['ignore', stdout, 'inherit']
-	});
 
-// Rust: the crates the app links on each target, with default features (the dev-only bridge is not released).
 const crates = new Map<string, Shipped & { targets: string[] }>();
 for (const target of TARGETS) {
-	const meta = JSON.parse(
-		cargo(['metadata', '--format-version', '1', '--locked', '--filter-platform', target])
-	);
-	for (const c of shippedCrates(meta, 'chesson-desktop')) {
+	for (const c of cratesFor(target)) {
 		const key = `${c.name}@${c.version}`;
 		const entry = crates.get(key) ?? { ...c, targets: [] };
 		entry.targets.push(target);
@@ -54,42 +28,9 @@ for (const target of TARGETS) {
 	}
 }
 
-// npm: the UI's production dependencies, as pnpm reports their licences.
-type Listing = Record<string, { name: string; versions: string[] }[]>;
-const listing = JSON.parse(pnpm('licenses list --prod --json --filter @chesson/ui')) as Listing;
-const npm: Shipped[] = Object.entries(listing).flatMap(([licence, packages]) =>
-	packages.flatMap((p) =>
-		p.versions.map((version) => ({
-			ecosystem: 'npm' as const,
-			name: p.name,
-			version,
-			licence: licence === 'Unknown' ? undefined : licence
-		}))
-	)
-);
-
-// The UI bundle: build it with source maps and read which packages its JavaScript comes from.
-pnpm('--filter @chesson/ui exec vite build --sourcemap true --logLevel warn', 'inherit');
-const client = join(root, 'apps/ui/.svelte-kit/output/client');
-const sources = readdirSync(client, { recursive: true, encoding: 'utf8' })
-	.filter((file) => file.endsWith('.map'))
-	.flatMap(
-		(file) => (JSON.parse(readFileSync(join(client, file), 'utf8')) as { sources?: string[] }).sources ?? []
-	);
-const bundled = bundledPackages(sources);
-if (bundled.length === 0) throw new Error(`no npm package found in the source maps under ${client}`);
-
-// The packages the shipping UI source imports by name, stylesheets included, which the source maps do not show.
-const src = join(root, 'apps/ui/src');
-const imports = readdirSync(src, { recursive: true, encoding: 'utf8' })
-	.map((file) => file.split('\\').join('/'))
-	.filter((file) => /\.(?:svelte|ts|js|css)$/.test(file) && shipsInUi(file))
-	.flatMap((file) =>
-		importedPackages(file, readFileSync(join(src, file), 'utf8')).map((name) => ({
-			file: `apps/ui/src/${file}`,
-			name
-		}))
-	);
+const npm = npmPackages();
+const bundled = packagesInBundle();
+const imports = packagesImported();
 const uiDependencies = Object.keys(
 	(JSON.parse(read('apps/ui/package.json')) as { dependencies?: Record<string, string> }).dependencies ?? {}
 );

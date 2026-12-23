@@ -4,6 +4,7 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+mod about;
 mod accounts;
 mod analyze;
 mod background;
@@ -31,7 +32,9 @@ use tauri_specta::{Builder, collect_commands};
 /// `capabilities/default.json`, or Tauri refuses it.
 pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
     Builder::<R>::new().commands(collect_commands![
-        commands::app_info,
+        about::app_info,
+        about::open_web_page,
+        about::licences::<R>,
         commands::legal_moves,
         commands::preview_pgn,
         library::watch_import,
@@ -44,9 +47,12 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         library::delete_game,
         library::restore_game,
         library::exclude_game,
-        library::my_names,
+        library::profile,
+        library::set_profile_name,
         library::which_are_mine,
         library::mark_my_name,
+        library::data_file,
+        library::open_data_folder,
         analyze::watch_analysis,
         analyze::start_analysis,
         analyze::stop_analysis,
@@ -57,6 +63,7 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         analyze::suggest_moves,
         analyze::read_position,
         analyze::check_position,
+        analyze::engine_name,
         analyze::engine_settings,
         analyze::set_engine_settings,
         accounts::watch_accounts,
@@ -75,6 +82,7 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         background::set_offline,
         background::set_notifications,
         commands::take_over_text_scale::<R>,
+        commands::set_window_theme::<R>,
     ])
 }
 

@@ -3,7 +3,7 @@
 
 use rusqlite::{OptionalExtension, Row, params};
 
-use crate::{Store, StoreError, identity::plain_name};
+use crate::{Store, StoreError, identity::plain_name, names};
 
 /// A name at a chess site whose games are fetched.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,8 +65,8 @@ impl Store {
         Ok(rows.query_row([id], Account::from_row).optional()?)
     }
 
-    /// Adds an account and marks its name as the player's (FR-IMP-10). Returns its id, or `None` if it is there
-    /// already, which stays as it is.
+    /// Adds an account, whose name is one of the player's from then on (FR-IMP-10). Returns its id, or `None` if it is
+    /// there already, which stays as it is.
     ///
     /// # Errors
     /// Fails on database errors.
@@ -76,7 +76,6 @@ impl Store {
         name: &str,
         filters: &str,
     ) -> Result<Option<i64>, StoreError> {
-        self.mark_my_name(name, true)?;
         let id = self.conn.query_row(
             "INSERT INTO accounts (site, plain, name, filters) VALUES (?1, ?2, ?3, ?4)
              ON CONFLICT (site, plain) DO NOTHING RETURNING id",
@@ -86,19 +85,23 @@ impl Store {
         Ok(id.optional()?)
     }
 
-    /// Removes an account. Its games stay in the library, and its name stays the player's.
+    /// Removes an account. Its games stay in the library, so its name is marked as the player's.
     ///
     /// # Errors
     /// Fails on database errors.
     pub fn remove_account(&mut self, id: i64) -> Result<(), StoreError> {
-        self.conn
-            .execute("DELETE FROM accounts WHERE id = ?1", [id])?;
-        Ok(())
+        let Some(account) = self.account(id)? else {
+            return Ok(());
+        };
+        let tx = self.conn.transaction()?;
+        names::mark(&tx, &account.name)?;
+        tx.execute("DELETE FROM accounts WHERE id = ?1", [id])?;
+        Ok(tx.commit()?)
     }
 
-    /// Changes an account's name, which becomes one of the player's, or which of its games are fetched. If anything is
-    /// different, what was fetched is forgotten, since there may be games now that were left out before. Returns
-    /// whether the account is there, and no other one has this name.
+    /// Changes an account's name, or which of its games are fetched. If anything is different, what was fetched is
+    /// forgotten, since there may be games now that were left out before. Games under the old name stay, so it is
+    /// marked as the player's. Returns whether the account is there, and no other one has this name.
     ///
     /// # Errors
     /// Fails on database errors.
@@ -108,17 +111,23 @@ impl Store {
         name: &str,
         filters: &str,
     ) -> Result<bool, StoreError> {
-        let changed = self.conn.execute(
+        let Some(before) = self.account(id)? else {
+            return Ok(false);
+        };
+        let plain = plain_name(name);
+        let tx = self.conn.transaction()?;
+        let changed = tx.execute(
             "UPDATE OR IGNORE accounts SET
                  progress = iif(name = ?2 AND filters = ?4, progress, '{}'),
                  synced_at = iif(name = ?2 AND filters = ?4, synced_at, NULL),
                  name = ?2, plain = ?3, filters = ?4
              WHERE id = ?1",
-            params![id, name, plain_name(name), filters],
+            params![id, name, plain, filters],
         )?;
-        if changed > 0 {
-            self.mark_my_name(name, true)?;
+        if changed > 0 && plain_name(&before.name) != plain {
+            names::mark(&tx, &before.name)?;
         }
+        tx.commit()?;
         Ok(changed > 0)
     }
 

@@ -10,7 +10,7 @@ import {
 } from '#lib/bindings.ts';
 import { messageOf } from '#lib/errors.ts';
 import { gameList } from '#lib/library/games.svelte.ts';
-import { myNames } from '#lib/library/names.svelte.ts';
+import { profile } from '#lib/profile/profile.svelte.ts';
 import type { Account, SyncReport, Token } from './format.ts';
 
 /** The window that is open. The details are those of the moment it was opened, whatever the account does next. */
@@ -97,7 +97,11 @@ class Accounts {
 		if ('report' in account.sync) this.window = { kind: 'details', account, report: account.sync.report };
 	};
 
-	remove = ({ id }: Account) => this.#run(() => commands.removeAccount(id));
+	remove = ({ id }: Account) =>
+		this.#run(async () => {
+			await commands.removeAccount(id);
+			this.#namesChanged();
+		});
 
 	sync = (account: Account) =>
 		this.#run(async () => {
@@ -151,9 +155,9 @@ class Accounts {
 		}
 	}
 
-	/** An account's name is one of the player's. */
+	/** An account's name is one of the player's, and stays one when the account goes or gets another. */
 	#namesChanged(): void {
-		void myNames.load();
+		void profile.load();
 		gameList.reload();
 	}
 
