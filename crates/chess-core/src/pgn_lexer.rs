@@ -415,6 +415,26 @@ mod tests {
                 Token::Word(b"f4"),
             ]
         );
+        assert_eq!(
+            lex("*e4! e5? d4!! d5?? f4!? f5?! c4!!! c5"),
+            [
+                Token::Word(b"*"),
+                Token::Word(b"e4"),
+                Token::Glyph(1),
+                Token::Word(b"e5"),
+                Token::Glyph(2),
+                Token::Word(b"d4"),
+                Token::Glyph(3),
+                Token::Word(b"d5"),
+                Token::Glyph(4),
+                Token::Word(b"f4"),
+                Token::Glyph(5),
+                Token::Word(b"f5"),
+                Token::Glyph(6),
+                Token::Word(b"c4"),
+                Token::Word(b"c5"),
+            ]
+        );
         assert_eq!(lex("e4 { open"), [Token::Word(b"e4"), Token::OpenComment]);
     }
 
