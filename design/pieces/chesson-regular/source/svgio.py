@@ -140,14 +140,19 @@ def load(indir):
     return P, DET, CARVE, SUB, BAND
 
 # ---------------------------------------------------------------- standalone shaded files
+SMALL_PX = 32   # squares up to this many CSS px take the small size
+
 def standalone(symbols_svg, palette_css, outdir, pal='pp-ivory'):
     """One self-contained SVG per piece and side with the palette's colours written in. The cast shadow
-    is left out: its tint depends on the square under the piece, so the board draws it (see sprite)."""
+    is left out: its tint depends on the square under the piece, so the board draws it (see sprite).
+    A file holds both optical sizes. A media query in an SVG image asks for the width that the image is shown at, so every
+    place that shows a piece gets the right one, and opened in a drawing program it is the regular size."""
     os.makedirs(outdir, exist_ok=True)
     rule = re.search(r'\.' + pal + r'\{([^}]*)\}', palette_css).group(1)
     vals = dict(re.findall(r'--([\w-]+):([^;]+)', rule))
-    syms = dict(re.findall(r'<symbol id="pc-([KQRBNP])" viewBox="0 0 100 100">(.*?)</symbol>', symbols_svg))
-    for t, body in syms.items():
+    syms = dict(re.findall(r'<symbol id="pc-([KQRBNP](?:-s)?)" viewBox="0 0 100 100">(.*?)</symbol>', symbols_svg))
+    for t in NAMES:
+        body = f'<g class="regular">{syms[t]}</g><g class="small" display="none">{syms[t + "-s"]}</g>'
         for side, pre in (('white', 'w'), ('black', 'k')):
             col = {k: vals[f'{pre}-{k}'] for k in ('base', 'shade', 'hi', 'acc', 'acc2', 'ol')}
             s = re.sub(r'<path style="fill:var\(--cast\)"[^>]*/>', '', body)
@@ -155,4 +160,5 @@ def standalone(symbols_svg, palette_css, outdir, pal='pp-ivory'):
             s = re.sub(r'var\(--(base|shade|hi|acc2|acc|ol)\)', lambda m: col[m.group(1)], s)
             assert 'var(' not in s, (t, side)
             open(os.path.join(outdir, f'{side}-{NAMES[t]}.svg'), 'w').write(
-                f'<svg xmlns="{SVGNS}" viewBox="0 0 100 100" width="100" height="100">{s}</svg>\n')
+                f'<svg xmlns="{SVGNS}" viewBox="0 0 100 100" width="100" height="100">'
+                f'<style>@media (max-width:{SMALL_PX}px){{.regular{{display:none}}.small{{display:inline}}}}</style>{s}</svg>\n')
