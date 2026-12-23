@@ -17,6 +17,8 @@ devices. Open source under the GPL-3.0.
 | `crates/analysis` | Scoring model: win probability, move accuracy, labels, game accuracy. |
 | `crates/store` | SQLite storage with forward-only migrations; keeps each game once. |
 | `crates/import` | Imports PGN files, folders and pasted text into the store. |
+| `crates/training` | Training logic, starting with the Glicko-2 puzzle rating. Pure, no I/O. |
+| `crates/puzzle-pack` | Builds the puzzle packs from the Lichess puzzle database. Not part of the app. |
 | `apps/desktop` | Tauri 2 shell. Thin commands that call the crates; exports typed TS bindings. |
 | `apps/ui` | Svelte 5 + SvelteKit 3 single-page UI with an accessible board. |
 | `docs/adr` | Architecture decision records. |
