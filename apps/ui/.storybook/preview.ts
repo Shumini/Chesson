@@ -6,6 +6,7 @@ import { ENGINE_VIEW, remembered } from '../src/lib/layout/remembered.svelte.ts'
 import { expectNothingCutOff } from './cut-off.ts';
 import { direction } from './direction.svelte.ts';
 import { expectMirrored } from './mirrored.ts';
+import { expectNoMotion } from './motion.ts';
 import { expectTargetSizes } from './target-size.ts';
 import ThemeDecorator from './ThemeDecorator.svelte';
 
@@ -76,8 +77,9 @@ const preview: Preview = {
 		const textSize = longTexts ? 100 : ((parameters.textSize as number | undefined) ?? 100);
 		document.documentElement.style.fontSize = `${textSize}%`;
 	},
-	// Verifies: NFR-A11Y-05, NFR-A11Y-06, NFR-I18N-04
+	// Verifies: FR-UI-07, NFR-A11Y-05, NFR-A11Y-06, NFR-I18N-04
 	afterEach: async ({ parameters }) => {
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches) await expectNoMotion();
 		await expectTargetSizes();
 		if (parameters.textSize !== undefined) await expectNothingCutOff();
 		if (checksMirror) await expectMirrored();
