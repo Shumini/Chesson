@@ -1,0 +1,24 @@
+<!--
+	@component
+	The keyboard shortcuts on the Settings screen (FR-APP-05), which open in a window of their own.
+-->
+<script lang="ts">
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Card from '#lib/components/ui/card/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import ShortcutsEditor from './ShortcutsEditor.svelte';
+
+	let open = $state(false);
+</script>
+
+<Card.Root>
+	<Card.Header>
+		<Card.Title>{m.action_show_shortcuts()}</Card.Title>
+		<Card.Description>{m.shortcuts_about()}</Card.Description>
+	</Card.Header>
+	<Card.Content>
+		<Button variant="outline" onclick={() => (open = true)}>{m.shortcuts_change()}</Button>
+	</Card.Content>
+</Card.Root>
+
+<ShortcutsEditor bind:open />

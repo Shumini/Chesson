@@ -8,8 +8,9 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { actionIds, catalogue, GROUPS } from './catalogue.ts';
 	import Keys from './Keys.svelte';
-	import { keyLabels, matches } from './keys.ts';
+	import { matches } from './keys.ts';
 	import type { ActionRegistry } from './registry.svelte.ts';
+	import { shortcuts } from './shortcuts.svelte.ts';
 
 	interface Props {
 		registry: ActionRegistry;
@@ -42,7 +43,8 @@
 	vimBindings={false}
 	onkeydown={(event) => {
 		// The keys that open it close it as well.
-		if (!matches(event, catalogue['show-commands'].shortcut!)) return;
+		const shortcut = shortcuts.of('show-commands');
+		if (shortcut === undefined || !matches(event, shortcut)) return;
 		event.preventDefault();
 		if (!event.repeat) open = false;
 	}}
@@ -52,7 +54,8 @@
 		{#each groups as { group, ids } (group)}
 			<Command.Group heading={GROUPS[group]}>
 				{#each ids as id (id)}
-					{@const { label, shortcut, keywords } = catalogue[id]}
+					{@const { label, keywords } = catalogue[id]}
+					{@const keys = shortcuts.keys(id)}
 					<Command.Item
 						class="flex-wrap"
 						value={label}
@@ -66,8 +69,8 @@
 						}}
 					>
 						{label}
-						{#if shortcut}
-							<Command.Shortcut><Keys keys={keyLabels(shortcut)} /></Command.Shortcut>
+						{#if keys}
+							<Command.Shortcut><Keys {keys} /></Command.Shortcut>
 						{/if}
 					</Command.Item>
 				{/each}

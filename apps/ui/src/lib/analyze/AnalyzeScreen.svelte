@@ -13,10 +13,9 @@
 	import Undo2Icon from '@lucide/svelte/icons/undo-2';
 	import { onMount, tick, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
-	import { catalogue, type ActionId } from '#lib/actions/catalogue.ts';
 	import Keys from '#lib/actions/Keys.svelte';
-	import { ariaShortcut, keyLabels } from '#lib/actions/keys.ts';
 	import { offerActions } from '#lib/actions/registry.svelte.ts';
+	import { shortcuts } from '#lib/actions/shortcuts.svelte.ts';
 	import { commands, type MoveDto_Serialize as Move } from '#lib/bindings.ts';
 	import Chessboard from '#lib/board/Chessboard.svelte';
 	import MoveInput from '#lib/board/MoveInput.svelte';
@@ -237,8 +236,6 @@
 		['next', 'next-move', m.analysis_next(), ChevronRightIcon],
 		['last', 'last-move', m.analysis_last(), ChevronLastIcon]
 	] as const;
-
-	const shortcutOf = (id: ActionId) => ariaShortcut(catalogue[id].shortcut!);
 </script>
 
 <svelte:window onpaste={onPaste} />
@@ -304,9 +301,7 @@
 				<p class="text-muted-foreground">
 					{#each m.analysis_how_to_start.parts() as part, i (i)}
 						{#if part.type === 'text'}{part.value}{:else if part.type === 'markup-standalone'}<Keys
-								keys={keyLabels(
-									catalogue[part.name === 'commands' ? 'show-commands' : 'show-shortcuts'].shortcut!
-								)}
+								keys={shortcuts.keys(part.name === 'commands' ? 'show-commands' : 'show-shortcuts') ?? []}
 							/>{/if}
 					{/each}
 				</p>
@@ -354,7 +349,7 @@
 						size="icon"
 						aria-label={label}
 						title={label}
-						aria-keyshortcuts={shortcutOf(action)}
+						aria-keyshortcuts={shortcuts.aria(action)}
 						disabled={analyze.target(step) === null}
 						onclick={() => analyze.go(step)}
 					>
@@ -368,7 +363,7 @@
 					size="icon"
 					aria-label={m.common_undo()}
 					title={m.common_undo()}
-					aria-keyshortcuts={shortcutOf('undo-move')}
+					aria-keyshortcuts={shortcuts.aria('undo-move')}
 					disabled={!analyze.study.canUndo}
 					onclick={() => void undo()}
 				>
@@ -403,7 +398,7 @@
 				<Button
 					variant="outline"
 					disabled={analyze.isBlank || analyze.study.isSaved}
-					aria-keyshortcuts={shortcutOf('save-analysis')}
+					aria-keyshortcuts={shortcuts.aria('save-analysis')}
 					onclick={() => void save()}
 				>
 					{analyze.study.isSaved ? m.analysis_saved() : m.analysis_save()}

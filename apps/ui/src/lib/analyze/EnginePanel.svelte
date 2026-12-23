@@ -6,7 +6,7 @@
 <script lang="ts">
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import SwordsIcon from '@lucide/svelte/icons/swords';
-	import { ariaShortcut } from '#lib/actions/keys.ts';
+	import { shortcuts } from '#lib/actions/shortcuts.svelte.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import { Switch } from '#lib/components/ui/switch/index.ts';
@@ -90,7 +90,7 @@
 			aria-pressed={threat}
 			aria-label={m.engine_threat()}
 			title={m.engine_threat()}
-			aria-keyshortcuts={ariaShortcut('X')}
+			aria-keyshortcuts={shortcuts.aria('show-threat')}
 			disabled={!view.on}
 			onclick={() => onthreat(!threat)}
 		>

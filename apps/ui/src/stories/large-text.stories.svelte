@@ -6,6 +6,8 @@
 	import { toast } from 'svelte-sonner';
 	import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
 	import type { GamePageDto_Serialize as GamePage } from '#lib/bindings.ts';
+	import ShortcutsCard from '#lib/actions/ShortcutsCard.svelte';
+	import ShortcutsEditor from '#lib/actions/ShortcutsEditor.svelte';
 	import BoardCard from '#lib/board/BoardCard.svelte';
 	import Chessboard from '#lib/board/Chessboard.svelte';
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
@@ -228,6 +230,7 @@
 		</ProfileCard>
 		<DisplayCard />
 		<BoardCard />
+		<ShortcutsCard />
 	</div>
 {/snippet}
 
@@ -358,6 +361,10 @@
 	<Toaster duration={Number.POSITIVE_INFINITY} />
 {/snippet}
 
+{#snippet keys()}
+	<ShortcutsEditor open />
+{/snippet}
+
 {#snippet commands()}
 	<ActionCenterDemo run={fn()} />
 {/snippet}
@@ -378,6 +385,19 @@
 />
 <Story name="Settings, phone" globals={phone} template={settings} />
 <Story name="Settings, desktop" globals={desktop} template={settings} />
+<Story
+	name="Change shortcuts, phone"
+	globals={phone}
+	template={keys}
+	play={async () => {
+		await opened();
+		// The first action, which goes on waiting. Enter is refused.
+		await userEvent.click(
+			within(screen.getByRole('dialog')).getAllByRole('listitem')[0]!.querySelector('button')!
+		);
+		await userEvent.keyboard('{Enter}');
+	}}
+/>
 <Story name="Background and network, phone" globals={phone} template={background} />
 <Story name="Jobs, phone" globals={phone} template={jobs} play={async () => void (await opened())} />
 <Story name="Jobs, desktop" globals={desktop} template={jobs} play={async () => void (await opened())} />

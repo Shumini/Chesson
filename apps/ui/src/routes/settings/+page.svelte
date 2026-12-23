@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { accounts } from '#lib/accounts/accounts.svelte.ts';
 	import AccountsSetting from '#lib/accounts/AccountsSetting.svelte';
+	import ShortcutsCard from '#lib/actions/ShortcutsCard.svelte';
 	import { engineOptions } from '#lib/analyze/analyze.svelte.ts';
 	import EngineCard from '#lib/analyze/EngineCard.svelte';
 	import BoardCard from '#lib/board/BoardCard.svelte';
@@ -56,6 +57,7 @@
 		</ProfileCard>
 		<DisplayCard />
 		<BoardCard />
+		<ShortcutsCard />
 		<EngineCard settings={engineOptions.settings} error={engineOptions.error} onchange={engineOptions.set} />
 		{#if network.error}
 			<p class="text-destructive" role="alert">{network.error}</p>
