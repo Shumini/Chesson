@@ -534,6 +534,7 @@
 	"profile_name": "Your name",
 	"profile_save": "Save",
 	"profile_name_saved": "Your name is saved.",
+	"profile_name_removed": "Your name is removed.",
 	"profile_name_stays": "“{name}” is in your profile. You can change that in Settings.",
 	"names_title": "Names at clubs and tournaments",
 	"names_about": "For games from files, if you go by another name there. For Chess.com or Lichess, add an account instead.",

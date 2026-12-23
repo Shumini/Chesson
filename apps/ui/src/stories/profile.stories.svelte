@@ -91,6 +91,7 @@
 		await waitFor(() => expect(field).toHaveValue('Anna'));
 		await userEvent.type(field, ' {Enter}');
 		await expect(onname).not.toHaveBeenCalled();
+		await expect(view.getByRole('button', { name: 'Save' })).toBeDisabled();
 		await userEvent.type(field, 'Lindqvist');
 		// What is typed stays when something else in the profile changes.
 		await userEvent.type(

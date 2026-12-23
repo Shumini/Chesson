@@ -18,7 +18,7 @@ class PlayerProfile {
 		this.#run(async () => {
 			await commands.setProfileName(name);
 			gameList.reload();
-			toast.success(m.profile_name_saved());
+			toast.success(name.trim() === '' ? m.profile_name_removed() : m.profile_name_saved());
 		});
 
 	/** Adds a name that the player goes by at a club or a tournament, or removes it. */

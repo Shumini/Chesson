@@ -40,6 +40,8 @@ the section shows exactly what the player put there.
 ## Edge cases
 
 - The games of a removed or renamed account stay, so its old name moves to the club names, where it can be removed.
+- A new name in the "Your name" field replaces the old one, which is usually a slip of the pen. A former name, such as
+  the one before a wedding, can be added to the club names. An empty field removes the name.
 - A club name can be the same as the player's own name or an account's. It stays when the other one changes.
 - The import window asks "Which of these is you?". A name from the profile or an account can't be unticked there. The
   window then says that it is in the profile, and where to change it.

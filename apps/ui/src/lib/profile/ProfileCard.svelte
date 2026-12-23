@@ -30,6 +30,7 @@
 	const savedName = $derived(profile?.name ?? '');
 	/** What is typed. Another club name leaves it as it is, because only a new saved name replaces it. */
 	let name = $derived(savedName);
+	const isNew = $derived(name.trim() !== savedName);
 	let otherName = $state('');
 </script>
 
@@ -46,7 +47,7 @@
 			class="grid gap-2"
 			onsubmit={(event) => {
 				event.preventDefault();
-				if (name.trim() !== savedName) onname(name);
+				if (isNew) onname(name);
 			}}
 		>
 			<label for="{id}-name" class="font-medium">{m.profile_name()}</label>
@@ -58,7 +59,7 @@
 					disabled={profile === null}
 					bind:value={name}
 				/>
-				<Button type="submit" variant="outline" disabled={profile === null}>{m.profile_save()}</Button>
+				<Button type="submit" variant="outline" disabled={profile === null || !isNew}>{m.profile_save()}</Button>
 			</div>
 		</form>
 		{@render children()}
