@@ -216,6 +216,15 @@ mod tests {
     }
 
     #[test]
+    fn puzzles_taken_for_their_theme_count_when_the_bands_fill_up() {
+        let themes = [0, 1, 2].map(|theme| same(1000, 1500, theme)).concat();
+        let database = database([themes, same(3000, 1600, 0)].concat());
+        // The themes alone take 600 at 1500 and 200 at 1600.
+        let sizes = band_sizes(&database, &choose(&database, 2000));
+        assert_eq!(sizes, BTreeMap::from([(15, 1000), (16, 1000)]));
+    }
+
+    #[test]
     fn better_puzzles_come_first() {
         let best_first = [
             (1500, 110, 80, 50, vec![0]),

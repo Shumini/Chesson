@@ -2,7 +2,7 @@
 
 #![allow(clippy::unwrap_used)]
 
-use std::{fmt::Write as _, fs, path::Path};
+use std::{fmt::Write as _, fs, path::Path, process::Command};
 
 use chesson_puzzle_pack::{APPLICATION_ID, BuildError, Built, FORMAT, Size, build};
 use rusqlite::{Connection, OpenFlags};
@@ -159,6 +159,12 @@ fn the_report_says_where_the_database_has_too_few_puzzles() {
         .collect();
     let expected = format!("| endgame |{}", cells.concat());
     assert_eq!(endgame, [&expected, &expected]);
+    let bands: Vec<String> = (600..2800)
+        .step_by(100)
+        .map(|band| format!(" {band} |"))
+        .collect();
+    let header = format!("| Theme |{}\n", bands.concat());
+    assert_eq!(report.matches(&header).count(), 2);
 }
 
 #[test]
@@ -259,5 +265,49 @@ fn the_version_is_a_date() {
     ] {
         let error = build(Path::new("none"), version, Size::Full, Path::new("none")).unwrap_err();
         assert!(matches!(error, BuildError::Version(_)), "{version}");
+    }
+}
+
+#[test]
+fn the_program_builds_a_pack_and_names_its_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let run = |arguments: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_build-puzzle-pack"))
+            .current_dir(&dir)
+            .args(arguments)
+            .output()
+            .unwrap()
+    };
+    let database = zstd::encode_all(PUZZLES.as_bytes(), 1).unwrap();
+    fs::write(dir.path().join("database.zst"), database).unwrap();
+    for (size, name) in [("starter", "puzzles-starter"), ("full", "puzzles-full")] {
+        let done = run(&["database.zst", VERSION, size, "packs"]);
+        assert!(done.status.success());
+        let files = String::from_utf8(done.stdout).unwrap();
+        assert_eq!(files.lines().count(), 3);
+        for file in files.lines() {
+            assert!(file.contains(name) && dir.path().join(file).is_file());
+        }
+    }
+
+    let failed = run(&["nothing.zst", VERSION, "starter", "packs"]);
+    assert_eq!(failed.status.code(), Some(1));
+    assert!(
+        String::from_utf8(failed.stderr)
+            .unwrap()
+            .contains("could not be read")
+    );
+
+    for arguments in [
+        &["database.zst"][..],
+        &["database.zst", VERSION, "tiny", "packs"],
+    ] {
+        let refused = run(arguments);
+        assert_eq!(refused.status.code(), Some(2));
+        assert!(
+            String::from_utf8(refused.stderr)
+                .unwrap()
+                .starts_with("Usage:")
+        );
     }
 }

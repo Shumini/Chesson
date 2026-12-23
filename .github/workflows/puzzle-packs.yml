@@ -18,7 +18,8 @@ on:
       - crates/puzzle-pack/**
 
 concurrency:
-  group: puzzle-packs-${{ github.ref }}
+  # The size, so that both packs can be built at the same time.
+  group: puzzle-packs-${{ github.ref }}-${{ inputs.size || 'starter' }}
   cancel-in-progress: true
 
 permissions:

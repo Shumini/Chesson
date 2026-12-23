@@ -178,7 +178,6 @@ fn number<T: std::str::FromStr>(text: &str) -> Result<T, Refusal> {
 /// Plays the moves as the app will, and checks that the player has the last one.
 fn check_line(fen: &str, moves: &str) -> Result<(), Refusal> {
     let mut fen = fen.to_owned();
-    let mut count = 0;
     for uci in moves.split(' ') {
         let played = play(&fen, uci).map_err(|_| Refusal::IllegalMoves)?;
         // `play` also reads other notations. A pack has only one.
@@ -186,9 +185,8 @@ fn check_line(fen: &str, moves: &str) -> Result<(), Refusal> {
             return Err(Refusal::IllegalMoves);
         }
         fen = played.fen_after;
-        count += 1;
     }
-    if count % 2 == 0 {
+    if moves.split(' ').count().is_multiple_of(2) {
         Ok(())
     } else {
         Err(Refusal::NoSolution)
