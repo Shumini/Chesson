@@ -67,8 +67,9 @@ describe('targetsFrom', () => {
 });
 
 describe('promotionChoices', () => {
-	it('offers the promotion pieces Rust allows, strongest first', () => {
-		expect(promotionChoices(PROMOTION_POSITION, 'b7', 'b8')).toEqual(['q', 'r', 'b', 'n']);
+	// Verifies: FR-APP-16
+	it('offers the promotion pieces Rust allows, the queen first', () => {
+		expect(promotionChoices(PROMOTION_POSITION, 'b7', 'b8')).toEqual(['q', 'n', 'r', 'b']);
 	});
 
 	it('is empty for ordinary moves, so they are played without a chooser', () => {
