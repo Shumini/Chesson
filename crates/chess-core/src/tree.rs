@@ -695,13 +695,12 @@ impl Reader {
                         about.add_comment(&text);
                     }
                 }
+                // Also `--`, how chess programs write that a side passes. What follows isn't about this position.
                 Err(_) => self.misread(CoreError::IllegalMove {
                     mv: san.to_string(),
                     fen: to_fen(&self.pos),
                 })?,
             },
-            // How chess programs write that a side passes. What follows isn't about this position.
-            Word::Nothing if word.ends_with(b"--") && !self.outer.is_empty() => self.cut(),
             Word::Result("*") | Word::Nothing => {}
             Word::Result(result) => {
                 if self.outer.is_empty() {
@@ -862,6 +861,106 @@ mod tests {
     }
 
     #[test]
+    fn glyphs_belong_to_the_move_before_them() {
+        let text = "$3 1. e4 $0 $1 ! e5 ($2 1... c5 ?) *";
+        let tree = GameTree::from_pgn(text).unwrap().tree;
+        let glyphs: Vec<_> = tree.moves().map(|(_, m)| m.glyphs.as_slice()).collect();
+        assert_eq!(glyphs, [&[] as &[u8], &[1], &[], &[2]]);
+    }
+
+    #[test]
+    fn a_side_line_without_a_move_to_replace_is_left_out() {
+        let loaded = GameTree::from_pgn("1. e4 e5 ((1. d4) 1... c5) 2. Nf3 *").unwrap();
+        assert_eq!(sans(&loaded.tree), ["e4", "e5", "Nf3", "c5"]);
+        assert!(loaded.has_cut_lines);
+    }
+
+    #[test]
+    fn a_side_line_ends_where_a_side_passes() {
+        // The move after two passes would be legal, but it is about another position.
+        let loaded = GameTree::from_pgn("1. e4 e5 (1... c5 2. -- -- 3. Nf3) 2. Nc3 *").unwrap();
+        assert_eq!(sans(&loaded.tree), ["e4", "e5", "Nc3", "c5"]);
+        assert!(loaded.has_cut_lines);
+    }
+
+    #[test]
+    fn the_result_is_what_the_game_says_or_how_it_ends() {
+        let result = |text: &str| GameTree::from_pgn(text).unwrap().tree.result();
+        assert_eq!(result("[Result \"1-0\"]\n\n1. e4"), "1-0");
+        assert_eq!(result("[Result \"1/2-1/2\"]\n\n1. e4 *"), "1/2-1/2");
+        assert_eq!(result("[Result \"*\"]\n\n1. e4 *"), "*");
+        let mate = "[Result \"*\"]\n\n1. f3 e5 2. g4 Qh4# *";
+        assert_eq!(result(mate), "0-1");
+    }
+
+    #[test]
+    fn a_game_may_say_that_it_is_standard_chess() {
+        let text = "[Variant \"Standard\"]\n\n1. e4 *";
+        assert!(GameTree::from_pgn(text).is_ok());
+    }
+
+    // Verifies: FR-ANA-03
+    #[test]
+    fn a_comment_is_replaced_and_removed() {
+        let mut tree = GameTree::from_pgn("1. e4 { Good } *").unwrap().tree;
+        let e4 = tree.get(MoveId::START).unwrap().children[0];
+        tree.comment(e4, " Best {by}\n test ").unwrap();
+        assert_eq!(tree.get(e4).unwrap().comment, "Best (by) test");
+        tree.comment(e4, "").unwrap();
+        assert_eq!(tree.get(e4).unwrap().comment, "");
+        assert_eq!(tree.comment(MoveId(9), "?"), Err(CoreError::NoSuchMove));
+    }
+
+    #[test]
+    fn the_date_is_known_by_its_digits_and_written_once() {
+        let mut tree = GameTree::from_pgn("[date \"????.??.??\"]\n[White \"Ann\"]\n\n1. e4 *")
+            .unwrap()
+            .tree;
+        assert!(!tree.has_date());
+        tree.set_date("2026.12.31".to_owned());
+        assert!(tree.has_date());
+        let tags: Vec<_> = tree
+            .tags
+            .iter()
+            .map(|(name, value)| (name.as_str(), value.as_str()))
+            .collect();
+        assert_eq!(tags, [("White", "Ann"), ("Date", "2026.12.31")]);
+        assert!(!GameTree::default().has_date());
+    }
+
+    #[test]
+    fn black_has_a_number_only_after_something_else() {
+        let text = "1. e4 (1. d4 d5) (1. c4 { English } 1... e5) *";
+        let pgn = GameTree::from_pgn(text).unwrap().tree.to_pgn();
+        assert!(pgn.ends_with(&format!("\n\n{text}\n")), "{pgn}");
+    }
+
+    #[test]
+    fn lines_are_filled_and_then_broken() {
+        // The comment pushes what follows over the end of the line, one place at a time.
+        for length in 1..=LINE_WIDTH {
+            let comment = format!("{{ {} }}", "x".repeat(length));
+            let text = format!("1. e4 {comment} 1... e5 (1... c5) 2. Nf3 Nc6 *");
+            let pgn = GameTree::from_pgn(&text).unwrap().tree.to_pgn();
+            let moves = pgn.split_once("\n\n").unwrap().1;
+
+            let mut expected = "1. e4".to_owned();
+            for word in [&comment, "1... e5", "(1... c5)", "2. Nf3", "Nc6", "*"] {
+                let line = expected.rsplit('\n').next().unwrap().len();
+                // A bracket stays with the move after it, so only the bracket has to fit.
+                let least = if word.starts_with('(') { 1 } else { word.len() };
+                expected.push(if line + 1 + least > LINE_WIDTH {
+                    '\n'
+                } else {
+                    ' '
+                });
+                expected.push_str(word);
+            }
+            assert_eq!(moves, expected + "\n");
+        }
+    }
+
+    #[test]
     fn deep_side_lines_do_not_overflow() {
         let mut text = "1. e4 ".to_owned();
         for _ in 0..20_000 {
@@ -934,6 +1033,9 @@ mod tests {
             GameTree::from_text("1. e4 1-0\n\n1. d4 0-1"),
             Err(CoreError::SeveralGames)
         );
+        // All of these letters and digits can stand in a FEN.
+        let without_numbers = GameTree::from_text("b4 b5").unwrap().tree;
+        assert_eq!(sans(&without_numbers), ["b4", "b5"]);
         assert!(GameTree::from_text("Good morning").is_err());
         assert!(GameTree::from_text("").is_err());
     }

@@ -92,6 +92,10 @@ mod tests {
             assert_eq!(sans(STARTING_FEN, text), ["Nf3"], "{text}");
         }
         assert_eq!(sans(STARTING_FEN, "e4"), ["e4"]);
+        // It also begins O-O-O.
+        let both_ways = "4k3/8/8/8/8/8/8/R3K2R w KQ - 0 1";
+        assert_eq!(sans(both_ways, "O-O"), ["O-O"]);
+        assert_eq!(sans(both_ways, "O-O-"), ["O-O-O"]);
     }
 
     // Verifies: FR-ANA-09

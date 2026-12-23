@@ -273,6 +273,9 @@ mod tests {
                 vec![NoWhiteKing, TooManyBlackKings, PawnOnLastRank],
             ),
             ("4k3/8/8/8/8/8/8/4RK2 w - - 0 1", vec![WrongSideInCheck]),
+            // What is wrong with the kings comes first.
+            ("4k3/8/8/8/8/8/8/2KKR3 w - - 0 1", vec![TooManyWhiteKings]),
+            ("4k3/8/5N2/1B6/8/8/8/K3R3 b - - 0 1", vec![ImpossibleCheck]),
             ("4k3/8/8/8/8/8/8/4K3 w K - 0 1", vec![Castling]),
             ("4k3/8/8/8/8/8/8/4K3 w - e6 0 1", vec![EnPassant]),
             (
