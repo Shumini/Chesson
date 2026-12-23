@@ -1,5 +1,6 @@
 <script lang="ts">
 	import '../app.css';
+	import { BitsConfig } from 'bits-ui';
 	import { ModeWatcher } from 'mode-watcher';
 	import { onMount } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
@@ -16,6 +17,7 @@
 	import { imports } from '#lib/library/import.svelte.ts';
 	import { remembered } from '#lib/layout/remembered.svelte.ts';
 	import { network } from '#lib/network/network.svelte.ts';
+	import { getTextDirection } from '#lib/paraglide/runtime.js';
 	import AppShell from '#lib/shell/AppShell.svelte';
 	import { destinationOf } from '#lib/shell/navigation.ts';
 	import type { LayoutProps } from './$types';
@@ -42,17 +44,20 @@
 
 <!-- The head script only helps server-rendered pages; this is a client-only SPA under a strict CSP. -->
 <ModeWatcher disableHeadScriptInjection />
-<Toaster />
-<ImportCenter />
-<AccountCenter />
-<JobsCenter />
-<ActionCenter navigate={(href) => void goto(href)} />
+<!-- Menus and scroll bars don't read the page's direction. -->
+<BitsConfig dir={getTextDirection()}>
+	<Toaster />
+	<ImportCenter />
+	<AccountCenter />
+	<JobsCenter />
+	<ActionCenter navigate={(href) => void goto(href)} />
 
-<AppShell
-	path={page.url.pathname}
-	activity={jobs.activity}
-	offline={network.settings?.offline}
-	onjobs={jobs.show}
->
-	{@render children()}
-</AppShell>
+	<AppShell
+		path={page.url.pathname}
+		activity={jobs.activity}
+		offline={network.settings?.offline}
+		onjobs={jobs.show}
+	>
+		{@render children()}
+	</AppShell>
+</BitsConfig>

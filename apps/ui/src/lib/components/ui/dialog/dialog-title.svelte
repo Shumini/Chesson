@@ -10,7 +10,7 @@
 	data-slot="dialog-title"
 	class={cn(
 		// Room for the button that closes the window.
-		'pr-8 leading-tight font-medium pointer-coarse:pr-12',
+		'pe-8 leading-tight font-medium pointer-coarse:pe-12',
 		className
 	)}
 	{...restProps}

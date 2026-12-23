@@ -215,19 +215,19 @@
 		<h2 class="text-xl font-semibold">Typography</h2>
 		<section class="grid gap-3">
 			<h3 class="text-sm font-semibold">Type scale (Inter Variable)</h3>
-			<table class="text-left">
+			<table class="text-start">
 				<thead class="text-xs text-muted-foreground">
 					<tr>
-						<th scope="col" class="pr-6 pb-2 font-medium">Class</th>
-						<th scope="col" class="pr-6 pb-2 font-medium">Size / line height</th>
+						<th scope="col" class="pe-6 pb-2 font-medium">Class</th>
+						<th scope="col" class="pe-6 pb-2 font-medium">Size / line height</th>
 						<th scope="col" class="pb-2 font-medium">Sample</th>
 					</tr>
 				</thead>
 				<tbody>
 					{#each typeScale as step (step.name)}
 						<tr>
-							<td class="pr-6 text-xs text-muted-foreground">{step.name}</td>
-							<td class="pr-6 text-xs text-muted-foreground tabular-nums">{step.size}</td>
+							<td class="pe-6 text-xs text-muted-foreground">{step.name}</td>
+							<td class="pe-6 text-xs text-muted-foreground tabular-nums">{step.size}</td>
 							<td class={step.classes}>Sicilian Defence, Najdorf Variation</td>
 						</tr>
 					{/each}
@@ -269,19 +269,19 @@
 		<p class="text-sm text-muted-foreground">
 			Padding, margin, gap, inset and size utilities accept only these steps.
 		</p>
-		<table class="text-left">
+		<table class="text-start">
 			<thead class="text-xs text-muted-foreground">
 				<tr>
-					<th scope="col" class="pr-6 pb-2 font-medium">Step</th>
-					<th scope="col" class="pr-6 pb-2 font-medium">Size</th>
+					<th scope="col" class="pe-6 pb-2 font-medium">Step</th>
+					<th scope="col" class="pe-6 pb-2 font-medium">Size</th>
 					<th scope="col" class="pb-2 font-medium">Scale</th>
 				</tr>
 			</thead>
 			<tbody>
 				{#each spacing as step (step.step)}
 					<tr>
-						<td class="pr-6 text-sm font-medium tabular-nums">{step.step}</td>
-						<td class="pr-6 text-xs text-muted-foreground tabular-nums">{step.px}</td>
+						<td class="pe-6 text-sm font-medium tabular-nums">{step.step}</td>
+						<td class="pe-6 text-xs text-muted-foreground tabular-nums">{step.px}</td>
 						<td class="py-1"><div class="h-4 rounded-sm bg-primary {step.classes}"></div></td>
 					</tr>
 				{/each}
@@ -320,19 +320,19 @@
 			<p class="text-xs text-muted-foreground">
 				With reduced motion requested, transitions and animations finish immediately.
 			</p>
-			<table class="text-left">
+			<table class="text-start">
 				<thead class="text-xs text-muted-foreground">
 					<tr>
-						<th scope="col" class="pr-6 pb-2 font-medium">Class</th>
-						<th scope="col" class="pr-6 pb-2 font-medium">Use</th>
+						<th scope="col" class="pe-6 pb-2 font-medium">Class</th>
+						<th scope="col" class="pe-6 pb-2 font-medium">Use</th>
 						<th scope="col" class="pb-2 font-medium">Demo</th>
 					</tr>
 				</thead>
 				<tbody>
 					{#each durations as duration (duration.name)}
 						<tr class="group">
-							<td class="pr-6 text-sm font-medium">{duration.name}</td>
-							<td class="pr-6 text-xs text-muted-foreground">{duration.use}</td>
+							<td class="pe-6 text-sm font-medium">{duration.name}</td>
+							<td class="pe-6 text-xs text-muted-foreground">{duration.use}</td>
 							<td class="w-16 py-1">
 								<div
 									class="size-4 rounded-full bg-primary transition-transform ease-out group-hover:translate-x-12 {duration.classes}"

@@ -5,6 +5,7 @@
 <script lang="ts">
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	interface Props {
 		/** Play the typed move; resolve to true when it was played so the field clears. */
@@ -34,7 +35,7 @@
 </script>
 
 <form class="flex flex-col gap-2" onsubmit={submit}>
-	<label for="{uid}-move" class="text-sm font-medium">Type a move</label>
+	<label for="{uid}-move" class="text-sm font-medium">{m.board_type_move()}</label>
 	<div class="flex gap-2">
 		<Input
 			id="{uid}-move"
@@ -45,13 +46,14 @@
 			autocomplete="off"
 			autocapitalize="off"
 			spellcheck={false}
+			dir="ltr"
 			aria-invalid={error ? true : undefined}
 			aria-describedby={error ? `${uid}-hint ${uid}-error` : `${uid}-hint`}
 			class="h-10 font-mono"
 		/>
-		<Button type="submit" size="lg" {disabled} loading={busy}>Play</Button>
+		<Button type="submit" size="lg" {disabled} loading={busy}>{m.board_play()}</Button>
 	</div>
-	<p id="{uid}-hint" class="text-sm text-muted-foreground">For example Nf3, exd5, O-O or g1f3.</p>
+	<p id="{uid}-hint" class="text-sm text-muted-foreground">{m.board_type_move_help()}</p>
 	{#if error}
 		<p id="{uid}-error" class="text-sm text-destructive" role="alert">{error}</p>
 	{/if}

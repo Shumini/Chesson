@@ -9,6 +9,7 @@
 	import { ScrollArea } from '#lib/components/ui/scroll-area/index.ts';
 	import * as Sheet from '#lib/components/ui/sheet/index.ts';
 	import { formatSource } from '#lib/library/format.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import { status, title, type Job } from './format.ts';
 	import type { JobChange } from './jobs.svelte.ts';
 
@@ -37,11 +38,11 @@
 
 	/** What the first button does. A job that is done has none. */
 	const FIRST: Record<Job['state']['kind'], [JobChange, string] | null> = {
-		queued: ['pause', 'Pause'],
-		running: ['pause', 'Pause'],
-		paused: ['resume', 'Resume'],
-		failed: ['resume', 'Retry'],
-		cancelled: ['resume', 'Retry'],
+		queued: ['pause', m.jobs_pause()],
+		running: ['pause', m.jobs_pause()],
+		paused: ['resume', m.jobs_resume()],
+		failed: ['resume', m.common_retry()],
+		cancelled: ['resume', m.common_retry()],
 		done: null
 	};
 	const isOver = ({ state }: Job) => ['done', 'failed', 'cancelled'].includes(state.kind);
@@ -64,22 +65,23 @@
 <Sheet.Root bind:open={() => open, (value) => !value && onclose()}>
 	<Sheet.Content onCloseAutoFocus={returnFocus}>
 		<Sheet.Header>
-			<Sheet.Title bind:ref={heading} tabindex={-1} class="outline-none">Jobs</Sheet.Title>
-			<Sheet.Description>What Chesson does in the background. It goes on after a restart.</Sheet.Description>
+			<Sheet.Title bind:ref={heading} tabindex={-1} class="outline-none">{m.jobs_title()}</Sheet.Title>
+			<Sheet.Description>{m.jobs_about()}</Sheet.Description>
 		</Sheet.Header>
 		{#if error}
 			<p class="px-4 text-destructive" role="alert">{error}</p>
 		{/if}
 		{#if jobs.length === 0}
-			<p class="px-4">Nothing is running. Imports and new games from your accounts show up here.</p>
+			<p class="px-4">{m.jobs_none()}</p>
 		{:else}
-			<ScrollArea class="min-h-0 flex-1 border-t" viewportLabel="Jobs">
+			<ScrollArea class="min-h-0 flex-1 border-t" viewportLabel={m.jobs_title()}>
 				<ul class="divide-y">
 					{#each jobs as job (job.id)}
 						{@const { work, state, progress } = job}
 						{@const name = title(job, work.kind === 'sync' ? accounts.get(work.account) : undefined)}
-						{@const kind = work.kind === 'sync' ? formatSource(work.site) : 'Import'}
+						{@const kind = work.kind === 'sync' ? formatSource(work.site) : m.jobs_import()}
 						{@const first = FIRST[state.kind]}
+						{@const last = isOver(job) ? m.common_remove() : m.common_cancel()}
 						<li class="grid gap-2 p-4">
 							<div>
 								<p class="wrap-anywhere">
@@ -96,24 +98,39 @@
 								</p>
 							</div>
 							{#if progress && (state.kind === 'running' || state.kind === 'paused')}
-								<Progress aria-label="Progress of {name}" max={progress.of} value={progress.done} />
+								<Progress
+									aria-label={m.common_progress_of({ name })}
+									max={progress.of}
+									value={progress.done}
+								/>
 							{/if}
 							<div class="flex flex-wrap gap-2 pointer-coarse:gap-3">
 								{#if first}
-									<Button variant="outline" size="xs" onclick={() => onchange(job, first[0])}>
-										{first[1]}<span class="sr-only">&nbsp;{name}, {kind}</span>
+									<Button
+										variant="outline"
+										size="xs"
+										aria-label={m.jobs_button_for({ action: first[1], name, kind })}
+										onclick={() => onchange(job, first[0])}
+									>
+										{first[1]}
 									</Button>
 								{/if}
 								<Button
 									variant="outline"
 									size="xs"
+									aria-label={m.jobs_button_for({ action: last, name, kind })}
 									onclick={() => (isOver(job) ? remove(job) : onchange(job, 'cancel'))}
 								>
-									{isOver(job) ? 'Remove' : 'Cancel'}<span class="sr-only">&nbsp;{name}, {kind}</span>
+									{last}
 								</Button>
 								{#if state.kind === 'done' || state.kind === 'failed'}
-									<Button variant="ghost" size="xs" onclick={() => ondetails(job)}>
-										Details<span class="sr-only">&nbsp;of {name}, {kind}</span>
+									<Button
+										variant="ghost"
+										size="xs"
+										aria-label={m.jobs_details_of({ action: m.common_details(), name, kind })}
+										onclick={() => ondetails(job)}
+									>
+										{m.common_details()}
 									</Button>
 								{/if}
 							</div>

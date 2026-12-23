@@ -1,9 +1,16 @@
 import type { Decorator, Preview } from '@storybook/sveltekit';
+import { configure } from 'storybook/test';
 import '../src/app.css';
 import { remembered } from '../src/lib/layout/remembered.svelte.ts';
 import { expectNothingCutOff } from './cut-off.ts';
+import { direction } from './direction.svelte.ts';
+import { expectMirrored } from './mirrored.ts';
 import { expectTargetSizes } from './target-size.ts';
 import ThemeDecorator from './ThemeDecorator.svelte';
+
+// How long `waitFor` and `findBy…` wait at most; the default is one second. On a slow computer, such as a busy CI
+// machine, the first dialog that closes takes longer than that. A wait still ends as soon as its check passes.
+configure({ asyncUtilTimeout: 5000 });
 
 const themes = {
 	light: { title: 'Light', dark: false, contrast: false },
@@ -29,6 +36,12 @@ const initialTheme: Theme = isTheme(import.meta.env.VITE_STORYBOOK_THEME)
 	? import.meta.env.VITE_STORYBOOK_THEME
 	: 'light';
 
+/** The run in which every text is 40% longer, at the normal text size (NFR-I18N-04). */
+const longTexts = import.meta.env.VITE_STORYBOOK_LONG_TEXTS === 'true';
+
+/** The colours don't matter to the mirrored layout, so one theme checks it. */
+const checksMirror = import.meta.env.VITE_STORYBOOK_THEME === 'light';
+
 const preview: Preview = {
 	globalTypes: {
 		theme: {
@@ -39,20 +52,35 @@ const preview: Preview = {
 				items: Object.entries(themes).map(([value, { title }]) => ({ value, title })),
 				dynamicTitle: true
 			}
+		},
+		direction: {
+			description: 'Direction of the text',
+			toolbar: {
+				title: 'Direction',
+				icon: 'transfer',
+				items: [
+					{ value: 'ltr', title: 'Left to right' },
+					{ value: 'rtl', title: 'Right to left' }
+				],
+				dynamicTitle: true
+			}
 		}
 	},
-	initialGlobals: { theme: initialTheme },
+	initialGlobals: { theme: initialTheme, direction: 'ltr' },
 	decorators: [withTheme],
 	// Each story starts like a new app. Stories that run side by side share the browser's storage.
-	beforeEach: ({ parameters }) => {
+	beforeEach: ({ globals, parameters }) => {
+		direction.current = globals.direction === 'rtl' ? 'rtl' : 'ltr';
 		remembered.panel = null;
 		// `parameters: { textSize: 200 }` draws a story as with that text size in Settings, in percent.
-		document.documentElement.style.fontSize = `${(parameters.textSize as number | undefined) ?? 100}%`;
+		const textSize = longTexts ? 100 : ((parameters.textSize as number | undefined) ?? 100);
+		document.documentElement.style.fontSize = `${textSize}%`;
 	},
-	// Verifies: NFR-A11Y-05, NFR-A11Y-06
+	// Verifies: NFR-A11Y-05, NFR-A11Y-06, NFR-I18N-04
 	afterEach: async ({ parameters }) => {
 		await expectTargetSizes();
 		if (parameters.textSize !== undefined) await expectNothingCutOff();
+		if (checksMirror) await expectMirrored();
 	},
 	parameters: {
 		layout: 'centered',

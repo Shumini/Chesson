@@ -7,12 +7,14 @@
 	import OctagonXIcon from '@lucide/svelte/icons/octagon-x';
 	import InfoIcon from '@lucide/svelte/icons/info';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let { ...restProps }: SonnerProps = $props();
 </script>
 
 <Sonner
 	theme={mode.current}
+	containerAriaLabel={m.common_messages()}
 	class="toaster group"
 	style="--normal-bg: var(--popover); --normal-text: var(--popover-foreground); --normal-border: var(--border); --border-radius: var(--radius-md);"
 	toastOptions={{
@@ -46,6 +48,17 @@
 
 		@media (height < 480px) {
 			--width: var(--width-panel-min-short) !important;
+		}
+	}
+
+	/* It only knows left and right. Messages are at the end of the lines, in the corner of the panel (NFR-I18N-04). */
+	:global([dir='rtl'] [data-sonner-toaster][data-x-position='right']) {
+		right: auto;
+		left: var(--offset-right);
+
+		@media (max-width: 600px) {
+			right: var(--mobile-offset-left);
+			left: var(--mobile-offset-right);
 		}
 	}
 

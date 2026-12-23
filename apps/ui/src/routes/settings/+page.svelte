@@ -9,6 +9,7 @@
 	import { myNames } from '#lib/library/names.svelte.ts';
 	import { network } from '#lib/network/network.svelte.ts';
 	import NetworkCard from '#lib/network/NetworkCard.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let now = $state(Date.now());
 
@@ -20,12 +21,12 @@
 </script>
 
 <svelte:head>
-	<title>Settings · Chesson</title>
+	<title>{m.common_page_title({ page: m.screen_settings() })}</title>
 </svelte:head>
 
 <main class="size-full overflow-y-auto">
 	<div class="mx-auto flex w-full max-w-xl flex-col gap-6 p-6 compact:gap-3">
-		<h1 class="text-2xl font-semibold">Settings</h1>
+		<h1 class="text-2xl font-semibold">{m.screen_settings()}</h1>
 		<AccountsCard
 			accounts={accounts.all}
 			syncEveryHours={accounts.syncEveryHours}
