@@ -56,6 +56,8 @@ now on, and those slices read them.
 
 - A move can lose a piece and be right, because the engine gets something else for it. Such a piece is not named.
 - The engine's line can end in the middle of an exchange. What isn't settled isn't told.
+- A piece can be won and come back later in the line. Then nothing was won, and the review says how far the chance to win
+  fell.
 - Two rooks or two knights get their squares, so that it is clear which is meant.
 - Castling can bring about a pin or a skewer. Then the sentence names the rook.
 - The last move of a game can be a stalemate. That is said first.

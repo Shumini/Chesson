@@ -85,6 +85,30 @@ pub fn material_won(fen: &str, moves: &[impl AsRef<str>]) -> Result<i32, CoreErr
     Ok(won)
 }
 
+/// What [`material_won`] comes to once both sides have gone on taking where the last move took something, for as long as
+/// that pays off.
+///
+/// # Errors
+/// Fails if the FEN is not a legal position.
+pub fn material_won_in_the_end(fen: &str, moves: &[impl AsRef<str>]) -> Result<i32, CoreError> {
+    let mut pos = parse_position(fen)?;
+    let first = pos.turn();
+    let mut left = 0;
+    for mv in moves {
+        let Ok(m) = resolve_move(&pos, mv.as_ref()) else {
+            break;
+        };
+        pos.play_unchecked(m);
+        left = if gain(m) > 0 {
+            recapture_worth(&pos, m.to())
+        } else {
+            0
+        };
+    }
+    let left = if pos.turn() == first { left } else { -left };
+    Ok(material_won(fen, moves)? + left)
+}
+
 /// The captures that win something, and what they win.
 fn captures(pos: &Chess) -> Vec<(Move, i32)> {
     let captures = pos.capture_moves().into_iter();
@@ -184,6 +208,13 @@ mod tests {
         let line = ["c3e4", "d7d5", "c4d3", "d5e4"];
         assert_eq!(material_won(fork, &line).unwrap(), 0);
         assert_eq!(material_won(fork, &["c3e4", "e1e8"]).unwrap(), 3);
+        // The line ends where the pawn can still take back, and where nobody can.
+        let in_the_end = |moves: &[&str]| material_won_in_the_end(fork, moves).unwrap();
+        assert_eq!(in_the_end(&line), 1);
+        assert_eq!(in_the_end(&["c3e4"]), 3);
+        assert_eq!(in_the_end(&["c4f7"]), -2);
+        assert_eq!(in_the_end(&["c4f7", "e8f7"]), -2);
+        assert_eq!(in_the_end(&["c4f7", "e8e7"]), 1);
     }
 
     #[test]

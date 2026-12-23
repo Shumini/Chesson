@@ -15,7 +15,8 @@ They don't come from Chesson's code.
 
 - **Fork, skewer, discovered attack:** Lichess's theme of that name (also `discoveredCheck`), in puzzles with the theme
   `short`, where the player finds two moves. Lichess ignores the last move of a solution, so there the theme speaks of
-  the first one, which is the one that is looked at. Longer puzzles have nothing here. Neither has the fork in puzzles
+  the first one, which is the one that is looked at. Only a discovered check has its theme at any move, so there both
+  are. Longer puzzles have nothing here. Neither has the fork in puzzles
   with a pin, because Lichess doesn't see forks that work only because a piece is pinned.
 - **Hanging piece:** Lichess's theme, which is about the first move of the solution.
 - **Pin:** Lichess's theme and [python-chess](https://python-chess.readthedocs.io) agree: a move of the solution pins a

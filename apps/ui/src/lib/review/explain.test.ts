@@ -213,8 +213,8 @@ it.each<[Explanation, Partial<Situation>, string, string | null]>([
 	],
 	[
 		{ kind: 'weakens', swing: 'noLongerWinning' },
-		{ before: 91, after: 62.5 },
-		'No longer winning: the chance falls from 91% to 63%. The best answer is Ne7+.',
+		{ before: 91, after: 57.5 },
+		'No longer winning: the chance falls from 91% to 58%. The best answer is Ne7+.',
 		null
 	],
 	[

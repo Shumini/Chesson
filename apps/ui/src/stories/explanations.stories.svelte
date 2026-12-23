@@ -81,7 +81,7 @@
 		[{ kind: 'misses', tactic: null, gain: { kind: 'back' } }, { best: 'Bxc4' }],
 		[
 			{ kind: 'weakens', swing: 'noLongerWinning' },
-			{ before: 91, after: 62 }
+			{ before: 91, after: 57 }
 		],
 		[{ kind: 'weakens', swing: 'nowLosing' }, { after: 12 }],
 		[{ kind: 'weakens', swing: 'worse' }]

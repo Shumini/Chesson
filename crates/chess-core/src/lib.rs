@@ -28,7 +28,7 @@ mod time_spent;
 mod tree;
 
 pub use error::CoreError;
-pub use exchange::{Exchange, exchange, material_won, value};
+pub use exchange::{Exchange, exchange, material_won, material_won_in_the_end, value};
 pub use line::{Standing, passed, san_line, standing};
 pub use openings::{Opening, Theory, longest_opening, theory};
 pub use perft::perft;

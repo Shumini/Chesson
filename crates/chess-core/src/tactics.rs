@@ -81,14 +81,19 @@ pub struct Tactic {
     pub is_new: bool,
 }
 
-/// The tactics that `mv` (UCI or SAN) brings about in the position `fen`, for the side that plays it. Those that were
-/// there before the move don't count, but for a pin that it makes use of.
+/// The tactics that the first of these moves (UCI or SAN) brings about in the position `fen`, for the side that plays it.
+/// Those that were there before the move don't count, but for a pin that it makes use of. The other moves are what the
+/// engine expects to follow: they show what a skewer or a discovered attack wins.
 ///
 /// # Errors
-/// Fails if the FEN is not a legal position, or the move is not legal in it.
-pub fn tactics(fen: &str, mv: &str) -> Result<Vec<Tactic>, CoreError> {
+/// Fails if the FEN is not a legal position, or the first move is not legal in it. The line ends before any other move
+/// that is not legal.
+pub fn tactics(fen: &str, line: &[impl AsRef<str>]) -> Result<Vec<Tactic>, CoreError> {
     let before = parse_position(fen)?;
-    let m = resolve_move(&before, mv)?;
+    let Some((first, rest)) = line.split_first() else {
+        return Ok(Vec::new());
+    };
+    let m = resolve_move(&before, first.as_ref())?;
     let mut after = before.clone();
     after.play_unchecked(m);
     let scene = Scene {
@@ -97,6 +102,7 @@ pub fn tactics(fen: &str, mv: &str) -> Result<Vec<Tactic>, CoreError> {
         after: after.board(),
         moved: landing(m, before.turn()),
         out_of_reach: out_of_reach(&after),
+        taken_later: taken_later(&after, rest),
     };
     let mut found = Vec::new();
     found.extend(scene.hanging(m));
@@ -106,7 +112,8 @@ pub fn tactics(fen: &str, mv: &str) -> Result<Vec<Tactic>, CoreError> {
         return Ok(found);
     }
     found.extend(scene.fork(m));
-    scene.lines(&mut found);
+    scene.pins(&mut found);
+    scene.skewers(&mut found);
     scene.pinned(&mut found);
     scene.discovered(m, &mut found);
     found.extend(mate_threat(&before, &after));
@@ -127,6 +134,34 @@ struct Scene<'a> {
     moved: Square,
     /// What the other side can't take now, because it has to answer a check.
     out_of_reach: Bitboard,
+    /// What our pieces take with their next move in the line that follows, from where and on which square.
+    taken_later: Vec<(Square, Square)>,
+}
+
+/// What the side that has just moved takes in this line: each piece with its next move, if what it takes still stands
+/// where it stood. From where and on which square.
+fn taken_later(after: &Chess, line: &[impl AsRef<str>]) -> Vec<(Square, Square)> {
+    let them = after.turn();
+    let mut pos = after.clone();
+    let mut has_changed = Bitboard::EMPTY;
+    let mut taken = Vec::new();
+    for mv in line {
+        let Ok(m) = resolve_move(&pos, mv.as_ref()) else {
+            break;
+        };
+        if let Some(from) = m.from().filter(|_| pos.turn() != them && m.is_capture()) {
+            let on = taken_on(m);
+            if !has_changed.contains(from) && !has_changed.contains(on) {
+                taken.push((from, on));
+            }
+        }
+        for (from, to) in shifts(m, pos.turn()) {
+            has_changed.add(from);
+            has_changed.add(to);
+        }
+        pos.play_unchecked(m);
+    }
+    taken
 }
 
 /// The pieces that the side to move can't take because it is in check. Without a check there are none.
@@ -206,45 +241,55 @@ impl Scene<'_> {
         })
     }
 
-    /// Pins and skewers: a line piece, one that it attacks, and one behind that.
-    fn lines(&self, found: &mut Vec<Tactic>) {
+    /// Pins: a line piece, one that it attacks, and a better one behind that.
+    fn pins(&self, found: &mut Vec<Tactic>) {
         let occupied = self.after.occupied();
         for from in self.after.by_color(self.us) & self.after.sliders() {
             let Some(by) = self.placed(from) else {
                 continue;
             };
             for front in self.pieces(self.after.attacks_from(from)) {
-                let open = occupied.without(front.square);
                 let Some(behind) = self.behind(from, front.square) else {
                     continue;
                 };
                 // A piece that can't leave can still take the one that holds it. Even so it is lost if it is worth more.
                 let holds = behind.role == Role::King && value(front.role) > value(by.role);
-                if self.was_in_line(front.square, behind.square)
-                    || !(holds || self.out_of_reach.contains(from) || is_safe(self.after, from))
+                let is_better = value(behind.role) > value(front.role).max(value(by.role));
+                let open = occupied.without(front.square);
+                if is_better
+                    && !self.was_in_line(front.square, behind.square)
+                    && (holds || self.out_of_reach.contains(from) || is_safe(self.after, from))
+                    && (behind.role == Role::King
+                        || wins(self.after, open, from, behind.square) > 0)
                 {
-                    continue;
+                    found.push(Tactic {
+                        motif: Motif::Pin,
+                        by,
+                        targets: vec![front, behind],
+                        is_new: true,
+                    });
                 }
-                let falls = || wins(self.after, open, from, behind.square) > 0;
-                let motif = if behind.role == Role::King {
-                    Motif::Pin
-                } else if front.role == Role::King {
-                    if !falls() {
-                        continue;
-                    }
-                    Motif::Skewer
-                } else if value(behind.role) > value(front.role).max(value(by.role)) && falls() {
-                    Motif::Pin
-                } else if value(front.role) >= value(behind.role)
-                    && self.threatens(from, front.square)
-                    && falls()
-                {
-                    Motif::Skewer
-                } else {
-                    continue;
-                };
+            }
+        }
+    }
+
+    /// Skewers: a line piece attacks one that leaves, and takes what stood behind it.
+    fn skewers(&self, found: &mut Vec<Tactic>) {
+        for &(from, on) in &self.taken_later {
+            let on_the_way = attacks::between(from, on) & self.after.occupied();
+            let front = on_the_way.single_square().and_then(|on| self.placed(on));
+            let (Some(by), Some(front), Some(behind)) = (self.placed(from), front, self.placed(on))
+            else {
+                continue;
+            };
+            if self.after.sliders().contains(from)
+                && self.them().contains(front.square)
+                && front.role != Role::Pawn
+                && value(front.role) >= value(behind.role)
+                && !self.was_in_line(front.square, on)
+            {
                 found.push(Tactic {
-                    motif,
+                    motif: Motif::Skewer,
                     by,
                     targets: vec![front, behind],
                     is_new: true,
@@ -359,7 +404,10 @@ impl Scene<'_> {
             let mut targets: Vec<Placed> = self
                 .pieces(opened)
                 .filter(|target| attacks::between(from, target.square).contains(left))
-                .filter(|target| self.threatens(from, target.square))
+                .filter(|target| {
+                    self.threatens(from, target.square)
+                        || self.taken_later.contains(&(from, target.square))
+                })
                 .collect();
             targets.sort_by_key(|target| std::cmp::Reverse(value(target.role)));
             if !targets.is_empty() {
@@ -655,10 +703,11 @@ fn taken_on(m: Move) -> Square {
 mod tests {
     use super::*;
 
-    /// `n:c7 -> k:e8 r:a8`, with the motif before it.
-    fn found(fen: &str, mv: &str) -> Vec<String> {
+    /// `n:c7 -> k:e8 r:a8`, with the motif before it. `line` is the move, perhaps with what follows.
+    fn found(fen: &str, line: &str) -> Vec<String> {
+        let line: Vec<&str> = line.split(' ').collect();
         let named = |piece: &Placed| format!("{}:{}", piece.role.char(), piece.square);
-        let tactics = tactics(fen, mv).unwrap().into_iter().map(|tactic| {
+        let tactics = tactics(fen, &line).unwrap().into_iter().map(|tactic| {
             let targets: Vec<String> = tactic.targets.iter().map(named).collect();
             let (motif, by) = (tactic.motif.as_str(), named(&tactic.by));
             format!("{motif} {by} -> {}", targets.join(" "))
@@ -720,7 +769,7 @@ mod tests {
         // The pawn on f7 can't take the knight.
         let goes = found("6k1/5p2/7p/8/3B1N2/1B6/8/6K1 w - - 0 1", "Ng6");
         assert_eq!(goes, ["pin b:b3 -> p:f7 k:g8"]);
-        let is_new = |fen: &str, mv: &str| tactics(fen, mv).unwrap()[0].is_new;
+        let is_new = |fen: &str, mv: &str| tactics(fen, &[mv]).unwrap()[0].is_new;
         assert!(!is_new("4k3/8/2n5/1B6/3P4/8/8/4K3 w - - 0 1", "d5"));
         // Castling and a piece that clears the line make new ones.
         assert!(is_new("3k4/3n4/8/8/8/8/8/R3K3 w Q - 0 1", "O-O-O"));
@@ -733,13 +782,21 @@ mod tests {
     // Verifies: FR-REV-21
     #[test]
     fn a_skewer_wins_what_stands_behind() {
-        let king = found("7r/8/8/4k3/8/8/8/2B1K3 w - - 0 1", "Bb2+");
-        assert_eq!(king, ["skewer b:b2 -> k:e5 r:h8"]);
-        let queen = found("k3r3/8/8/8/4q3/8/8/3K1RR1 w - - 0 1", "Re1");
+        let king = "7r/8/8/4k3/8/8/8/2B1K3 w - - 0 1";
+        let rook = found(king, "Bb2+ Kd5 Bxh8");
+        assert_eq!(rook, ["skewer b:b2 -> k:e5 r:h8"]);
+        let queen = found("k3r3/8/8/8/4q3/8/8/3K1RR1 w - - 0 1", "Re1 Qb7 Rxe8+");
         assert_eq!(queen, ["skewer r:e1 -> q:e4 r:e8"]);
-        // The rook behind is protected, but worth more than the bishop.
-        let guarded = found("6kr/8/8/4q3/8/8/8/K1B5 w - - 0 1", "Bb2");
-        assert_eq!(guarded, ["skewer b:b2 -> q:e5 r:h8"]);
+        // Whether it wins anything is for the line to say: here the queen can take the bishop.
+        let guarded = "6kr/8/8/4q3/8/8/8/K1B5 w - - 0 1";
+        assert_eq!(found(guarded, "Bb2 Qxb2+ Kxb2 Rh2+"), NOTHING);
+        let falls = found(guarded, "Bb2 Qb8 Bxh8");
+        assert_eq!(falls, ["skewer b:b2 -> q:e5 r:h8"]);
+        // A pawn can stand behind a king.
+        let pawn = found("8/6p1/5k2/8/7K/4B3/8/8 w - - 0 1", "Bd4+ Kf7 Bxg7");
+        assert_eq!(pawn, ["skewer b:d4 -> k:f6 p:g7"]);
+        // The rook gets away.
+        assert_eq!(found(king, "Bb2+ Kd6 Kd2 Rh2+ Kc3"), NOTHING);
     }
 
     // Verifies: FR-REV-21
@@ -752,6 +809,13 @@ mod tests {
         // The rook on d8 is protected, and one for the other wins nothing.
         let guarded = found("3r2k1/4b3/8/8/3N4/8/8/3RK3 w - - 0 1", "Nb3");
         assert_eq!(guarded, NOTHING);
+        // So is the bishop on b7, but the line goes on to take it.
+        let bishops = "6k1/1bq5/8/8/8/5N2/6B1/6K1 w - - 0 1";
+        assert_eq!(found(bishops, "Ng5 Qc3 Kh2"), NOTHING);
+        let taken = found(bishops, "Ng5 Qg7 Bxb7");
+        assert_eq!(taken, ["discovered_attack b:g2 -> b:b7"]);
+        // It has moved, so it is not what the move attacked.
+        assert_eq!(found(bishops, "Ng5 Ba8 Bxa8"), NOTHING);
     }
 
     // Verifies: FR-REV-21

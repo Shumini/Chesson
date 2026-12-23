@@ -1,7 +1,7 @@
 //! Checks that every explanation and every record is backed by the engine's lines and by the board. It reads nothing but
 //! the claim, and works everything else out again with `shakmaty`.
 
-use chesson_analysis::{Eval, Explanation, Gain, GameReview, Insight, Label, Outcome};
+use chesson_analysis::{Eval, Explanation, Gain, GameReview, Insight, Label, Outcome, Swing};
 use chesson_core::{
     Motif, ParsedGame, Placed, Tactic,
     shakmaty::{
@@ -87,6 +87,28 @@ fn material(position: &Chess, side: Color) -> i32 {
         .sum()
 }
 
+/// What the side to move wins by taking on this square for as long as that pays off, the least valuable piece first.
+fn taking_on(position: &Chess, square: Square) -> i32 {
+    let side = position.turn();
+    let ahead = |position: &Chess| material(position, side) - material(position, side.other());
+    let moves = position.legal_moves().into_iter();
+    let least = moves
+        .filter(|m| m.is_capture() && !m.is_en_passant() && m.to() == square)
+        .min_by_key(|m| match m.role() {
+            Role::Pawn => 1,
+            Role::Knight | Role::Bishop => 3,
+            Role::Rook => 5,
+            Role::Queen => 9,
+            Role::King => 100,
+        });
+    least.map_or(0, |m| {
+        let mut next = position.clone();
+        next.play_unchecked(m);
+        let wins = ahead(&next) - ahead(position) - taking_on(&next, square);
+        wins.max(0)
+    })
+}
+
 struct Turn {
     before: Chess,
     played: String,
@@ -143,10 +165,22 @@ impl Turn {
                     tactic(how, &self.before, &self.best[0]);
                 }
             }
-            Explanation::Weakens { reply, .. } => {
+            Explanation::Weakens { reply, swing } => {
                 assert_eq!(reply.as_ref(), self.answer.first());
-                let [was, is] = self.whites_chance;
-                assert!(if mover.is_white() { is < was } else { is > was });
+                let of_mover = |white: f64| {
+                    if mover.is_white() {
+                        white
+                    } else {
+                        100.0 - white
+                    }
+                };
+                let [was, is] = self.whites_chance.map(of_mover);
+                assert!(is < was);
+                match swing {
+                    Swing::NoLongerWinning => assert!(was >= 80.0 && is <= 60.0, "{was} {is}"),
+                    Swing::NowLosing => assert!(was >= 40.0 && is <= 20.0, "{was} {is}"),
+                    Swing::Worse => {}
+                }
             }
         }
     }
@@ -154,7 +188,8 @@ impl Turn {
     /// Whether `side` wins this in the line.
     fn gain(&self, gain: Gain, line: &[String], side: Color) {
         let mut position = self.before.clone();
-        let (mut taken, mut lost, mut promotes, mut is_ahead) = (Vec::new(), Vec::new(), 0, false);
+        let (mut taken, mut lost, mut promotes) = (Vec::new(), Vec::new(), 0);
+        let mut last_taken_on = None;
         let balance =
             |position: &Chess| material(position, side) - material(position, side.other());
         let begins = balance(&position);
@@ -179,10 +214,14 @@ impl Turn {
                 pawns.push(m.to());
             }
             promotes += u32::from(is_ours && m.is_promotion());
+            last_taken_on = (m.is_capture() || m.is_promotion()).then_some(m.to());
             position.play_unchecked(m);
-            is_ahead |= balance(&position) > begins;
         }
-        assert!(is_ahead, "{gain:?} in {line:?}");
+        // What was won is still there when the line is over and the last exchange too.
+        let rest = last_taken_on.map_or(0, |square| taking_on(&position, square));
+        let rest = if position.turn() == side { rest } else { -rest };
+        let won = balance(&position) + rest - begins;
+        assert!(won > 0, "{gain:?} in {line:?}");
         match gain {
             Gain::Piece { role, .. } => assert!(taken.contains(&role), "{gain:?} in {line:?}"),
             Gain::Trade { won, lost: given } => {
@@ -194,6 +233,7 @@ impl Turn {
             Gain::Pawns(pawns) => {
                 let taken = taken.iter().filter(|&&role| role == Role::Pawn).count();
                 assert!(taken >= pawns as usize, "{gain:?} in {line:?}");
+                assert!(won >= i32::try_from(pawns).unwrap(), "{gain:?} in {line:?}");
             }
             Gain::Promotion => assert!(promotes > 0),
             Gain::Back | Gain::Material => {}

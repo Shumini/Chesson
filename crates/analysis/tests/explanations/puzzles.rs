@@ -95,19 +95,19 @@ fn looked_at(solution: &ParsedGame, played: &ParsedGame) -> Vec<Insight> {
 }
 
 /// Whether this motif is found in the solution. The themes of Lichess speak of the first move of the solution, but a pin
-/// can be anywhere, and only pins to the king have the theme.
+/// and a discovered check can be anywhere, and only pins to the king have the theme.
 fn has(insights: &[Insight], motif: Motif) -> bool {
-    let solution = insights.iter().enumerate().filter(|(ply, _)| match motif {
-        Motif::Pin => ply % 2 == 0,
-        _ => *ply == 2,
-    });
-    solution
-        .flat_map(|(_, insight)| &insight.motifs)
-        .any(|record| {
-            let tactic = &record.tactic;
-            record.outcome == Outcome::Found
-                && tactic.motif == motif
-                && (motif != Motif::Pin || tactic.targets[1].role == Role::King)
+    let solution = insights.iter().enumerate().filter(|(ply, _)| ply % 2 == 0);
+    let records = solution.flat_map(|(ply, insight)| insight.motifs.iter().map(move |r| (ply, r)));
+    records
+        .filter(|(_, r)| r.outcome == Outcome::Found && r.tactic.motif == motif)
+        .any(|(ply, record)| {
+            let targets = &record.tactic.targets;
+            match motif {
+                Motif::Pin => targets[1].role == Role::King,
+                Motif::DiscoveredAttack => ply == 2 || targets[0].role == Role::King,
+                _ => ply == 2,
+            }
         })
 }
 
@@ -137,13 +137,8 @@ fn the_motifs_of_the_puzzles_are_found() {
             right + overlooked
         );
         assert!(right + overlooked >= 50, "{motif:?}");
-        // TD-7 has four motifs. The requirement sets nothing for the other two, so they only must not get worse.
-        let least = match motif {
-            Motif::Skewer | Motif::DiscoveredAttack => 0.8,
-            _ => 0.9,
-        };
-        assert!(precision >= least, "{motif:?}: precision {precision:.3}");
-        assert!(recall >= least, "{motif:?}: recall {recall:.3}");
+        assert!(precision >= 0.9, "{motif:?}: precision {precision:.3}");
+        assert!(recall >= 0.9, "{motif:?}: recall {recall:.3}");
     }
 }
 

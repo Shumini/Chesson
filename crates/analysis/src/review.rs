@@ -21,7 +21,7 @@ const SACRIFICE: i32 = 2;
 /// side.
 const FOLLOWED: usize = 5;
 /// A win is missed if the chance to win falls from [`DECIDED`] to this.
-const NO_LONGER_WINNING: f64 = 60.0;
+pub(crate) const NO_LONGER_WINNING: f64 = 60.0;
 /// A mate in more moves than this is not held against anyone.
 const VISIBLE_MATE: i32 = 5;
 /// How many critical moments a review lists at most (FR-REV-06).
