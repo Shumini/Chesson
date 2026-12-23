@@ -7,11 +7,22 @@ it.each([
 	[960, 640, 320, 568],
 	[1280, 640, 320, 592],
 	[1470, 920, 320, 872],
-	[2560, 1360, 320, 1296],
+	[2560, 1360, 320, 1312],
 	[820, 1180, 320, 768],
 	[852, 393, 240, 360]
 ])('in a box of %i x %i with a panel of %i px the board is %i px', (width, height, panelMin, board) => {
 	expect(boardSize(width, height, { rem: 16, panelMin })).toBe(board);
+});
+
+// Verifies: C-9
+it.each([
+	['beside the board', 960, 640, 320, 536],
+	// The height decides, so the bar takes from the margin.
+	['beside the board', 1470, 920, 320, 872],
+	['beside the board', 820, 1180, 320, 736],
+	['above the board', 393, 800, 320, 360]
+])('leaves room for the bar %s in a box of %i x %i', (_place, width, height, panelMin, board) => {
+	expect(boardSize(width, height, { rem: 16, panelMin, hasBar: true })).toBe(board);
 });
 
 // Verifies: FR-APP-11

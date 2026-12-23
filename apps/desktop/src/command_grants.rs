@@ -41,13 +41,19 @@ const CORE_COMMANDS: &[&str] = &[
 ];
 
 fn app() -> App<MockRuntime> {
+    // No command opens it here: each call either fails on its missing arguments or only touches the memory.
+    let library = crate::library::Library::new(
+        Path::new("not-used"),
+        chesson_net::Client::new(),
+        chesson_secrets::Keychain::in_memory(),
+        drop,
+    );
     mock_builder()
-        // No command opens it here: each call either fails on its missing arguments or only touches the memory.
-        .manage(crate::library::Library::new(
-            Path::new("not-used"),
-            chesson_net::Client::new(),
-            drop,
+        .manage(crate::analyze::Analyze::new(
+            library.store.clone(),
+            chesson_engine::Program::new("not-used"),
         ))
+        .manage(library)
         .invoke_handler(crate::specta_builder().invoke_handler())
         // `test = true` leaves out the Info.plist that `run()`'s context already embeds on
         // macOS; a second copy would define the same symbol twice in the test binary.

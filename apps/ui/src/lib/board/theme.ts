@@ -1,5 +1,6 @@
 // The board's look: board themes (FR-UI-01), piece sets and palettes (FR-UI-05), and the square tone each
 // piece stands on, which picks the tint of its cast shadow. Colours live in src/app.css and the piece CSS.
+import { defaults } from '@lichess-org/chessground/state';
 import type { Color } from '#lib/chess/fen.ts';
 import type { PromotionRole } from '#lib/board/moves.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -32,6 +33,22 @@ export const PALETTE_NAMES: Record<PiecePalette, string> = {
 	'pearl-graphite': m.board_palette_pearl_graphite(),
 	'cream-burgundy': m.board_palette_cream_burgundy()
 };
+
+/** How arrows look: the engine's, where the strongest move has the widest one, and the player's own. */
+export const BRUSHES = {
+	best: { color: 'var(--board-arrow)', opacity: 0.8, width: 0.13 },
+	other: { color: 'var(--board-arrow)', opacity: 0.4, width: 0.085 },
+	threat: { color: 'var(--board-arrow-threat)', opacity: 0.8, width: 0.13 },
+	otherThreat: { color: 'var(--board-arrow-threat)', opacity: 0.4, width: 0.085 }
+};
+const PLAYER_BRUSH = { opacity: 0.8, width: 0.13 };
+
+/** The look of an arrow with this brush. The player's have the colours that chessground gives them. */
+export function brushOf(name: string): { color: string; opacity: number; width: number } {
+	if (Object.hasOwn(BRUSHES, name)) return BRUSHES[name as keyof typeof BRUSHES];
+	const { green, ...others } = defaults().drawable.brushes;
+	return { ...PLAYER_BRUSH, color: (others[name] ?? green).color };
+}
 
 export type PieceRole = PromotionRole | 'p' | 'k';
 

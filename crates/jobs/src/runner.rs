@@ -12,6 +12,7 @@ use std::{
 use chesson_import::Cancel;
 use chesson_store::{SavedJob, Store, StoreError};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use tracing::{info, warn};
 
 /// How long a run has to be watched before its end can be told.
 const WATCH: Duration = Duration::from_secs(3);
@@ -414,6 +415,11 @@ impl<T: Task> Jobs<T> {
         let Some(entry) = list.entries.iter_mut().find(|e| e.job.id == id) else {
             return;
         };
+        match &state {
+            // The reason is for the player, and may have a name in it. Whoever gives it logs it.
+            State::Failed(_) => warn!(job = id, "failed"),
+            state => info!(job = id, "is {state:?}"),
+        }
         if state.is_over() || matches!(state, State::Failed(_)) {
             list.ends += 1;
             entry.job.ended = Some(list.ends);
@@ -451,6 +457,7 @@ impl<T: Task> Jobs<T> {
                 continue;
             }
             busy.push(lane);
+            info!(job = entry.job.id, lane, "started");
             entry.job.state = State::Running;
             entry.then = Then::Queue;
             entry.cancel = Cancel::default();
@@ -488,7 +495,10 @@ impl<T: Task> Jobs<T> {
                 cancel,
                 &mut on_progress,
             ),
-            Err(e) => Finish::Failed(e.to_string()),
+            Err(e) => {
+                warn!(job = id, "no library: {e}");
+                Finish::Failed(e.to_string())
+            }
         };
         match catch_unwind(AssertUnwindSafe(run)) {
             Ok(finish) => self.end(id, Some(report), finish),
@@ -582,24 +592,32 @@ impl<T: Task> List<T> {
             (other, _) => other,
         };
         if state.is_over() {
-            let _ = store.remove_job(id);
+            noted(id, store.remove_job(id));
             return;
         }
         let (Some(state), Some(report)) = (json(state), json(&entry.job.report)) else {
             return;
         };
-        if let Ok(false) = store.update_job(id, &state, &report)
+        if let Some(false) = noted(id, store.update_job(id, &state, &report))
             && let Some(task) = json(&*entry.job.task)
         {
             // It was cancelled before, and the player changed their mind.
-            let _ = store.restore_job(&SavedJob {
+            let job = SavedJob {
                 id,
                 task,
                 state,
                 report,
-            });
+            };
+            noted(id, store.restore_job(&job));
         }
     }
+}
+
+/// What saving a job gave. That it failed is only a line in the log.
+fn noted<T>(id: i64, saved: Result<T, StoreError>) -> Option<T> {
+    saved
+        .inspect_err(|e| warn!(job = id, "not saved: {e}"))
+        .ok()
 }
 
 fn read<T: Task>(saved: &SavedJob) -> Option<Job<T>> {

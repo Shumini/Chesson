@@ -24,6 +24,7 @@ io = [
     "rustls",
     "native-tls",
     "notify",
+    "keyring-core",
 ]
 
 [workspace.metadata.crate-rules.crates]
@@ -31,13 +32,15 @@ chesson-core = { may-use = [], pure = true }
 chesson-analysis = { may-use = ["chesson-core"], pure = true }
 chesson-engine = { may-use = ["chesson-core"] }
 chesson-net = { may-use = [] }
+chesson-logs = { may-use = [] }
+chesson-secrets = { may-use = [] }
 chesson-store = { may-use = ["chesson-core", "chesson-analysis"] }
 chesson-import = { may-use = ["chesson-core", "chesson-store"] }
-chesson-online = { may-use = ["chesson-core", "chesson-net", "chesson-store", "chesson-import"] }
+chesson-online = { may-use = ["chesson-core", "chesson-net", "chesson-secrets", "chesson-store", "chesson-import"] }
 chesson-jobs = { may-use = ["chesson-core", "chesson-net", "chesson-store", "chesson-import", "chesson-online"] }
 chesson-puzzle-pack = { may-use = ["chesson-core"] }
 chesson-training = { may-use = [], pure = true }
-chesson-desktop = { may-use = ["chesson-core", "chesson-analysis", "chesson-engine", "chesson-net", "chesson-store", "chesson-import", "chesson-online", "chesson-jobs"] }
+chesson-desktop = { may-use = ["chesson-core", "chesson-analysis", "chesson-engine", "chesson-net", "chesson-store", "chesson-import", "chesson-online", "chesson-jobs", "chesson-logs", "chesson-secrets"] }
 
 [workspace.package]
 version = "0.1.0"
@@ -48,17 +51,22 @@ license = "GPL-3.0-or-later"
 publish = false
 
 [workspace.dependencies]
+chesson-analysis = { path = "crates/analysis" }
 chesson-core = { path = "crates/chess-core" }
+chesson-engine = { path = "crates/engine" }
 chesson-import = { path = "crates/import" }
 chesson-jobs = { path = "crates/jobs" }
+chesson-logs = { path = "crates/logs" }
 chesson-net = { path = "crates/net" }
 chesson-online = { path = "crates/online" }
+chesson-secrets = { path = "crates/secrets" }
 chesson-store = { path = "crates/store" }
 
 shakmaty = "0.30.3"
 rusqlite = { version = "0.43.0", features = ["bundled", "functions"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
 tempfile = "3.27.0"
 thiserror = "2.0.21"
 time = { version = "0.3.55", default-features = false, features = ["parsing", "serde-human-readable", "std"] }

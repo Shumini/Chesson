@@ -3,7 +3,6 @@
      size and texts that are 40% longer (`.storybook/long-texts.ts`), so they must not look for the app's own texts. -->
 <script module lang="ts">
 	import { defineMeta } from '@storybook/sveltekit';
-	import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 	import { toast } from 'svelte-sonner';
 	import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
 	import type { GamePageDto_Serialize as GamePage } from '#lib/bindings.ts';
@@ -26,6 +25,8 @@
 	import ActionCenterDemo from './ActionCenterDemo.svelte';
 	import { PROMOTION } from './chessboard-positions.ts';
 	import { animationsSettled } from './helpers.ts';
+	import { mockAnalysis } from './mock-analysis.ts';
+	import { SIDE_LINES } from './studies.ts';
 
 	const phone = { viewport: { value: 'phone' } };
 	const tablet = { viewport: { value: 'tablet' } };
@@ -88,10 +89,23 @@
 	const problems = Array.from({ length: 12 }, (_, i) => i * 7 + 3);
 	const reason = 'Illegal move Rxe8 in position rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2';
 
-	/** The page asks Rust for the legal moves. */
-	function withoutMoves() {
-		mockIPC(() => []);
-		return clearMocks;
+	const inAnalysis = () => mockAnalysis({ study: SIDE_LINES });
+
+	/** Chessground fits its squares to the board a moment after the board has got its size. */
+	async function playAnalysis({ canvasElement }: { canvasElement: HTMLElement }) {
+		const width = (selector: string) =>
+			canvasElement.querySelector(selector)?.getBoundingClientRect().width ?? 0;
+		await waitFor(() => expect(width('cg-container')).toBeGreaterThan(0));
+		await waitFor(() => expect(width('cg-container')).toBe(width('[data-slot="chessboard"]')));
+	}
+
+	/** The editor has more in its panel than any other state of the screen. */
+	async function playSetup({ canvasElement }: { canvasElement: HTMLElement }) {
+		const setUp = canvasElement.querySelector<HTMLElement>(
+			'[data-slot="card-footer"] > :last-child > :first-child'
+		)!;
+		await userEvent.click(setUp);
+		await waitFor(() => expect(canvasElement.querySelectorAll('[type="radio"]').length).toBeGreaterThan(13));
 	}
 
 	async function opened() {
@@ -165,6 +179,7 @@
 				list={new GameList(read)}
 				importState={{ kind: 'idle' }}
 				onimport={fn()}
+				onanalyse={fn()}
 				onexclude={fn()}
 				ondelete={fn()}
 			/>
@@ -197,6 +212,7 @@
 				}
 			]}
 			syncEveryHours={6}
+			token={{ kind: 'refused' }}
 			now={0}
 			onadd={fn()}
 			onedit={fn()}
@@ -204,6 +220,9 @@
 			onsync={fn()}
 			ondetails={fn()}
 			oninterval={fn()}
+			ontoken={fn()}
+			ontokenretry={fn()}
+			ontokenremove={fn()}
 		/>
 		<DisplayCard />
 		<MyNamesCard names={['van der Berg, Willem-Alexander Johannes', 'anna_l77']} onmark={fn()} />
@@ -346,8 +365,27 @@
 <Story name="Empty screen, desktop" globals={desktop} template={empty} />
 <Story name="Games, phone" globals={phone} template={list} play={playList} />
 <Story name="Games, desktop" globals={desktop} template={list} play={playList} />
-<Story name="Analysis, phone" globals={phone} beforeEach={withoutMoves} template={analysis} />
-<Story name="Analysis, desktop" globals={desktop} beforeEach={withoutMoves} template={analysis} />
+<Story
+	name="Analysis, phone"
+	globals={phone}
+	beforeEach={inAnalysis}
+	template={analysis}
+	play={playAnalysis}
+/>
+<Story
+	name="Analysis, desktop"
+	globals={desktop}
+	beforeEach={inAnalysis}
+	template={analysis}
+	play={playAnalysis}
+/>
+<Story
+	name="Set up a position, phone"
+	globals={phone}
+	beforeEach={inAnalysis}
+	template={analysis}
+	play={playSetup}
+/>
 <Story name="Settings, phone" globals={phone} template={settings} />
 <Story name="Settings, desktop" globals={desktop} template={settings} />
 <Story name="Background and network, phone" globals={phone} template={background} />

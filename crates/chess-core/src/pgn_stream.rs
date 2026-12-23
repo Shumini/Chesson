@@ -346,7 +346,7 @@ impl Scan {
                         self.tags.insert(name.to_ascii_lowercase());
                     }
                 }
-                Token::Comment(_) => continue,
+                Token::Comment(_) | Token::Glyph(_) => continue,
                 Token::OpenComment => {
                     self.in_comment = true;
                     continue;

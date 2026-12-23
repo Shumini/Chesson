@@ -13,7 +13,7 @@ pub(crate) const BYTE_ORDER_MARK: &[u8] = b"\xef\xbb\xbf";
 
 const BYTE_ORDER_MARK_START: u8 = BYTE_ORDER_MARK[0];
 
-/// A piece of PGN text. Numeric codes (`$1`), `!` and `?` are not kept yet, so the lexer passes over them.
+/// A piece of PGN text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Token<'a> {
     /// A tag pair at the start of a line. The value still has its backslash escapes.
@@ -28,6 +28,8 @@ pub(crate) enum Token<'a> {
     VariationStart,
     /// `)`
     VariationEnd,
+    /// A judgement of the move before it: a numeric code such as `$1`, or signs such as `!?`.
+    Glyph(u8),
     /// Anything else up to a space or a sign that ends it. [`Word::read`] says what it means.
     Word(&'a [u8]),
 }
@@ -186,14 +188,25 @@ impl<'a> Iterator for Lexer<'a> {
                     Token::VariationEnd
                 }
                 b'*' => Token::Word(self.cut(1, 0)),
-                b'!' | b'?' => {
-                    self.cut(0, 1);
-                    continue;
-                }
+                b'!' | b'?' => match self.cut_until(|b| !matches!(b, b'!' | b'?')) {
+                    b"!" => Token::Glyph(1),
+                    b"?" => Token::Glyph(2),
+                    b"!!" => Token::Glyph(3),
+                    b"??" => Token::Glyph(4),
+                    b"!?" => Token::Glyph(5),
+                    b"?!" => Token::Glyph(6),
+                    _ => continue,
+                },
                 b'$' => {
                     self.cut(0, 1);
-                    self.cut_until(|b| !b.is_ascii_digit());
-                    continue;
+                    let code = self.cut_until(|b| !b.is_ascii_digit());
+                    match std::str::from_utf8(code)
+                        .ok()
+                        .and_then(|code| code.parse().ok())
+                    {
+                        Some(code) => Token::Glyph(code),
+                        None => continue,
+                    }
                 }
                 _ => {
                     // The first byte is always taken, also when it would end another word.
@@ -388,6 +401,9 @@ mod tests {
             [
                 tag("E", "x"),
                 Token::Word(b"1.e4"),
+                Token::Glyph(5),
+                Token::Glyph(1),
+                Token::Glyph(14),
                 Token::Comment(b" a\n[B \"no\"] "),
                 Token::VariationStart,
                 Token::Word(b"d4"),
@@ -397,6 +413,26 @@ mod tests {
                 Token::Comment(b"end [%"),
                 Token::StrayClose,
                 Token::Word(b"f4"),
+            ]
+        );
+        assert_eq!(
+            lex("*e4! e5? d4!! d5?? f4!? f5?! c4!!! c5"),
+            [
+                Token::Word(b"*"),
+                Token::Word(b"e4"),
+                Token::Glyph(1),
+                Token::Word(b"e5"),
+                Token::Glyph(2),
+                Token::Word(b"d4"),
+                Token::Glyph(3),
+                Token::Word(b"d5"),
+                Token::Glyph(4),
+                Token::Word(b"f4"),
+                Token::Glyph(5),
+                Token::Word(b"f5"),
+                Token::Glyph(6),
+                Token::Word(b"c4"),
+                Token::Word(b"c5"),
             ]
         );
         assert_eq!(lex("e4 { open"), [Token::Word(b"e4"), Token::OpenComment]);

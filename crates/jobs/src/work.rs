@@ -5,6 +5,7 @@ use chesson_net::{Client, Site};
 use chesson_online::{OnlineError, Sync, SyncReport, SystemClock};
 use chesson_store::{Account, Store};
 use serde::{Deserialize, Serialize};
+use tracing::warn;
 
 use crate::{Finish, Progress, Task};
 
@@ -100,7 +101,10 @@ impl Task for Work {
                 match end {
                     End::Finished => Finish::Done,
                     End::Cancelled => Finish::Stopped,
-                    End::Failed(e) => Finish::Failed(e.to_string()),
+                    End::Failed(e) => {
+                        warn!("import: {e}");
+                        Finish::Failed(e.to_string())
+                    }
                 }
             }
             Self::Sync { account, .. } => {
@@ -121,7 +125,15 @@ impl Task for Work {
                 match end {
                     Ok(()) | Err(OnlineError::NoAccount) => Finish::Done,
                     Err(OnlineError::Cancelled) => Finish::Stopped,
-                    Err(e) => Finish::Failed(e.to_string()),
+                    Err(e) => {
+                        match &e {
+                            OnlineError::NoSuchPlayer { site, .. } => {
+                                warn!("sync: {} doesn't know the player", site.name());
+                            }
+                            e => warn!("sync: {e}"),
+                        }
+                        Finish::Failed(e.to_string())
+                    }
                 }
             }
         }

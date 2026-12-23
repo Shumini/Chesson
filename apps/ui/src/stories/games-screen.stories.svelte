@@ -55,7 +55,27 @@
 			return { total, games: Array.from({ length }, (_, i) => game(row(i))) };
 		};
 
+	/** One game for each way it can end for the player, one of other people, and one of each kind of time control. */
+	const endings: Game[] = (
+		[
+			['white', '1-0', 'bullet', '60'],
+			['black', '1-0', 'blitz', '180+2'],
+			['white', '1/2-1/2', 'rapid', '600'],
+			['black', '*', 'classical', '40/7200:3600'],
+			[null, '0-1', 'daily', '1/86400']
+		] as const
+	).map(([mySide, result, speed, timeControl], id) => ({
+		...game(0),
+		id,
+		source: ['chesscom', 'lichess', 'pgn'][id % 3]!,
+		mySide,
+		result,
+		speed,
+		timeControl
+	}));
+
 	const onimport = fn();
+	const onanalyse = fn();
 	const onexclude = fn();
 	const ondelete = fn();
 	const windows = { small: { width: 960, height: 640 }, phone: { width: 360, height: 640 } };
@@ -78,7 +98,7 @@
 
 {#snippet app({ width, height, read, importState = { kind: 'idle' } }: Args)}
 	<div style:width="{width}px" style:height="{height}px" class="bg-background">
-		<GamesScreen list={new GameList(read)} {importState} {onimport} {onexclude} {ondelete} />
+		<GamesScreen list={new GameList(read)} {importState} {onimport} {onanalyse} {onexclude} {ondelete} />
 	</div>
 {/snippet}
 
@@ -89,7 +109,7 @@
 	template={app}
 	play={async ({ canvasElement }) => {
 		const rows = await loadedRows(canvasElement);
-		await expect(rows[0]).toHaveTextContent(/20 Dec 2026.*You.*Marek Dvorak.*1–0.*Blitz.*3\+2/);
+		await expect(rows[0]).toHaveTextContent(/20 Dec 2026.*Blitz.*3\+2.*You.*Marek Dvorak.*1–0.*Won/);
 		// Only what is in view is in the page.
 		await expect(rows.length).toBeLessThan(60);
 		await expect(canvasElement.querySelector('[role="table"]')).toHaveAttribute('aria-rowcount', '50001');
@@ -109,13 +129,39 @@
 	}}
 />
 
+<!-- The signs, the shapes and the words say what the colours say (FR-ACC-05). -->
+<!-- Verifies: FR-ACC-05 -->
+<Story
+	name="Results and time controls"
+	args={{ ...windows.small, read: async () => ({ total: endings.length, games: endings }) } as Args}
+	template={app}
+	play={async ({ canvasElement }) => {
+		const rows = await loadedRows(canvasElement);
+		const badge = (row: number) => within(rows[row]!).queryByTitle(/^(Won|Lost|Drawn)$/);
+		await expect(badge(0)).toHaveTextContent('Won');
+		await expect(badge(1)).toHaveTextContent('Lost');
+		await expect(badge(2)).toHaveTextContent('Drawn');
+		const icons = [0, 1, 2].map((row) => badge(row)?.querySelector('svg')?.innerHTML);
+		await expect(new Set(icons).size).toBe(3);
+		// No result yet, and a game of other people.
+		await expect(badge(3)).toBeNull();
+		await expect(rows[3]).toHaveTextContent('No result');
+		await expect(badge(4)).toBeNull();
+		await expect(within(rows[4]!).getByText('Marek Dvorak')).toHaveClass('font-semibold');
+
+		// The kind of time control is in words only where there is no time to show.
+		await expect(within(rows[1]!).getByText('Blitz')).toHaveClass('sr-only');
+		await expect(within(rows[3]!).getByText('Classical')).not.toHaveClass('sr-only');
+	}}
+/>
+
 <!-- Verifies: FR-IMP-10, FR-DB-06 -->
 <Story
 	name="Actions for a game"
 	args={{ ...windows.small, read: library(300) } as Args}
 	template={app}
 	play={async ({ canvasElement }) => {
-		for (const action of [onexclude, ondelete]) action.mockClear();
+		for (const action of [onanalyse, onexclude, ondelete]) action.mockClear();
 		const rows = await loadedRows(canvasElement);
 		// The player's own name is "You", with the name itself on hover.
 		await expect(within(rows[0]!).getByText('You')).toHaveAttribute('title', 'Anna Lindqvist');
@@ -129,6 +175,8 @@
 			await waitFor(() => expect(button).toHaveFocus());
 			await animationsSettled(document.body);
 		};
+		await choose(1, 'Open in Analyze');
+		await expect(onanalyse).toHaveBeenCalledWith(game(1));
 		await choose(1, 'Leave out of statistics');
 		await expect(onexclude).toHaveBeenCalledWith(game(1), true);
 		await choose(2, 'Count in statistics');
@@ -147,6 +195,9 @@
 		const viewport = within(canvasElement).getByRole('region', { name: 'Games list' });
 		await expect(viewport.scrollWidth).toBe(viewport.clientWidth);
 		await expect(within(canvasElement).queryByRole('columnheader', { name: 'Source' })).toBeNull();
+		// The time control stands under the date, so its header has no room for a button.
+		const time = within(canvasElement).getByRole('columnheader', { name: 'Time' });
+		await expect(within(time).queryByRole('button')).toBeNull();
 	}}
 />
 

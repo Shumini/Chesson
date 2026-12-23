@@ -12,14 +12,16 @@
 	import { Chessground } from '@lichess-org/chessground';
 	import type { Api } from '@lichess-org/chessground/api';
 	import type { Config } from '@lichess-org/chessground/config';
-	import type { DrawShape } from '@lichess-org/chessground/draw';
+	import { sameColor, sameEndpoints, type DrawShape } from '@lichess-org/chessground/draw';
 	import type { Key } from '@lichess-org/chessground/types';
 	import { tick, untrack } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
 	import { prefersReducedMotion } from 'svelte/motion';
-	import { navigateSquare, toRows } from '#lib/board/keyboard.ts';
+	import BoardArrows, { type Drawing } from '#lib/board/BoardArrows.svelte';
+	import BoardGrid from '#lib/board/BoardGrid.svelte';
 	import PromotionPicker from '#lib/board/PromotionPicker.svelte';
 	import {
+		brushOf,
 		DEFAULT_BOARD_THEME,
 		DEFAULT_PALETTE,
 		DEFAULT_PIECE_SET,
@@ -41,7 +43,6 @@
 	import {
 		describeSquare,
 		isSquare,
-		orderedSquares,
 		pieceName,
 		piecesFromFen,
 		sideToMove,
@@ -100,10 +101,9 @@
 
 	const uid = $props.id();
 
-	let gridEl = $state<HTMLDivElement>();
+	let grid = $state<ReturnType<typeof BoardGrid>>();
 	let api: Api | undefined;
 
-	let cursor = $state<Square>('e2');
 	let feedback = $state('');
 
 	interface PendingPromotion {
@@ -125,8 +125,46 @@
 
 	const turn = $derived(turnColor ?? sideToMove(fen));
 	const pieces = $derived(piecesFromFen(fen));
-	const rows = $derived(toRows(orderedSquares(orientation)));
 	const targets = $derived(new Set(selected ? targetsFrom(dests, selected) : []));
+
+	// What the player has drawn, and what they are drawing now.
+	let drawn = $state.raw<DrawShape[]>([]);
+	let drawing = $state.raw<DrawShape | null>(null);
+
+	/** Chessground keeps changing its own list, so this is a copy. */
+	function showDrawn() {
+		drawn = [...(api?.state.drawable.shapes ?? [])];
+	}
+
+	/** Shows the arrow under the mouse until the button is let go. */
+	function followDrawing() {
+		requestAnimationFrame(() => {
+			const current = api?.state.drawable.current;
+			const next = current?.mouseSq ? { orig: current.orig, dest: current.dest, brush: current.brush } : null;
+			if (next?.orig !== drawing?.orig || next?.dest !== drawing?.dest || next?.brush !== drawing?.brush) {
+				drawing = next;
+			}
+			if (current) followDrawing();
+		});
+	}
+
+	function drawingOf({ orig, dest, brush = 'green' }: DrawShape): Drawing[] {
+		if (!isSquare(orig) || (dest && !isSquare(dest))) return [];
+		return [{ orig, dest, ...brushOf(brush) }];
+	}
+
+	const drawings = $derived.by(() => {
+		// Drawing the same arrow again takes it away, which it announces by fading.
+		const again =
+			drawing && drawn.find((shape) => sameEndpoints(shape, drawing!) && sameColor(shape, drawing!));
+		const own = drawing && !again ? [...drawn, drawing] : drawn;
+		return [
+			...shapes.flatMap(drawingOf),
+			...own.flatMap((shape) =>
+				drawingOf(shape).map((look) => (shape === again ? { ...look, opacity: look.opacity / 2 } : look))
+			)
+		];
+	});
 
 	function positionConfig(): Config {
 		return { fen, turnColor: toCgColor(turn), check, lastMove: toLastMove(lastMove) };
@@ -159,14 +197,18 @@
 					events: { after: onBoardMove }
 				},
 				premovable: { enabled: false },
-				drawable: { enabled: true, visible: true, autoShapes: $state.snapshot(shapes) as DrawShape[] },
+				// Chessground follows the mouse while the player draws, and BoardArrows shows the result.
+				drawable: { enabled: true, visible: false, onChange: showDrawn },
 				events: { select: syncSelection }
 			})
 		);
 		api = ground;
 		const stopTones = trackSquareTones(element);
+		// Before chessground, which keeps the event to itself.
+		element.addEventListener('mousedown', followDrawing, { capture: true });
 		return () => {
 			stopTones();
+			element.removeEventListener('mousedown', followDrawing, { capture: true });
 			ground.destroy();
 			api = undefined;
 		};
@@ -180,7 +222,7 @@
 		const config = positionConfig();
 		if (config.fen !== shownFen) api?.selectSquare(null);
 		shownFen = config.fen;
-		api?.set(config);
+		setPosition(config);
 	});
 
 	$effect(() => {
@@ -196,7 +238,7 @@
 			// Flipping drops chessground's selection and moves squares under the grid cells:
 			// keep the picked-up piece and the keyboard focus on the same squares.
 			if (selected) api.selectSquare(selected);
-			if (gridEl?.contains(document.activeElement)) focusCell(cursor);
+			grid?.keepFocus();
 		});
 	});
 
@@ -204,13 +246,15 @@
 		api?.set({ animation: { enabled: !prefersReducedMotion.current } });
 	});
 
-	$effect(() => {
-		api?.setAutoShapes($state.snapshot(shapes) as DrawShape[]);
-	});
+	/** A new position also takes away what the player has drawn. */
+	function setPosition(config: Config) {
+		api?.set(config);
+		showDrawn();
+	}
 
 	/** Show `fen` and Rust's legal moves again, undoing anything chessground did on its own. */
 	function resync() {
-		api?.set({ ...positionConfig(), ...movableConfig() });
+		setPosition({ ...positionConfig(), ...movableConfig() });
 	}
 
 	function syncSelection() {
@@ -258,10 +302,6 @@
 		announce(m.board_promotion_cancelled());
 	}
 
-	function focusCell(square: Square) {
-		gridEl?.querySelector<HTMLElement>(`[data-square="${square}"]`)?.focus();
-	}
-
 	function clearSelection() {
 		api?.selectSquare(null);
 		syncSelection();
@@ -305,20 +345,11 @@
 		announce(turn === 'w' ? m.board_no_white_piece({ square }) : m.board_no_black_piece({ square }));
 	}
 
-	function onCellKeydown(event: KeyboardEvent, square: Square) {
-		if (event.altKey) return;
-		const next = navigateSquare(square, event, orientation);
-		if (next) {
-			event.preventDefault();
-			cursor = next;
-			focusCell(next);
-		} else if (event.key === 'Enter' || event.key === ' ') {
-			event.preventDefault();
-			activate(square);
-		} else if (event.key === 'Escape' && selected) {
-			event.preventDefault();
-			clearSelection();
-		}
+	/** Escape puts the piece back. */
+	function onKey(event: KeyboardEvent): boolean {
+		if (event.key !== 'Escape' || !selected) return false;
+		clearSelection();
+		return true;
 	}
 
 	function cellLabel(square: Square): string {
@@ -332,11 +363,11 @@
 </script>
 
 <!--
-	The frame: a 4 px edge in the board's deep tone with 10 px corners, on elevation 3. data-board picks the
-	board theme's tokens for the frame and everything in it; data-slot, data-pieces and data-palette are the
-	hooks for chessboard.css and the piece CSS.
+	The squares go right to the edge: no frame, only 6 px corners and a hairline that keeps the light squares apart from
+	a light page. data-board picks the board theme's tokens; data-slot, data-pieces and data-palette are the hooks for
+	chessboard.css and the piece CSS.
 -->
-<div data-board={board} class="w-full rounded-md bg-board-edge p-1 shadow-3">
+<div data-board={board} class="w-full rounded-sm shadow-2 ring-1 ring-border">
 	<div
 		data-slot="chessboard"
 		data-pieces={pieceSet}
@@ -350,34 +381,17 @@
 		Chessground adds the `cg-wrap` class to this element itself.
 	-->
 		<div aria-hidden="true" dir="ltr" {@attach chessground}></div>
+		<BoardArrows {drawings} {orientation} />
 
-		<div
-			bind:this={gridEl}
-			role="grid"
-			dir="ltr"
-			aria-label={turn === 'w' ? m.board_label_white() : m.board_label_black()}
-			aria-describedby="{uid}-help"
-			class="pointer-events-none absolute inset-0 z-10 flex flex-col"
-		>
-			<!-- Cells are positional: flipping the board moves squares through them, so they are keyed by index. -->
-			{#each rows as row, r (r)}
-				<div role="row" class="flex flex-1">
-					{#each row as square, c (c)}
-						<div
-							role="gridcell"
-							tabindex={square === cursor ? 0 : -1}
-							data-square={square}
-							class="flex-1"
-							onfocus={() => (cursor = square)}
-							onkeydown={(event) => onCellKeydown(event, square)}
-							onclick={() => activate(square)}
-						>
-							<span class="sr-only">{cellLabel(square)}</span>
-						</div>
-					{/each}
-				</div>
-			{/each}
-		</div>
+		<BoardGrid
+			bind:this={grid}
+			{orientation}
+			label={turn === 'w' ? m.board_label_white() : m.board_label_black()}
+			describedby="{uid}-help"
+			describe={cellLabel}
+			onactivate={activate}
+			onkey={onKey}
+		/>
 
 		<p id="{uid}-help" class="sr-only">
 			{m.board_help()}

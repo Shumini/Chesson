@@ -3,12 +3,15 @@
 	The layout of every board screen (Review, Train, Analyze), from the art direction's window rules (C-9,
 	NFR-USE-06): the board is the largest square that fits, beside a panel of 320 to 560 px in landscape
 	windows or above a panel at least 320 px tall in portrait ones, whichever gives the bigger board. Width
-	past the panel's maximum goes to the margins. The board snaps down to a multiple of 8 px, so inside its
-	4 px frame every square is a whole pixel. Margins are 16 px in windows under 600 px wide or 480 px tall,
-	32 px from 1600 px wide and 24 px otherwise; windows under 480 px tall (phones held sideways) let the
+	past the panel's maximum goes to the margins. The board snaps down to a multiple of 8 px, so every
+	square is a whole pixel. Margins are 16 px in windows under 600 px wide or 480 px tall
+	and 24 px otherwise; windows under 480 px tall (phones held sideways) let the
 	panel shrink to 240 px. In landscape windows the player can drag the divider between the two, and the app
 	remembers it (FR-APP-11). The layout follows its own box, not the device, so it works in any window,
 	split screen or story.
+
+	An evaluation bar stands beside the board, 24 px wide and 8 px away from it. On phones held upright it lies above the
+	board, 8 px high, so that the board keeps its width.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
@@ -19,6 +22,8 @@
 	interface Props {
 		/** The board, sized to fill its square cell. */
 		board: Snippet;
+		/** The evaluation bar, which fills its place beside or above the board. */
+		bar?: Snippet;
 		/** The side panel: beside the board it is as tall as the board and scrolls inside itself; under the
 		 * board it is at least as tall as the space left and grows with its content. */
 		panel: Snippet;
@@ -27,7 +32,7 @@
 		panelLabel?: string;
 	}
 
-	let { board, panel, boardLabel = m.board_name(), panelLabel = m.board_panel() }: Props = $props();
+	let { board, bar, panel, boardLabel = m.board_name(), panelLabel = m.board_panel() }: Props = $props();
 
 	/** How far an arrow key moves the divider. The board changes in steps of 8 px. */
 	const STEP = 16;
@@ -70,7 +75,8 @@
 		const { left, right } = screen.getBoundingClientRect();
 		const x = event.clientX - drag.grab;
 		const fromStart = mirrored() ? right - x : x - left;
-		const panel = panelWidthAt(fromStart, { width, height }, rem, { min: least, max: most });
+		const box = { width, height, hasBar: bar !== undefined };
+		const panel = panelWidthAt(fromStart, box, rem, { min: least, max: most });
 		if (drag.moved || Math.abs(panel - panelWidth) >= 1) drag = { ...drag, width: panel, moved: true };
 	}
 
@@ -98,13 +104,17 @@
 	<main
 		data-slot="board-screen-grid"
 		data-chosen={chosen !== null || undefined}
+		data-bar={bar ? true : undefined}
 		style:--chosen={chosen === null ? undefined : `${chosen}px`}
 	>
 		<div class="invisible absolute w-4" bind:clientWidth={rem}></div>
 		<div class="invisible absolute" style:inline-size="var(--panel-least)" bind:clientWidth={least}></div>
 		<div class="invisible absolute" style:inline-size="var(--panel-most)" bind:clientWidth={most}></div>
 		<section aria-label={boardLabel} data-slot="board-screen-board">
-			{@render board()}
+			{#if bar}
+				<div data-slot="board-screen-bar">{@render bar()}</div>
+			{/if}
+			<div class="min-w-0">{@render board()}</div>
 		</section>
 		<!-- A separator that can have the focus is a control: https://www.w3.org/WAI/ARIA/apg/patterns/windowsplitter/ -->
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -155,26 +165,27 @@
 		/* The player can't make the board narrower than the narrowest panel. */
 		--panel-most: max(
 			var(--panel-least),
-			min(var(--width-panel-max), 100cqw - 2 * var(--margin) - var(--gap) - var(--width-panel-min-short))
+			min(
+				var(--width-panel-max),
+				100cqw - 2 * var(--margin) - var(--beside) - var(--gap) - var(--width-panel-min-short)
+			)
 		);
 		--panel-min: var(--panel-least);
 		--panel-max: var(--width-panel-max);
-		--frame: var(--spacing-2); /* the board's 4 px frame on both sides */
+		--beside: 0px; /* what the evaluation bar takes from the board's width, and from its height */
+		--above: 0px;
 		--slack: 0.02px; /* Chrome's lengths can be a hair too small, which would round the board down by 8 px */
-		--inner-w: calc(100cqw - 2 * var(--margin));
-		--inner-h: calc(100cqh - 2 * var(--margin));
+		--inner-w: calc(100cqw - 2 * var(--margin) - var(--beside));
+		--inner-h: calc(100cqh - 2 * var(--margin) - var(--above));
 		/* Landscape: the board beside the panel, as tall as the window allows. */
-		--board: calc(
-			round(
-					down,
-					min(var(--inner-h), var(--inner-w) - var(--gap) - var(--panel-min)) - var(--frame) + var(--slack),
-					8px
-				) +
-				var(--frame)
+		--board: round(
+			down,
+			min(var(--inner-h), var(--inner-w) - var(--gap) - var(--panel-min)) + var(--slack),
+			8px
 		);
 
 		display: grid;
-		grid-template-columns: var(--board) minmax(var(--panel-min), var(--panel-max));
+		grid-template-columns: calc(var(--beside) + var(--board)) minmax(var(--panel-min), var(--panel-max));
 		/* As tall as the board, or taller where large text needs it. The pair stays centred, and the screen scrolls. */
 		grid-template-rows: minmax(var(--board), max-content);
 		gap: var(--gap);
@@ -182,6 +193,10 @@
 		align-content: center;
 		min-block-size: 100%;
 		padding: var(--margin);
+	}
+
+	[data-bar] {
+		--beside: calc(var(--spacing-6) + var(--spacing-2));
 	}
 
 	/* The width that the player gave the panel, as far as the window has room for it. */
@@ -193,8 +208,18 @@
 	}
 
 	[data-slot='board-screen-board'] {
-		inline-size: var(--board);
+		display: grid;
+		grid-template-columns: var(--board);
+		inline-size: calc(var(--beside) + var(--board));
 		block-size: var(--board);
+
+		[data-bar] & {
+			grid-template-columns: var(--beside) var(--board);
+		}
+	}
+
+	[data-slot='board-screen-bar'] {
+		inline-size: var(--spacing-6);
 	}
 
 	/* It lies in the gap and 2 px over the edges on both sides, which makes it 28 px wide (NFR-A11Y-06). */
@@ -225,19 +250,16 @@
 		[data-slot='board-screen-grid'] {
 			/* The screen scrolls, so large text doesn't have to take the board's place. */
 			--panel-min: min(var(--panel-least), 320px);
-			--board: calc(
-				round(
-						down,
-						min(var(--inner-w), var(--inner-h) - var(--gap) - var(--panel-min)) - var(--frame) + var(--slack),
-						8px
-					) +
-					var(--frame)
+			--board: round(
+				down,
+				min(var(--inner-w), var(--inner-h) - var(--gap) - var(--panel-min)) + var(--slack),
+				8px
 			);
 
 			/* The panel is as wide as the board, or wider where the board is small. */
-			grid-template-columns: max(var(--board), min(var(--inner-w), var(--panel-least)));
+			grid-template-columns: max(var(--beside) + var(--board), min(var(--inner-w), var(--panel-least)));
 			justify-items: center;
-			grid-template-rows: var(--board) minmax(var(--panel-min), 1fr);
+			grid-template-rows: calc(var(--above) + var(--board)) minmax(var(--panel-min), 1fr);
 			align-content: start;
 		}
 
@@ -264,9 +286,21 @@
 		}
 	}
 
-	@container (width >= 1600px) {
-		[data-slot='board-screen-grid'] {
-			--margin: var(--spacing-8);
+	/* A phone held upright: the board is as wide as it can be, and the bar lies above it. */
+	@container (orientation: portrait) and (width < 600px) {
+		[data-bar] {
+			--beside: 0px;
+			--above: var(--spacing-4);
+
+			& [data-slot='board-screen-board'] {
+				grid-template: var(--above) var(--board) / var(--board);
+				block-size: calc(var(--above) + var(--board));
+			}
+
+			& [data-slot='board-screen-bar'] {
+				block-size: var(--spacing-2);
+				inline-size: 100%;
+			}
 		}
 	}
 </style>
