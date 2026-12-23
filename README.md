@@ -4,7 +4,7 @@ A local-first chess improvement app for players rated 800 and up, for Windows,
 macOS, Linux, iOS and Android. Your games, analysis and training stay on your
 devices. Open source under the GPL-3.0.
 
-> Status: Phase 0 (foundations). Not ready for users yet.
+> Status: Phase 1. The desktop version is being built and is not ready for users yet.
 > "Chesson" and the bundle identifier `app.chesson.desktop` are placeholders until the final name is chosen
 > ([#28](https://github.com/Shumini/Chesson/issues/28)).
 
@@ -20,7 +20,10 @@ devices. Open source under the GPL-3.0.
 | `apps/desktop` | Tauri 2 shell. Thin commands that call the crates; exports typed TS bindings. |
 | `apps/ui` | Svelte 5 + SvelteKit 3 single-page UI with an accessible board. |
 | `docs/adr` | Architecture decision records. |
-| `docs/spec` | Specifications, starting with the scoring model. |
+| `docs/requirements` | What to build: the approved requirements and their change log. |
+| `docs/specs` | One spec per feature slice. |
+| `docs/spec` | Specifications that several slices share, starting with the scoring model. |
+| `tools` | The checks of requirement IDs, crate dependencies, licences and versions that CI runs. |
 
 ## Requirements
 

@@ -70,6 +70,7 @@ While fixing failures, re-run only the failing crate or test file; run the full 
 
 ## Layout
 
+- `crates` holds the logic. Which crate may use which: `crate-rules` in `Cargo.toml`, checked by `tools/crate-rules`
 - `crates/chess-core` rules, FEN, SAN/UCI, PGN, position keys (pure, no I/O)
 - `crates/engine` UCI protocol and async engine driver
 - `crates/analysis` scoring model (win %, accuracy, labels)

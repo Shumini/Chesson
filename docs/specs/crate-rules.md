@@ -18,13 +18,9 @@ The other half of NFR-MNT-01, "Tauri commands and UI hold no business logic", st
 
 ## Rules
 
-| Crate | May use | Pure (no I/O) |
-| --- | --- | --- |
-| `chesson-core` | no Chesson crate | Yes |
-| `chesson-analysis` | `chesson-core` | Yes |
-| `chesson-engine` | `chesson-core` | No |
-| `chesson-store` | `chesson-core`, `chesson-analysis` | No |
-| `chesson-desktop` (the shell) | all of the above | No |
+The table `[workspace.metadata.crate-rules.crates]` in the root `Cargo.toml` says for each crate which Chesson crates it
+may use and whether it is pure. The check reads that table, so it is always the current list. Two crates are pure:
+`chesson-core`, which uses no other Chesson crate, and `chesson-analysis`, which may use only `chesson-core`.
 
 - **May use** covers normal, build and dev dependencies.
 - **Shell only.** No other crate may compile Tauri, wry, tao or specta: not as a normal, build or dev
