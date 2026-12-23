@@ -21,6 +21,16 @@ struct State {
 }
 
 impl Study {
+    /// The analysis that was open when the app was closed. What came before it can't be undone any more.
+    pub fn reopened(tree: GameTree) -> Self {
+        let now = State { tree, analysis: 1 };
+        Self {
+            now,
+            before: Vec::new(),
+            loaded: 1,
+        }
+    }
+
     /// The tree as it is now.
     pub fn tree(&self) -> &GameTree {
         &self.now.tree

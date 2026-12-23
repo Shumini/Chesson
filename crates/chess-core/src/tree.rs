@@ -15,7 +15,7 @@ use crate::{
 const LINE_WIDTH: usize = 80;
 
 /// A place in a tree: a move, or [`MoveId::START`]. It stays the same for as long as the move is there.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct MoveId(pub u32);
 
 impl MoveId {
@@ -250,6 +250,18 @@ impl GameTree {
         }
         line.reverse();
         Ok(line)
+    }
+
+    /// The move that these moves in UCI notation lead to from the start, as [`Self::line_to`] gives them. It ends where
+    /// the tree doesn't have the next one.
+    pub fn follow(&self, line: &[String]) -> MoveId {
+        line.iter()
+            .try_fold(MoveId::START, |at, uci| {
+                let children = self.get(at).map_err(|_| at)?.children.iter().copied();
+                let mut found = children.filter(|&id| self.get(id).is_ok_and(|mv| mv.uci == *uci));
+                found.next().ok_or(at)
+            })
+            .unwrap_or_else(|last| last)
     }
 
     /// Moves the side line that `id` is in up by one place. The innermost one counts. Returns whether there was one.

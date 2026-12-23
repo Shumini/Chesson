@@ -74,6 +74,8 @@ export class Analyze {
 	/** In check there is no threat to look for. */
 	readonly nothingToFind = $derived(this.threat && this.#nothingToFind);
 
+	/** Rust has told what the analysis is. */
+	readonly isLoaded = $derived(this.study.revision > 0);
 	/** Nothing was played, written or set up yet. */
 	readonly isBlank = $derived(
 		this.study.moves.length === 1 && this.study.moves[0]!.fen === START && !this.study.moves[0]!.comment
@@ -90,10 +92,24 @@ export class Analyze {
 	watch = async (): Promise<void> => {
 		try {
 			await commands.watchAnalysis(new Channel<Analysis>((news) => this.#hear(news)));
-			this.#show(await commands.study());
+			await this.load();
 		} catch (e) {
 			this.engineError = messageOf(e);
 		}
+	};
+
+	/** Reads the analysis. The first time it is seen as the player left it, also before the app was closed. */
+	load = async (): Promise<void> => {
+		const isFirst = !this.isLoaded;
+		const { study, at, fromBlack } = await commands.study();
+		if (!this.#show(study) || !isFirst) return;
+		this.at = at;
+		this.orientation = fromBlack ? 'b' : 'w';
+	};
+
+	/** Notes where the player is, for the next start of the app. */
+	keepPlace = (): void => {
+		if (this.isLoaded) void commands.lookAtMove(this.at, this.orientation === 'b').catch(() => {});
 	};
 
 	#hear(news: Analysis): void {
