@@ -13,6 +13,7 @@
 	import type { PromotionRole } from '#lib/board/moves.ts';
 	import { pieceImage, type PiecePalette, type PieceSet } from '#lib/board/theme.ts';
 	import { orderedSquares, type Color, type Square } from '#lib/chess/fen.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	interface Props {
 		/** The square the pawn promotes on. */
@@ -32,10 +33,10 @@
 	let { square, choices, color, orientation, pieceSet, palette, onchoose, oncancel }: Props = $props();
 
 	const ROLE_LABELS: Record<PromotionRole, string> = {
-		q: 'Queen',
-		r: 'Rook',
-		b: 'Bishop',
-		n: 'Knight'
+		q: m.board_queen(),
+		r: m.board_rook(),
+		b: m.board_bishop(),
+		n: m.board_knight()
 	};
 
 	let picker = $state<HTMLDivElement>();
@@ -103,7 +104,7 @@
 		{@attach holdFocus}
 		role="dialog"
 		aria-modal="true"
-		aria-label="Promote pawn to"
+		aria-label={m.board_promote()}
 		tabindex="-1"
 		style:grid-column={column}
 		style:grid-row={atTop ? `1 / span ${choices.length}` : `span ${choices.length} / -1`}

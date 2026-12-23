@@ -10,6 +10,7 @@
 	import { Progress } from '#lib/components/ui/progress/index.ts';
 	import SettingMenu from '#lib/design/SettingMenu.svelte';
 	import { formatSource } from '#lib/library/format.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import { filtersText, status, type Account } from './format.ts';
 
 	interface Props {
@@ -41,18 +42,18 @@
 	}: Props = $props();
 
 	const intervals = [
-		{ value: '1', label: 'Every hour' },
-		{ value: '6', label: 'Every 6 hours' },
-		{ value: '24', label: 'Every day' },
-		{ value: '', label: 'Only when I ask' }
+		{ value: '1', label: m.accounts_every_hour() },
+		{ value: '6', label: m.accounts_every_6_hours() },
+		{ value: '24', label: m.accounts_every_day() },
+		{ value: '', label: m.accounts_on_request() }
 	];
 </script>
 
 <Card.Root>
 	<Card.Header>
-		<Card.Title>Accounts</Card.Title>
+		<Card.Title>{m.accounts_title()}</Card.Title>
 		<Card.Description>
-			Chesson fetches your games from Chess.com and Lichess, and then only the new ones.
+			{m.accounts_about()}
 		</Card.Description>
 	</Card.Header>
 	<Card.Content class="grid gap-4 compact:gap-3">
@@ -65,9 +66,9 @@
 					{@const { sync } = account}
 					{@const isBusy = sync.kind === 'queued' || sync.kind === 'running'}
 					{@const filters = filtersText(account.filters)}
-					{@const label = `${account.name} at ${formatSource(account.site)}`}
+					{@const label = m.accounts_name_at({ name: account.name, site: formatSource(account.site) })}
 					<!-- With large text in a small window, the buttons go below. -->
-					<li class="flex flex-wrap items-start justify-end gap-2 py-2 pr-1 pl-3 compact:py-1">
+					<li class="flex flex-wrap items-start justify-end gap-2 py-2 pe-1 ps-3 compact:py-1">
 						<div class="grid min-w-0 flex-1 basis-1/2 gap-1">
 							<p class="wrap-anywhere">
 								<span class="font-medium">{account.name}</span>
@@ -82,37 +83,51 @@
 								{status(account, now)}
 							</p>
 							{#if sync.kind === 'running' && sync.report.of}
-								<Progress aria-label="Progress of {label}" max={sync.report.of} value={sync.report.done} />
+								<Progress
+									aria-label={m.common_progress_of({ name: label })}
+									max={sync.report.of}
+									value={sync.report.done}
+								/>
 							{/if}
 							{#if filters}
-								<p class="wrap-anywhere text-muted-foreground">Only {filters}</p>
+								<p class="wrap-anywhere text-muted-foreground">{m.accounts_only({ filters })}</p>
 							{/if}
 						</div>
 						{#if sync.kind === 'failed'}
-							<Button variant="outline" size="xs" onclick={() => onsync(account)}>
-								Retry<span class="sr-only">&nbsp;{label}</span>
+							<Button
+								variant="outline"
+								size="xs"
+								aria-label={m.accounts_retry({ account: label })}
+								onclick={() => onsync(account)}
+							>
+								{m.common_retry()}
 							</Button>
 						{/if}
 						<DropdownMenu.Root>
 							<DropdownMenu.Trigger>
 								{#snippet child({ props })}
-									<Button variant="ghost" size="icon-xs" aria-label="Options for {label}" {...props}>
+									<Button
+										variant="ghost"
+										size="icon-xs"
+										aria-label={m.accounts_options({ account: label })}
+										{...props}
+									>
 										<EllipsisIcon />
 									</Button>
 								{/snippet}
 							</DropdownMenu.Trigger>
 							<DropdownMenu.Content class="w-auto" align="end">
 								<DropdownMenu.Item disabled={isBusy} onSelect={() => onsync(account)}>
-									Fetch new games now
+									{m.accounts_fetch_now()}
 								</DropdownMenu.Item>
 								{#if 'report' in sync}
 									<DropdownMenu.Item onSelect={() => ondetails(account)}>
-										Show the last sync
+										{m.accounts_show_last()}
 									</DropdownMenu.Item>
 								{/if}
-								<DropdownMenu.Item onSelect={() => onedit(account)}>Edit</DropdownMenu.Item>
+								<DropdownMenu.Item onSelect={() => onedit(account)}>{m.accounts_edit()}</DropdownMenu.Item>
 								<DropdownMenu.Item variant="destructive" onSelect={() => onremove(account)}>
-									Remove
+									{m.common_remove()}
 								</DropdownMenu.Item>
 							</DropdownMenu.Content>
 						</DropdownMenu.Root>
@@ -120,11 +135,11 @@
 				{/each}
 			</ul>
 		{/if}
-		<Button variant="outline" class="justify-self-start" onclick={onadd}>Add an account</Button>
+		<Button variant="outline" class="justify-self-start" onclick={onadd}>{m.accounts_add()}</Button>
 		{#if accounts && accounts.length > 0}
 			<SettingMenu
-				name="Fetch new games"
-				help="When Chesson starts, and while it is open."
+				name={m.accounts_interval()}
+				help={m.accounts_interval_help()}
 				options={intervals}
 				value={String(syncEveryHours ?? '')}
 				onchange={(value) => oninterval(value === '' ? null : Number(value))}

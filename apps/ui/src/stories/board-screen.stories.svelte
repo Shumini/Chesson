@@ -257,6 +257,46 @@
 	}}
 />
 
+<!-- The panel is on the left where the text runs from right to left, so the divider works the other way. The board
+     itself doesn't change. -->
+<!-- Verifies: NFR-I18N-04, FR-APP-11 -->
+<Story
+	name="Divider with text from right to left"
+	tags={['pointer']}
+	globals={{ direction: 'rtl' }}
+	args={{ width: 1280, height: 820 }}
+	template={screen}
+	play={async ({ canvasElement }) => {
+		await expectLayout(canvasElement, { board: 768, panel: 440, beside: false });
+		const square = (name: string) =>
+			canvasElement.querySelector(`[data-square="${name}"]`)!.getBoundingClientRect();
+		await expect(square('a1').left).toBeLessThan(square('h1').left);
+
+		const divider = within(canvasElement).getByRole('separator');
+		const centre = () => {
+			const { left, width } = divider.getBoundingClientRect();
+			return left + width / 2;
+		};
+		divider.setPointerCapture = () => {};
+		const start = centre();
+		await fireEvent.pointerDown(divider, { clientX: start, pointerId: 1, button: 0 });
+		await fireEvent.pointerMove(divider, { clientX: start + 60, pointerId: 1 });
+		await waitFor(() => expect(Math.abs(centre() - (start + 60))).toBeLessThanOrEqual(4));
+		await fireEvent.pointerUp(divider, { clientX: start + 60, pointerId: 1 });
+		await expect(remembered.panel).toBeGreaterThan(440);
+
+		// The arrow keys move the divider to where they point.
+		divider.focus();
+		const press = async (keys: string, panel: number) => {
+			await userEvent.keyboard(keys);
+			await waitFor(() => expect(divider).toHaveAttribute('aria-valuenow', String(panel)));
+		};
+		await press('{Enter}', 440);
+		await press('{ArrowRight}', 456);
+		await press('{ArrowLeft}', 440);
+	}}
+/>
+
 <!-- The board stays playable in the smallest window, whatever was chosen in a bigger one. -->
 <!-- Verifies: FR-APP-11 -->
 <Story

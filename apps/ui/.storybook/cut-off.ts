@@ -30,12 +30,16 @@ export async function expectNothingCutOff() {
 		const { left, right } = element.getBoundingClientRect();
 		if (!box && (left < -1 || right > innerWidth + 1)) problems.add(`"${text}" is past the window's edge`);
 
-		// Nothing scrolls to what is left of where a box starts.
+		// Nothing scrolls to what is before the start of a box.
 		let clip = element.parentElement;
 		while (clip && getComputedStyle(clip).overflowX === 'visible') clip = clip.parentElement;
-		if (clip && left + clip.scrollLeft < clip.getBoundingClientRect().left - 1) {
-			problems.add(`"${text}" is left of its box`);
-		}
+		if (!clip) continue;
+		const edges = clip.getBoundingClientRect();
+		const before =
+			getComputedStyle(clip).direction === 'rtl'
+				? right + clip.scrollLeft > edges.right + 1
+				: left + clip.scrollLeft < edges.left - 1;
+		if (before) problems.add(`"${text}" is before the start of its box`);
 	}
 	await expect([...problems]).toEqual([]);
 }

@@ -8,6 +8,8 @@
 
 	const { Story } = defineMeta({
 		title: 'Components/Toast',
+		// The messages belong to the page, not to the story.
+		beforeEach: () => () => void toast.dismiss(),
 		parameters: { controls: { disable: true } }
 	});
 
@@ -32,6 +34,25 @@
 		const panel = window.innerHeight < 480 ? 240 : 320;
 		await expect(screen.getByText('Game imported').closest('li')!.offsetWidth).toBeLessThanOrEqual(panel);
 		await animationsSettled(document.body);
+	}}
+	asChild
+>
+	<Toaster expand visibleToasts={5} duration={Number.POSITIVE_INFINITY} />
+	<Button variant="outline" onclick={showAll}>Show toasts</Button>
+</Story>
+
+<!-- Verifies: NFR-I18N-04 -->
+<Story
+	name="Text from right to left"
+	globals={{ direction: 'rtl' }}
+	play={async ({ canvasElement }) => {
+		await userEvent.click(within(canvasElement).getByRole('button', { name: 'Show toasts' }));
+		await waitFor(() => expect(screen.getByText('Import failed')).toBeVisible());
+		await animationsSettled(document.body);
+		const { left, right } = screen.getByText('Import failed').closest('li')!.getBoundingClientRect();
+		await expect(left).toBeGreaterThanOrEqual(16);
+		await expect(right).toBeLessThanOrEqual(window.innerWidth - 16);
+		await expect(left).toBeLessThanOrEqual(window.innerWidth - right);
 	}}
 	asChild
 >

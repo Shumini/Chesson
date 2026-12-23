@@ -2,6 +2,9 @@
 node_modules
 apps/ui/build
 apps/ui/.svelte-kit
+# Written by Paraglide from apps/ui/messages on every build
+apps/ui/src/lib/paraglide
+apps/ui/project.inlang/cache
 apps/desktop/gen
 *.sqlite
 *.sqlite-*

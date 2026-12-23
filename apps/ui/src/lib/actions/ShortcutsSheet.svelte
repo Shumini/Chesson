@@ -4,7 +4,8 @@
 -->
 <script lang="ts">
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import { actionIds, boardKeys, catalogue, type ActionInfo } from './catalogue.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { actionIds, boardKeys, catalogue, GROUPS, type ActionInfo } from './catalogue.ts';
 	import Keys from './Keys.svelte';
 	import { keyLabels } from './keys.ts';
 
@@ -19,12 +20,12 @@
 		part.map(({ label, shortcut }) => ({ label, keys: keyLabels(shortcut!) }));
 
 	const groups = [
-		...[...new Set(infos.map(({ group }) => group))].map((name) => ({
-			name,
-			rows: rowsOf(infos.filter(({ group, where }) => group === name && where !== 'board'))
+		...[...new Set(infos.map(({ group }) => group))].map((id) => ({
+			name: GROUPS[id],
+			rows: rowsOf(infos.filter(({ group, where }) => group === id && where !== 'board'))
 		})),
 		{
-			name: 'While the board has the focus',
+			name: m.action_group_on_board(),
 			rows: [...rowsOf(infos.filter(({ where }) => where === 'board')), ...boardKeys]
 		}
 	];
@@ -33,7 +34,7 @@
 <Dialog.Root bind:open>
 	<Dialog.Content class="sm:max-w-3xl">
 		<Dialog.Header>
-			<Dialog.Title>Keyboard shortcuts</Dialog.Title>
+			<Dialog.Title>{m.action_show_shortcuts()}</Dialog.Title>
 		</Dialog.Header>
 		<div class="-mb-6 gap-12 sm:columns-2">
 			{#each groups as { name, rows } (name)}

@@ -86,7 +86,7 @@
 
 	/* Navigation (lib/shell/AppShell.svelte): its labels stop growing at 1.3 times, and the rail and the bottom bar
 	   with them. */
-	--width-nav: min(4rem, 83px);
+	--min-width-nav: min(4rem, 83px);
 	--height-nav: min(4rem, 83px);
 	--width-sidebar: 16rem;
 

@@ -13,6 +13,7 @@
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
 	import { formatSource, SPEEDS } from '#lib/library/format.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import { filtersText, NO_FILTERS, type Account, type Filters } from './format.ts';
 
 	interface Props {
@@ -30,7 +31,7 @@
 
 	const sites: Site[] = ['chesscom', 'lichess'];
 	const allSpeeds = Object.keys(SPEEDS) as Speed[];
-	const RATED = { '': 'All', rated: 'Rated', casual: 'Casual' };
+	const RATED = { '': m.accounts_all(), rated: m.accounts_rated(), casual: m.accounts_casual() };
 
 	// The window is made anew each time it opens.
 	const before = untrack(() => account?.filters ?? NO_FILTERS);
@@ -54,8 +55,8 @@
 
 	let showsFilters = $state(untrack(() => filtersText(before) !== ''));
 	const filterError = $derived.by(() => {
-		if (speeds.length === 0) return 'Choose at least one time control.';
-		return from && to && from > to ? 'The first day is after the last one.' : null;
+		if (speeds.length === 0) return m.accounts_no_speed();
+		return from && to && from > to ? m.accounts_dates_reversed() : null;
 	});
 
 	async function save(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
@@ -99,26 +100,28 @@
 <Dialog.Root bind:open={() => open, (value) => !value && close()}>
 	<Dialog.Content>
 		<Dialog.Header>
-			<Dialog.Title>{account ? 'Edit account' : 'Add an account'}</Dialog.Title>
+			<Dialog.Title>{account ? m.accounts_edit_title() : m.accounts_add()}</Dialog.Title>
 			<Dialog.Description>
-				{#if account}
-					{account.name} at {formatSource(account.site)}. After a change, all of its games are looked through
-					again.
-				{:else}
-					Your name is enough. Chesson reads your public games and never asks for a password.
-				{/if}
+				{account
+					? m.accounts_edit_about({ name: account.name, site: formatSource(account.site) })
+					: m.accounts_add_about()}
 			</Dialog.Description>
 		</Dialog.Header>
 		<form class="grid gap-4" novalidate onsubmit={save}>
 			{#if !account}
-				<RadioGroup.Root aria-label="Site" bind:value={() => site, (value) => (site = value as Site)}>
+				<RadioGroup.Root
+					aria-label={m.accounts_site()}
+					bind:value={() => site, (value) => (site = value as Site)}
+				>
 					{#each sites as site (site)}
 						{@render choice(formatSource(site), site)}
 					{/each}
 				</RadioGroup.Root>
 			{/if}
 			<div class="grid gap-2">
-				<label for="account-name" class="font-medium">Your name at {formatSource(site)}</label>
+				<label for="account-name" class="font-medium">
+					{m.accounts_your_name_at({ site: formatSource(site) })}
+				</label>
 				<Input
 					id="account-name"
 					autocapitalize="off"
@@ -138,13 +141,15 @@
 				<summary
 					class="flex min-h-9 cursor-pointer items-center rounded-sm px-3 outline-none focus-visible:ring-3 focus-visible:ring-ring pointer-coarse:min-h-12"
 				>
-					<span class="font-medium">Which games</span>
-					<span class="mr-2 ml-auto text-right text-muted-foreground">{filtersText(filters) || 'All'}</span>
+					<span class="font-medium">{m.accounts_which_games()}</span>
+					<span class="me-2 ms-auto text-end text-muted-foreground">
+						{filtersText(filters) || m.accounts_all_games()}
+					</span>
 					<ChevronDownIcon class="size-4 shrink-0 group-open:rotate-180" aria-hidden="true" />
 				</summary>
 				<div class="grid gap-4 border-t p-3">
 					<fieldset>
-						<legend class="sr-only">Time controls</legend>
+						<legend class="sr-only">{m.accounts_time_controls()}</legend>
 						<div class="flex flex-wrap gap-x-4 gap-y-1">
 							{#each allSpeeds as speed (speed)}
 								<label class="flex min-h-7 items-center gap-2 pointer-coarse:min-h-12">
@@ -160,34 +165,34 @@
 							{/each}
 						</div>
 					</fieldset>
-					<RadioGroup.Root aria-label="Rated or casual" class="gap-x-4" bind:value={rated}>
+					<RadioGroup.Root aria-label={m.accounts_rated_or_casual()} class="gap-x-4" bind:value={rated}>
 						{#each Object.entries(RATED) as [value, label] (value)}
 							{@render choice(label, value)}
 						{/each}
 					</RadioGroup.Root>
 					<div class="grid grid-cols-2 gap-2">
 						<label class="grid gap-1">
-							From
+							{m.accounts_from()}
 							<Input type="date" max={to || undefined} bind:value={from} />
 						</label>
 						<label class="grid gap-1">
-							Until
+							{m.accounts_until()}
 							<Input type="date" min={from || undefined} bind:value={to} />
 						</label>
 					</div>
 					{#if filterError}
 						<p class="text-destructive" role="alert">{filterError}</p>
 					{/if}
-					<p class="text-muted-foreground">Chess variants are always left out.</p>
+					<p class="text-muted-foreground">{m.accounts_variants_left_out()}</p>
 				</div>
 			</details>
 			<Dialog.Footer>
-				<Button variant="outline" onclick={close}>Cancel</Button>
+				<Button variant="outline" onclick={close}>{m.common_cancel()}</Button>
 				<Button type="submit" disabled={isSaving || name.trim() === ''}>
 					{#if isSaving}
-						Looking up your name…
+						{m.accounts_looking_up()}
 					{:else}
-						{account ? 'Save' : 'Fetch my games'}
+						{account ? m.accounts_save() : m.accounts_fetch()}
 					{/if}
 				</Button>
 			</Dialog.Footer>

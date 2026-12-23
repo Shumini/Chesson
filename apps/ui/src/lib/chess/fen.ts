@@ -1,5 +1,7 @@
 /** Pure helpers for reading positions. The rules live in Rust; this only draws. */
 
+import { m } from '#lib/paraglide/messages.js';
+
 export type Color = 'w' | 'b';
 export type Role = 'K' | 'Q' | 'R' | 'B' | 'N' | 'P';
 export interface Piece {
@@ -10,15 +12,6 @@ export type Square = `${'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h'}${1 | 2 | 
 
 export const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] as const;
 export const RANKS = [8, 7, 6, 5, 4, 3, 2, 1] as const;
-
-const ROLE_NAMES: Record<Role, string> = {
-	K: 'king',
-	Q: 'queen',
-	R: 'rook',
-	B: 'bishop',
-	N: 'knight',
-	P: 'pawn'
-};
 
 /** Map of occupied squares from the board part of a FEN. Invalid input yields an empty board. */
 export function piecesFromFen(fen: string): Map<Square, Piece> {
@@ -53,12 +46,14 @@ export function isSquare(value: string): value is Square {
 
 /** Spoken name of a piece, e.g. "white knight". */
 export function pieceName(piece: Piece): string {
-	return `${piece.color === 'w' ? 'white' : 'black'} ${ROLE_NAMES[piece.role]}`;
+	return m.piece_name({ color: piece.color, role: piece.role });
 }
 
 /** Spoken description of a square for screen readers, e.g. "e4, white knight". */
 export function describeSquare(square: Square, piece: Piece | undefined): string {
-	return `${square}, ${piece ? pieceName(piece) : 'empty'}`;
+	return piece
+		? m.speech_piece_on_square({ square, piece: pieceName(piece) })
+		: m.speech_empty_square({ square });
 }
 
 /** Squares in display order for the given orientation. */

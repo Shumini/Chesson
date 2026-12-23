@@ -20,6 +20,7 @@
 	import { ariaShortcut } from '#lib/actions/keys.ts';
 	import type { Activity } from '#lib/jobs/format.ts';
 	import { remembered } from '#lib/layout/remembered.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import { destinationOf, destinations, navigationForm, type Destination } from './navigation.ts';
 
 	interface Props {
@@ -46,9 +47,9 @@
 	};
 
 	const activities: Record<Activity, { icon: Component<{ class?: string }>; look: string; words: string }> = {
-		failed: { icon: CircleAlertIcon, look: 'text-destructive', words: 'a job has failed' },
-		running: { icon: LoaderCircleIcon, look: 'motion-safe:animate-spin', words: 'jobs are running' },
-		paused: { icon: CirclePauseIcon, look: '', words: 'jobs are paused' }
+		failed: { icon: CircleAlertIcon, look: 'text-destructive', words: m.shell_job_failed() },
+		running: { icon: LoaderCircleIcon, look: 'motion-safe:animate-spin', words: m.shell_jobs_running() },
+		paused: { icon: CirclePauseIcon, look: '', words: m.shell_jobs_paused() }
 	};
 
 	const styles = tv({
@@ -68,7 +69,7 @@
 					pill: 'rounded-full'
 				},
 				rail: {
-					nav: 'w-nav flex-col gap-2 overflow-y-auto text-nav font-medium',
+					nav: 'min-w-nav flex-col gap-2 overflow-y-auto text-nav font-medium',
 					link: 'mx-1 flex-col justify-center gap-1',
 					pill: 'rounded-full'
 				},
@@ -154,11 +155,14 @@
 <div data-slot="app-shell" class={look.frame()} bind:clientWidth={width} bind:clientHeight={height}>
 	<div class="invisible absolute w-4" bind:clientWidth={rem}></div>
 	<div class="invisible absolute w-sidebar" bind:clientWidth={sidebar}></div>
-	<div class="invisible absolute w-nav" bind:clientWidth={rail}></div>
+	<!-- The rail is wider in a language with long words. -->
+	<div class="invisible absolute min-w-nav px-1 text-nav font-semibold" bind:clientWidth={rail}>
+		{#each destinations as { id, label } (id)}<div>{label}</div>{/each}
+	</div>
 	<div class="invisible absolute w-panel-min" bind:clientWidth={panelMin}></div>
 	<div class="invisible absolute w-panel-max" bind:clientWidth={panelMax}></div>
 
-	<nav aria-label="Main" data-form={form} class={look.nav()}>
+	<nav aria-label={m.shell_main_navigation()} data-form={form} class={look.nav()}>
 		{#if form === 'sidebar'}
 			<p class="px-3 py-2 text-base font-semibold">Chesson</p>
 		{/if}
@@ -173,10 +177,10 @@
 						href="/settings"
 						class={look.link(state)}
 						draggable="false"
-						{...holding({ icon: CloudOffIcon, colour: '', label: 'Offline' })}
+						{...holding({ icon: CloudOffIcon, colour: '', label: m.shell_offline() })}
 					>
 						<span class={look.pill(state)}><CloudOffIcon class={look.icon()} /></span>
-						Offline
+						{m.shell_offline()}
 					</a>
 				{/if}
 				{#if activity}
@@ -186,10 +190,10 @@
 						type="button"
 						class={look.link(state)}
 						onclick={onjobs}
-						{...holding({ icon: Icon, colour, label: 'Jobs' })}
+						{...holding({ icon: Icon, colour, label: m.shell_jobs() })}
 					>
 						<span class={look.pill(state)}><Icon class={look.icon({ class: colour })} /></span>
-						<span>Jobs<span class="sr-only">({words})</span></span>
+						<span>{m.shell_jobs()}<span class="sr-only">({words})</span></span>
 					</button>
 				{/if}
 			{/if}
@@ -213,7 +217,7 @@
 						<span
 							data-slot="app-shell-dot"
 							class={[
-								'absolute top-0 right-2 size-2 rounded-full',
+								'absolute top-0 inset-e-2 size-2 rounded-full',
 								activity === 'failed' ? 'bg-destructive' : 'bg-primary'
 							]}
 						></span>
@@ -279,6 +283,13 @@
 		}
 	}
 
+	/* `env()` and shadows only know left and right. */
+	[data-slot='app-shell'] {
+		--safe-start: env(safe-area-inset-left);
+		--safe-end: env(safe-area-inset-right);
+		--rail-line: -1px;
+	}
+
 	/* Edge to edge on phones: the backgrounds reach the screen's edges, the content stays inside the safe area. */
 	nav[data-form='bar'] {
 		padding-block-end: env(safe-area-inset-bottom);
@@ -288,22 +299,28 @@
 		box-sizing: content-box;
 		padding-block: calc(var(--spacing-3) + env(safe-area-inset-top))
 			calc(var(--spacing-3) + env(safe-area-inset-bottom));
-		padding-inline-start: env(safe-area-inset-left);
+		padding-inline-start: var(--safe-start);
 	}
 
 	[data-slot='app-shell-screen'] {
 		padding-block-start: env(safe-area-inset-top);
-		padding-inline-end: env(safe-area-inset-right);
+		padding-inline-end: var(--safe-end);
 	}
 
 	nav:not([data-form='bar']) + [data-slot='app-shell-screen'] {
 		padding-block-end: env(safe-area-inset-bottom);
 	}
 
+	:global([dir='rtl']) [data-slot='app-shell'] {
+		--safe-start: env(safe-area-inset-right);
+		--safe-end: env(safe-area-inset-left);
+		--rail-line: 1px;
+	}
+
 	/* In high contrast everything is on white or black, so lines take the place of the tints. */
 	:global([data-contrast='more']) nav {
 		&:not([data-form='bar']) {
-			box-shadow: inset -1px 0 0 var(--sidebar-border);
+			box-shadow: inset var(--rail-line) 0 0 var(--sidebar-border);
 		}
 
 		&:not([data-form='sidebar']) a[aria-current] > span:first-child,

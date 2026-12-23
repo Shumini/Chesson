@@ -1,12 +1,18 @@
 <!--
 	Applies the toolbar theme the way the app does: `.dark` (mode-watcher in the app) and
-	`data-contrast` (the prefers-contrast hook) on <html>.
+	`data-contrast` (the prefers-contrast hook) on <html>. The direction of the text is on <html> as well.
 -->
 <script lang="ts">
+	import { BitsConfig } from 'bits-ui';
 	import { setMode } from 'mode-watcher';
 	import { untrack, type Snippet } from 'svelte';
+	import { direction } from './direction.svelte.ts';
 
 	let { dark, contrast, children }: { dark: boolean; contrast: boolean; children: Snippet } = $props();
+
+	$effect.pre(() => {
+		document.documentElement.dir = direction.current;
+	});
 
 	$effect.pre(() => {
 		const root = document.documentElement;
@@ -19,4 +25,6 @@
 	});
 </script>
 
-{@render children()}
+<BitsConfig dir={direction.current}>
+	{@render children()}
+</BitsConfig>

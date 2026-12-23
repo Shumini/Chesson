@@ -3,10 +3,11 @@
 	import { gameList } from '#lib/library/games.svelte.ts';
 	import GamesScreen from '#lib/library/GamesScreen.svelte';
 	import { imports } from '#lib/library/import.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
 </script>
 
 <svelte:head>
-	<title>Review · Chesson</title>
+	<title>{m.common_page_title({ page: m.screen_review() })}</title>
 </svelte:head>
 
 <GamesScreen

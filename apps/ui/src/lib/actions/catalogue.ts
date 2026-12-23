@@ -1,10 +1,21 @@
 /** Everything a player can do by a shortcut or from the command palette (FR-APP-04, FR-APP-05). */
 
 import { destinations, type Destination } from '#lib/shell/navigation.ts';
+import { m } from '#lib/paraglide/messages.js';
+
+export type Group = 'goTo' | 'games' | 'board' | 'app';
+
+/** The names of the groups. */
+export const GROUPS: Record<Group, string> = {
+	goTo: m.action_group_go_to(),
+	games: m.action_group_games(),
+	board: m.action_group_board(),
+	app: m.action_group_app()
+};
 
 export interface ActionInfo {
 	label: string;
-	group: 'Go to' | 'Games' | 'Board' | 'App';
+	group: Group;
 	/** See `keys.ts`. */
 	shortcut?: string;
 	/**
@@ -33,61 +44,68 @@ export type ActionId =
 	| 'show-shortcuts';
 
 const goTo = Object.fromEntries(
-	destinations.map(({ id, label, shortcut }) => [`go-${id}`, { label, group: 'Go to', shortcut }])
+	destinations.map(({ id, label, shortcut }) => [`go-${id}`, { label, group: 'goTo', shortcut }])
 ) as Record<`go-${Destination['id']}`, ActionInfo>;
+
+/** A message with search words, which a translation may have more or fewer of. */
+const words = (message: string): string[] => message.split(' ');
 
 /** In the order in which they are shown. */
 export const catalogue: Readonly<Record<ActionId, ActionInfo>> = {
 	...goTo,
 	'import-games': {
-		label: 'Import games',
-		group: 'Games',
+		label: m.action_import_games(),
+		group: 'games',
 		shortcut: 'Mod+O',
-		keywords: ['open', 'PGN', 'file', 'folder', 'paste']
+		keywords: words(m.action_import_games_keywords())
 	},
 	'add-account': {
-		label: 'Add a Chess.com or Lichess account',
-		group: 'Games',
-		keywords: ['link', 'username', 'online']
+		label: m.action_add_account(),
+		group: 'games',
+		keywords: words(m.action_add_account_keywords())
 	},
 	'sync-accounts': {
-		label: 'Fetch new games from my accounts',
-		group: 'Games',
-		keywords: ['sync', 'update', 'refresh', 'Chess.com', 'Lichess']
+		label: m.action_sync_accounts(),
+		group: 'games',
+		keywords: words(m.action_sync_accounts_keywords())
 	},
 	'undo-move': {
-		label: 'Take back the last move',
-		group: 'Board',
+		label: m.action_undo_move(),
+		group: 'board',
 		shortcut: 'Mod+Z',
 		where: 'outsideText',
 		repeats: true,
-		keywords: ['undo']
+		keywords: words(m.action_undo_move_keywords())
 	},
 	'flip-board': {
-		label: 'Flip the board',
-		group: 'Board',
+		label: m.action_flip_board(),
+		group: 'board',
 		shortcut: 'F',
 		where: 'board',
-		keywords: ['turn', 'side']
+		keywords: words(m.action_flip_board_keywords())
 	},
-	'reset-board': { label: 'Reset the board', group: 'Board', keywords: ['start', 'new', 'clear'] },
+	'reset-board': {
+		label: m.action_reset_board(),
+		group: 'board',
+		keywords: words(m.action_reset_board_keywords())
+	},
 	'copy-fen': {
-		label: 'Copy the position as FEN',
-		group: 'Board',
+		label: m.action_copy_fen(),
+		group: 'board',
 		shortcut: 'Mod+Shift+C'
 	},
 	'show-jobs': {
-		label: 'Show background jobs',
-		group: 'App',
-		keywords: ['progress', 'pause', 'cancel', 'imports', 'syncs']
+		label: m.action_show_jobs(),
+		group: 'app',
+		keywords: words(m.action_show_jobs_keywords())
 	},
-	'show-commands': { label: 'Commands', group: 'App', shortcut: 'Mod+K' },
+	'show-commands': { label: m.action_show_commands(), group: 'app', shortcut: 'Mod+K' },
 	'show-shortcuts': {
-		label: 'Keyboard shortcuts',
-		group: 'App',
+		label: m.action_show_shortcuts(),
+		group: 'app',
 		shortcut: '?',
 		where: 'outsideText',
-		keywords: ['keys', 'help']
+		keywords: words(m.action_show_shortcuts_keywords())
 	}
 };
 
@@ -95,8 +113,8 @@ export const actionIds = Object.keys(catalogue) as ActionId[];
 
 /** The keys of the board itself. `Chessboard.svelte` handles them. */
 export const boardKeys: readonly { label: string; keys: string[] }[] = [
-	{ label: 'Move between squares', keys: ['←', '↑', '↓', '→'] },
-	{ label: 'Go to the end of the row', keys: ['Home', 'End'] },
-	{ label: 'Pick up a piece, or put it down', keys: ['Enter', 'Space'] },
-	{ label: 'Put the piece back', keys: ['Esc'] }
+	{ label: m.action_board_move_focus(), keys: ['←', '↑', '↓', '→'] },
+	{ label: m.action_board_row_ends(), keys: [m.key_home(), m.key_end()] },
+	{ label: m.action_board_pick_up(), keys: [m.key_enter(), m.key_space()] },
+	{ label: m.action_board_put_back(), keys: [m.key_escape()] }
 ];
