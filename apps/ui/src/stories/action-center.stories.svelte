@@ -89,6 +89,20 @@
 	}}
 />
 
+<!-- Verifies: FR-APP-04, FR-APP-05 -->
+<Story
+	name="Opened by a sign, which the search takes too"
+	play={async () => {
+		shortcuts.change('show-commands', '.');
+		await userEvent.keyboard('.');
+		const palette = within(await screen.findByRole('dialog', { name: 'Commands' }));
+		await animationsSettled(document.body);
+		await expect(palette.getByRole('combobox')).toHaveFocus();
+		await userEvent.keyboard('.');
+		await expect(palette.getByRole('combobox')).toHaveValue('.');
+	}}
+/>
+
 <Story
 	name="No match"
 	play={async () => {

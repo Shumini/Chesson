@@ -28,14 +28,14 @@ spec](your-profile.md).
 
 | ID | Acceptance criteria this slice meets | Test that proves it |
 | --- | --- | --- |
-| FR-APP-09, FR-UI-01, FR-UI-05 | Board theme, piece set and palette with live previews; every board reads them; kept for the next start; Diagram is not offered | `board-settings.stories.svelte`, `look.test.ts` |
+| FR-APP-09, FR-UI-01, FR-UI-05 | Board theme, piece set and palette with live previews; every board reads them; kept for the next start; Diagram is not offered | `board-settings.stories.svelte`, `look.test.ts`, `tools/e2e/test/settings.e2e.ts` in the real app |
 | FR-APP-09, FR-UI-09 | Light, dark, high contrast or as the system | `appearance.test.ts`, `display-settings.stories.svelte` |
 | FR-APP-09 | Coordinates, animation speed and the way to move pieces | `board-settings.stories.svelte`, `look.test.ts` |
 | FR-APP-16 | Whatever moves the pieces, the keyboard plays too | `board-settings.stories.svelte` |
 | FR-APP-05, NFR-A11Y-02 | Each action's shortcut can be changed and put back; it persists, works at once and shows in the sheet and the palette; one that another action has is refused, with that action's name | `shortcuts.test.ts`, `keys.test.ts`, `action-center.stories.svelte`, "Changed shortcuts" |
 | FR-UI-08, FR-APP-09 | Only sounds for a move, a capture and a check; each has a switch, and so have all together; volume; CC0 | `sounds.test.ts`, `sounds.stories.svelte`, `analyze-screen.stories.svelte`, "Sounds" |
 | FR-APP-09, FR-ANA-01 | A time limit for the engine, kept for the next start; without one it thinks until it is stopped | `crates/engine/tests/live.rs`, `analyze.rs`, `engine-settings.stories.svelte`, `analyze-screen.stories.svelte`, "Time limit reached" |
-| FR-DAT-09, FR-APP-09 | The path and size of the one file with all data, and a button that opens its folder | `library.rs`, `crates/store/src/tests.rs`, `data-file.stories.svelte` |
+| FR-DAT-09, FR-APP-09 | The path and size of the one file with all data, and a button that opens its folder | `library.rs`, `crates/store/src/tests.rs`, `data-file.stories.svelte`, `tools/e2e/test/settings.e2e.ts` |
 | FR-UI-07 | A captured piece fades and shrinks to 90% in 100 ms while the other one glides for 150 ms, both from tokens | `chessboard.stories.svelte`, "Capture" |
 | FR-UI-07, FR-ACC-06, NFR-A11Y-05 | With reduced motion every animation is instant | `.storybook/motion.ts`, after every story in the high-contrast run |
 | FR-ACC-05 | The chosen preview has a tick, not only another colour | `board-settings.stories.svelte` |
@@ -92,7 +92,10 @@ shortcut. Change waits for the new keys, which work from then on instead of the 
 - Tab leaves the field, so it is no trap for the keyboard. Escape ends the waiting and not the window.
 - A changed shortcut has a button that puts the first one back, unless another action has got it by now. Reset all
   does so for every action.
-- The keys of the board itself, such as Enter to pick up a piece, are fixed.
+- The keys of the board itself, such as Enter to pick up a piece, are fixed. With the focus on a square, the arrows,
+  Home and End move from square to square. Arrows with Mod or Shift are free for shortcuts there too.
+- A key counts by what it types. By its place on an English keyboard count only letters of other alphabets, such as
+  Cyrillic, and the number row with Mod, which has signs on a French keyboard.
 
 ### Thinking time
 

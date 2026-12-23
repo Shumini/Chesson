@@ -79,9 +79,9 @@ layout runs them.
   done now is greyed out. The palette opens on the first one every time.
 - **Shortcuts sheet**, `?`: every shortcut of the app, also those of other screens, and the keys of the board.
 - The keys decide where a shortcut works (`whereOf` in `keys.ts`), also one that the player chose. A single letter or
-  digit works only while the board has the focus (WCAG 2.1.4). Signs such as `?`, keys such as the arrows, and Mod+Z
-  work outside text fields. Everything else with Mod works everywhere. A window or a menu on top keeps all keys to
-  itself.
+  digit, of any alphabet, works only while the board has the focus (WCAG 2.1.4). Signs such as `?`, keys such as the
+  arrows, and what text fields do with Mod (Z, Y, the arrows, Home, End and the page keys) work outside text fields.
+  Everything else with Mod works everywhere. A window or a menu on top keeps all keys to itself.
 
 Mod is Cmd on a Mac and Ctrl on Windows and Linux. The other key does nothing, because on a Mac Ctrl belongs to the
 system and to text fields. The app writes the keys as the system's own menus do: ⇧⌘C on a Mac, Ctrl Shift C elsewhere.

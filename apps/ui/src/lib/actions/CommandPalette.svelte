@@ -8,7 +8,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { actionIds, catalogue, GROUPS } from './catalogue.ts';
 	import Keys from './Keys.svelte';
-	import { matches } from './keys.ts';
+	import { matches, whereOf } from './keys.ts';
 	import type { ActionRegistry } from './registry.svelte.ts';
 	import { shortcuts } from './shortcuts.svelte.ts';
 
@@ -42,9 +42,9 @@
 	description={m.action_find_help()}
 	vimBindings={false}
 	onkeydown={(event) => {
-		// The keys that open it close it as well.
+		// The keys that open it close it as well, unless the search field has its own use for them.
 		const shortcut = shortcuts.of('show-commands');
-		if (shortcut === undefined || !matches(event, shortcut)) return;
+		if (shortcut === undefined || whereOf(shortcut) !== 'everywhere' || !matches(event, shortcut)) return;
 		event.preventDefault();
 		if (!event.repeat) open = false;
 	}}

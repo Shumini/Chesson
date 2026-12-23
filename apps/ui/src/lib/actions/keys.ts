@@ -13,7 +13,24 @@ function parse(shortcut: string) {
 	return { key: key!, mod: mod !== undefined, shift: shift !== undefined };
 }
 
-const isAlphanumeric = (key: string) => /^[a-z0-9]$/i.test(key);
+/** A letter or digit of any alphabet, unlike a sign. */
+const isLetterOrDigit = (key: string) => /^[\p{Letter}\p{Number}]$/u.test(key);
+
+/** The name of a key in a shortcut. A letter is a capital, unless that takes two letters, as for the German ß. */
+function nameOf({ key }: KeyPress): string {
+	const capital = key.toUpperCase();
+	return capital.length === 1 ? capital : key;
+}
+
+/**
+ * The letter or digit that an English keyboard has at the key's place, where that says more than what the key types: for
+ * letters of other alphabets, and with Ctrl or Cmd for the number row, which has signs on a French keyboard.
+ */
+function placeOf({ key, code, ctrlKey, metaKey }: KeyPress): string | undefined {
+	if (/^[a-z0-9]$/i.test(key)) return undefined;
+	const [, kind, place] = /^(Digit|Key)(\w)$/.exec(code) ?? [];
+	return (kind === 'Digit' ? ctrlKey || metaKey : isLetterOrDigit(key)) ? place : undefined;
+}
 
 /**
  * Where a shortcut works. `outsideText`: not where text is typed, which has its own use for the key. `board`: only while
@@ -23,9 +40,9 @@ export type Where = 'everywhere' | 'outsideText' | 'board';
 
 export function whereOf(shortcut: string): Where {
 	const { key, mod } = parse(shortcut);
-	// Text fields take back what was typed.
-	if (mod) return key === 'Z' || key === 'Y' ? 'outsideText' : 'everywhere';
-	return isAlphanumeric(key) ? 'board' : 'outsideText';
+	// Text fields take back what was typed, and move the cursor.
+	if (mod) return /^([ZY]|Arrow.+|Home|End|Page.+)$/.test(key) ? 'outsideText' : 'everywhere';
+	return isLetterOrDigit(key) ? 'board' : 'outsideText';
 }
 
 /** Whether the app runs on a computer, phone or tablet of Apple's. */
@@ -37,17 +54,10 @@ export function matches(event: KeyPress, shortcut: string, apple = isApple()): b
 	const [ours, others] = apple ? [event.metaKey, event.ctrlKey] : [event.ctrlKey, event.metaKey];
 	if (event.altKey || others || ours !== mod) return false;
 	// Which signs need Shift differs between keyboards.
-	const isSign = key.length === 1 && !isAlphanumeric(key);
+	const isSign = key.length === 1 && !isLetterOrDigit(key);
 	if (isSign) return event.key === key;
-	if (event.shiftKey !== shift) return false;
-	if (key.length > 1) return event.key === key;
-	if (event.key.toUpperCase() === key) return true;
-	// The key's place counts where it types something else: the number row of a French keyboard, or Cyrillic letters.
-	return !isAlphanumeric(event.key) && placeOf(event) === key;
+	return event.shiftKey === shift && (nameOf(event) === key || placeOf(event) === key);
 }
-
-/** The letter or digit that an English keyboard has at the key's place. */
-const placeOf = ({ code }: KeyPress) => /^(?:Digit|Key)(\w)$/.exec(code)?.[1];
 
 /** Keys with a name that can be a shortcut. The others, such as Enter and Tab, work the controls themselves. */
 const NAMED = /^(Arrow(Left|Right|Up|Down)|Home|End|PageUp|PageDown|F([1-9]|1[0-2]))$/;
@@ -70,14 +80,10 @@ export function shortcutOf(
 	const [mod, other] = apple ? [event.metaKey, event.ctrlKey] : [event.ctrlKey, event.metaKey];
 	if (other || event.altKey) return { unusable: 'modifier' };
 
-	let name = key.toUpperCase();
-	// Goes by the key's place, as `matches` does, for Cyrillic letters and for the number row with Ctrl or Cmd.
-	const isLetterOfAnother = /\p{Letter}/u.test(key) && key.length === 1;
-	if (!isAlphanumeric(key) && (mod || isLetterOfAnother)) name = placeOf(event) ?? key;
-	else if (!isAlphanumeric(key)) name = key;
+	const name = placeOf(event) ?? nameOf(event);
 	if (name.length > 1 ? !NAMED.test(name) : name.trim() === '') return { unusable: 'key' };
 
-	const isSign = name.length === 1 && !isAlphanumeric(name);
+	const isSign = name.length === 1 && !isLetterOrDigit(name);
 	const modifiers = [mod && 'Mod', shiftKey && !isSign && 'Shift'].filter((modifier) => modifier !== false);
 	const shortcut = [...modifiers, name].join('+');
 	return TAKEN_BY_SYSTEM.test(shortcut) ? { unusable: 'system' } : { shortcut };
@@ -86,7 +92,8 @@ export function shortcutOf(
 /** Whether the text is a shortcut as `shortcutOf` writes them. */
 export function isShortcut(text: string): boolean {
 	const { key } = parse(text || ' ');
-	return (NAMED.test(key) || /^[^a-z\s]$/.test(key)) && !TAKEN_BY_SYSTEM.test(text);
+	const isCharacter = key.length === 1 && key.trim() !== '' && !/[a-z]/.test(key);
+	return (NAMED.test(key) || isCharacter) && !TAKEN_BY_SYSTEM.test(text);
 }
 
 /** Keys whose names are signs. */
