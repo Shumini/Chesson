@@ -38,6 +38,8 @@ chesson-store = { may-use = ["chesson-core", "chesson-analysis"] }
 chesson-import = { may-use = ["chesson-core", "chesson-store"] }
 chesson-online = { may-use = ["chesson-core", "chesson-net", "chesson-secrets", "chesson-store", "chesson-import"] }
 chesson-jobs = { may-use = ["chesson-core", "chesson-net", "chesson-store", "chesson-import", "chesson-online"] }
+chesson-puzzle-pack = { may-use = ["chesson-core"] }
+chesson-training = { may-use = [], pure = true }
 chesson-desktop = { may-use = ["chesson-core", "chesson-analysis", "chesson-engine", "chesson-net", "chesson-store", "chesson-import", "chesson-online", "chesson-jobs", "chesson-logs", "chesson-secrets"] }
 
 [workspace.package]
