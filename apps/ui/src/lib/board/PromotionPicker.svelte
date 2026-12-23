@@ -109,7 +109,9 @@
 		style:grid-column={column}
 		style:grid-row={atTop ? `1 / span ${choices.length}` : `span ${choices.length} / -1`}
 		class={[
-			'pointer-events-auto flex rounded-sm bg-board-light shadow-3 ring-2 ring-board-edge',
+			'pointer-events-auto relative flex rounded-sm bg-board-light shadow-3',
+			// The outline lies inside, because the board cuts off what reaches over its edge.
+			'after:pointer-events-none after:absolute after:inset-0 after:rounded-sm after:ring-2 after:ring-board-coord-halo after:ring-inset',
 			atTop ? 'flex-col' : 'flex-col-reverse'
 		]}
 		{onkeydown}
@@ -121,7 +123,7 @@
 			<button
 				type="button"
 				data-slot="promotion-choice"
-				class="aspect-square w-full rounded-sm hover:bg-board-highlight"
+				class="aspect-square w-full rounded-sm hover:bg-board-highlight focus-visible:relative focus-visible:z-10"
 				aria-label={ROLE_LABELS[role]}
 				onclick={() => onchoose(role)}
 			>

@@ -337,11 +337,11 @@
 </script>
 
 <!--
-	The frame: a 4 px edge in the board's deep tone with 10 px corners, on elevation 3. data-board picks the
-	board theme's tokens for the frame and everything in it; data-slot, data-pieces and data-palette are the
-	hooks for chessboard.css and the piece CSS.
+	The squares go right to the edge: no frame, only 6 px corners and a hairline that keeps the light squares apart from
+	a light page. data-board picks the board theme's tokens; data-slot, data-pieces and data-palette are the hooks for
+	chessboard.css and the piece CSS.
 -->
-<div data-board={board} class="w-full rounded-md bg-board-edge p-1 shadow-3">
+<div data-board={board} class="w-full rounded-sm shadow-2 ring-1 ring-border">
 	<div
 		data-slot="chessboard"
 		data-pieces={pieceSet}

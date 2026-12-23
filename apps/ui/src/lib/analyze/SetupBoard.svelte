@@ -164,7 +164,7 @@
 	}
 </script>
 
-<div data-board={look.theme} class="w-full rounded-md bg-board-edge p-1 shadow-3">
+<div data-board={look.theme} class="w-full rounded-sm shadow-2 ring-1 ring-border">
 	<div
 		data-slot="chessboard"
 		data-pieces={look.pieceSet}

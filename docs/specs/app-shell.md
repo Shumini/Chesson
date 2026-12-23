@@ -31,10 +31,11 @@ from a phone to a large monitor. The first pull request brings the navigation. T
 
 - **Bottom bar** in windows under 600 px wide.
 - **Rail**, 64 px, or wider in a language with long words, in other windows: icons with labels, Settings at the bottom.
-- **Sidebar**, 256 px, instead of the rail where the board beside it stays as big as beside the rail, and the panel
+- **Sidebar**, 224 px, instead of the rail where the board beside it stays as big as beside the rail, and the panel
   keeps at least 320 px, or the width that the player gave it. Short windows, under 480 px tall, always have the rail.
 
 The form depends on the window only, not on the screen that is open, so it doesn't jump between screens.
+It is worked out for a board with an evaluation bar beside it, as on Analyze, which needs the most width.
 `navigation.ts` works out the board size with the same rule as `BoardScreen.svelte`. The stories compare the two.
 
 Each destination has a colour for its icon, from the art direction. Text stays ink. In high contrast, lines mark the
@@ -49,7 +50,7 @@ screen to Analyze and keeps its game while the player looks at another screen.
 | 852 × 393 | Rail | 360 |
 | 960 × 640 | Rail | 504 |
 | 1280 × 820 | Rail | 768 |
-| 1920 × 1000 | Sidebar | 936 |
+| 1920 × 1000 | Sidebar | 952 |
 
 ### Texts
 
@@ -112,7 +113,7 @@ open there too. `pnpm dev` keeps the browser's menu everywhere, for Inspect Elem
 | Buttons, inputs, menu items | 36 | 48 |
 | A screen's primary button, and what is in its row | 40 | 48 |
 | Icon buttons, compact buttons | 28 | 48 |
-| Rows of the games list | 36 | 48 |
+| Rows of the games list | 56 | 56 |
 
 - The components do this themselves with Tailwind's `pointer-coarse`, which follows the main pointer. A laptop with a
   touch screen and a trackpad keeps the smaller sizes.
@@ -133,8 +134,8 @@ them, like the layout below.
 - **The system's text size** comes from Windows' "Text size" setting and from GNOME's on Linux. The webviews enlarge the whole page by it, so the app turns that off (`text_scale.rs`) and applies the
   size itself: otherwise both would add up. macOS has no text size for all apps, so there it is 100%. The app reads
   it when it starts and when its window gets the focus.
-- **Density**, with a pointer only: compact makes buttons, inputs and rows of the games list 28 px, and menus and
-  cards tighter, with gaps of 12 px.
+- **Density**, with a pointer only: compact makes buttons and inputs 28 px, rows of the games list 44 px, and menus
+  and cards tighter, with gaps of 12 px.
 - With large text, buttons and rows of keys wrap, windows scroll, and the list of games scrolls sideways instead of
   squeezing the names.
 - A label of the bar or the rail that is held down for half a second shows large, once the text is more than 1.3 times

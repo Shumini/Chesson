@@ -33,8 +33,9 @@ squares, cburnett pieces) and closes [#25](https://github.com/Shumini/Chesson/is
   `pieceSet` (`chesson-regular`, `cburnett`) and `palette` (`ivory-walnut`, `pearl-graphite`, `cream-burgundy`).
   The defaults are Tournament, Chesson Regular and Ivory and walnut. The high-contrast appearance always shows the
   High contrast board.
-- **Frame.** A 4 px edge in the board's deep tone, 10 px outer corners and elevation 3. The playing surface snaps to a
-  multiple of 8 px so every square is a whole pixel.
+- **Edge.** The squares go right to the edge of the board: no frame, 6 px corners, a hairline in the border colour that
+  keeps light squares apart from a light page, and elevation 2, like the panel beside it. A highlighted corner square
+  follows the corner. The board snaps to a multiple of 8 px so every square is a whole pixel.
 - **Squares.** Last move: yellow at 55%. Selected: yellow at 80%. In High contrast both also get a 3 px ink ring.
   Legal moves are dots, captures are rings (solid ink at 3:1 or more in High contrast), check is a flat red tint, and squares do not tint on hover.
 - **Pieces.** Each piece is a baked SVG per palette. Its cast shadow is a mask of the piece's silhouette, filled with
@@ -68,6 +69,6 @@ squares, cburnett pieces) and closes [#25](https://github.com/Shumini/Chesson/is
 - `design/pieces/chesson-regular/`: the hand-off folder, its source and an export step that writes the app's piece
   files to `apps/ui/static/pieces/chesson-regular/`. Its licence sits in `design/LICENSE.md`.
 - `apps/ui/src/app.css`: colour, board, radius, elevation, weight and motion tokens in all four appearances.
-- `apps/ui/src/lib/board/`: board themes, piece CSS, square tone tracking and the frame.
+- `apps/ui/src/lib/board/`: board themes, piece CSS, square tone tracking and the board's edge.
 - Components: radii and elevation levels, the primary button lip, cards without borders.
 - ADR 0003 records the new token scales.

@@ -96,6 +96,14 @@
 
 	const inAnalysis = () => mockAnalysis({ study: SIDE_LINES });
 
+	/** Chessground fits its squares to the board a moment after the board has got its size. */
+	async function playAnalysis({ canvasElement }: { canvasElement: HTMLElement }) {
+		const width = (selector: string) =>
+			canvasElement.querySelector(selector)?.getBoundingClientRect().width ?? 0;
+		await waitFor(() => expect(width('cg-container')).toBeGreaterThan(0));
+		await waitFor(() => expect(width('cg-container')).toBe(width('[data-slot="chessboard"]')));
+	}
+
 	/** The editor has more in its panel than any other state of the screen. */
 	async function playSetup({ canvasElement }: { canvasElement: HTMLElement }) {
 		const setUp = canvasElement.querySelector<HTMLElement>(
@@ -384,8 +392,20 @@
 <Story name="Empty screen, desktop" globals={desktop} template={empty} />
 <Story name="Games, phone" globals={phone} template={list} play={playList} />
 <Story name="Games, desktop" globals={desktop} template={list} play={playList} />
-<Story name="Analysis, phone" globals={phone} beforeEach={inAnalysis} template={analysis} />
-<Story name="Analysis, desktop" globals={desktop} beforeEach={inAnalysis} template={analysis} />
+<Story
+	name="Analysis, phone"
+	globals={phone}
+	beforeEach={inAnalysis}
+	template={analysis}
+	play={playAnalysis}
+/>
+<Story
+	name="Analysis, desktop"
+	globals={desktop}
+	beforeEach={inAnalysis}
+	template={analysis}
+	play={playAnalysis}
+/>
 <Story
 	name="Set up a position, phone"
 	globals={phone}

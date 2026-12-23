@@ -10,6 +10,7 @@ requirements:
   - FR-DAT-07
   - FR-DAT-09
   - FR-APP-14
+  - FR-ACC-05
   - NFR-FUNC-03
   - NFR-COMP-02
   - NFR-REL-03
@@ -39,6 +40,7 @@ storage that online import, review and Today build on.
 | FR-DAT-07 | A forced migration failure leaves the database untouched | Failing migration on a copy of a version 1 file |
 | FR-DAT-09 | One SQLite file holds the profile | Files in the app-data folder after an import |
 | FR-APP-14 | Undo restores a deleted game | Delete, undo and compare every row |
+| FR-ACC-05 | Wins, losses, draws and time controls differ by sign and shape, not by colour alone | `games-screen.stories.svelte` |
 | NFR-FUNC-03 | 1,000,000 Lichess games round-trip | The `Lichess soak` workflow, monthly and when a change touches how games are read or stored; a file per program on every pull request |
 | NFR-COMP-02 | Lichess, Chess.com, ChessBase and SCID samples import without loss | One file per program, SCID's made by SCID itself |
 | NFR-REL-03 | No corruption after 1,000 forced kills | The `Import soak` workflow, monthly and when a change touches the store or the import; 10 kills on every pull request |
@@ -59,17 +61,30 @@ finds the owner of an export under all their names, and nobody in a collection o
 at once, whether the import follows or not. Settings has the same names in the player's profile, to add and remove
 (`your-profile.md`). In the list, the player's own name is "You". Names are compared as in "When two games are the same".
 
-Each row has a menu: "Leave out of statistics" (or "Count in statistics") and "Delete". A deleted game leaves the list
-at once, and a message offers Undo for 10 seconds. Deletions in quick succession share one message, which undoes all
-of them.
+Each row has a menu: "Open in Analyze", "Leave out of statistics" (or "Count in statistics") and "Delete". A deleted
+game leaves the list at once, and a message offers Undo for 10 seconds. Deletions in quick succession share one
+message, which undoes all of them.
 
 The import window can be closed while an import runs. The button on Review then shows the progress and opens it again.
 When the import ends, the window shows the result if it is open. Otherwise a message shows it on whatever screen the
 player is.
 
 The list has date, White, Black, ratings, result, time control, number of moves and source. Date, players, result and
-time control sort. The player's name, the kind of time control and the result filter. Under 672 px of room, only date,
-players and result stay. Only the rows in view are read from the library and drawn.
+time control sort. The player's name, the kind of time control and the result filter. Only the rows in view are read
+from the library and drawn.
+
+A row has two lines, 56 px together (44 px in the compact density with a pointer):
+
+- White stands above Black, each with a disc in the colour of their pieces, and their score is on the same line. The
+  player is in bold. In a game of other people the winner is.
+- A game of the player has a badge beside the score: a green plus for a win, a red minus for a loss, a grey equals
+  sign for a draw. A game of other people has none, and neither has one without a result. The sign and the word for
+  screen readers say the same as the colour (FR-ACC-05).
+- The kind of time control is a picture, each with its own shape and colour, beside the time: a rocket for bullet, a
+  bolt for blitz, a stopwatch for rapid, an hourglass for classical, a sun for daily. The word shows on hover, in the
+  filter, and in the row itself when the PGN's time control can't be written shortly.
+- The source stands under the date. Under 768 px of room the time control does, and the ratings, the moves and the
+  source are left out.
 
 ## When two games are the same
 
@@ -111,7 +126,6 @@ Statistics read the view `counted_games`, which has neither deleted nor excluded
 
 - Online import, filters by time control and resuming after a restart: the online import slice.
 - Openings by name and accuracy in the list: the review slice. Both columns stay hidden until then.
-- Opening a game from the list: it opens on the Analyze screen (`docs/specs/analyze.md`), and later in its review.
 - Watched folders (FR-IMP-09) and search by position (FR-DB-02): Phase 2.
 
 ## Plan

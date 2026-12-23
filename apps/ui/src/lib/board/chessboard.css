@@ -5,7 +5,6 @@
  *   --board-coord-on-light, --board-coord-on-dark     coordinate ink on each square colour
  *   --board-coord-halo                                halo behind the ink on dark squares
  *   --board-cast-light, --board-cast-dark             cast-shadow tint of pieces on each square colour
- *   --board-edge                                      the 4 px frame
  *   --board-arrow-halo                                edge around arrows (High contrast only)
  *   --board-highlight-ring                            ink ring on highlighted squares (High contrast only)
  * and every board shares --board-highlight, --board-selected, --board-hint, --board-capture,
@@ -17,6 +16,12 @@
 
 [data-slot='chessboard'] {
 	container-type: inline-size;
+	border-radius: var(--radius-sm);
+}
+
+/* A highlight on a corner square follows the board's corner. A dragged piece may leave the board. */
+[data-slot='chessboard']:not(:has(piece.dragging)) {
+	overflow: clip;
 }
 
 [data-slot='chessboard'] .cg-wrap {
@@ -26,6 +31,7 @@
 
 /* Checkerboard drawn with a gradient so both square colours can come from tokens. Squares are flat. */
 [data-slot='chessboard'] .cg-wrap cg-board {
+	border-radius: var(--radius-sm);
 	background-color: var(--board-light);
 	background-image: conic-gradient(
 		var(--board-dark) 0 25%,

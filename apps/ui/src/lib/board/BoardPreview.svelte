@@ -23,7 +23,7 @@
 	];
 </script>
 
-<div data-board={theme} aria-hidden="true" dir="ltr" class="overflow-hidden rounded-sm bg-board-edge p-1">
+<div data-board={theme} aria-hidden="true" dir="ltr" class="overflow-hidden rounded-sm ring-1 ring-border">
 	<div class="grid grid-cols-4">
 		{#each PIECES as [color, role], index (color + role)}
 			<div class={index % 2 === 0 ? 'bg-board-light' : 'bg-board-dark'}>

@@ -8,8 +8,6 @@
 
 	/** Pixels per square. */
 	const SIZES = [24, 32, 48];
-	/** Both edges of the board's frame. */
-	const FRAME = 8;
 	const BOARDS: Record<PiecePalette, BoardTheme> = {
 		'ivory-walnut': 'tournament',
 		'pearl-graphite': 'lagoon',
@@ -24,7 +22,7 @@
 			<div class="flex flex-wrap items-end gap-4">
 				{#each SIZES as size (size)}
 					<figure class="flex flex-col gap-1">
-						<div style:width="{size * 8 + FRAME}px" data-size={size}>
+						<div style:width="{size * 8}px" data-size={size}>
 							<Chessboard fen={START.fen} board={BOARDS[palette]} {palette} viewOnly />
 						</div>
 						<figcaption class="text-sm text-muted-foreground">{size} px</figcaption>
