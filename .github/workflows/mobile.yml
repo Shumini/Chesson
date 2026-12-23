@@ -69,7 +69,10 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked --target aarch64-linux-android
       - name: Generate the Android project
         # Generated per run until the projects are committed: https://github.com/Shumini/Chesson/issues/7
-        run: pnpm tauri android init --ci --skip-targets-install
+        run: |
+          pnpm tauri android init --ci --skip-targets-install
+          # The new project holds Tauri's own icon.
+          cp -R apps/desktop/icons/android/. apps/desktop/gen/android/app/src/main/res/
       # Gradle fetches the Android Gradle plugin, Kotlin and their dependencies from Maven Central, which refuses
       # shared runner addresses with HTTP 429 when they ask too often. Keep the downloaded modules and the Gradle
       # distribution between runs, keyed on the generated build files, which change only with @tauri-apps/cli.
@@ -122,7 +125,10 @@ jobs:
       - name: Clippy for iOS
         run: cargo clippy --workspace --all-targets --locked --target aarch64-apple-ios
       - name: Generate the Xcode project
-        run: pnpm tauri ios init --ci --skip-targets-install
+        run: |
+          pnpm tauri ios init --ci --skip-targets-install
+          # The new project holds Tauri's own icon.
+          cp apps/desktop/icons/ios/*.png apps/desktop/gen/apple/Assets.xcassets/AppIcon.appiconset/
       # --no-sign makes the CLI pass CODE_SIGNING_ALLOWED=NO to xcodebuild, so no team or certificate is needed.
       - name: Build for the Apple silicon simulator without code signing
         run: pnpm tauri ios build --ci --debug --no-sign --target aarch64-sim
