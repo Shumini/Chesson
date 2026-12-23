@@ -19,6 +19,8 @@ pub(crate) enum AppError {
     InvalidInput(String),
     /// The library could not be read or written.
     Library(String),
+    /// A site can't be asked now.
+    Online(String),
     /// A bug on our side, such as a panic in a background task.
     Internal(String),
 }

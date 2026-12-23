@@ -76,6 +76,9 @@ While fixing failures, re-run only the failing crate or test file; run the full 
 - `crates/analysis` scoring model (win %, accuracy, labels)
 - `crates/store` SQLite storage and migrations
 - `crates/import` reads PGN files, folders and pasted text into the store
+- `crates/net` the only way out to the network: HTTPS to a fixed list of sites, one request at a time, and Offline
+- `crates/online` fetches games from Chess.com and Lichess into the store
+- `crates/jobs` runs imports and syncs in the background: pause, resume, cancel, retry, and going on after a restart
 - `crates/training` puzzle rating with Glicko-2 (pure, no I/O)
 - `crates/puzzle-pack` builds the puzzle packs from the Lichess database; a maintainer's tool, not part of the app
 - `apps/desktop` Tauri shell, commands, capabilities, bindings exporter

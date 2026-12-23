@@ -25,7 +25,7 @@ Lichess puzzle database (CC0), as a pack that is downloaded once. This is slice 
 
 1. **The pack builder**: in this version of the spec.
 2. **The puzzle rating**: in this version of the spec.
-3. **Downloading packs**: later, once background jobs are on `main`.
+3. **Downloading packs**: later, as a background job (ADR 0016).
 4. **The puzzle screen in Train**: later, after part 3.
 
 Parts 3 and 4 add their screens, states and tests here before their code is written.

@@ -15,10 +15,19 @@ impl Store {
     /// # Errors
     /// Fails on database errors.
     pub fn delete_game(&mut self, id: i64) -> Result<bool, StoreError> {
-        let changed = self.conn.execute(
+        let tx = self.conn.transaction()?;
+        let changed = tx.execute(
             "UPDATE games SET deleted_at = unixepoch() WHERE id = ?1 AND deleted_at IS NULL",
             [id],
         )?;
+        if changed > 0 {
+            tx.execute(
+                "INSERT INTO deleted_games (content_key, site_id, started_at)
+                 SELECT content_key, site_id, started_at FROM games WHERE id = ?1",
+                [id],
+            )?;
+        }
+        tx.commit()?;
         Ok(changed > 0)
     }
 
@@ -92,7 +101,35 @@ pub(crate) fn restore(tx: &Transaction<'_>, id: i64) -> Result<bool, StoreError>
             "UPDATE games SET deleted_at = NULL WHERE id = ?1 AND deleted_at IS NOT NULL",
         )?
         .execute([id])?;
+    if changed > 0 {
+        tx.prepare_cached(
+            "DELETE FROM deleted_games WHERE rowid IN
+             (SELECT d.rowid FROM deleted_games d JOIN games g ON d.content_key = g.content_key
+              WHERE g.id = ?1 AND d.site_id IS g.site_id)",
+        )?
+        .execute([id])?;
+    }
     Ok(changed > 0)
+}
+
+/// Which rows of `deleted_games` are this game, by the same rules as for games that are there.
+const SAME_DELETED: &str = "site_id = ?1 OR (content_key = ?2 AND (site_id IS NULL OR ?1 IS NULL)
+     AND (started_at IS NULL OR ?3 IS NULL OR started_at = ?3))";
+
+/// Whether the player deleted this game, a moment ago or earlier.
+pub(crate) fn was_deleted(tx: &Transaction<'_>, game: &Identity) -> Result<bool, StoreError> {
+    let sql = format!("SELECT 1 FROM deleted_games WHERE {SAME_DELETED}");
+    Ok(tx
+        .prepare_cached(&sql)?
+        .exists(params![game.site_id, game.content_key, game.started_at])?)
+}
+
+/// The player imports a game by hand, so it is no longer deleted.
+pub(crate) fn want_again(tx: &Transaction<'_>, game: &Identity) -> Result<(), StoreError> {
+    let sql = format!("DELETE FROM deleted_games WHERE {SAME_DELETED}");
+    tx.prepare_cached(&sql)?
+        .execute(params![game.site_id, game.content_key, game.started_at])?;
+    Ok(())
 }
 
 #[cfg(test)]
