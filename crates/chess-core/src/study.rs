@@ -91,6 +91,8 @@ mod tests {
             .unwrap();
         let e5 = study.change(e4, |tree| tree.play(e4, "e5")).unwrap();
         let whole = study.tree().clone();
+        assert_eq!(whole.moves().count(), 3);
+        assert!(study.can_undo());
         study.change(e5, |tree| tree.delete(e4)).unwrap();
         assert_eq!(study.tree().moves().count(), 1);
         assert_eq!(study.undo(), Some(e5));
