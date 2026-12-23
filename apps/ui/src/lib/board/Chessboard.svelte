@@ -17,14 +17,13 @@
 	import { tick, untrack } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
 	import { prefersReducedMotion } from 'svelte/motion';
-	import { Button } from '#lib/components/ui/button/index.ts';
 	import { navigateSquare, toRows } from '#lib/board/keyboard.ts';
+	import PromotionPicker from '#lib/board/PromotionPicker.svelte';
 	import {
 		DEFAULT_BOARD_THEME,
 		DEFAULT_PALETTE,
 		DEFAULT_PIECE_SET,
 		pieceDuration,
-		pieceImage,
 		trackSquareTones,
 		type BoardTheme,
 		type PiecePalette,
@@ -97,12 +96,6 @@
 	}: Props = $props();
 
 	const uid = $props.id();
-	const ROLE_LABELS: Record<PromotionRole, string> = {
-		q: 'Queen',
-		r: 'Rook',
-		b: 'Bishop',
-		n: 'Knight'
-	};
 
 	let gridEl = $state<HTMLDivElement>();
 	let api: Api | undefined;
@@ -212,13 +205,6 @@
 		api?.setAutoShapes($state.snapshot(shapes) as DrawShape[]);
 	});
 
-	function modalWhile(open: boolean): Attachment<HTMLDialogElement> {
-		return (dialog) => {
-			if (open && !dialog.open) dialog.showModal();
-			else if (!open && dialog.open) dialog.close();
-		};
-	}
-
 	/** Show `fen` and Rust's legal moves again, undoing anything chessground did on its own. */
 	function resync() {
 		api?.set({ ...positionConfig(), ...movableConfig() });
@@ -261,7 +247,7 @@
 		commit(orig, dest, role);
 	}
 
-	// Escape, or the dialog closing any other way, puts the pawn back.
+	// Escape, or a press outside the chooser, puts the pawn back.
 	function cancelPromotion() {
 		if (!promotion) return;
 		promotion = null;
@@ -388,28 +374,17 @@
 		</p>
 		<p class="sr-only" role="status" aria-live="polite">{feedback}</p>
 
-		<dialog
-			{@attach modalWhile(promotion !== null)}
-			aria-labelledby="{uid}-promotion"
-			class="m-auto rounded-lg bg-popover p-4 text-popover-foreground shadow-4 ring-1 ring-foreground/10 backdrop:bg-overlay"
-			onclose={cancelPromotion}
-		>
-			{#if promotion}
-				<h2 id="{uid}-promotion" class="mb-3 text-sm font-semibold">Promote pawn to</h2>
-				<div class="flex flex-wrap gap-2">
-					{#each promotion.choices as role (role)}
-						<Button
-							variant="outline"
-							size="icon-lg"
-							class="size-16 p-1"
-							aria-label={ROLE_LABELS[role]}
-							onclick={() => choosePromotion(role)}
-						>
-							<img src={pieceImage(pieceSet, palette, promotion.color, role)} alt="" class="size-full" />
-						</Button>
-					{/each}
-				</div>
-			{/if}
-		</dialog>
+		{#if promotion}
+			<PromotionPicker
+				square={promotion.dest}
+				choices={promotion.choices}
+				color={promotion.color}
+				{orientation}
+				{pieceSet}
+				{palette}
+				onchoose={choosePromotion}
+				oncancel={cancelPromotion}
+			/>
+		{/if}
 	</div>
 </div>
