@@ -20,6 +20,9 @@ project thread). Pull request: [#86](https://github.com/Shumini/Chesson/pull/86)
   - FR-APP-17: a full menu bar on macOS ([#80](https://github.com/Shumini/Chesson/issues/80)).
   - FR-UI-11: an app icon in the approved style and in each system's format
     ([#81](https://github.com/Shumini/Chesson/issues/81)).
+- Should change: NFR-PERF-08 sets the size limit of the desktop installers, now that the first builds with Stockfish
+  are measured: 100 MB each, and 180 MB for the AppImage. The project owner's side
+  [agreed](https://github.com/Shumini/Chesson/issues/98#issuecomment-7975748626).
 
 ## 1.2 (2026-12-22)
 
