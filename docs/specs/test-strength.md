@@ -19,7 +19,7 @@ ADR 0022 records the choice of tools.
 | FR-ANA-09, FR-ACC-01 | A typed move is played, or refused with the reason, in the real app | `tools/e2e/test/board.e2e.ts` |
 | FR-ANA-01 | Stockfish analyses the position on the board, in the real app | `tools/e2e/test/board.e2e.ts` |
 | FR-APP-11, FR-APP-05 | After a restart the analysis is there again, from the side that a shortcut turned it to, in the real app | `tools/e2e/test/board.e2e.ts` |
-| FR-REV-01, FR-REV-04, FR-REV-06 | A pasted game is reviewed by Stockfish, and the review is there again after a restart, in the real app | `tools/e2e/test/review.e2e.ts` |
+| FR-REV-01, FR-REV-04, FR-REV-06, FR-REV-07 | A pasted game is reviewed by Stockfish with the worst mistake in words, and the review is there again after a restart, in the real app | `tools/e2e/test/review.e2e.ts` |
 | FR-ANA-02 | A piece dragged in the position editor moves no other piece, in the real app | `tools/e2e/test/board.e2e.ts` |
 | FR-ACC-02, NFR-A11Y-02 | A move is played with the keyboard alone, in the real app | `tools/e2e/test/board.e2e.ts` |
 

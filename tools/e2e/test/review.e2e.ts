@@ -28,7 +28,18 @@ async function openGame(app: App): Promise<void> {
 	await app.session.mouseUp();
 }
 
-// Verifies: FR-REV-01, FR-REV-04, FR-REV-06
+/** Goes to the critical moment with the greatest loss, and waits until the page says what was wrong with the move. */
+async function worstMistake(app: App): Promise<string> {
+	const heading = JSON.stringify(message('review_moments'));
+	const [first] = await app.session.find(`//section[h2[normalize-space()=${heading}]]/ol/li[1]/button`);
+	await first!.click();
+	return until('what was wrong with the move', async () => {
+		const [found] = await app.session.find('//*[@data-slot="explanation"]');
+		return (await found?.text())?.trim();
+	});
+}
+
+// Verifies: FR-REV-01, FR-REV-04, FR-REV-06, FR-REV-07
 appTest('a pasted game is reviewed, and the review is there again after a restart', async (app) => {
 	await (await app.get('button', message('action_import_games'))).click();
 	await (await app.get('textbox', message('import_or_paste'))).type(PGN);
@@ -40,9 +51,11 @@ appTest('a pasted game is reviewed, and the review is there again after a restar
 	const [white, black] = await accuracies(app);
 	assert.ok(white! < black!, `White gave up a pawn: ${white}, ${black}`);
 	await app.see(message('review_moments'));
+	const mistake = await worstMistake(app);
 
 	await app.restart();
 	await (await app.get('link', message('screen_review'))).click();
 	await openGame(app);
 	assert.deepEqual(await accuracies(app), [white, black]);
+	assert.equal(await worstMistake(app), mistake);
 });
