@@ -87,5 +87,13 @@ corners didn't match, and the dark line drew more attention than the position. N
 - The squares go right to the edge. The board has 6 px corners (`rounded-sm`), a hairline in the border colour, and
   elevation 2, the same as the panel beside it. `--board-edge` is gone.
 - Screens share one margin: 24 px, or 16 px on phones. Board screens had 32 px from 1600 px wide, which made the board
-  smaller for no gain. The games list stands on a card inside the margin.
+  smaller for no gain.
 - The sidebar is 224 px wide instead of 256 px, so that more windows have room for it beside the largest board.
+
+## Amendment, 2026-12-23: games as cards in the colour of their result
+
+The games list was a table on one card, with a small sign for a win, a loss or a draw. Players found it hard to read and
+dull. Now every game is a card of its own, tinted green, red or grey as a whole. Each theme has three tokens per result:
+`--outcome-won`, its `-lip` and its `-ink`, and the same for `lost` and `drawn`. They are for results of games only. The
+word always stands with the colour. A tint covers much more area than a badge, so the tints are pale in the light theme
+and deep in the dark one, and the strong colours stay with the buttons and the board.

@@ -11,7 +11,7 @@
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import FlipVerticalIcon from '@lucide/svelte/icons/flip-vertical-2';
 	import Undo2Icon from '@lucide/svelte/icons/undo-2';
-	import { onMount, tick, untrack } from 'svelte';
+	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import Keys from '#lib/actions/Keys.svelte';
 	import { offerActions } from '#lib/actions/registry.svelte.ts';
@@ -42,7 +42,13 @@
 	import SetupPanel from './SetupPanel.svelte';
 	import { Setup } from './setup.svelte.ts';
 
-	let { analyze }: { analyze: Analyze } = $props();
+	interface Props {
+		analyze: Analyze;
+		/** Ways to a game, shown while there is nothing on the board. */
+		start?: Snippet;
+	}
+
+	let { analyze, start }: Props = $props();
 
 	const current = $derived(analyze.current);
 	const view = $derived(remembered.engine);
@@ -141,6 +147,14 @@
 		telling = setTimeout(() => say(text), 200);
 	});
 	$effect(() => () => clearTimeout(telling));
+
+	let heading = $state<HTMLElement>();
+	let beginning = $state<HTMLElement>();
+	$effect.pre(() => {
+		// The button of the game that was opened goes. The names of the players take the focus, and are read out.
+		if (!analyze.isBlank && beginning?.contains(document.activeElement))
+			void tick().then(() => heading?.focus());
+	});
 
 	const change = (change: Change) => changeAnalysis(analyze, change);
 
@@ -280,7 +294,14 @@
 {#snippet panel()}
 	<Card.Root size="sm" class="min-h-min flex-1">
 		<Card.Header>
-			<h1 dir="auto" class="text-xl font-semibold wrap-break-word">{title}</h1>
+			<h1
+				bind:this={heading}
+				tabindex="-1"
+				dir="auto"
+				class="text-xl font-semibold wrap-break-word outline-none"
+			>
+				{title}
+			</h1>
 			<!-- One live region: the move in words, for screen readers only, and what everyone sees. -->
 			<p role="status" aria-live="polite">
 				<span class="sr-only">{announcement}</span>
@@ -308,6 +329,9 @@
 
 		<Card.Content class="min-h-min flex-1">
 			{#if analyze.study.moves.length === 1 && !current.comment}
+				{#if analyze.isBlank && start}
+					<div bind:this={beginning}>{@render start()}</div>
+				{/if}
 				<p class="text-muted-foreground">
 					{#each m.analysis_how_to_start.parts() as part, i (i)}
 						{#if part.type === 'text'}{part.value}{:else if part.type === 'markup-standalone'}<Keys

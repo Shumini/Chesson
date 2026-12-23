@@ -96,6 +96,20 @@
 			]
 		},
 		{
+			title: 'Results of games',
+			swatches: [
+				{ token: 'outcome-won', classes: 'bg-outcome-won' },
+				{ token: 'outcome-won-lip', classes: 'bg-outcome-won-lip' },
+				{ token: 'outcome-won-ink', classes: 'bg-outcome-won-ink' },
+				{ token: 'outcome-lost', classes: 'bg-outcome-lost' },
+				{ token: 'outcome-lost-lip', classes: 'bg-outcome-lost-lip' },
+				{ token: 'outcome-lost-ink', classes: 'bg-outcome-lost-ink' },
+				{ token: 'outcome-drawn', classes: 'bg-outcome-drawn' },
+				{ token: 'outcome-drawn-lip', classes: 'bg-outcome-drawn-lip' },
+				{ token: 'outcome-drawn-ink', classes: 'bg-outcome-drawn-ink' }
+			]
+		},
+		{
 			title: 'Board',
 			swatches: [
 				{ token: 'board-light (Tournament)', classes: 'bg-board-light' },

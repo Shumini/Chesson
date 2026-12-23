@@ -135,7 +135,7 @@ class Accounts {
 		this.token = lichessToken;
 		// New games show up when a sync ends, and the first ones of an empty library at once.
 		const added = accounts.some(
-			(account) => imported(account) > 0 && (gameList.empty || hasEnded(before.get(account.id), account))
+			(account) => imported(account) > 0 && (gameList.mayBeEmpty || hasEnded(before.get(account.id), account))
 		);
 		// The games of a removed account stay.
 		const removed = [...before.values()].some(

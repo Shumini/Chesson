@@ -7,6 +7,7 @@ import type {
 	AnalysisDto_Serialize as Analysis,
 	DraftCheckDto_Serialize as DraftCheck,
 	DraftDto_Serialize as Draft,
+	GameDto_Serialize as Game,
 	MoveDto_Serialize as Move,
 	OrderDto as Order,
 	StudyAnswerDto_Serialize as Answer,
@@ -52,6 +53,8 @@ export interface Mock {
 	/** What becomes of the analysis. Without it, a change changes nothing. */
 	change?: (change: Change, at: number) => Answer | undefined;
 	suggestions?: Move[];
+	/** The games in the library. */
+	games?: Game[];
 	/** What is wrong with a position. */
 	check?: (draft: Draft) => Partial<DraftCheck>;
 }
@@ -60,7 +63,7 @@ export interface Mock {
 export const asked = fn<(command: string, args: unknown) => void>();
 
 export function mockAnalysis(mock: Mock = {}): () => void {
-	const { study = EMPTY, news, nothingToFind = false, change, suggestions = [], check } = mock;
+	const { study = EMPTY, news, nothingToFind = false, change, suggestions = [], games = [], check } = mock;
 	let engine: Channel<Analysis> | undefined;
 	let revision = 1;
 
@@ -93,6 +96,8 @@ export function mockAnalysis(mock: Mock = {}): () => void {
 				const next = changed ?? { kind: 'changed', study, at };
 				return { ...next, study: { ...next.study, revision: (revision += 1) } };
 			}
+			case 'list_games':
+				return { total: games.length, games };
 			case 'suggest_moves':
 				return suggestions;
 			case 'read_position': {

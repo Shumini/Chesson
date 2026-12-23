@@ -70,13 +70,14 @@
 	/* Two columns, or one where large text needs the room. */
 	--grid-template-columns-pair: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
 	--grid-template-columns-move-pairs: auto minmax(0, 1fr) minmax(0, 1fr);
-	/* Games list: date, players, result and the button for the game's actions. Where there is room, also the time
-	   control after the date and the number of moves after the result. */
-	--width-row-action: 1.75rem; /* 28 px button at the end of a row, 48 px on touch screens */
-	--grid-template-columns-games-narrow: 6rem minmax(5rem, 1fr) 3rem var(--width-row-action);
-	--grid-template-columns-games: 6.5rem 6rem minmax(0, 5fr) minmax(4rem, 2fr) minmax(3.5rem, 2fr)
-		calc(var(--width-row-action) + 1.5rem);
-	--height-game: 3.5rem; /* 56 px row: two lines of text */
+	/* A game in the list: time control, players and how it ended, with the date and the button for its actions
+	   under them. Where there is room, all of it stands side by side. The heights include the gap of 8 px to the next one. */
+	--grid-template-columns-game-narrow: auto minmax(5rem, 1fr) auto;
+	--grid-template-columns-game: auto minmax(0, 5fr) minmax(5rem, 2fr) minmax(7rem, 2fr) minmax(11rem, auto);
+	--grid-template-rows-game-narrow: 1fr auto;
+	--min-width-game: 20rem; /* narrower lists scroll sideways, so that large text leaves room for the names */
+	--height-game: 6.5rem;
+	--height-game-narrow: 8rem;
 	/*
 	 * Board screens (lib/layout/BoardScreen.svelte): the side panel is 320 to 560 px beside the board, 240 px
 	 * at least in windows under 480 px tall. It grows with the text size up to 1.5 times (480 to 840 px);
@@ -235,6 +236,17 @@
 	--eval-white: oklch(0.971 0.009 84.6);
 	--eval-black: oklch(0.321 0.018 60);
 
+	/* Cards of games that the player won, lost or drew: the card, the lip it stands on, and the word on it. */
+	--outcome-won: oklch(0.938 0.056 150);
+	--outcome-won-lip: oklch(0.83 0.1 150);
+	--outcome-won-ink: oklch(0.44 0.12 149.8);
+	--outcome-lost: oklch(0.925 0.036 24);
+	--outcome-lost-lip: oklch(0.81 0.095 26);
+	--outcome-lost-ink: oklch(0.45 0.17 27);
+	--outcome-drawn: oklch(0.912 0.006 80);
+	--outcome-drawn-lip: oklch(0.8 0.01 80);
+	--outcome-drawn-ink: oklch(0.4 0.016 61);
+
 	/*
 	 * Elevation: layered shadows in the paper's own brown at low opacity, never grey or black.
 	 * 1 chips, inputs and small tiles; 2 cards and panels; 3 the board, popovers and menus; 4 dialogs.
@@ -312,6 +324,16 @@
 	--eval-white: oklch(0.95 0.01 81.8);
 	--eval-black: oklch(0.177 0.01 67.1);
 
+	--outcome-won: oklch(0.355 0.055 150);
+	--outcome-won-lip: oklch(0.27 0.045 150);
+	--outcome-won-ink: oklch(0.86 0.13 149.5);
+	--outcome-lost: oklch(0.35 0.065 25);
+	--outcome-lost-lip: oklch(0.265 0.055 25);
+	--outcome-lost-ink: oklch(0.85 0.075 26);
+	--outcome-drawn: oklch(0.37 0.006 60);
+	--outcome-drawn-lip: oklch(0.28 0.006 60);
+	--outcome-drawn-ink: oklch(0.88 0.01 80);
+
 	--elevation-1:
 		inset 0 1px 0 oklch(0.953 0.035 71.4 / 0.06), 0 1px 1px oklch(0.154 0.02 64 / 0.45),
 		0 2px 4px -1px oklch(0.154 0.02 64 / 0.35);
@@ -376,6 +398,16 @@
 	--eval-white: oklch(1 0 0);
 	--eval-black: oklch(0.209 0.012 67.1);
 
+	--outcome-won: oklch(0.95 0.045 150);
+	--outcome-won-lip: oklch(0.411 0.107 150.2);
+	--outcome-won-ink: oklch(0.34 0.09 150.2);
+	--outcome-lost: oklch(0.94 0.028 24);
+	--outcome-lost-lip: oklch(0.386 0.157 27.2);
+	--outcome-lost-ink: oklch(0.36 0.145 27.2);
+	--outcome-drawn: oklch(0.93 0.004 80);
+	--outcome-drawn-lip: oklch(0.335 0.017 63.4);
+	--outcome-drawn-ink: oklch(0.3 0.015 63.4);
+
 	--board-focus: oklch(0.209 0.012 67.1);
 	--board-focus-ring: oklch(1 0 0);
 }
@@ -427,6 +459,16 @@
 
 	--eval-white: oklch(1 0 0);
 	--eval-black: oklch(0.177 0.01 67.1);
+
+	--outcome-won: oklch(0.27 0.055 150);
+	--outcome-won-lip: oklch(0.818 0.136 149.5);
+	--outcome-won-ink: oklch(0.86 0.13 149.5);
+	--outcome-lost: oklch(0.265 0.065 25);
+	--outcome-lost-lip: oklch(0.788 0.122 26.8);
+	--outcome-lost-ink: oklch(0.873 0.067 26.8);
+	--outcome-drawn: oklch(0.28 0.006 60);
+	--outcome-drawn-lip: oklch(0.74 0.014 78.2);
+	--outcome-drawn-ink: oklch(0.95 0.01 80);
 
 	--board-focus: oklch(0.177 0.01 67.1);
 	--board-focus-ring: oklch(1 0 0);
@@ -569,6 +611,15 @@
 	--color-move-inaccuracy: var(--move-inaccuracy);
 	--color-move-mistake: var(--move-mistake);
 	--color-move-blunder: var(--move-blunder);
+	--color-outcome-won: var(--outcome-won);
+	--color-outcome-won-lip: var(--outcome-won-lip);
+	--color-outcome-won-ink: var(--outcome-won-ink);
+	--color-outcome-lost: var(--outcome-lost);
+	--color-outcome-lost-lip: var(--outcome-lost-lip);
+	--color-outcome-lost-ink: var(--outcome-lost-ink);
+	--color-outcome-drawn: var(--outcome-drawn);
+	--color-outcome-drawn-lip: var(--outcome-drawn-lip);
+	--color-outcome-drawn-ink: var(--outcome-drawn-ink);
 	--color-eval-white: var(--eval-white);
 	--color-eval-black: var(--eval-black);
 	--color-board-light: var(--board-light);
@@ -635,15 +686,31 @@
 		--height-10: var(--height-7);
 		--size-9: var(--size-7);
 		--size-10: var(--size-7);
-		--height-game: 2.75rem;
+		--height-game: 5rem;
+		--height-game-narrow: 7rem;
 	}
 }
 
-/* Touch screens: see NFR-A11Y-06. */
-@media (pointer: coarse) {
-	:root {
-		--width-row-action: var(--spacing-12);
-	}
+/* Games in the colour of how they ended for the player. An element with `data-outcome` reads these. */
+[data-outcome='none'] {
+	--outcome: var(--card);
+	--outcome-lip: var(--border);
+	--outcome-ink: var(--foreground);
+}
+[data-outcome='won'] {
+	--outcome: var(--outcome-won);
+	--outcome-lip: var(--outcome-won-lip);
+	--outcome-ink: var(--outcome-won-ink);
+}
+[data-outcome='lost'] {
+	--outcome: var(--outcome-lost);
+	--outcome-lip: var(--outcome-lost-lip);
+	--outcome-ink: var(--outcome-lost-ink);
+}
+[data-outcome='drawn'] {
+	--outcome: var(--outcome-drawn);
+	--outcome-lip: var(--outcome-drawn-lip);
+	--outcome-ink: var(--outcome-drawn-ink);
 }
 
 /* Inner padding of a card, read by its header, content and footer: `card-spacing-6`. */
