@@ -4,6 +4,9 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { about } from '#lib/about/about.svelte.ts';
+	import AboutCard from '#lib/about/AboutCard.svelte';
+	import LicencesDialog from '#lib/about/LicencesDialog.svelte';
 	import { accounts } from '#lib/accounts/accounts.svelte.ts';
 	import AccountsSetting from '#lib/accounts/AccountsSetting.svelte';
 	import ShortcutsCard from '#lib/actions/ShortcutsCard.svelte';
@@ -29,11 +32,13 @@
 	let { section }: Props = $props();
 
 	let now = $state(Date.now());
+	let showsLicences = $state(false);
 
 	onMount(() => {
 		if (section === 'profile') void profile.load();
 		if (section === 'engine') void engineOptions.load();
 		if (section === 'data') void data.load();
+		if (section === 'about') void about.load();
 		const clock = setInterval(() => (now = Date.now()), 1000);
 		return () => clearInterval(clock);
 	});
@@ -84,4 +89,16 @@
 	{/if}
 {:else if section === 'data'}
 	<DataCard file={data.file} error={data.error} onopen={data.openFolder} />
+{:else if section === 'about'}
+	<AboutCard
+		info={about.info}
+		engine={about.engine}
+		error={about.error}
+		onsource={about.openSourceCode}
+		onlicences={() => {
+			showsLicences = true;
+			void about.loadLicences();
+		}}
+	/>
+	<LicencesDialog bind:open={showsLicences} licences={about.licences} error={about.licencesError} />
 {/if}

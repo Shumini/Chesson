@@ -55,6 +55,7 @@
 	"settings_network": "Network and background",
 	"settings_network_keywords": "offline internet sites jobs notifications",
 	"settings_data_keywords": "file folder library",
+	"settings_about_keywords": "version licences source code open source credits stockfish",
 	"screen_today_empty": "Your plan for the day will be here once your own games are imported and reviewed.",
 	"screen_today_open_board": "Open the analysis board",
 	"screen_train_empty": "Puzzles and drills will be here, picked from what your own games show you miss.",
@@ -438,6 +439,27 @@
 	"data_file": "File",
 	"data_size": "Size",
 	"data_open_folder": "Open folder",
+	"about_title": "About Chesson",
+	"about_help": "Chesson is open source, under the GNU General Public License, version 3 or later. It comes without any warranty.",
+	"about_version": "Version",
+	"about_scoring": "Scoring of games",
+	"about_scoring_version": "Version {version}",
+	"about_source_code": "Source code",
+	"about_licences": "Licences",
+	"licences_help": "Chesson is built with the work of many people. Open a name to read its licence.",
+	"licences_find": "Find by name, licence or author",
+	"licences_count": [
+		{
+			"declarations": ["input count", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "{n} licence",
+				"form=*": "{n} licences"
+			}
+		}
+	],
+	"licences_parts": "Chesson, engine, pieces and sounds",
+	"licences_packages": "Libraries",
 	"network_title": "Network",
 	"network_about": "Chesson contacts only these sites. It sends no statistics and no reports.",
 	"network_sites": "Sites that Chesson can contact",

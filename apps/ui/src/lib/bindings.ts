@@ -9,6 +9,10 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 /** Commands */
 export const commands = {
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
+	/** Opens a page in the player's browser. */
+	openWebPage: (page: WebPageDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_web_page", { page }, options),
+	/** The licences of everything in the app. */
+	licences: (options?: InvokeOptions) => __TAURI_INVOKE<LicencesDto_Serialize>("licences", undefined, options),
 	legalMoves: (fen: string, options?: InvokeOptions) => __TAURI_INVOKE<MoveDto_Serialize[]>("legal_moves", { fen }, options),
 	previewPgn: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<PgnPreviewDto>("preview_pgn", { text }, options),
 	/** Sends the state of the import to the page, now and whenever it changes. Replaces the page that listened before. */
@@ -66,6 +70,8 @@ export const commands = {
 	readPosition: (fen: string, options?: InvokeOptions) => __TAURI_INVOKE<DraftDto_Serialize>("read_position", { fen }, options),
 	/** Checks a position that the player puts together. */
 	checkPosition: (draft: DraftDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DraftCheckDto_Serialize>("check_position", { draft }, options),
+	/** What the engine calls itself, with its version (FR-APP-15). */
+	engineName: (options?: InvokeOptions) => __TAURI_INVOKE<string>("engine_name", undefined, options),
 	/** What the engine may use. */
 	engineSettings: (options?: InvokeOptions) => __TAURI_INVOKE<EngineSettingsDto_Serialize>("engine_settings", undefined, options),
 	/** Changes what the engine may use (FR-APP-09): threads and memory at once, the time from the next position on. */
@@ -241,7 +247,8 @@ export type AppError = { kind: "invalidInput"; message: string } |
 
 export type AppInfo = {
 	version: string,
-	startingFen: string,
+	/**  Of the formulas behind accuracy and labels (`docs/spec/scoring.md`). */
+	scoringVersion: number,
 };
 
 export type BackgroundSettingsDto = {
@@ -577,6 +584,29 @@ export type JobId = number;
 
 export type JobStateDto = { kind: "queued" } | { kind: "running" } | { kind: "paused" } | { kind: "done" } | { kind: "failed"; reason: string } | { kind: "cancelled" };
 
+/**  Everything in the app with its licence. `tools/supply-chain/src/notices.ts` writes it when the app is built. */
+export type LicencesDto = LicencesDto_Serialize | LicencesDto_Deserialize;
+
+/**  Everything in the app with its licence. `tools/supply-chain/src/notices.ts` writes it when the app is built. */
+export type LicencesDto_Deserialize = {
+	/**  Chesson itself, then pictures, sounds and programs. */
+	parts: NoticeDto_Deserialize[],
+	/**  The Rust crates and npm packages. */
+	packages: NoticeDto_Deserialize[],
+	/**  Every licence text once. */
+	texts: string[],
+};
+
+/**  Everything in the app with its licence. `tools/supply-chain/src/notices.ts` writes it when the app is built. */
+export type LicencesDto_Serialize = {
+	/**  Chesson itself, then pictures, sounds and programs. */
+	parts: NoticeDto_Serialize[],
+	/**  The Rust crates and npm packages. */
+	packages: NoticeDto_Serialize[],
+	/**  Every licence text once. */
+	texts: string[],
+};
+
 export type LineDto = {
 	score: ScoreDto,
 	/**  How likely White wins, from 0 to 100. */
@@ -604,6 +634,39 @@ export type MoveDto_Serialize = {
 	from: string,
 	to: string,
 	promotion: string | null,
+};
+
+/**  A part of the app that has a licence. */
+export type NoticeDto = NoticeDto_Serialize | NoticeDto_Deserialize;
+
+/**  A part of the app that has a licence. */
+export type NoticeDto_Deserialize = {
+	name: string,
+	/**  Pictures and sounds have none. */
+	version?: string | null,
+	/**  As an SPDX expression, such as `MIT OR Apache-2.0`. */
+	licence: string,
+	/**  Empty where the package names nobody. */
+	authors: string,
+	/**  The address of its source or home page. */
+	source?: string | null,
+	/**  Which of the texts belong to it. */
+	texts: number[],
+};
+
+/**  A part of the app that has a licence. */
+export type NoticeDto_Serialize = {
+	name: string,
+	/**  Pictures and sounds have none. */
+	version: string | null,
+	/**  As an SPDX expression, such as `MIT OR Apache-2.0`. */
+	licence: string,
+	/**  Empty where the package names nobody. */
+	authors: string,
+	/**  The address of its source or home page. */
+	source: string | null,
+	/**  Which of the texts belong to it. */
+	texts: number[],
 };
 
 export type OfferDto = {
@@ -921,6 +984,9 @@ export type UnreadableDto = {
 	path: string,
 	reason: string,
 };
+
+/**  A page on the web that the app can open. The UI names one of these and never an address. */
+export type WebPageDto = "sourceCode";
 
 /**  A colour theme that the player chose instead of the system's. */
 export type WindowThemeDto = "light" | "dark";

@@ -74,6 +74,7 @@ Settings shows its index and one section at a time.
 | Engine | `/settings/engine` | Threads, memory, thinking time |
 | Network and background | `/settings/network` | Offline, the list of sites, background work, notifications ([online-import.md](online-import.md)) |
 | Your data | `/settings/data` | The data file and its folder |
+| About Chesson | `/settings/about` | Versions, the source code and all licences ([about.md](about.md)) |
 
 - **Beside each other** in windows from 600 px wide, if the screen has 33.5 rem: 11 rem for the index and 22.5 rem for
   the section, which is the width of the smallest phone. The index is on the leading side, up to 14 rem wide, and only

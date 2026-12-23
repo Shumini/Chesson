@@ -67,3 +67,21 @@ appTest('Settings names the file with all of the data', async (app) => {
 	assert.match(path, /\/app\.chesson\.desktop\/library\.sqlite$/);
 	await app.get('button', message('data_open_folder'));
 });
+
+// Verifies: FR-APP-15, NFR-LEG-01
+appTest('Settings names the engine and has the licence of everything in the app', async (app) => {
+	await openSettings(app, 'about_title');
+	// The engine says itself what it is called.
+	await until('the engine', async () => (await app.session.find('//dd[starts-with(., "Stockfish ")]'))[0]);
+	await app.get('button', message('about_source_code'));
+	await (await app.get('button', message('about_licences'))).click();
+	const names = await until('the licences', async () => {
+		const found = await app.session.find('//details/summary');
+		return found.length > 0 ? found : undefined;
+	});
+	assert.ok(names.length > 300, `only ${names.length} licences`);
+	await names[0]!.click();
+	await until('the text of the GPL', async () => {
+		return (await app.session.find('//details//p[contains(., "GNU GENERAL PUBLIC LICENSE")]'))[0];
+	});
+});

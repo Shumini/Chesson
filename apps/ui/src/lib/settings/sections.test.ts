@@ -12,7 +12,8 @@ it('has the sections in the order of the index', () => {
 		'Keyboard shortcuts',
 		'Engine',
 		'Network and background',
-		'Your data'
+		'Your data',
+		'About Chesson'
 	]);
 });
 

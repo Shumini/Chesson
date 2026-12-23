@@ -3,7 +3,7 @@
 import { m } from '#lib/paraglide/messages.js';
 
 export type SectionId =
-	'profile' | 'display' | 'board' | 'sounds' | 'shortcuts' | 'engine' | 'network' | 'data';
+	'profile' | 'display' | 'board' | 'sounds' | 'shortcuts' | 'engine' | 'network' | 'data' | 'about';
 
 export interface Section {
 	id: SectionId;
@@ -29,7 +29,8 @@ export const sections: readonly Section[] = [
 	section('shortcuts', m.action_show_shortcuts(), m.settings_shortcuts_keywords()),
 	section('engine', m.engine_title(), m.settings_engine_keywords()),
 	section('network', m.settings_network(), m.settings_network_keywords()),
-	section('data', m.data_title(), m.settings_data_keywords())
+	section('data', m.data_title(), m.settings_data_keywords()),
+	section('about', m.about_title(), m.settings_about_keywords())
 ];
 
 /** The section with this id, if there is one. */

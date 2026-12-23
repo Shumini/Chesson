@@ -34,13 +34,6 @@ impl From<chesson_core::CoreError> for AppError {
     }
 }
 
-#[derive(Debug, Serialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct AppInfo {
-    pub(crate) version: String,
-    pub(crate) starting_fen: String,
-}
-
 /// How much bigger than normal the system draws text, or nothing where it doesn't say. From then on the page applies
 /// it, not the webview. Sync, because GTK answers on the main thread only.
 #[tauri::command]
@@ -151,12 +144,17 @@ pub(crate) async fn run_blocking<T: Send + 'static>(
         .map_err(|e| AppError::Internal(format!("Internal error, please report it: {e}")))
 }
 
-#[tauri::command]
-pub(crate) fn app_info() -> AppInfo {
-    AppInfo {
-        version: env!("CARGO_PKG_VERSION").to_owned(),
-        starting_fen: chesson_core::STARTING_FEN.to_owned(),
-    }
+/// Opens a folder or an address in the program that the system has for it. Only ever for what the app itself chose, never
+/// for what a page sends (ADR 0024).
+#[cfg(desktop)]
+pub(crate) fn open_outside(what: &std::ffi::OsStr) -> std::io::Result<()> {
+    open::that_detached(what)
+}
+
+/// Phones have their own ways, which come with Phase 3: <https://github.com/Shumini/Chesson/issues/108>.
+#[cfg(mobile)]
+pub(crate) fn open_outside(_: &std::ffi::OsStr) -> std::io::Result<()> {
+    Err(std::io::ErrorKind::Unsupported.into())
 }
 
 #[tauri::command]

@@ -13,6 +13,7 @@ import type {
 	ProfileDto_Serialize as Profile
 } from '#lib/bindings.ts';
 import { network } from '#lib/network/network.svelte.ts';
+import { LICENCES } from './licences.ts';
 
 const account: Account = {
 	id: 1,
@@ -63,6 +64,12 @@ export async function mockSettings(): Promise<() => void> {
 				return background;
 			case 'data_file':
 				return file;
+			case 'app_info':
+				return { version: '0.1.0', scoringVersion: 2 };
+			case 'engine_name':
+				return 'Stockfish 19';
+			case 'licences':
+				return LICENCES;
 			case 'watch_accounts':
 				(args as { events: Channel<Accounts> }).events.onmessage(linked);
 				return null;

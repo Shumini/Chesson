@@ -26,6 +26,7 @@ chesson-online.workspace = true
 chesson-secrets.workspace = true
 chesson-store.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 specta = { version = "=2.0.0-rc.29", features = ["derive"] }
 specta-typescript = "0.0.16"
 time.workspace = true
@@ -40,7 +41,6 @@ tauri-plugin-mcp-bridge = { version = "=0.13.3", optional = true }
 [dev-dependencies]
 chesson-net = { workspace = true, features = ["testing"] }
 chesson-secrets = { workspace = true, features = ["testing"] }
-serde_json.workspace = true
 tempfile.workspace = true
 # The mock runtime, for tests of the IPC grants.
 tauri = { version = "2.13.1", features = ["test"] }

@@ -9,6 +9,8 @@
 /// commands registered in `specta_builder()` and the main window's grants are the same set.
 pub(crate) const COMMAND_NAMES: &[&str] = &[
     "app_info",
+    "open_web_page",
+    "licences",
     "legal_moves",
     "preview_pgn",
     "watch_import",
@@ -37,6 +39,7 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "suggest_moves",
     "read_position",
     "check_position",
+    "engine_name",
     "engine_settings",
     "set_engine_settings",
     "watch_accounts",

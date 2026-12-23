@@ -60,6 +60,7 @@ record decisions.
 | Added dependency versions are 3 days old | `pnpm deps:age --base origin/main` |
 | No dependency far behind (monthly in CI) | `pnpm deps:health` |
 | Licences of everything that ships | `pnpm licences:check` |
+| List of licences for the app (part of `pnpm build` and `pnpm e2e`) | `pnpm notices` |
 | Version fields agree (and match a tag) | `pnpm release:version [--tag v0.2.0]` |
 | Rust only | `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` |
 | UI only | `pnpm format:check && pnpm check && pnpm lint && pnpm test` |
@@ -94,7 +95,8 @@ While fixing failures, re-run only the failing crate or test file; run the full 
 - `tools/e2e` the end-to-end tests of the desktop app and their WebDriver client (`pnpm e2e`)
 - `tools/requirements` the requirement ID checker and traceability report (`pnpm req:*`)
 - `tools/supply-chain` the release-age check (`pnpm deps:age`), the dependency health check (`pnpm deps:health`), the
-  licence check (`pnpm licences:check`) and the release version check (`pnpm release:version`)
+  licence check (`pnpm licences:check`), the list of licences in the app (`pnpm notices`) and the release version
+  check (`pnpm release:version`)
 
 ## Conventions
 

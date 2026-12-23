@@ -33,7 +33,7 @@ use crate::{
     accounts::{self, Accounts},
     analyze::{Analyze, bundled_engine},
     background::{Background, JobId},
-    commands::{AppError, run_blocking},
+    commands::{AppError, open_outside, run_blocking},
     store::SharedStore,
     watch::{Page, Waker, follow},
 };
@@ -784,21 +784,10 @@ pub(crate) async fn open_data_folder(library: State<'_, Library>) -> Result<(), 
     let store = library.store.clone();
     run_blocking(move || {
         let folder = store.path().parent().unwrap_or(store.path());
-        show_folder(folder)
+        open_outside(folder.as_os_str())
             .map_err(|e| AppError::Internal(format!("The folder could not be opened: {e}")))
     })
     .await?
-}
-
-#[cfg(desktop)]
-fn show_folder(folder: &Path) -> std::io::Result<()> {
-    open::that_detached(folder)
-}
-
-/// A phone keeps an app's files to itself.
-#[cfg(mobile)]
-fn show_folder(_: &Path) -> std::io::Result<()> {
-    Err(std::io::ErrorKind::Unsupported.into())
 }
 
 /// The player's name and the names they play under at clubs and tournaments.

@@ -16,7 +16,8 @@ use chesson_core::{
     position_problems,
 };
 use chesson_engine::{
-    Failure, Live, Machine, News, Order, Program, Question, Score, Settings, State as EngineState,
+    Engine, Failure, Live, Machine, News, Order, Program, Question, Score, Settings,
+    State as EngineState,
 };
 use chesson_store::{AnalysisKey, Store, StoreError};
 use serde::{Deserialize, Serialize};
@@ -844,6 +845,17 @@ pub(crate) fn check_position(draft: DraftDto) -> Result<DraftCheckDto, AppError>
         castling: check.castling.into(),
         en_passant: check.en_passant,
     })
+}
+
+/// What the engine calls itself, with its version (FR-APP-15).
+#[tauri::command]
+pub(crate) async fn engine_name(analyze: State<'_, Analyze>) -> Result<String, AppError> {
+    let desk = Arc::clone(&analyze.0);
+    let failed = |e| AppError::Internal(format!("The engine could not be started: {e}"));
+    let engine = Engine::start(&desk.program).await.map_err(failed)?;
+    let name = engine.info().name.clone();
+    engine.shutdown().await.map_err(failed)?;
+    Ok(name)
 }
 
 /// What the engine may use.

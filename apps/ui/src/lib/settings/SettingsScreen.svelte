@@ -10,6 +10,7 @@
 	import ChessKnightIcon from '@lucide/svelte/icons/chess-knight';
 	import CpuIcon from '@lucide/svelte/icons/cpu';
 	import HardDriveIcon from '@lucide/svelte/icons/hard-drive';
+	import InfoIcon from '@lucide/svelte/icons/info';
 	import KeyboardIcon from '@lucide/svelte/icons/keyboard';
 	import MonitorIcon from '@lucide/svelte/icons/monitor';
 	import UserRoundIcon from '@lucide/svelte/icons/user-round';
@@ -42,7 +43,8 @@
 		shortcuts: KeyboardIcon,
 		engine: CpuIcon,
 		network: WifiIcon,
-		data: HardDriveIcon
+		data: HardDriveIcon,
+		about: InfoIcon
 	};
 
 	const entry = tv({

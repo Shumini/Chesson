@@ -9,12 +9,12 @@
 	"scripts": {
 		"dev": "pnpm engine:fetch && pnpm --filter @chesson/ui tauri dev",
 		"dev:inspect": "pnpm engine:fetch && pnpm --filter @chesson/ui tauri dev --features devtools",
-		"build": "pnpm engine:fetch && pnpm --filter @chesson/ui tauri build --config ../desktop/tauri.bundle.conf.json",
+		"build": "pnpm engine:fetch && pnpm notices && pnpm --filter @chesson/ui tauri build --config ../desktop/tauri.bundle.conf.json",
 		"tauri": "pnpm --filter @chesson/ui tauri",
 		"check": "pnpm --recursive check",
 		"lint": "pnpm --recursive lint",
 		"test": "pnpm --recursive test",
-		"e2e": "pnpm engine:fetch && pnpm --filter @chesson/ui build && cargo build -p chesson-desktop --features tauri/custom-protocol --locked && pnpm --filter @chesson/e2e e2e",
+		"e2e": "pnpm engine:fetch && pnpm notices && pnpm --filter @chesson/ui build && cargo build -p chesson-desktop --features tauri/custom-protocol --locked && pnpm --filter @chesson/e2e e2e",
 		"engine:fetch": "node tools/engine/src/fetch-cli.ts",
 		"crates:check": "node tools/crate-rules/src/cli.ts",
 		"req:check": "node tools/requirements/src/cli.ts check",
@@ -23,6 +23,7 @@
 		"deps:age": "node tools/supply-chain/src/cli.ts",
 		"deps:health": "node tools/supply-chain/src/health-cli.ts",
 		"licences:check": "node tools/supply-chain/src/licences-cli.ts",
+		"notices": "node tools/supply-chain/src/notices-cli.ts",
 		"release:version": "node tools/supply-chain/src/release-version-cli.ts",
 		"format": "prettier --write .",
 		"format:check": "prettier --check ."

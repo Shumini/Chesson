@@ -11,6 +11,8 @@
 	import BoardCard from '#lib/board/BoardCard.svelte';
 	import Chessboard from '#lib/board/Chessboard.svelte';
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
+	import AboutCard from '#lib/about/AboutCard.svelte';
+	import LicencesDialog from '#lib/about/LicencesDialog.svelte';
 	import AccountDialog from '#lib/accounts/AccountDialog.svelte';
 	import AccountsSetting from '#lib/accounts/AccountsSetting.svelte';
 	import SyncDialog from '#lib/accounts/SyncDialog.svelte';
@@ -30,6 +32,7 @@
 	import ActionCenterDemo from './ActionCenterDemo.svelte';
 	import { PROMOTION } from './chessboard-positions.ts';
 	import { animationsSettled } from './helpers.ts';
+	import { LICENCES } from './licences.ts';
 	import { mockAnalysis } from './mock-analysis.ts';
 	import { mockSettings } from './mock-settings.ts';
 	import SettingsDemo from './SettingsDemo.svelte';
@@ -138,6 +141,13 @@
 	async function playShortcuts() {
 		await userEvent.keyboard('?');
 		await opened();
+	}
+
+	/** Opens the one with the most texts. */
+	async function playLicences() {
+		const dialog = await opened();
+		await userEvent.click(dialog.getByText('unicode-ident'));
+		await expect(await dialog.findByText(/^MIT License/)).toBeInTheDocument();
 	}
 
 	async function playPromotion({ canvasElement }: { canvasElement: HTMLElement }) {
@@ -250,6 +260,12 @@
 				bytes: 48_300_000
 			}}
 			onopen={() => {}}
+		/>
+		<AboutCard
+			info={{ version: '0.1.0', scoringVersion: 2 }}
+			engine="Stockfish 19"
+			onsource={fn()}
+			onlicences={fn()}
 		/>
 	</div>
 {/snippet}
@@ -428,6 +444,12 @@
 </Story>
 <Story name="Section of Settings, desktop" globals={desktop} beforeEach={mockSettings}>
 	<SettingsDemo start="/settings/network" />
+</Story>
+<Story name="Licences, phone" globals={phone} play={playLicences}>
+	<LicencesDialog open licences={LICENCES} />
+</Story>
+<Story name="Licences, desktop" globals={desktop} play={playLicences}>
+	<LicencesDialog open licences={LICENCES} />
 </Story>
 <Story
 	name="Change shortcuts, phone"

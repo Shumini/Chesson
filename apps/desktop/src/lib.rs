@@ -4,6 +4,7 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+mod about;
 mod accounts;
 mod analyze;
 mod background;
@@ -31,7 +32,9 @@ use tauri_specta::{Builder, collect_commands};
 /// `capabilities/default.json`, or Tauri refuses it.
 pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
     Builder::<R>::new().commands(collect_commands![
-        commands::app_info,
+        about::app_info,
+        about::open_web_page,
+        about::licences::<R>,
         commands::legal_moves,
         commands::preview_pgn,
         library::watch_import,
@@ -60,6 +63,7 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         analyze::suggest_moves,
         analyze::read_position,
         analyze::check_position,
+        analyze::engine_name,
         analyze::engine_settings,
         analyze::set_engine_settings,
         accounts::watch_accounts,
