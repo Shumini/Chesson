@@ -54,9 +54,10 @@ export function status(job: Job, now: number, offline = false): string {
 /** What the navigation shows about the jobs. */
 export type Activity = 'failed' | 'running' | 'paused';
 
-/** The most pressing thing about the jobs, or `null` when all are done. */
-export function activity(jobs: readonly Job[]): Activity | null {
-	const kinds = new Set(jobs.map((job) => job.state.kind));
+/** The most pressing thing about the jobs, or `null` when all are done. A sync is as good as paused while offline. */
+export function activity(jobs: readonly Job[], offline = false): Activity | null {
+	const waits = ({ work, state }: Job) => offline && work.kind === 'sync' && state.kind === 'queued';
+	const kinds = new Set(jobs.map((job) => (waits(job) ? 'paused' : job.state.kind)));
 	if (kinds.has('failed')) return 'failed';
 	if (kinds.has('running') || kinds.has('queued')) return 'running';
 	return kinds.has('paused') ? 'paused' : null;

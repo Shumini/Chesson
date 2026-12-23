@@ -44,10 +44,7 @@
 			onblur={leave}
 		/>
 		{#if saysEmpty}
-			<span
-				class="pointer-events-none absolute inset-y-0 start-3 grid items-center text-muted-foreground"
-				aria-hidden="true"
-			>
+			<span class="pointer-events-none absolute inset-y-0 start-3 grid items-center" aria-hidden="true">
 				{m.accounts_any_date()}
 			</span>
 		{/if}

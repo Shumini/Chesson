@@ -7,6 +7,7 @@ import {
 	type JobChangeDto as JobChange
 } from '#lib/bindings.ts';
 import { messageOf } from '#lib/errors.ts';
+import { network } from '#lib/network/network.svelte.ts';
 import { activity, type Job } from './format.ts';
 
 export type { JobChange };
@@ -19,7 +20,7 @@ class Jobs {
 	/** Why a job could not be changed. */
 	error = $state<string | null>(null);
 
-	readonly activity = $derived(activity(this.all));
+	readonly activity = $derived(activity(this.all, network.settings?.offline));
 
 	/** Starts listening. */
 	watch(): Promise<void> {

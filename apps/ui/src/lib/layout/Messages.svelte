@@ -16,4 +16,4 @@
 	const offset = $derived(messagePlace.above === null ? undefined : { bottom: messagePlace.above });
 </script>
 
-<Toaster {duration} {offset} mobileOffset={offset} />
+<Toaster {duration} {offset} mobileOffset={offset} visibleToasts={messagePlace.most} />

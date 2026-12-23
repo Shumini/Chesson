@@ -324,6 +324,16 @@ impl GameTree {
         Ok(())
     }
 
+    /// Whether the game itself says its result, and [`Self::result`] doesn't follow from how the main line ends.
+    pub fn says_result(&self) -> bool {
+        self.result.is_some()
+    }
+
+    /// Forgets what the game says about its result. PGN always has one, also where it only follows from the moves.
+    pub fn forget_result(&mut self) {
+        self.result = None;
+    }
+
     /// The result: what the game says, or how the main line ends.
     pub fn result(&self) -> &'static str {
         self.result.unwrap_or_else(|| {

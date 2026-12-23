@@ -171,6 +171,8 @@ impl Desk {
             work.at = open.at;
             work.from_black = open.from_black;
         }
+        // Until the player changes something. That also keeps what this version of the app can't read.
+        self.work().is_kept = true;
         *is_open = true;
         Ok(())
     }

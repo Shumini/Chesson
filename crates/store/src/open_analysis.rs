@@ -28,6 +28,7 @@ pub struct OpenAnalysis {
 struct Written {
     pgn: String,
     line: Vec<String>,
+    says_result: bool,
     from_black: bool,
     key: Option<AnalysisKey>,
     is_saved: bool,
@@ -42,6 +43,7 @@ impl Store {
         let written = Written {
             pgn: open.tree.to_pgn(),
             line: open.tree.line_to(open.at).unwrap_or_default(),
+            says_result: open.tree.says_result(),
             from_black: open.from_black,
             key: open.key,
             is_saved: open.is_saved,
@@ -58,14 +60,23 @@ impl Store {
     /// Fails on database errors.
     pub fn open_analysis(&self) -> Result<Option<OpenAnalysis>, StoreError> {
         let text = self.setting(SETTING)?;
-        let written = text.and_then(|text| serde_json::from_str::<Written>(&text).ok());
-        Ok(written.and_then(|written| written.read().ok()))
+        let Some(text) = text else {
+            return Ok(None);
+        };
+        let written = serde_json::from_str::<Written>(&text).map_err(|e| e.to_string());
+        let open = written.and_then(|written| written.read().map_err(|e| e.to_string()));
+        Ok(open
+            .inspect_err(|e| tracing::warn!("the open analysis can't be read: {e}"))
+            .ok())
     }
 }
 
 impl Written {
     fn read(self) -> Result<OpenAnalysis, CoreError> {
-        let tree = GameTree::from_pgn(&self.pgn)?.tree;
+        let mut tree = GameTree::from_pgn(&self.pgn)?.tree;
+        if !self.says_result {
+            tree.forget_result();
+        }
         Ok(OpenAnalysis {
             at: tree.follow(&self.line),
             tree,
@@ -122,7 +133,19 @@ mod tests {
             open.at = MoveId::START;
             open.tree = tree;
             store.keep_open_analysis(&open).unwrap();
-            assert_eq!(store.open_analysis().unwrap().as_ref(), Some(&open));
+            let back = store.open_analysis().unwrap().unwrap();
+            assert_eq!(back.tree.to_pgn(), open.tree.to_pgn());
+            assert_eq!(back.at, MoveId::START);
+        }
+
+        // A result that only follows from the moves goes with them.
+        for (tags, result) in [("", "*"), ("[Result \"1-0\"]\n\n", "1-0")] {
+            let mate = format!("{tags}1. f3 e5 2. g4 Qh4# {result}");
+            open.tree = GameTree::from_text(&mate).unwrap().tree;
+            store.keep_open_analysis(&open).unwrap();
+            let mut tree = store.open_analysis().unwrap().unwrap().tree;
+            tree.delete(find(&tree, "Qh4#")).unwrap();
+            assert_eq!(tree.result(), result);
         }
     }
 

@@ -76,6 +76,15 @@ describe('status', () => {
 	});
 });
 
+// Verifies: FR-APP-07
+it('shows no work while a fetch waits for the network', () => {
+	const sync = { kind: 'sync', site: 'lichess', name: 'Ann' } as unknown as Job['work'];
+	const waiting = job({ work: sync, state: { kind: 'queued' } });
+	expect(activity([waiting])).toBe('running');
+	expect(activity([waiting], true)).toBe('paused');
+	expect(activity([waiting, job({ state: { kind: 'queued' } })], true)).toBe('running');
+});
+
 it('shows a failure before anything else', () => {
 	const of = (...kinds: ('done' | 'queued' | 'paused' | 'cancelled')[]) =>
 		kinds.map((kind) => job({ state: { kind } }));

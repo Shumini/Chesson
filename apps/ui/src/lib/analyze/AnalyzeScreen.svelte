@@ -285,7 +285,7 @@
 		{lastMove}
 		{shapes}
 		check={current.isCheck}
-		viewOnly={isOver}
+		viewOnly={isOver || !analyze.isLoaded}
 		onmove={onBoardMove}
 	/>
 {/snippet}
@@ -371,7 +371,12 @@
 					/>
 				{/key}
 			{:else}
-				<MoveInput fen={current.fen} suggest={commands.suggestMoves} onplay={play} disabled={isOver} />
+				<MoveInput
+					fen={current.fen}
+					suggest={commands.suggestMoves}
+					onplay={play}
+					disabled={isOver || !analyze.isLoaded}
+				/>
 			{/if}
 		</Card.Content>
 

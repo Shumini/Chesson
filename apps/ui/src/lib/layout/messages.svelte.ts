@@ -7,12 +7,16 @@ import type { Attachment } from 'svelte/attachments';
 
 /** Between a message and what is under it. */
 const GAP = 8;
-/** What a message with two lines needs. */
-const ROOM = 96;
+/** What a message with two lines needs, in rem. */
+const ROOM = 6;
+/** How many messages the app shows at once, if there is room for them. */
+const MOST = 3;
 
 class MessagePlace {
 	/** Free space under the messages in px, or `null` for the usual place. */
 	above = $state<number | null>(null);
+	/** How many messages there is room for. */
+	most = $state(MOST);
 
 	/** Keeps the messages off this element, which stands at the bottom of a board screen's panel. */
 	keepOff: Attachment<HTMLElement> = (element) => {
@@ -20,9 +24,12 @@ class MessagePlace {
 		const measure = () => {
 			const { top } = element.getBoundingClientRect();
 			const above = window.innerHeight - top + GAP;
-			// Out of sight, or without room between it and the board, which a message must never cover (FR-UI-02).
-			const isFree = above > GAP && top - ROOM >= panel.getBoundingClientRect().top;
+			// The board can lie above the panel, and a message must never cover it (FR-UI-02).
+			const room = ROOM * parseFloat(getComputedStyle(document.documentElement).fontSize);
+			const count = Math.floor((top - panel.getBoundingClientRect().top) / room);
+			const isFree = above > GAP && count > 0;
 			this.above = isFree ? above : null;
+			this.most = isFree ? Math.min(count, MOST) : MOST;
 		};
 		// The panel can grow above the element, and the page can scroll.
 		const watcher = new ResizeObserver(measure);
@@ -32,6 +39,7 @@ class MessagePlace {
 			watcher.disconnect();
 			window.removeEventListener('scroll', measure, { capture: true });
 			this.above = null;
+			this.most = MOST;
 		};
 	};
 }
