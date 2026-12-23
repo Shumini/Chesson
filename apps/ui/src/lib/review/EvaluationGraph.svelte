@@ -129,7 +129,11 @@
 		{#if hovered !== null && positions[hovered]}
 			{@const { played } = positions[hovered]!}
 			{@const mark = played && markOf(played)}
-			<div data-slot="hovered" class="absolute inset-y-0 bg-ring" style:left="{x(hovered)}%"></div>
+			<div
+				data-slot="hovered"
+				class="absolute inset-y-0 bg-muted-foreground"
+				style:left="{x(hovered)}%"
+			></div>
 			<div
 				data-slot="readout"
 				aria-hidden="true"
@@ -189,8 +193,14 @@
 
 	[data-slot='now'],
 	[data-slot='hovered'] {
-		inline-size: 2px;
+		inline-size: 1px;
 		translate: -50% 0;
+	}
+
+	/* The edge keeps it visible on both White's part and Black's. */
+	[data-slot='now'] {
+		inline-size: 2px;
+		box-shadow: 0 0 0 1px var(--background);
 	}
 
 	/* Small, because a long game has many. The worst ones lie on top. */

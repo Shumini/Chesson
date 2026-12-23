@@ -3,6 +3,9 @@
 //! `cargo run --release -p chesson-review --example review_benchmark -- <engine> <pgn file> [nodes] [engines]`
 //!
 //! Without the last two, it uses the app's number of nodes and as many engines as the app would on this computer.
+//!
+//! Tracked in <https://github.com/Shumini/Chesson/issues/110>: CI should count instructions, so that no change makes
+//! reviews slower unseen.
 #![allow(clippy::print_stdout, reason = "the measurements are its output")]
 
 use std::{error::Error, fs::File, io::BufReader, time::Instant};

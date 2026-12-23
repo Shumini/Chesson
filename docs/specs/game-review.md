@@ -53,7 +53,7 @@ have been better. The newest games are reviewed by themselves after an import. T
 | FR-ACC-04 | 20 positions: every piece once, White first | Unit tests of the description |
 | FR-DB-01 | The list shows the opening and the accuracy | Store test, stories |
 | FR-APP-14 | A deleted game comes back with its review | Store test |
-| NFR-PERF-02 | A game of 40 moves within the budget | `review_benchmark`, see below |
+| NFR-PERF-02 | A game of 40 moves within the budget on 4 cores. 8 cores are left to [#91](https://github.com/Shumini/Chesson/issues/91), the benchmark in CI to [#110](https://github.com/Shumini/Chesson/issues/110) | `review_benchmark`, measured in `scoring.md` |
 | NFR-REL-02 | A crashed engine is started once more, then the reason is shown beside what is done | Tests of the engine pool |
 | NFR-REL-06 | After a restart, no game is reviewed twice | Job test |
 | NFR-SAFE-01 | At most a quarter of the memory, and one core stays free | Unit test |
@@ -91,6 +91,12 @@ have been better. The newest games are reviewed by themselves after an import. T
 **Keys.** Left and right for moves, up and down for side lines, Home and End for the start and the end, N for the next
 Mistake or Blunder, B for back to the game, X for the threat, D for the position in words. Enter on a moment opens it.
 Single letters work while the focus is on the board or in the panel beside it (WCAG 2.1.4).
+
+| Light | Dark |
+| --- | --- |
+| ![A reviewed game](../screenshots/review-light.png) | ![The same in the dark theme](../screenshots/review-dark.png) |
+| ![The moves with the engine's lines](../screenshots/review-moves-light.png) | ![In high contrast](../screenshots/review-high-contrast-dark.png) |
+| ![The games list with openings and accuracy](../screenshots/games-reviewed-light.png) | ![The list in the dark theme](../screenshots/games-reviewed-dark.png) |
 
 ## The review
 
