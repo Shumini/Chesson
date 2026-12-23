@@ -140,7 +140,7 @@
 		<header class="flex flex-col gap-4 px-4 compact:gap-3 @xl:px-6">
 			<div class="flex flex-wrap items-center justify-between gap-2">
 				<div>
-					<h1 class="text-2xl font-semibold">{m.screen_review()}</h1>
+					<h1 class="text-2xl font-bold">{m.screen_review()}</h1>
 					<p class="text-sm text-muted-foreground tabular-nums" role="status">
 						{list.total === null ? m.games_loading() : games(list.total)}
 					</p>

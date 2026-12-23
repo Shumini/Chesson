@@ -41,6 +41,27 @@
 	<Button variant="outline" onclick={showAll}>Show toasts</Button>
 </Story>
 
+<!-- Verifies: NFR-A11Y-02 -->
+<Story
+	name="Focus on a message"
+	play={async ({ canvasElement }) => {
+		await userEvent.click(within(canvasElement).getByRole('button', { name: 'Show toasts' }));
+		await waitFor(() => expect(screen.getByText('Import failed')).toBeVisible());
+		const message = screen.getByText('Import failed').closest('li')!;
+		const before = getComputedStyle(message).boxShadow;
+		await userEvent.keyboard('{Tab}');
+		message.focus();
+		await expect(message).toHaveFocus();
+		await waitFor(() => expect(getComputedStyle(message).boxShadow).toMatch(/ 0px 0px 0px 3px/));
+		await expect(getComputedStyle(message).boxShadow).toContain(before);
+		await animationsSettled(document.body);
+	}}
+	asChild
+>
+	<Toaster expand visibleToasts={5} duration={Number.POSITIVE_INFINITY} />
+	<Button variant="outline" onclick={showAll}>Show toasts</Button>
+</Story>
+
 <!-- Verifies: NFR-I18N-04 -->
 <Story
 	name="Text from right to left"

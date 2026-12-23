@@ -371,7 +371,8 @@
 	}}
 />
 
-<!-- Verifies: FR-APP-16. A knight's arrow turns a corner, as the knight does. -->
+<!-- Verifies: FR-APP-16, FR-ANA-06. A knight's arrow turns a corner, as the knight does. The best move's arrow has a
+     colour of its own, and the size of the others. -->
 <Story
 	name="With arrows"
 	args={{
@@ -393,6 +394,14 @@
 		await expect(canvasElement.querySelectorAll('[data-slot="board-arrow"]')).toHaveLength(4);
 		await expect(canvasElement.querySelectorAll('[data-slot="board-circle"]')).toHaveLength(1);
 		await expect(['b8c6', 'g8f6', 'd7d5', 'd1h5'].map(turns)).toEqual([true, true, false, false]);
+		const lines = Array.from(canvasElement.querySelectorAll('[data-slot="board-arrow"]'), (arrow) => ({
+			colour: getComputedStyle(arrow).stroke,
+			width: arrow.querySelector('path')!.getAttribute('stroke-width')
+		}));
+		await expect(new Set(lines.map(({ width }) => width)).size).toBe(1);
+		const [best, other, another, threat] = lines.map(({ colour }) => colour);
+		await expect(other).toBe(another);
+		await expect(new Set([best, other, threat]).size).toBe(3);
 	}}
 />
 
@@ -404,10 +413,11 @@
 	{template}
 	play={async ({ canvasElement }) => {
 		const board = canvasElement.querySelector('cg-board')!;
+		const full = Number(getComputedStyle(board).getPropertyValue('--board-arrow-opacity'));
 		const arrows = () =>
 			Array.from(canvasElement.querySelectorAll('[data-slot="board-arrow"]'), (arrow) => [
 				arrow.getAttribute('data-move'),
-				Number(arrow.getAttribute('opacity'))
+				Number(getComputedStyle(arrow).opacity)
 			]);
 		const at = (square: string) => {
 			const box = canvasElement.querySelector(`[data-square="${square}"]`)!.getBoundingClientRect();
@@ -421,22 +431,22 @@
 		};
 
 		// The arrow is there while the button is still down.
-		await drag('b8', 'c6', [['b8c6', 0.8]]);
-		await waitFor(() => expect(arrows()).toEqual([['b8c6', 0.8]]));
+		await drag('b8', 'c6', [['b8c6', full]]);
+		await waitFor(() => expect(arrows()).toEqual([['b8c6', full]]));
 		await drag('d7', 'd5', [
-			['b8c6', 0.8],
-			['d7d5', 0.8]
+			['b8c6', full],
+			['d7d5', full]
 		]);
 		// The same one again takes it away, and fades before it goes.
 		await drag('b8', 'c6', [
-			['b8c6', 0.4],
-			['d7d5', 0.8]
+			['b8c6', full / 2],
+			['d7d5', full]
 		]);
-		await waitFor(() => expect(arrows()).toEqual([['d7d5', 0.8]]));
+		await waitFor(() => expect(arrows()).toEqual([['d7d5', full]]));
 		// A move takes them all away.
 		within(canvasElement).getByRole('gridcell', { name: /^d7\b/ }).focus();
 		await userEvent.keyboard('{Enter}{ArrowDown}{Enter}');
 		await waitFor(() => expect(arrows()).toEqual([]));
-		await drag('g8', 'f6', [['g8f6', 0.8]]);
+		await drag('g8', 'f6', [['g8f6', full]]);
 	}}
 />

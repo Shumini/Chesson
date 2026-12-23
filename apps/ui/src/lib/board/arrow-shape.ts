@@ -12,13 +12,17 @@ export interface ArrowShape {
 	rounding: number;
 }
 
+/** How wide the line of every arrow is, and how far its dark edge shows around it, in squares. */
+export const ARROW_WIDTH = 0.14;
+export const ARROW_EDGE = 0.018;
+
 /** How far from the middle of a square an arrow begins, so that the piece on it can be seen, and ends. */
-const START = 0.3;
+const START = 0.34;
 const END = 0.06;
 /** The head, compared with the width of the line. */
-const HEAD_LENGTH = 2.3;
-const HEAD_WIDTH = 2.9;
-const ROUNDING = 0.6;
+const HEAD_LENGTH = 2.2;
+const HEAD_WIDTH = 3;
+const ROUNDING = 0.8;
 /** How far from the corner a knight's arrow begins to turn. */
 const BEND = 0.22;
 

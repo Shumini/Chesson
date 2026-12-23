@@ -1,7 +1,7 @@
 # ADR 0003: shadcn-svelte on Bits UI, Tailwind tokens, class lint and Storybook
 
 Date: 2026-12-17. Status: accepted. Amended 2026-12-20: the token values follow the approved art direction. Amended
-2026-12-22: the board has no frame (see the amendments below).
+2026-12-22: the board has no frame. Amended 2026-12-23: another typeface, and flat shapes (see the amendments below).
 
 ## Context
 
@@ -51,7 +51,7 @@ it. The UI runs offline in Tauri's webview under a strict content security polic
   the `board-*` colour tokens and the type tokens as CSS variables.
 - Storybook tests need Chromium: CI installs Playwright's, locally `CHROME_PATH` can point at an
   installed Chrome.
-- New runtime libraries are MIT, ISC or Apache-2.0 and Inter is OFL-1.1, all in `THIRD_PARTY.md`.
+- New runtime libraries are MIT, ISC or Apache-2.0 and the typeface is OFL-1.1, all in `THIRD_PARTY.md`.
 
 ## Amendment, 2026-12-20: the approved art direction
 
@@ -97,3 +97,26 @@ dull. Now every game is a card of its own, tinted green, red or grey as a whole.
 `--outcome-won`, its `-lip` and its `-ink`, and the same for `lost` and `drawn`. They are for results of games only. The
 word always stands with the colour. A tint covers much more area than a badge, so the tints are pale in the light theme
 and deep in the dark one, and the strong colours stay with the buttons and the board.
+
+## Amendment, 2026-12-23: Google Sans, big controls with an edge, flat shadows
+
+After testing the app the owner liked the buttons that sink like keys. Other parts looked flat to them, and they didn't
+like Inter. They compared fonts, icons and shadows on the app's own screens, chose, and approved the result.
+
+- **Type.** Google Sans Flex (OFL-1.1, through Fontsource) replaces Inter, with its `ROND` axis at 100 for round ends. It
+  has tabular figures. It has no Cyrillic, Greek or Arabic letters, so names in those scripts come in the system's font.
+  Headings are bold now, like buttons.
+- **Icons.** Lucide stays.
+- **Shape.** The green button is the model: a flat face, a 5 px darker edge under it and one flat shadow. Only things that
+  are big enough have it: buttons, the choices of boards and pieces, cards of games, and the current screen in the
+  navigation. The open tab has a thinner edge and no shadow. Fields, switches, badges, scores, lists and the smallest icon
+  buttons stay flat.
+- **Elevation.** The four levels are one flat shadow each, down and to the right like those of the pieces, and differ in
+  how far it reaches. There is no blur and no gradient. Its colour, `--cast`, is translucent, so a shadow is a deeper tint
+  of whatever lies under it. This replaces the layered shadows and the light rim in dark mode.
+- **Surfaces.** The page, the navigation and the fields are a step darker in light mode, so that white cards stand out. A
+  button on a white card has a face of its own (`--face-raised`), because a white one would not be seen there.
+- **High contrast.** Faces and panels have a line around them, because there a tint is not enough.
+- **Arrows.** All have one shape and size, and the pieces show through. The best move is blue, a threat red, and the rest
+  grey. They differ in lightness too, and the best line is the first and bold one in the panel, so nothing depends on
+  colour alone (FR-ACC-05).
