@@ -1,6 +1,6 @@
 //! What a move wins or gives away by plain captures. The review uses it to tell a sacrifice from other moves.
 
-use shakmaty::{Chess, Position, Role, Square};
+use shakmaty::{CastlingMode, Chess, Position, Role, Square, uci::UciMove};
 
 use crate::{
     CoreError,
@@ -8,20 +8,26 @@ use crate::{
 };
 
 /// The material that changes hands around a move, in pawns: a knight or bishop is 3, a rook 5, a queen 9.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Exchange {
     /// What the move takes, or gains by promotion.
     pub taken: i32,
-    /// The most that the other side can win back or win by a capture, once both sides have taken what pays off on that
-    /// square. Never negative, because nobody has to take.
+    /// The most that the other side can win by a capture after the move, once both sides have taken what pays off on
+    /// that square. Never negative, because nobody has to take.
     pub offered: i32,
+    /// The capture that wins it, in UCI notation. `None` if nothing is on offer.
+    pub acceptance: Option<String>,
+    /// What the other side could have won in the same way if the mover had passed. 0 if the mover was in check.
+    pub was_offered: i32,
+    /// Whether the move answers a check.
+    pub answers_check: bool,
     /// The square the move goes to.
     pub to: Square,
 }
 
 impl Exchange {
     /// What the mover ends up with if the other side takes the best that is on offer.
-    pub fn balance(self) -> i32 {
+    pub fn balance(&self) -> i32 {
         self.taken - self.offered
     }
 }
@@ -31,20 +37,52 @@ impl Exchange {
 /// # Errors
 /// Fails if the FEN is not a legal position, or the move is not legal in it.
 pub fn exchange(fen: &str, mv: &str) -> Result<Exchange, CoreError> {
-    let mut pos = parse_position(fen)?;
-    let m = resolve_move(&pos, mv)?;
-    pos.play_unchecked(m);
-    let captures = pos.capture_moves();
+    let before = parse_position(fen)?;
+    let m = resolve_move(&before, mv)?;
+    let mut after = before.clone();
+    after.play_unchecked(m);
+    let best = best_capture(&after);
     Ok(Exchange {
         taken: gain(m),
-        offered: captures
-            .iter()
-            .map(|&m| worth(&pos, m))
-            .max()
-            .unwrap_or(0)
-            .max(0),
+        offered: best.map_or(0, |(_, wins)| wins),
+        acceptance: best.map(|(m, _)| UciMove::from_move(m, CastlingMode::Standard).to_string()),
+        answers_check: before.is_check(),
+        was_offered: before
+            .swap_turn()
+            .ok()
+            .and_then(|passed| best_capture(&passed))
+            .map_or(0, |(_, wins)| wins),
         to: m.to(),
     })
+}
+
+/// How much more material the side to move in `fen` has after `moves` (UCI) than before, measured against the other
+/// side. Ends before the first move that is not legal.
+///
+/// # Errors
+/// Fails if the FEN is not a legal position.
+pub fn material_won(fen: &str, moves: &[impl AsRef<str>]) -> Result<i32, CoreError> {
+    let mut pos = parse_position(fen)?;
+    let mut sign = 1;
+    let mut won = 0;
+    for mv in moves {
+        let Ok(m) = resolve_move(&pos, mv.as_ref()) else {
+            break;
+        };
+        won += sign * gain(m);
+        sign = -sign;
+        pos.play_unchecked(m);
+    }
+    Ok(won)
+}
+
+/// The capture that wins the most, if one wins anything.
+fn best_capture(pos: &Chess) -> Option<(shakmaty::Move, i32)> {
+    let captures = pos.capture_moves().into_iter();
+    captures
+        .map(|m| (m, worth(pos, m)))
+        .filter(|&(_, wins)| wins > 0)
+        .max_by_key(|&(_, wins)| wins)
 }
 
 /// What a capture wins if both sides go on taking on its square for as long as that pays off.
@@ -104,6 +142,29 @@ mod tests {
         // The queen could be taken before, too. Moving something else leaves her there.
         assert_eq!(found("4k3/8/2p5/3Q4/8/8/P7/4K3 w - - 0 1", "a3"), (0, 9));
         assert_eq!(found("8/P6k/8/8/8/8/8/K7 w - - 0 1", "a8=Q"), (8, 0));
+    }
+
+    #[test]
+    fn what_was_on_offer_before_is_told_apart() {
+        let queen_in_danger = "4k3/8/2p5/3Q4/8/8/P7/4K3 w - - 0 1";
+        let stays = exchange(queen_in_danger, "a3").unwrap();
+        assert_eq!((stays.was_offered, stays.offered), (9, 9));
+        assert_eq!(stays.acceptance.as_deref(), Some("c6d5"));
+        let leaves = exchange(queen_in_danger, "Qd2").unwrap();
+        assert_eq!((leaves.was_offered, leaves.offered), (9, 0));
+        assert_eq!((leaves.acceptance, leaves.answers_check), (None, false));
+        let check = "4r1k1/8/8/8/8/8/3P1P2/4K3 w - - 0 1";
+        assert!(exchange(check, "Kf1").unwrap().answers_check);
+    }
+
+    #[test]
+    fn a_line_shows_whether_material_comes_back() {
+        // The fork trick: the knight that takes on e4 is lost, and a pawn wins a piece back.
+        let fork = "r1bqkb1r/pppp1ppp/2n5/4p3/2B1n3/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 0 5";
+        assert_eq!(material_won(fork, &["c3e4"]).unwrap(), 3);
+        let line = ["c3e4", "d7d5", "c4d3", "d5e4"];
+        assert_eq!(material_won(fork, &line).unwrap(), 0);
+        assert_eq!(material_won(fork, &["c3e4", "e1e8"]).unwrap(), 3);
     }
 
     #[test]

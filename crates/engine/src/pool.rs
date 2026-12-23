@@ -22,6 +22,7 @@ use crate::{
     Failure, Line,
     engine::{Engine, EngineError, Limit, Question},
     program::Program,
+    uci::{Bound, Info},
 };
 
 /// How long an engine without work is kept. It holds memory.
@@ -395,10 +396,13 @@ async fn search(
         *recipe = Some(task.recipe);
     }
     engine.new_game().await?;
+    let mut block = Block::expecting(task.recipe.lines, &task.question)?;
+    let limit = Limit::Nodes(task.recipe.nodes);
     let result = engine
-        .search(&task.question, Limit::Nodes(task.recipe.nodes), |_| {})
+        .search(&task.question, limit, |info| block.add(info))
         .await?;
-    let lines = result.lines.into_iter().filter_map(|info| {
+    let lines = block.complete.unwrap_or(result.lines);
+    let lines = lines.into_iter().filter_map(|info| {
         Some(Line {
             score: info.score?,
             depth: info.depth.unwrap_or_default(),
@@ -414,4 +418,81 @@ async fn search(
         return Err(EngineError::Closed);
     }
     Ok(answer)
+}
+
+/// The lines of one depth, which an engine writes one after another. Where the nodes run out in the middle of a depth, the
+/// first lines are of that one and the rest of the one before, and a move can be in two of them. So the last depth that
+/// has all its lines counts.
+struct Block {
+    expected: usize,
+    current: Vec<Info>,
+    complete: Option<Vec<Info>>,
+}
+
+impl Block {
+    fn expecting(lines: u32, question: &Question) -> Result<Self, EngineError> {
+        let lines = usize::try_from(lines).unwrap_or(usize::MAX);
+        Ok(Self {
+            expected: lines.min(question.standing()?.legal_moves),
+            current: Vec::new(),
+            complete: None,
+        })
+    }
+
+    fn add(&mut self, info: &Info) {
+        let rank = info.multipv.unwrap_or(1);
+        if rank == 1 {
+            self.current.clear();
+        }
+        let is_next = usize::try_from(rank).is_ok_and(|rank| rank == self.current.len() + 1);
+        let is_same_depth = self
+            .current
+            .last()
+            .is_none_or(|last| last.depth == info.depth);
+        if info.bound != Bound::Exact || !is_next || !is_same_depth {
+            return;
+        }
+        self.current.push(info.clone());
+        if self.current.len() == self.expected {
+            self.complete = Some(std::mem::take(&mut self.current));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_last_depth_with_all_its_lines_counts() {
+        let start = Question::about("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+        let mut block = Block::expecting(2, &start).unwrap();
+        let info = |depth, multipv, mv: &str, bound| Info {
+            depth: Some(depth),
+            multipv: Some(multipv),
+            pv: vec![mv.to_owned()],
+            score: Some(crate::Score::Cp(10)),
+            bound,
+            ..Info::default()
+        };
+        for (depth, rank, mv, bound) in [
+            (1, 1, "a2a3", Bound::Exact),
+            (1, 2, "b2b3", Bound::Exact),
+            (2, 1, "e2e4", Bound::Exact),
+            (2, 2, "d2d4", Bound::Lower),
+            (2, 2, "d2d4", Bound::Exact),
+            // The nodes run out here. The engine repeats the rest from before.
+            (3, 1, "d2d4", Bound::Exact),
+            (2, 2, "d2d4", Bound::Exact),
+        ] {
+            block.add(&info(depth, rank, mv, bound));
+        }
+        let first: Vec<String> = block
+            .complete
+            .unwrap()
+            .iter()
+            .map(|i| i.pv[0].clone())
+            .collect();
+        assert_eq!(first, ["e2e4", "d2d4"]);
+    }
 }

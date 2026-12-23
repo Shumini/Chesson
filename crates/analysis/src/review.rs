@@ -1,6 +1,8 @@
 //! The review of a whole game, from what an engine found in each of its positions.
 
-use chesson_core::{CoreError, Exchange, GameStatus, ParsedGame, Phases, exchange, phases};
+use chesson_core::{
+    CoreError, Exchange, GameStatus, ParsedGame, Phases, exchange, material_won, phases,
+};
 use serde::Serialize;
 
 use crate::{Eval, Label, MoveVerdict, Thresholds, estimated_rating, game_accuracy, judge_move};
@@ -9,10 +11,15 @@ use crate::{Eval, Label, MoveVerdict, Thresholds, estimated_rating, game_accurac
 const DECIDED: f64 = 80.0;
 /// Below this chance to win, no move saves the game.
 const LOST: f64 = 100.0 - DECIDED;
+/// From this chance to win on, the mover is a little better.
+const BETTER: f64 = 52.0;
 /// How much worse the second-best move has to be for the best one to be Great: as much as a Mistake.
 const ONLY_MOVE_GAP: f64 = 10.0;
 /// How many pawns' worth of material a Brilliant move gives up at least, and a Great move doesn't simply win.
 const SACRIFICE: i32 = 2;
+/// How far the engine's line is followed to see whether what was given up comes back: the capture and two moves by each
+/// side.
+const FOLLOWED: usize = 5;
 /// A win is missed if the chance to win falls from [`DECIDED`] to this.
 const NO_LONGER_WINNING: f64 = 60.0;
 /// A mate in more moves than this is not held against anyone.
@@ -139,12 +146,16 @@ pub fn review(game: &ParsedGame, found: &[Found]) -> Result<GameReview, CoreErro
             Some(from) => {
                 let uci = &game.moves[from].uci;
                 let captures = exchange(&fens[from], uci)?;
+                let takes_back = captures.taken > 0
+                    && before.is_some_and(|b| b.taken > 0 && b.to == captures.to);
                 let played = Played {
                     uci,
                     is_white: is_white_to_move(from),
-                    captures,
-                    takes_back: captures.taken > 0
-                        && before.is_some_and(|b| b.taken > 0 && b.to == captures.to),
+                    is_sacrifice: is_sacrifice(&captures, &fens[ply], here)?,
+                    // What anyone would do.
+                    is_plain: captures.answers_check
+                        || takes_back
+                        || captures.balance() >= SACRIFICE,
                 };
                 before = Some(captures);
                 Some(played.judge(&found[from], here))
@@ -185,9 +196,29 @@ pub fn review(game: &ParsedGame, found: &[Found]) -> Result<GameReview, CoreErro
 struct Played<'a> {
     uci: &'a str,
     is_white: bool,
-    captures: Exchange,
-    /// It takes the piece that has just taken one.
-    takes_back: bool,
+    is_sacrifice: bool,
+    /// It answers a check, takes back, or wins material by a plain capture.
+    is_plain: bool,
+}
+
+/// Whether a move gives up material for good. `after` is the position it leads to, and `found` what the engine found
+/// there.
+fn is_sacrifice(captures: &Exchange, after: &str, found: &Found) -> Result<bool, CoreError> {
+    // What was lost already is no sacrifice, nor is a piece that a check costs.
+    let given = captures.offered - captures.taken - captures.was_offered;
+    if given < SACRIFICE || captures.answers_check {
+        return Ok(false);
+    }
+    // If the engine would take, its line shows whether the material comes back. If not, taking is a mistake.
+    let accepted = found
+        .lines
+        .iter()
+        .find(|line| line.moves.first() == captures.acceptance.as_ref());
+    let Some(line) = accepted else {
+        return Ok(true);
+    };
+    let moves = &line.moves[..line.moves.len().min(FOLLOWED)];
+    Ok(material_won(after, moves)? - captures.taken >= SACRIFICE)
 }
 
 impl Played<'_> {
@@ -222,23 +253,21 @@ impl Played<'_> {
             .iter()
             .find(|line| line.moves.first().is_some_and(|first| first != self.uci))
             .map(win)?;
-        if other >= DECIDED {
+        let loss = verdict.win_before - verdict.win_after;
+        if other >= DECIDED || loss >= Thresholds::CURRENT.excellent {
             return None;
         }
-        let balance = self.captures.balance();
-        if balance <= -SACRIFICE
-            && matches!(verdict.label, Label::Best | Label::Excellent)
-            && verdict.win_after >= 50.0
-        {
+        let gap = if is_best {
+            verdict.win_before - other
+        } else {
+            0.0
+        };
+        // In a drawn game, giving up a piece is only something if nothing else holds it as well.
+        let is_even = verdict.win_after >= 50.0 && gap >= Thresholds::CURRENT.excellent;
+        if self.is_sacrifice && (verdict.win_after >= BETTER || is_even) {
             return Some(Label::Brilliant);
         }
-        let gap = verdict.win_before - other;
-        (is_best
-            && gap >= ONLY_MOVE_GAP
-            && verdict.win_after > LOST
-            && !self.takes_back
-            && balance < SACRIFICE)
-            .then_some(Label::Great)
+        (gap >= ONLY_MOVE_GAP && verdict.win_after > LOST && !self.is_plain).then_some(Label::Great)
     }
 }
 
@@ -337,11 +366,50 @@ mod tests {
         let lines = [(150, "e1g1"), (140, "d3h7")];
         assert_eq!(last_label(greek, &lines, 140), Label::Brilliant);
         assert_eq!(last_label(greek, &lines, -250), Label::Blunder);
+        // The best move by the engine's first look, but not by its second.
+        let lines = [(150, "d3h7"), (140, "e1g1")];
+        assert_eq!(last_label(greek, &lines, 60), Label::Best);
+        // Anything draws.
+        let lines = [(0, "d3h7"), (0, "e1g1")];
+        assert_eq!(last_label(greek, &lines, 0), Label::Best);
         let lines = [(-100, "d3h7"), (-120, "e1g1")];
         assert_eq!(last_label(greek, &lines, -100), Label::Best);
         // Nothing to find when anything wins.
         let lines = [(900, "d3h7"), (700, "e1g1")];
         assert_eq!(last_label(greek, &lines, 900), Label::Best);
+    }
+
+    // Verifies: FR-REV-03
+    #[test]
+    fn what_comes_back_or_was_lost_anyway_is_no_sacrifice() {
+        // The fork trick gives a knight for a pawn, and the next pawn wins a piece back.
+        let trick = game("1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. Nc3 Nxe4 *");
+        let after = |line: &[&str]| Found {
+            score: Eval::Cp(0),
+            lines: vec![Line {
+                score: Eval::Cp(0),
+                moves: line.iter().map(|&mv| mv.to_owned()).collect(),
+            }],
+        };
+        let label = |last: Found| {
+            let mut all = vec![found(&[(0, "f6e4"), (60, "f8c5")]); trick.moves.len()];
+            all.push(last);
+            *labels(&review(&trick, &all).unwrap()).last().unwrap()
+        };
+        let accepted = after(&["c3e4", "d7d5", "c4d3", "d5e4", "d3e4"]);
+        assert_eq!(label(accepted), Label::Best);
+        // If the piece stays lost, or taking it is a mistake, it is one, because nothing else holds the draw.
+        assert_eq!(label(after(&["c3e4", "a7a6", "a2a3"])), Label::Brilliant);
+        assert_eq!(label(after(&["e1g1"])), Label::Brilliant);
+
+        // White's queen is attacked and lost either way.
+        let lost = "[SetUp \"1\"]\n[FEN \"4k3/8/2p5/3Q4/8/8/P7/R3K3 w Q - 0 1\"]\n\n1. a3 *";
+        let lines = [(100, "a2a3"), (50, "a2a4")];
+        assert_eq!(last_label(lost, &lines, 100), Label::Best);
+        // Stepping out of check can cost a piece.
+        let check = "[SetUp \"1\"]\n[FEN \"4k3/8/8/8/8/2n5/3B4/R3K2q w - - 0 1\"]\n\n1. Kf2 *";
+        let lines = [(300, "e1f2"), (-300, "a2a4")];
+        assert_eq!(last_label(check, &lines, 300), Label::Best);
     }
 
     // Verifies: FR-REV-03
