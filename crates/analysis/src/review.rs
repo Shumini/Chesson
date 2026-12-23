@@ -115,7 +115,7 @@ pub struct GameReview {
 #[serde(rename_all = "camelCase")]
 pub struct Moment {
     /// The half-move, counted from 1.
-    pub ply: usize,
+    pub ply: u32,
     /// How many points of their chance to win the mover lost.
     pub loss: f64,
     /// The mover was winning before, and no longer after, or missed a mate.
@@ -248,8 +248,8 @@ impl GameReview {
     pub fn moments(&self) -> Vec<Moment> {
         let mut has_missed_mate = BothSides::<bool>::default();
         let mut moments = Vec::new();
-        for (from, pair) in self.positions.windows(2).enumerate() {
-            let is_white = from.is_multiple_of(2) == self.is_white_first;
+        for (ply, pair) in (1_u32..).zip(self.positions.windows(2)) {
+            let is_white = ply.is_multiple_of(2) != self.is_white_first;
             let win = |position: &ReviewedPosition| {
                 if is_white {
                     position.white_win
@@ -275,7 +275,7 @@ impl GameReview {
             *has_missed |= misses_mate;
             if loss >= Thresholds::CURRENT.inaccuracy || misses_mate {
                 moments.push(Moment {
-                    ply: from + 1,
+                    ply,
                     loss,
                     is_missed_win: misses_mate || (before >= DECIDED && after <= NO_LONGER_WINNING),
                 });
@@ -425,13 +425,11 @@ mod tests {
         let all: Vec<Found> = scores.iter().map(|&cp| found(&[(cp, "a1a1")])).collect();
         let review = review(&game, &all).unwrap();
         let moments = review.moments();
-        let mut swings: Vec<(usize, f64)> = review
-            .positions
-            .windows(2)
-            .enumerate()
-            .map(|(from, pair)| {
+        let mut swings: Vec<(u32, f64)> = (1..)
+            .zip(review.positions.windows(2))
+            .map(|(ply, pair)| {
                 let rise = pair[1].white_win - pair[0].white_win;
-                (from + 1, if from % 2 == 0 { -rise } else { rise })
+                (ply, if ply % 2 == 1 { -rise } else { rise })
             })
             .filter(|&(_, loss)| loss >= 10.0)
             .collect();

@@ -99,6 +99,52 @@ pub enum Label {
     Blunder,
 }
 
+impl Label {
+    /// Every label, best first.
+    pub const ALL: [Self; 8] = [
+        Self::Brilliant,
+        Self::Great,
+        Self::Best,
+        Self::Excellent,
+        Self::Good,
+        Self::Inaccuracy,
+        Self::Mistake,
+        Self::Blunder,
+    ];
+
+    /// The name it is stored under.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Brilliant => "brilliant",
+            Self::Great => "great",
+            Self::Best => "best",
+            Self::Excellent => "excellent",
+            Self::Good => "good",
+            Self::Inaccuracy => "inaccuracy",
+            Self::Mistake => "mistake",
+            Self::Blunder => "blunder",
+        }
+    }
+
+    /// The label with this name.
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|label| label.as_str() == name)
+    }
+
+    /// PGN's numeric code for the mark of this label (FR-UI-03): 3 is `!!`, 1 is `!`, 6 is `?!`, 2 is `?` and 4 is
+    /// `??`. The moves in between have none.
+    pub fn glyph(self) -> Option<u8> {
+        match self {
+            Self::Brilliant => Some(3),
+            Self::Great => Some(1),
+            Self::Best | Self::Excellent | Self::Good => None,
+            Self::Inaccuracy => Some(6),
+            Self::Mistake => Some(2),
+            Self::Blunder => Some(4),
+        }
+    }
+}
+
 /// Upper bounds, in win-probability points lost, for each label.
 /// A loss below `excellent` is Excellent, below `good` is Good, below
 /// `inaccuracy` is an Inaccuracy, below `blunder` is a Mistake, and anything
@@ -316,6 +362,29 @@ mod tests {
         assert_eq!(label_for(20.0, false, t), Label::Blunder);
         assert_eq!(label_for(45.0, false, t), Label::Blunder);
         assert_eq!(label_for(45.0, true, t), Label::Best);
+    }
+
+    // Verifies: FR-UI-03
+    #[test]
+    fn labels_have_their_names_and_marks() {
+        for label in Label::ALL {
+            assert_eq!(Label::from_name(label.as_str()), Some(label));
+        }
+        assert_eq!(Label::from_name("book"), None);
+        let marks: Vec<_> = Label::ALL.into_iter().map(Label::glyph).collect();
+        assert_eq!(
+            marks,
+            [
+                Some(3),
+                Some(1),
+                None,
+                None,
+                None,
+                Some(6),
+                Some(2),
+                Some(4)
+            ]
+        );
     }
 
     #[test]

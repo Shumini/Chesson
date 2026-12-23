@@ -1,10 +1,13 @@
 //! The games list: filtering, sorting and reading a window of rows.
 
+use chesson_analysis::BothSides;
 use chesson_core::Speed;
-use rusqlite::{Connection, ToSql, functions::FunctionFlags, params_from_iter};
+use rusqlite::{
+    Connection, OptionalExtension, Row, ToSql, functions::FunctionFlags, params_from_iter,
+};
 use serde::Serialize;
 
-use crate::{Store, StoreError};
+use crate::{MyNames, Store, StoreError, plain_name};
 
 /// A player's side.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -17,7 +20,7 @@ pub enum Side {
 }
 
 /// One row of the games list.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GameSummary {
     /// The game's row id.
@@ -43,6 +46,12 @@ pub struct GameSummary {
     pub played_on: Option<String>,
     /// Half-moves in the main line.
     pub ply_count: i64,
+    /// The opening's code, such as `C65`, when it reached a known one.
+    pub eco: Option<String>,
+    /// The opening's name in English.
+    pub opening: Option<String>,
+    /// The accuracy of both players, 0 to 100. Neither is there until the game was reviewed.
+    pub accuracy: BothSides<Option<f64>>,
     /// The side the person using the app played, by the names they marked as theirs.
     pub my_side: Option<Side>,
     /// Whether statistics leave the game out.
@@ -64,6 +73,10 @@ pub enum GameSort {
     Result,
     /// The kind of time control, from bullet to daily.
     Speed,
+    /// The opening's name.
+    Opening,
+    /// The accuracy of the person using the app, or of both players in a game of others.
+    Accuracy,
 }
 
 /// Which rows of the games list to read. The default is every game, newest first.
@@ -86,7 +99,7 @@ pub struct GameQuery {
 }
 
 /// A window of the games list.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct GamePage {
     /// How many games match, in and outside the window.
     pub total: u32,
@@ -134,54 +147,102 @@ impl Store {
                 "CASE speed WHEN 'bullet' THEN 1 WHEN 'blitz' THEN 2 WHEN 'rapid' THEN 3
                  WHEN 'classical' THEN 4 WHEN 'daily' THEN 5 END {direction} NULLS LAST"
             ),
+            GameSort::Opening => format!("opening {direction} NULLS LAST"),
+            GameSort::Accuracy => {
+                let is_me = |name| {
+                    format!("EXISTS (SELECT 1 FROM my_names WHERE plain = plain_name({name}))")
+                };
+                format!(
+                    "CASE WHEN {} THEN white_accuracy WHEN {} THEN black_accuracy
+                     ELSE (white_accuracy + black_accuracy) / 2 END {direction} NULLS LAST",
+                    is_me("white"),
+                    is_me("black"),
+                )
+            }
         };
         values.extend([&query.limit as &dyn ToSql, &query.offset]);
         let mine = self.my_names_set()?;
         let mut rows = self.conn.prepare_cached(&format!(
-            "SELECT id, source, white, black, white_elo, black_elo, result, time_control, speed, played_on, ply_count, excluded
-             FROM games WHERE {filter} ORDER BY {order}, id DESC LIMIT ? OFFSET ?"
+            "SELECT {COLUMNS} WHERE {filter} ORDER BY {order}, games.id DESC LIMIT ? OFFSET ?"
         ))?;
         let games = rows
-            .query_map(params_from_iter(&values), |row| {
-                let white: String = row.get(2)?;
-                let black: String = row.get(3)?;
-                Ok(GameSummary {
-                    id: row.get(0)?,
-                    source: row.get(1)?,
-                    my_side: if mine.contains(&white) {
-                        Some(Side::White)
-                    } else if mine.contains(&black) {
-                        Some(Side::Black)
-                    } else {
-                        None
-                    },
-                    white,
-                    black,
-                    white_elo: row.get(4)?,
-                    black_elo: row.get(5)?,
-                    result: row.get(6)?,
-                    time_control: row.get(7)?,
-                    speed: row
-                        .get::<_, Option<String>>(8)?
-                        .and_then(|speed| Speed::from_name(&speed)),
-                    played_on: row.get(9)?,
-                    ply_count: row.get(10)?,
-                    excluded: row.get(11)?,
-                })
-            })?
+            .query_map(params_from_iter(&values), |row| GameSummary::of(row, &mine))?
             .collect::<Result<_, _>>()?;
         Ok(GamePage { total, games })
+    }
+
+    /// One game as the list shows it, or `None` if it isn't in the library.
+    ///
+    /// # Errors
+    /// Fails on database errors.
+    pub fn summary(&self, id: i64) -> Result<Option<GameSummary>, StoreError> {
+        let mine = self.my_names_set()?;
+        Ok(self
+            .conn
+            .prepare_cached(&format!(
+                "SELECT {COLUMNS} WHERE games.id = ?1 AND deleted_at IS NULL"
+            ))?
+            .query_row([id], |row| GameSummary::of(row, &mine))
+            .optional()?)
+    }
+}
+
+/// What [`GameSummary::of`] reads.
+const COLUMNS: &str =
+    "games.id, source, white, black, white_elo, black_elo, result, time_control, speed, played_on,
+     ply_count, excluded, eco, opening, white_accuracy, black_accuracy
+     FROM games LEFT JOIN reviews ON reviews.game_id = games.id";
+
+impl GameSummary {
+    fn of(row: &Row<'_>, mine: &MyNames) -> rusqlite::Result<Self> {
+        let white: String = row.get(2)?;
+        let black: String = row.get(3)?;
+        Ok(Self {
+            id: row.get(0)?,
+            source: row.get(1)?,
+            my_side: if mine.contains(&white) {
+                Some(Side::White)
+            } else if mine.contains(&black) {
+                Some(Side::Black)
+            } else {
+                None
+            },
+            white,
+            black,
+            white_elo: row.get(4)?,
+            black_elo: row.get(5)?,
+            result: row.get(6)?,
+            time_control: row.get(7)?,
+            speed: row
+                .get::<_, Option<String>>(8)?
+                .and_then(|speed| Speed::from_name(&speed)),
+            played_on: row.get(9)?,
+            ply_count: row.get(10)?,
+            excluded: row.get(11)?,
+            eco: row.get(12)?,
+            opening: row.get(13)?,
+            accuracy: BothSides {
+                white: row.get(14)?,
+                black: row.get(15)?,
+            },
+        })
     }
 }
 
 /// Adds the SQL function `fold`, which writes a name in lower case for searching and sorting. SQLite's own `lower`,
-/// `LIKE` and `NOCASE` do that for A to Z only.
-pub(crate) fn add_fold(conn: &Connection) -> rusqlite::Result<()> {
+/// `LIKE` and `NOCASE` do that for A to Z only. And `plain_name`, which writes one as `my_names` has it.
+pub(crate) fn add_functions(conn: &Connection) -> rusqlite::Result<()> {
     conn.create_scalar_function(
         "fold",
         1,
         FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
         |context| Ok(context.get_raw(0).as_str()?.to_lowercase()),
+    )?;
+    conn.create_scalar_function(
+        "plain_name",
+        1,
+        FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+        |context| Ok(plain_name(context.get_raw(0).as_str()?)),
     )
 }
 #[cfg(test)]

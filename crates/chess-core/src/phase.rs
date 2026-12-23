@@ -15,9 +15,9 @@ const BACK_RANK_PIECES: usize = 4;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Phases {
     /// The first position that is no longer the opening. `None` too if the game went straight to an endgame.
-    pub middlegame: Option<usize>,
+    pub middlegame: Option<u32>,
     /// The first position of the endgame.
-    pub endgame: Option<usize>,
+    pub endgame: Option<u32>,
 }
 
 /// Divides a game into phases, by the rules in `docs/spec/scoring.md`. A game never goes back to an earlier phase.
@@ -27,9 +27,9 @@ pub struct Phases {
 pub fn phases(game: &ParsedGame) -> Result<Phases, CoreError> {
     let mut pos: Chess = parse_position(&game.start_fen)?;
     let mut phases = Phases::default();
-    for ply in 0..=game.moves.len() {
-        if let Some(before) = ply.checked_sub(1) {
-            let mv = &game.moves[before].uci;
+    let moves = game.moves.iter().map(|played| Some(&played.uci));
+    for (ply, mv) in (0..).zip(std::iter::once(None).chain(moves)) {
+        if let Some(mv) = mv {
             let illegal = || CoreError::InvalidMove(mv.clone());
             let uci: UciMove = mv.parse().map_err(|_| illegal())?;
             pos.play_unchecked(uci.to_move(&pos).map_err(|_| illegal())?);
