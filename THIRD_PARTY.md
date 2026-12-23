@@ -6,6 +6,7 @@ Chesson's own art is not third-party material, but it is listed here because it 
 | --- | --- | --- | --- |
 | Chesson Regular piece set, board themes and piece palettes (`design/pieces/chesson-regular`, `apps/ui/static/pieces/chesson-regular`) | The Chesson authors | CC-BY-SA-4.0, see [`design/LICENSE.md`](design/LICENSE.md) | Default pieces and boards |
 | Sounds (`apps/ui/src/lib/sounds`), computed by `design/sounds/make_sounds.py` | The Chesson authors | CC0-1.0, see [`design/LICENSE.md`](design/LICENSE.md) | Sounds of a move, a capture and a check in the beta |
+| App icon (`design/app-icon`, `apps/desktop/icons`), a close-up of the Chesson Regular knight | The Chesson authors | CC-BY-SA-4.0, see [`design/LICENSE.md`](design/LICENSE.md) | App icon on every system |
 
 No NonCommercial piece set (such as the Lichess sets under CC BY-NC-SA) is shipped or bundled.
 
@@ -13,7 +14,7 @@ No NonCommercial piece set (such as the Lichess sets under CC BY-NC-SA) is shipp
 
 | Component | Author | Licence | Used for |
 | --- | --- | --- | --- |
-| cburnett piece set (`apps/ui/static/pieces/cburnett`; its knight is also in the app icon, `apps/desktop/icons`) | Colin M.L. Burnett, via the Lichess repository | GPL-2.0-or-later | Alternative piece set, app icon |
+| cburnett piece set (`apps/ui/static/pieces/cburnett`) | Colin M.L. Burnett, via the Lichess repository | GPL-2.0-or-later | Alternative piece set |
 | chessground (`@lichess-org/chessground`), including its `chessground.base.css` | The Lichess team and contributors | GPL-3.0-or-later | Board rendering, drag and drop, arrows (see ADR 0004) |
 | shakmaty | Niklas Fiekas | GPL-3.0-or-later | Chess rules and move notation |
 | Stockfish 19 (`chesson-stockfish` in the installers, unchanged; [source](https://github.com/official-stockfish/Stockfish/tree/sf_19), commit `edb0d9d`) | The Stockfish developers | GPL-3.0-or-later | Analysis engine (ADR 0021) |
@@ -54,6 +55,7 @@ check does not read them.
 | Perft suite `chess960.perft` (`crates/chess-core/tests/perft`), copied unchanged from shakmaty 0.30.3 | Niklas Fiekas; positions and counts from Ethereal's `fischer.epd` (Andrew Grant) and the Chess Programming Wiki, as the file's header says | GPL-3.0-or-later | Move generation tests (NFR-FUNC-01) |
 | Perft suite `tricky.perft` (`crates/chess-core/tests/perft`), copied unchanged from shakmaty 0.30.3 | Niklas Fiekas; positions from the Chess Programming Wiki and TalkChess threads named in the file | GPL-3.0-or-later | Move generation tests (NFR-FUNC-01) |
 | Perft counts in `standard.perft` | Chess Programming Wiki, "Perft Results" | Facts, not copyrightable | Move generation tests (NFR-FUNC-01) |
+| Four puzzles in `puzzles.csv` (`crates/puzzle-pack/tests`) | The [Lichess puzzle database](https://database.lichess.org/#puzzles) | CC0-1.0 | Puzzle pack tests (FR-TAC-09) |
 
 A generated notices screen will ship inside the app before the first release ([#27](https://github.com/Shumini/Chesson/issues/27)).
 Commissioned sounds replace the present ones before 1.0 ([#38](https://github.com/Shumini/Chesson/issues/38)).

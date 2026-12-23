@@ -1,0 +1,19 @@
+[package]
+name = "chesson-training"
+description = "Training logic for Chesson, starting with the puzzle rating. Pure maths, no I/O."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest = "1"
+# Another implementation of Glicko-2, to check the puzzle rating against (NFR-FUNC-06).
+skillratings = "0.29.3"
+
+[lints]
+workspace = true
