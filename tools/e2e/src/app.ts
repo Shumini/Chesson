@@ -41,6 +41,8 @@ const CANDIDATES = {
 	button: '//button',
 	link: '//a',
 	textbox: '//input | //textarea',
+	combobox: '//input',
+	menuitem: '//*[@role="menuitem"]',
 	grid: '//*[@role="grid"]'
 };
 
@@ -104,15 +106,25 @@ export class App {
 	}
 
 	async typeMove(move: string): Promise<void> {
-		const field = await this.get('textbox', message('board_type_move'));
+		const field = await this.get('combobox', message('board_type_move'));
 		await field.type(move + Key.enter);
 	}
 
-	/** Waits until the moves of the game are these, such as `1. e4 e5`. */
+	/** Drags what is on one square to another, by its name, and lets go there. */
+	async drag(from: string, to: string): Promise<void> {
+		await this.session.point(await this.square(from));
+		await this.session.mouseDown();
+		await this.session.point(await this.square(to));
+		await this.session.mouseUp();
+	}
+
+	/** Waits until the moves of the game are these, such as `1. e4 e5`, or none for an empty text. */
 	async moves(expected: string): Promise<void> {
 		let last = '';
 		await until(`the moves "${expected}"`, async () => {
-			const rows = await this.session.find('//ol/li');
+			const rows = await this.session.find(
+				`//ol[@aria-label=${JSON.stringify(message('analysis_moves'))}]/li`
+			);
 			last = (await Promise.all(rows.map((row) => row.text()))).join(' ');
 			return last === expected;
 		}).catch((e: unknown) => {

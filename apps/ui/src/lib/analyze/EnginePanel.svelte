@@ -4,6 +4,7 @@
 	(FR-ANA-01), a switch, and how much of it is shown.
 -->
 <script lang="ts">
+	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import SwordsIcon from '@lucide/svelte/icons/swords';
@@ -142,8 +143,13 @@
 		<div role="alert" class="grid justify-items-start gap-2 text-sm">
 			<p class="text-destructive">{error ?? failures[failed!.failure]}</p>
 			{#if failed && failed.lastWords.length > 0}
-				<details class="w-full min-w-0">
-					<summary class="flex min-h-7 pointer-coarse:min-h-12 items-center">{m.engine_last_words()}</summary>
+				<details class="group w-full min-w-0">
+					<summary
+						class="flex min-h-7 cursor-pointer items-center gap-1 rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring pointer-coarse:min-h-12"
+					>
+						{m.engine_last_words()}
+						<ChevronDownIcon class="size-4 shrink-0 group-open:rotate-180" aria-hidden="true" />
+					</summary>
 					<pre
 						dir="ltr"
 						class="overflow-x-auto rounded-sm bg-muted p-2 font-mono text-xs">{failed.lastWords.join(
@@ -183,12 +189,16 @@
 </section>
 
 <style>
-	/* The same colours as the evaluation bar. */
+	/* The same colours as the evaluation bar, and an edge for the same reason: White's melt into a light page, and
+	   Black's into a dark one. */
+	[data-slot='score'] {
+		outline: 1px solid var(--input);
+		outline-offset: -1px;
+	}
+
 	[data-slot='score'][data-ahead='white'] {
 		background: var(--eval-white);
 		color: var(--eval-black);
-		outline: 1px solid var(--input);
-		outline-offset: -1px;
 	}
 
 	[data-slot='score'][data-ahead='black'] {

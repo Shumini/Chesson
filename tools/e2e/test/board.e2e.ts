@@ -1,5 +1,5 @@
-// The analysis board in the real app: the page, the commands it calls over IPC, and the Rust behind them. The move
-// list and the squares change only after Rust has answered.
+// The Analyze screen in the real app: the page, the commands it calls over IPC, and the Rust and Stockfish behind them.
+// The move list and the squares change only after Rust has answered.
 import assert from 'node:assert/strict';
 import { appTest, message, occupied } from '../src/app.ts';
 import { Key, until } from '../src/webdriver.ts';
@@ -12,7 +12,7 @@ appTest('a piece is moved by dragging it', async (app) => {
 	const target = await app.target('e4');
 	await app.session.point(target);
 	// Still in the hand: only letting go plays the move.
-	await app.see(message('analysis_no_moves'));
+	await app.moves('');
 	await app.session.mouseUp();
 	await app.moves('1. e4');
 	await app.square(occupied('e4', 'P'));
@@ -72,7 +72,7 @@ appTest('undo takes back one move at a time', async (app) => {
 	await app.moves('1. e4');
 	await app.square(occupied('e7', 'p'));
 	await undo.click();
-	await app.see(message('analysis_no_moves'));
+	await app.moves('');
 	await app.square(occupied('e2', 'P'));
 });
 
@@ -93,8 +93,8 @@ appTest('a typed move that is not legal is explained, and the next one is played
 	await app.typeMove('Ke2');
 	const alert = await until('the reason', async () => (await app.session.find('//*[@role="alert"]'))[0]);
 	assert.match(await alert.text(), /Ke2/);
-	await app.see(message('analysis_no_moves'));
-	const field = await app.get('textbox', message('board_type_move'));
+	await app.moves('');
+	const field = await app.get('combobox', message('board_type_move'));
 	assert.equal(await field.property('value'), 'Ke2');
 
 	await app.session.chord(Key.control, 'a');
@@ -108,7 +108,8 @@ appTest('Copy FEN puts the position on the clipboard', async (app) => {
 	await app.openBoard();
 	await app.typeMove('e4');
 	await app.moves('1. e4');
-	await (await app.get('button', message('analysis_copy_fen'))).click();
+	await (await app.get('button', message('analysis_more'))).click();
+	await (await app.get('menuitem', message('analysis_copy_fen'))).click();
 	await app.see(message('analysis_fen_copied'));
 	// Pasted where the app takes long texts, because no page may read the clipboard.
 	await app.session.chord(Key.control, 'o');
@@ -117,4 +118,49 @@ appTest('Copy FEN puts the position on the clipboard', async (app) => {
 	await app.session.chord(Key.control, 'v');
 	const fen = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
 	await until('the pasted position', async () => (await field.property('value')) === fen);
+});
+
+// Verifies: FR-ANA-01
+appTest('Stockfish says what it thinks of the position', async (app) => {
+	await app.openBoard();
+	const best = `//ol[@aria-label=${JSON.stringify(message('engine_best_lines'))}]/li`;
+	const line = () =>
+		until('a line of the engine', async () => {
+			const text = await (await app.session.find(best))[0]?.text();
+			return text !== undefined && text !== '' && text;
+		});
+	assert.match(await line(), /^[+-]?\d+\.\d+ /);
+	// It follows the board, here to the end of the game.
+	for (const [move, moves] of [
+		['f3', '1. f3'],
+		['e5', '1. f3 e5'],
+		['g4', '1. f3 e5 2. g4'],
+		['Qh4', '1. f3 e5 2. g4 Qh4#']
+	] as const) {
+		await app.typeMove(move);
+		await app.moves(moves);
+	}
+	await app.see(message('analysis_checkmate_black_wins'));
+	await app.see(message('analysis_game_over'));
+});
+
+// Verifies: FR-ANA-02
+appTest('in the position editor only the piece that is dragged moves', async (app) => {
+	await app.openBoard();
+	await (await app.get('button', message('analysis_set_up'))).click();
+	await app.get('grid', message('setup_board'));
+	// No castling: the rook stays where it is.
+	await app.drag(occupied('g1', 'N'), 'h3, ');
+	await app.drag(occupied('f1', 'B'), 'a6, ');
+	await app.drag(occupied('e1', 'K'), 'g1, ');
+	await app.square(occupied('g1', 'K'));
+	await app.square(occupied('h1', 'R'));
+	await app.square(message('speech_empty_square', { square: 'f1' }));
+	// No en passant: a pawn beside it stays too.
+	await app.drag(occupied('d7', 'p'), 'd5, ');
+	await app.drag(occupied('e2', 'P'), 'e5, ');
+	await app.drag(occupied('e5', 'P'), 'd6, ');
+	await app.square(occupied('d6', 'P'));
+	await app.square(occupied('d5', 'p'));
+	await app.square(message('speech_empty_square', { square: 'e5' }));
 });
