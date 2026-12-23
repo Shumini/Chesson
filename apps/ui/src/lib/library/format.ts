@@ -1,6 +1,6 @@
 /** How the games list writes the values of a game. */
 
-import type { SpeedDto as Speed } from '#lib/bindings.ts';
+import type { SideDto as Side, SpeedDto as Speed } from '#lib/bindings.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 
@@ -18,6 +18,22 @@ export const RESULTS: Record<string, string> = {
 	'1/2-1/2': '½–½',
 	'0-1': '0–1'
 };
+
+/** What White and Black scored, for the results above. */
+export const SCORES: Record<string, Record<Side, string>> = {
+	'1-0': { white: '1', black: '0' },
+	'1/2-1/2': { white: '½', black: '½' },
+	'0-1': { white: '0', black: '1' }
+};
+
+export type Outcome = 'won' | 'lost' | 'drawn';
+
+/** How the game ended for the player on this side. `null` if it has no result, or neither side is the player. */
+export function outcomeFor(side: Side | null, result: string): Outcome | null {
+	if (side === null || !(result in SCORES)) return null;
+	if (result === '1/2-1/2') return 'drawn';
+	return (result === '1-0') === (side === 'white') ? 'won' : 'lost';
+}
 
 const SOURCES: Record<string, string> = {
 	pgn: 'PGN',

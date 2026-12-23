@@ -67,12 +67,13 @@
 	/* Two columns, or one where large text needs the room. */
 	--grid-template-columns-pair: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
 	--grid-template-columns-move-pairs: auto minmax(0, 1fr) minmax(0, 1fr);
-	/* Games list: date, White, Black, result, where there is room time control, moves and source, and the
-	   button for the game's actions. */
+	/* Games list: date, players, result and the button for the game's actions. Where there is room, also the time
+	   control after the date and the number of moves after the result. */
 	--width-row-action: 1.75rem; /* 28 px button at the end of a row, 48 px on touch screens */
-	--grid-template-columns-games-narrow: 6rem minmax(3rem, 1fr) minmax(3rem, 1fr) 3rem var(--width-row-action);
-	--grid-template-columns-games: 6rem minmax(0, 1fr) minmax(0, 1fr) 3rem 7.25rem 3rem 5.5rem
+	--grid-template-columns-games-narrow: 6rem minmax(5rem, 1fr) 3rem var(--width-row-action);
+	--grid-template-columns-games: 6.5rem 6rem minmax(0, 5fr) minmax(4rem, 2fr) minmax(3.5rem, 2fr)
 		calc(var(--width-row-action) + 1.5rem);
+	--height-game: 3.5rem; /* 56 px row: two lines of text */
 	/*
 	 * Board screens (lib/layout/BoardScreen.svelte): the side panel is 320 to 560 px beside the board, 240 px
 	 * at least in windows under 480 px tall. It grows with the text size up to 1.5 times (480 to 840 px);
@@ -604,6 +605,7 @@
 		--height-10: var(--height-7);
 		--size-9: var(--size-7);
 		--size-10: var(--size-7);
+		--height-game: 2.75rem;
 	}
 }
 

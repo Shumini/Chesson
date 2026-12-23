@@ -4,10 +4,11 @@
 -->
 <script lang="ts">
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
+	import SearchIcon from '@lucide/svelte/icons/search';
 	import type { ImportStateDto_Serialize as ImportState, SpeedDto as Speed } from '#lib/bindings.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
+	import * as InputGroup from '#lib/components/ui/input-group/index.ts';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
 	import EmptyScreen from '#lib/shell/EmptyScreen.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -15,6 +16,7 @@
 	import type { Game, GameList } from './games.svelte.ts';
 	import GamesTable from './GamesTable.svelte';
 	import { games } from './report.ts';
+	import SpeedIcon from './SpeedIcon.svelte';
 
 	interface Props {
 		list: GameList;
@@ -73,7 +75,10 @@
 			>
 				<DropdownMenu.RadioItem value="">{all}</DropdownMenu.RadioItem>
 				{#each Object.entries(options) as [option, label] (option)}
-					<DropdownMenu.RadioItem value={option}><span dir="auto">{label}</span></DropdownMenu.RadioItem>
+					<DropdownMenu.RadioItem value={option}>
+						{#if option in SPEEDS}<SpeedIcon speed={option as Speed} />{/if}
+						<span dir="auto">{label}</span>
+					</DropdownMenu.RadioItem>
 				{/each}
 			</DropdownMenu.RadioGroup>
 		</DropdownMenu.Content>
@@ -98,13 +103,15 @@
 					{list.total === null ? m.games_loading() : games(list.total)}
 				</p>
 			</div>
-			<Input
-				type="search"
-				class="h-10 max-w-xs min-w-32 flex-1"
-				placeholder={m.games_player()}
-				aria-label={m.games_player()}
-				bind:value={() => list.filters.player, (player: string) => list.change({ player })}
-			/>
+			<InputGroup.Root class="h-10 max-w-xs min-w-32 flex-1">
+				<InputGroup.Input
+					type="search"
+					placeholder={m.games_player()}
+					aria-label={m.games_player()}
+					bind:value={() => list.filters.player, (player: string) => list.change({ player })}
+				/>
+				<InputGroup.Addon><SearchIcon aria-hidden="true" /></InputGroup.Addon>
+			</InputGroup.Root>
 			{@render filter(m.games_speed(), m.games_all_speeds(), SPEEDS, list.filters.speed, (speed) =>
 				list.change({ speed: speed as Speed | null })
 			)}
