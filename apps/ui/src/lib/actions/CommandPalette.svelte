@@ -21,10 +21,14 @@
 
 	const listId = $props.id();
 
-	/** The highlighted command. Every time the palette opens, that is the first one again. */
+	let search = $state('');
+	/** The highlighted command. */
 	let highlighted = $state('');
+	// Every time the palette opens, it starts anew, also when it had no time to go away since the last time.
 	$effect.pre(() => {
-		if (open) highlighted = '';
+		if (!open) return;
+		search = '';
+		highlighted = '';
 	});
 
 	const groups = $derived.by(() => {
@@ -49,7 +53,12 @@
 		if (!event.repeat) open = false;
 	}}
 >
-	<Command.Input placeholder={m.action_find()} aria-label={m.action_find()} aria-controls={listId} />
+	<Command.Input
+		bind:value={search}
+		placeholder={m.action_find()}
+		aria-label={m.action_find()}
+		aria-controls={listId}
+	/>
 	<Command.List id={listId} aria-label={m.action_show_commands()}>
 		{#each groups as { group, ids } (group)}
 			<Command.Group heading={GROUPS[group]}>
