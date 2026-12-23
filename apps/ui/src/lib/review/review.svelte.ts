@@ -31,6 +31,10 @@ export class Review {
 	#report = $state.raw<Report | null>(null);
 	/** Goes up with each game that is opened, because an answer can come late. */
 	#turn = 0;
+	/** The game whose moves are on the board. */
+	#onBoard: number | null = null;
+	/** Ends when Rust has opened the last game that it was asked for. */
+	#opening: Promise<unknown> = Promise.resolve();
 
 	/** What is known about the game that is open. */
 	readonly report = $derived(this.#report?.game === this.game?.id ? this.#report : null);
@@ -150,15 +154,20 @@ export class Review {
 	/** Opens a game, seen from the player's side. It is reviewed if it isn't yet. */
 	open = async (game: Game): Promise<void> => {
 		const turn = (this.#turn += 1);
-		const isOther = this.game?.id !== game.id;
 		this.error = null;
-		if (isOther) this.isOpen = false;
+		if (this.#onBoard !== game.id) this.isOpen = false;
 		this.game = game;
 		try {
-			const opened = await commands.openReview(game.id);
-			if (turn !== this.#turn) return;
+			// One after another, so that the last game is also the one that stays open in Rust.
+			const before = this.#opening;
+			const opening = before.then(() => (turn === this.#turn ? commands.openReview(game.id) : null));
+			this.#opening = opening.catch(() => {});
+			const opened = await opening;
+			if (!opened || turn !== this.#turn) return;
+			const isOther = this.#onBoard !== game.id;
 			this.game = opened.game;
 			this.board.take(opened.study, isOther ? 0 : this.board.at);
+			this.#onBoard = game.id;
 			this.isOpen = true;
 			if (!isOther) return;
 			this.board.orientation = opened.game.mySide === 'black' ? 'b' : 'w';

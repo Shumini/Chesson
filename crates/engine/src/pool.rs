@@ -106,6 +106,8 @@ pub struct Pool(Arc<Shared>);
 struct Shared {
     program: Program,
     size: usize,
+    /// How long an engine without work is kept.
+    kept_idle: Duration,
     queue: Mutex<Queue>,
     changed: Condvar,
 }
@@ -141,6 +143,7 @@ impl Pool {
         Self(Arc::new(Shared {
             program,
             size: usize::try_from(size).unwrap_or(usize::MAX).max(1),
+            kept_idle: KEPT_IDLE,
             queue: Mutex::default(),
             changed: Condvar::new(),
         }))
@@ -288,22 +291,23 @@ impl Shared {
     fn next(&self) -> Option<(Task, Urgency)> {
         let mut queue = self.queue();
         queue.idle += 1;
+        let mut has_waited = false;
         loop {
             let task = queue.take();
-            if task.is_some() {
+            // Whoever adds tasks counts on the threads that wait. So none ends while there are any, also not one that
+            // is held back.
+            let is_over = has_waited && queue.now.is_empty() && queue.later.is_empty();
+            if task.is_some() || is_over || queue.is_closed {
                 queue.idle -= 1;
+                queue.workers -= usize::from(task.is_none());
                 return task;
             }
             let (woken, waited) = self
                 .changed
-                .wait_timeout(queue, KEPT_IDLE)
+                .wait_timeout(queue, self.kept_idle)
                 .unwrap_or_else(PoisonError::into_inner);
             queue = woken;
-            if queue.is_closed || (waited.timed_out() && queue.now.is_empty()) {
-                queue.idle -= 1;
-                queue.workers -= 1;
-                return None;
-            }
+            has_waited = waited.timed_out();
         }
     }
 }
@@ -494,5 +498,46 @@ mod tests {
             .map(|i| i.pv[0].clone())
             .collect();
         assert_eq!(first, ["e2e4", "d2d4"]);
+    }
+
+    #[test]
+    fn a_thread_ends_only_when_there_is_nothing_left_to_do() {
+        let (reply, _answers) = channel();
+        let task = Task {
+            index: 7,
+            question: Question::about("8/8/8/8/8/k7/8/K7 w - - 0 1"),
+            recipe: Recipe {
+                nodes: 1,
+                lines: 1,
+                hash_mb: 1,
+            },
+            reply,
+            is_unwanted: Arc::default(),
+        };
+        let shared = Arc::new(Shared {
+            program: Program::new("not-used"),
+            size: 2,
+            kept_idle: Duration::from_millis(5),
+            queue: Mutex::new(Queue {
+                later: VecDeque::from([task]),
+                workers: 2,
+                busy_later: 1,
+                is_held_back: true,
+                ..Queue::default()
+            }),
+            changed: Condvar::new(),
+        });
+        let waiting = Arc::clone(&shared);
+        let thread = thread::spawn(move || waiting.next().map(|(task, _)| task.index));
+        // Held back for longer than a thread without work is kept.
+        thread::sleep(Duration::from_millis(50));
+        shared.queue().is_held_back = false;
+        shared.changed.notify_all();
+        assert_eq!(thread.join().unwrap(), Some(7));
+        assert_eq!(shared.queue().workers, 2);
+
+        assert!(shared.next().is_none());
+        let queue = shared.queue();
+        assert_eq!((queue.workers, queue.idle), (1, 0));
     }
 }

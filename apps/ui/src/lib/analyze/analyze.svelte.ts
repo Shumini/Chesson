@@ -162,9 +162,13 @@ export class Analyze {
 		gameList.reload();
 	};
 
-	/** Shows a game that was opened on this board, at this move. */
+	/**
+	 * Shows a game that was opened on this board, at this move. The answer that opened it may come after a newer one
+	 * about the same game, which stays.
+	 */
 	take(study: Study, at: number): void {
-		if (this.#show(study)) this.at = at;
+		this.#show(study);
+		this.at = at;
 	}
 
 	/** Shows this answer, unless a newer one was faster. */

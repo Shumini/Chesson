@@ -210,10 +210,10 @@ fn is_sacrifice(captures: &Exchange, after: &str, found: &Found) -> Result<bool,
         return Ok(false);
     }
     // If the engine would take, its line shows whether the material comes back. If not, taking is a mistake.
-    let accepted = found
-        .lines
-        .iter()
-        .find(|line| line.moves.first() == captures.acceptance.as_ref());
+    let accepted = found.lines.iter().find(|line| {
+        let first = line.moves.first();
+        first.is_some_and(|first| captures.acceptances.contains(first))
+    });
     let Some(line) = accepted else {
         return Ok(true);
     };

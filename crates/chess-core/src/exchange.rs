@@ -1,6 +1,6 @@
 //! What a move wins or gives away by plain captures. The review uses it to tell a sacrifice from other moves.
 
-use shakmaty::{CastlingMode, Chess, Position, Role, Square, uci::UciMove};
+use shakmaty::{CastlingMode, Chess, Move, Position, Role, Square, uci::UciMove};
 
 use crate::{
     CoreError,
@@ -15,8 +15,9 @@ pub struct Exchange {
     /// The most that the other side can win by a capture after the move, once both sides have taken what pays off on
     /// that square. Never negative, because nobody has to take.
     pub offered: i32,
-    /// The capture that wins it, in UCI notation. `None` if nothing is on offer.
-    pub acceptance: Option<String>,
+    /// The captures that accept it, in UCI notation: those that win as much, and every other one on the same square
+    /// that wins something. Empty if nothing is on offer.
+    pub acceptances: Vec<String>,
     /// What the other side could have won in the same way if the mover had passed. 0 if the mover was in check.
     pub was_offered: i32,
     /// Whether the move answers a check.
@@ -41,16 +42,24 @@ pub fn exchange(fen: &str, mv: &str) -> Result<Exchange, CoreError> {
     let m = resolve_move(&before, mv)?;
     let mut after = before.clone();
     after.play_unchecked(m);
-    let best = best_capture(&after);
+    let captures = captures(&after);
+    let best = most_worth(&captures);
+    let accepts = |&(m, wins): &(Move, i32)| {
+        best.is_some_and(|(best, most)| wins == most || m.to() == best.to())
+    };
     Ok(Exchange {
         taken: gain(m),
         offered: best.map_or(0, |(_, wins)| wins),
-        acceptance: best.map(|(m, _)| UciMove::from_move(m, CastlingMode::Standard).to_string()),
+        acceptances: captures
+            .iter()
+            .filter(|capture| accepts(capture))
+            .map(|&(m, _)| UciMove::from_move(m, CastlingMode::Standard).to_string())
+            .collect(),
         answers_check: before.is_check(),
         was_offered: before
             .swap_turn()
             .ok()
-            .and_then(|passed| best_capture(&passed))
+            .and_then(|passed| most_worth(&self::captures(&passed)))
             .map_or(0, |(_, wins)| wins),
         to: m.to(),
     })
@@ -76,17 +85,22 @@ pub fn material_won(fen: &str, moves: &[impl AsRef<str>]) -> Result<i32, CoreErr
     Ok(won)
 }
 
-/// The capture that wins the most, if one wins anything.
-fn best_capture(pos: &Chess) -> Option<(shakmaty::Move, i32)> {
+/// The captures that win something, and what they win.
+fn captures(pos: &Chess) -> Vec<(Move, i32)> {
     let captures = pos.capture_moves().into_iter();
     captures
         .map(|m| (m, worth(pos, m)))
         .filter(|&(_, wins)| wins > 0)
-        .max_by_key(|&(_, wins)| wins)
+        .collect()
+}
+
+/// The one that wins the most.
+fn most_worth(captures: &[(Move, i32)]) -> Option<(Move, i32)> {
+    captures.iter().copied().max_by_key(|&(_, wins)| wins)
 }
 
 /// What a capture wins if both sides go on taking on its square for as long as that pays off.
-fn worth(pos: &Chess, capture: shakmaty::Move) -> i32 {
+fn worth(pos: &Chess, capture: Move) -> i32 {
     let mut after = pos.clone();
     after.play_unchecked(capture);
     let to = capture.to();
@@ -99,7 +113,7 @@ fn worth(pos: &Chess, capture: shakmaty::Move) -> i32 {
     gain(capture) - reply.map_or(0, |reply| worth(&after, reply).max(0))
 }
 
-fn gain(m: shakmaty::Move) -> i32 {
+fn gain(m: Move) -> i32 {
     m.capture().map_or(0, value)
         + m.promotion()
             .map_or(0, |role| value(role) - value(Role::Pawn))
@@ -149,10 +163,10 @@ mod tests {
         let queen_in_danger = "4k3/8/2p5/3Q4/8/8/P7/4K3 w - - 0 1";
         let stays = exchange(queen_in_danger, "a3").unwrap();
         assert_eq!((stays.was_offered, stays.offered), (9, 9));
-        assert_eq!(stays.acceptance.as_deref(), Some("c6d5"));
+        assert_eq!(stays.acceptances, ["c6d5"]);
         let leaves = exchange(queen_in_danger, "Qd2").unwrap();
         assert_eq!((leaves.was_offered, leaves.offered), (9, 0));
-        assert_eq!((leaves.acceptance, leaves.answers_check), (None, false));
+        assert_eq!((leaves.acceptances, leaves.answers_check), (vec![], false));
         let check = "4r1k1/8/8/8/8/8/3P1P2/4K3 w - - 0 1";
         assert!(exchange(check, "Kf1").unwrap().answers_check);
     }
@@ -172,5 +186,14 @@ mod tests {
         // The knight on e7 would take on d5, but stands before its king.
         assert_eq!(found("4k3/4n3/8/8/8/2N5/8/K3R3 w - - 0 1", "Nd5"), (0, 0));
         assert!(exchange("4k3/8/8/8/8/8/8/4K3 w - - 0 1", "Nf3").is_err());
+    }
+
+    #[test]
+    fn every_way_to_take_the_piece_accepts_it() {
+        let both = exchange("4k3/8/5n2/8/4P3/2N5/3N4/4K3 b - - 0 1", "Nxe4").unwrap();
+        assert_eq!((both.taken, both.offered), (1, 3));
+        let mut acceptances = both.acceptances;
+        acceptances.sort();
+        assert_eq!(acceptances, ["c3e4", "d2e4"]);
     }
 }
