@@ -42,6 +42,14 @@ spec](your-profile.md).
 
 ## Flow, screens and states
 
+| Board and pieces, dark | Sounds, shortcuts and engine | New keys for an action |
+| --- | --- | --- |
+| ![Board and pieces](../screenshots/settings-board-dark.png) | ![Sounds, shortcuts and engine](../screenshots/settings-sounds-light.png) | ![Changing a shortcut](../screenshots/settings-shortcuts-light.png) |
+
+| High contrast | Phone | Data |
+| --- | --- | --- |
+| ![High contrast](../screenshots/settings-board-high-contrast-light.png) | ![Phone](../screenshots/settings-board-phone-light.png) | ![The data file](../screenshots/settings-data-light.png) |
+
 ### Colour theme
 
 In the Display card: System, Light, Dark or High contrast. System follows the computer's light or dark mode and its

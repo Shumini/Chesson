@@ -42,7 +42,7 @@
 	{@const shown = { ...look, ...change }}
 	{@const isChosen = Object.entries(change).every(([key, value]) => look[key as keyof BoardLook] === value)}
 	<label
-		class="relative grid cursor-pointer grid-cols-1 content-start gap-2 rounded-md border border-border p-2 hover:bg-muted has-checked:border-primary has-checked:bg-muted has-focus-visible:ring-3 has-focus-visible:ring-ring"
+		class="relative grid cursor-pointer grid-cols-1 content-start gap-2 rounded-md border border-input p-2 hover:bg-muted has-checked:border-primary has-checked:bg-muted has-focus-visible:ring-3 has-focus-visible:ring-ring"
 	>
 		<input
 			type="radio"
