@@ -47,10 +47,27 @@ const CANDIDATES = {
 };
 
 export class App {
-	readonly session: Session;
+	readonly #open: () => Promise<Session>;
+	#session: Session;
 
-	constructor(session: Session) {
-		this.session = session;
+	private constructor(open: () => Promise<Session>, session: Session) {
+		this.#open = open;
+		this.#session = session;
+	}
+
+	/** Starts the app. `open` starts it again with the same library and settings. */
+	static async start(open: () => Promise<Session>): Promise<App> {
+		return new App(open, await open());
+	}
+
+	get session(): Session {
+		return this.#session;
+	}
+
+	/** Closes the app and starts it again, as a player does the next day. */
+	async restart(): Promise<void> {
+		await this.#session.end();
+		this.#session = await this.#open();
 	}
 
 	/** Waits for the element with this role and name. */
@@ -179,15 +196,18 @@ export function appTest(name: string, body: (app: App) => Promise<void>): void {
 					)
 				)
 			]);
-			const session = await Session.start(url, APP);
+			const app = await App.start(() => Session.start(url, APP));
 			try {
-				await body(new App(session));
+				await body(app);
 			} catch (e) {
 				await mkdir(FAILURES, { recursive: true });
-				await writeFile(join(FAILURES, `${name.replaceAll(/\W+/g, '-')}.png`), await session.screenshot());
+				await writeFile(
+					join(FAILURES, `${name.replaceAll(/\W+/g, '-')}.png`),
+					await app.session.screenshot()
+				);
 				throw e;
 			} finally {
-				await session.end();
+				await app.session.end();
 			}
 		} finally {
 			if (driver.pid !== undefined) {
