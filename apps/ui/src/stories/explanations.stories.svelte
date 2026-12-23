@@ -16,7 +16,8 @@
 	const tactic = (motif: TacticDto['motif'], by: PlacedDto, ...targets: PlacedDto[]): TacticDto => ({
 		motif,
 		by,
-		targets
+		targets,
+		isNew: true
 	});
 
 	const TACTICS: Example[] = [
@@ -33,7 +34,11 @@
 			{ best: 'Bb5' }
 		],
 		[
-			{ kind: 'allows', tactic: tactic('pin', on('b', 'b5'), on('n', 'c6'), on('k', 'e8')), gain: KNIGHT },
+			{
+				kind: 'allows',
+				tactic: { ...tactic('pin', on('b', 'b5'), on('n', 'c6'), on('k', 'e8')), isNew: false },
+				gain: KNIGHT
+			},
 			{ answer: 'd5' }
 		],
 		[

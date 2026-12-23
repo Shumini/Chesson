@@ -1141,6 +1141,8 @@ export type TacticDto = {
 	by: PlacedDto,
 	/**  What it is aimed at. A pin and a skewer name the piece in front before the one behind it. */
 	targets: PlacedDto[],
+	/**  `false` for a pin that was there before, and that the move makes use of. */
+	isNew: boolean,
 };
 
 /**  How it is going with the player's personal token for Lichess. The page never gets the token itself. */

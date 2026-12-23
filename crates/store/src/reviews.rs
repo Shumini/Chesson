@@ -388,11 +388,13 @@ mod tests {
                 placed(Role::King, Square::E8),
                 placed(Role::Rook, Square::A8),
             ],
+            is_new: true,
         };
         let threat = Tactic {
             motif: Motif::MateThreat,
             by: placed(Role::Queen, Square::H4),
             targets: vec![placed(Role::King, Square::E1)],
+            is_new: true,
         };
         let insight = |tactic: &Tactic, outcome| Insight {
             explanation: None,

@@ -91,6 +91,8 @@ pub(crate) struct TacticDto {
     by: PlacedDto,
     /// What it is aimed at. A pin and a skewer name the piece in front before the one behind it.
     targets: Vec<PlacedDto>,
+    /// `false` for a pin that was there before, and that the move makes use of.
+    is_new: bool,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Type)]
@@ -200,6 +202,7 @@ impl From<&Tactic> for TacticDto {
             },
             by: tactic.by.into(),
             targets: tactic.targets.iter().copied().map(Into::into).collect(),
+            is_new: tactic.is_new,
         }
     }
 }
@@ -247,6 +250,7 @@ mod tests {
                 placed(Role::King, Square::E8),
                 placed(Role::Rook, Square::A8),
             ],
+            is_new: true,
         };
         assert_eq!(
             sent(Explanation::Allows {
@@ -266,6 +270,7 @@ mod tests {
                         { "role": "k", "square": "e8" },
                         { "role": "r", "square": "a8" },
                     ],
+                    "isNew": true,
                 },
                 "gain": { "kind": "piece", "role": "r", "square": null },
             })

@@ -3,9 +3,7 @@
 //! Everything here follows from where the pieces stand. Whether a tactic works in the game is for the engine to say.
 
 use serde::Serialize;
-use shakmaty::{
-    Bitboard, Board, CastlingMode, Chess, Color, Move, Position, Role, Square, attacks,
-};
+use shakmaty::{Bitboard, Board, Chess, Color, Move, Position, Role, Square, attacks};
 
 use crate::{
     CoreError,
@@ -79,10 +77,12 @@ pub struct Tactic {
     /// The pieces of the other side that it is aimed at. The king comes first and then the most valuable, but a pin and
     /// a skewer name the piece in front before the one behind it. A piece that was taken stands where it was taken.
     pub targets: Vec<Placed>,
+    /// Whether the move brings it about. `false` for a pin that was there before, and that the move makes use of.
+    pub is_new: bool,
 }
 
 /// The tactics that `mv` (UCI or SAN) brings about in the position `fen`, for the side that plays it. Those that were
-/// there before the move don't count.
+/// there before the move don't count, but for a pin that it makes use of.
 ///
 /// # Errors
 /// Fails if the FEN is not a legal position, or the move is not legal in it.
@@ -105,7 +105,7 @@ pub fn tactics(fen: &str, mv: &str) -> Result<Vec<Tactic>, CoreError> {
         scene.pinned(&mut found);
         return Ok(found);
     }
-    found.extend(scene.fork());
+    found.extend(scene.fork(m));
     scene.lines(&mut found);
     scene.pinned(&mut found);
     scene.discovered(m, &mut found);
@@ -179,12 +179,13 @@ impl Scene<'_> {
                 role: taken,
                 square: to,
             }],
+            is_new: true,
         })
     }
 
-    fn fork(&self) -> Option<Tactic> {
+    fn fork(&self, m: Move) -> Option<Tactic> {
         let by = self.placed(self.moved)?;
-        if !is_safe(self.after, self.moved) {
+        if !self.out_of_reach.contains(self.moved) && !is_safe(self.after, self.moved) {
             return None;
         }
         let mut targets: Vec<Placed> = self
@@ -192,10 +193,16 @@ impl Scene<'_> {
             .filter(|target| self.threatens(self.moved, target.square))
             .collect();
         targets.sort_by_key(|target| std::cmp::Reverse(value(target.role)));
-        (targets.len() > 1).then_some(Tactic {
+        // From where it came it may have attacked the same pieces.
+        let was_there = m.from().filter(|_| !m.is_castle()).is_some_and(|from| {
+            let mut targets = targets.iter();
+            targets.all(|to| wins(self.before, self.before.occupied(), from, to.square) > 0)
+        });
+        (targets.len() > 1 && !was_there).then_some(Tactic {
             motif: Motif::Fork,
             by,
             targets,
+            is_new: true,
         })
     }
 
@@ -240,6 +247,7 @@ impl Scene<'_> {
                     motif,
                     by,
                     targets: vec![front, behind],
+                    is_new: true,
                 });
             }
         }
@@ -281,6 +289,7 @@ impl Scene<'_> {
                             square: king,
                         },
                     ],
+                    is_new: !self.was_in_line(front, king),
                 });
             }
         }
@@ -358,6 +367,7 @@ impl Scene<'_> {
                     motif: Motif::DiscoveredAttack,
                     by,
                     targets,
+                    is_new: true,
                 });
             }
         }
@@ -382,6 +392,7 @@ fn mate_threat(before: &Chess, after: &Chess) -> Option<Tactic> {
             role: Role::King,
             square: king,
         }],
+        is_new: true,
     })
 }
 
@@ -393,18 +404,23 @@ fn mate_in_one(pos: &Chess) -> Option<Move> {
     })
 }
 
-/// The move (UCI) that would mate if it were the other side's turn. `None` if there is none, or if the side to move is
-/// in check.
+/// Whether `mv` (UCI or SAN) would mate if it were the other side's turn. Never if the side to move is in check.
 ///
 /// # Errors
 /// Fails if the FEN is not a legal position.
-pub fn threatened_mate(fen: &str) -> Result<Option<String>, CoreError> {
+pub fn threatens_mate(fen: &str, mv: &str) -> Result<bool, CoreError> {
     let pos = parse_position(fen)?;
     if pos.is_check() {
-        return Ok(None);
+        return Ok(false);
     }
-    let mate = pos.swap_turn().ok().as_ref().and_then(mate_in_one);
-    Ok(mate.map(|m| m.to_uci(CastlingMode::Standard).to_string()))
+    let Ok(mut passed) = pos.swap_turn() else {
+        return Ok(false);
+    };
+    let Ok(m) = resolve_move(&passed, mv) else {
+        return Ok(false);
+    };
+    passed.play_unchecked(m);
+    Ok(passed.is_checkmate())
 }
 
 /// What `side` can take with on this square. A piece that is pinned to its king only takes along the pin.
@@ -492,9 +508,9 @@ pub struct Taken {
 /// What a line of moves comes to.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Followed {
-    /// What was taken, in order. A pawn that promoted counts as what it became.
+    /// What was taken, in order. A pawn that promotes in the line and is taken after that is the pawn that it was.
     pub taken: Vec<Taken>,
-    /// What the pawns became, and whether they were those of the side that begins.
+    /// What the pawns became that weren't taken, and whether they were those of the side that begins.
     pub promoted: Vec<(Role, bool)>,
 }
 
@@ -533,6 +549,25 @@ fn gives_up(before: &Chess, m: Move) -> bool {
     recapture_worth(&after, m.to()) > taken && is_safe(before.board(), from)
 }
 
+/// Where the pieces go that a move moves, from and to. Castling moves two.
+fn shifts(m: Move, us: Color) -> Vec<(Square, Square)> {
+    match (m, m.castling_side()) {
+        (Move::Castle { king, rook }, Some(side)) => {
+            vec![(king, side.king_to(us)), (rook, side.rook_to(us))]
+        }
+        _ => m.from().map(|from| (from, m.to())).into_iter().collect(),
+    }
+}
+
+/// Where the pieces go that `mv` (UCI or SAN) moves, from and to. Castling moves two.
+///
+/// # Errors
+/// Fails if the FEN is not a legal position, or the move is not legal in it.
+pub fn moved(fen: &str, mv: &str) -> Result<Vec<(Square, Square)>, CoreError> {
+    let pos = parse_position(fen)?;
+    Ok(shifts(resolve_move(&pos, mv)?, pos.turn()))
+}
+
 /// What White has more than Black, in pawns.
 ///
 /// # Errors
@@ -562,6 +597,8 @@ pub fn follow(fen: &str, moves: &[impl AsRef<str>]) -> Result<Followed, CoreErro
     let mut is_settled = true;
     // Where the pieces that have moved came from.
     let mut origins: Vec<(Square, Square)> = Vec::new();
+    // Where the pawns stood that have promoted, and whose they are, in the order of `Followed::promoted`.
+    let mut promoted: Vec<(Square, bool)> = Vec::new();
     for mv in moves {
         let Ok(m) = resolve_move(&pos, mv.as_ref()) else {
             break;
@@ -575,19 +612,30 @@ pub fn follow(fen: &str, moves: &[impl AsRef<str>]) -> Result<Followed, CoreErro
             let on = taken_on(m);
             let gone = origins.iter().position(|&(now, _)| now == on);
             let square = gone.map_or(on, |i| origins.swap_remove(i).1);
+            // It is a pawn that promoted on the way, so nothing comes of that.
+            let was_pawn = promoted
+                .iter()
+                .position(|&pawn| pawn == (square, !by_first));
+            let role = was_pawn.map_or(role, |i| {
+                promoted.remove(i);
+                so_far.promoted.remove(i);
+                Role::Pawn
+            });
             so_far.taken.push(Taken {
                 piece: Placed { role, square },
                 on: m.to(),
                 by_first,
             });
         }
-        if let Some(from) = m.from().filter(|_| !m.is_castle()) {
+        for (from, to) in shifts(m, pos.turn()) {
             let known = origins.iter().position(|&(now, _)| now == from);
             let origin = known.map_or(from, |i| origins.swap_remove(i).1);
-            origins.push((m.to(), origin));
+            origins.push((to, origin));
         }
         if let Some(role) = m.promotion() {
             so_far.promoted.push((role, by_first));
+            let origin = origins.last().map_or(m.to(), |&(_, origin)| origin);
+            promoted.push((origin, by_first));
         }
         pos.play_unchecked(m);
         is_settled = !changes || recapture_worth(&pos, m.to()) == 0;
@@ -634,6 +682,12 @@ mod tests {
         // Both bishops are protected, so the queen wins neither.
         let guarded = found("4k3/pp4pp/1b4b1/8/8/8/3Q4/4K3 w - - 0 1", "Qd6");
         assert_eq!(guarded, NOTHING);
+        // A check from the rook keeps the pawn from taking the knight.
+        let checked = found("1r1qk3/1p6/8/4N3/8/8/8/4RK2 w - - 0 1", "Nc6+");
+        assert_eq!(checked[0], "fork n:c6 -> q:d8 r:b8");
+        // The rook attacked both of them before.
+        let old = found("6k1/8/8/8/n2R3n/8/8/6K1 w - - 0 1", "Re4");
+        assert_eq!(old, NOTHING);
         // Mate ends the game.
         let mate = found("r5rk/5p1p/8/4N3/8/8/8/4K1R1 w - - 0 1", "Nxf7#");
         assert_eq!(mate, NOTHING);
@@ -666,6 +720,11 @@ mod tests {
         // The pawn on f7 can't take the knight.
         let goes = found("6k1/5p2/7p/8/3B1N2/1B6/8/6K1 w - - 0 1", "Ng6");
         assert_eq!(goes, ["pin b:b3 -> p:f7 k:g8"]);
+        let is_new = |fen: &str, mv: &str| tactics(fen, mv).unwrap()[0].is_new;
+        assert!(!is_new("4k3/8/2n5/1B6/3P4/8/8/4K3 w - - 0 1", "d5"));
+        // Castling and a piece that clears the line make new ones.
+        assert!(is_new("3k4/3n4/8/8/8/8/8/R3K3 w Q - 0 1", "O-O-O"));
+        assert!(is_new("3k4/3n4/8/8/3N4/8/8/3RK3 w - - 0 1", "Nb3"));
         // Without the bishop on b3 it could.
         let nothing = found("6k1/5p2/7p/8/3B1N2/8/8/6K1 w - - 0 1", "Ng6");
         assert_eq!(nothing, NOTHING);
@@ -719,13 +778,16 @@ mod tests {
         assert_eq!(new, NOTHING, "the king has no way out before either");
         let bishop = found("r5k1/5p1p/8/8/8/2B5/3Q1PPP/6K1 w - - 0 1", "Qh6");
         assert_eq!(bishop, ["mate_threat q:h6 -> k:g8"]);
-        let mate = threatened_mate("r5k1/5p1p/7Q/8/8/2B5/5PPP/6K1 b - - 0 1").unwrap();
-        assert_eq!(mate.as_deref(), Some("h6g7"));
+        let threat = "6k1/5ppp/8/8/8/8/5PPP/3RR1K1 b - - 0 1";
+        // There are two ways to mate, and each of them counts.
+        for mv in ["d1d8", "e1e8"] {
+            assert!(threatens_mate(threat, mv).unwrap(), "{mv}");
+        }
+        assert!(!threatens_mate(threat, "d1d7").unwrap());
+        // It is no move at all.
+        assert!(!threatens_mate(threat, "d1a4").unwrap());
         // In check there is nothing to threaten.
-        assert_eq!(
-            threatened_mate("4k3/8/8/8/8/8/4R3/4K3 b - - 0 1").unwrap(),
-            None
-        );
+        assert!(!threatens_mate("4k3/8/8/8/8/8/4R3/4K3 b - - 0 1", "e2e7").unwrap());
     }
 
     #[test]
@@ -761,10 +823,28 @@ mod tests {
         let line = follow(passing, &["e5d6"]).unwrap();
         assert_eq!(line.taken[0].piece.square, Square::D5);
         assert_eq!(line.taken[0].on, Square::D6);
+        // The rook stood on h1 before it castled.
+        let castled = "4k3/r7/8/8/8/8/7P/4K2R w K - 0 1";
+        assert_eq!(
+            taken(castled, &["e1g1", "a7f7", "h2h3", "f7f1", "g1f1"]),
+            ["-rh1", "+ra7"]
+        );
         // An illegal move ends it.
         assert_eq!(taken(fen, &["d1d5", "a1a8"]), NOTHING);
         let promoted = follow("4k3/P7/8/8/8/8/8/4K3 w - - 0 1", &["a7a8q"]).unwrap();
         assert_eq!(promoted.promoted, [(Role::Queen, true)]);
+        // The new queen is taken at once. That costs a pawn.
+        let fen = "4k3/P6r/8/8/8/8/8/4K3 w - - 0 1";
+        let line = [
+            "a7a8q", "e8e7", "e1e2", "h7h8", "a8a1", "h8a8", "e2e3", "a8a1",
+        ];
+        let taken = follow(fen, &line).unwrap();
+        let pawn = Placed {
+            role: Role::Pawn,
+            square: Square::A7,
+        };
+        assert_eq!(taken.taken[0].piece, pawn);
+        assert_eq!(taken.promoted, []);
     }
 
     #[test]
@@ -795,6 +875,16 @@ mod tests {
         assert_eq!(
             until_a_gift(first, &["b5d6", "c7d6"], true).unwrap().len(),
             2
+        );
+    }
+
+    #[test]
+    fn castling_moves_two_pieces() {
+        let fen = "4k3/8/8/8/8/8/8/4K2R w K - 0 1";
+        assert_eq!(moved(fen, "e1e2").unwrap(), [(Square::E1, Square::E2)]);
+        assert_eq!(
+            moved(fen, "e1g1").unwrap(),
+            [(Square::E1, Square::G1), (Square::H1, Square::F1)]
         );
     }
 

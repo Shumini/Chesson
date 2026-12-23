@@ -18,7 +18,7 @@ A tactic belongs to the move that brings it about. What was there before the mov
 
 | Motif | What the move does |
 | --- | --- |
-| Fork | The piece that moved is safe and attacks two or more pieces. It would win something by taking each of them; a king always counts. |
+| Fork | The piece that moved is safe and attacks two or more pieces. It would win something by taking each of them; a king always counts. It didn't attack all of them from where it came. |
 | Pin | A bishop, rook or queen aims at a piece that has the king behind it, or a piece worth more than both the pinned and the pinning one, which would fall. The pinning piece is safe, or worth less than the one that it holds to the king. |
 | Pin, made use of | The piece was pinned to its king before. The move attacks it and would win something by taking it, or goes where only that piece could have taken something. |
 | Skewer | A bishop, rook or queen aims at a king, or at a piece that it could win, and one that is worth no more stands behind it and would fall. |
@@ -46,13 +46,14 @@ The engine's best line is played out for both the best move and the one that was
 are compared. A piece for one of the same worth is a trade and falls out. Captures one after another at the end of a
 line count only if the last one can't be answered by taking back with a profit.
 
-The line of the side that wins something ends early where the other side gives up a piece or a pawn that was not in
+Both lines end early where the side that would lose something gives up a piece or a pawn that was not in
 danger, and has no check to answer. That is its choice, for an attack or for something else, and nothing that is won by
 force.
 
 What is left has a name: a piece, a better piece for a worse one (such as a rook for a knight), pawns, a promotion, or
-"material" for everything else. If the other side has won at least as much in the last 4 half-moves, it is won back,
-unless the move just takes a hanging piece.
+"material" for everything else. A pawn that promotes and is taken after that counts as a pawn. What falls in both lines
+is left out: it is not what sets the two moves apart. If the other side has won at least as much in the last 4
+half-moves, it is won back, unless the move just takes a hanging piece.
 
 A line can win a piece that the engine thinks little of, because the other side gets something else for it. So a win is
 named only if the move cost at least 0.35 for each pawn that it is worth.
@@ -62,7 +63,7 @@ named only if the move cost at least 0.35 for each pawn that it is worth.
 The first of these that is true is what the review says about an Inaccuracy, a Mistake or a Blunder:
 
 1. The move stalemates.
-2. The other side mates now. If the same mate in one threatened before the move, the player overlooked it.
+2. The other side mates now. If the same move threatened to mate at once before, the player overlooked it.
 3. The player could have mated, and can't any more.
 4. The best move would have won something that the one that was played doesn't.
 5. The answer of the other side wins something that it could not have won after the best move.
@@ -85,7 +86,7 @@ Measured on the 1,967 puzzles of
 
 | Motif | Positions with it | Precision | Recall |
 | --- | --- | --- | --- |
-| Fork | 157 | 92.8% | 98.7% |
+| Fork | 157 | 92.3% | 98.7% |
 | Pin | 116 | 93.9% | 92.2% |
 | Hanging piece | 301 | 93.8% | 100% |
 | Mate threat | 64 | 100% | 100% |

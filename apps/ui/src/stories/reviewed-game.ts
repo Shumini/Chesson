@@ -110,7 +110,8 @@ const EXPLANATIONS: Readonly<Record<number, Explanation>> = {
 		tactic: {
 			motif: 'discoveredAttack',
 			by: { role: 'b', square: 'e6' },
-			targets: [{ role: 'q', square: 'c4' }]
+			targets: [{ role: 'q', square: 'c4' }],
+			isNew: true
 		},
 		gain: { kind: 'material' }
 	},

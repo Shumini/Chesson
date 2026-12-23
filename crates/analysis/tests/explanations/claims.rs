@@ -4,7 +4,9 @@
 use chesson_analysis::{Eval, Explanation, Gain, GameReview, Insight, Label, Outcome};
 use chesson_core::{
     Motif, ParsedGame, Placed, Tactic,
-    shakmaty::{CastlingMode, Chess, Color, Position, Role, attacks, fen::Fen, uci::UciMove},
+    shakmaty::{
+        CastlingMode, Chess, Color, Move, Position, Role, Square, attacks, fen::Fen, uci::UciMove,
+    },
 };
 
 /// Panics where something is said that isn't so.
@@ -156,11 +158,25 @@ impl Turn {
         let balance =
             |position: &Chess| material(position, side) - material(position, side.other());
         let begins = balance(&position);
+        // Where the pieces stand that were pawns when the line began. One that is taken is lost as a pawn,
+        // though it may be named as what it is by then.
+        let mut pawns: Vec<Square> = Vec::new();
         for uci in line {
             let m = uci.parse::<UciMove>().unwrap().to_move(&position).unwrap();
             let is_ours = position.turn() == side;
             if let Some(role) = m.capture() {
-                if is_ours { &mut taken } else { &mut lost }.push(role);
+                let theirs = if is_ours { &mut taken } else { &mut lost };
+                theirs.push(role);
+                if let Some(i) = pawns.iter().position(|&square| square == m.to()) {
+                    pawns.swap_remove(i);
+                    theirs.push(Role::Pawn);
+                }
+            }
+            if let Some(pawn) = pawns.iter_mut().find(|square| m.from() == Some(**square)) {
+                *pawn = m.to();
+            }
+            if m.is_promotion() {
+                pawns.push(m.to());
             }
             promotes += u32::from(is_ours && m.is_promotion());
             position.play_unchecked(m);
@@ -207,6 +223,10 @@ fn named(gain: Gain, from: &Chess, line: &[String], side: Color) {
         if position.turn() == side {
             if m.is_capture() && m.to() == square {
                 return;
+            }
+        } else if let (Move::Castle { rook, .. }, Some(wing)) = (m, m.castling_side()) {
+            if rook == square {
+                square = wing.rook_to(side.other());
             }
         } else if m.from() == Some(square) {
             square = m.to();

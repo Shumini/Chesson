@@ -4,9 +4,9 @@
 
 use chesson_core::{
     CoreError, Followed, GameStatus, Motif, ParsedGame, Placed, Tactic, Taken, exchange, follow,
-    material, play,
+    material, moved, play,
     shakmaty::{Role, Square},
-    tactics, threatened_mate, until_a_gift, value,
+    tactics, threatens_mate, until_a_gift, value,
 };
 use serde::Serialize;
 
@@ -159,7 +159,8 @@ pub fn insights(game: &ParsedGame, review: &GameReview) -> Result<Vec<Insight>, 
         .iter()
         .map(|fen| material(fen))
         .collect::<Result<Vec<i32>, _>>()?;
-    let mut took = None;
+    // Where each half-move took something, and what that was worth.
+    let mut took: Vec<(Square, i32)> = Vec::new();
     for (from, pair) in review.positions.windows(2).enumerate() {
         let (Some(move_), Some(fen), Some(after)) =
             (game.moves.get(from), fens.get(from), fens.get(from + 1))
@@ -173,14 +174,28 @@ pub fn insights(game: &ParsedGame, review: &GameReview) -> Result<Vec<Insight>, 
             is_white: from.is_multiple_of(2) == review.is_white_first,
             before: &pair[0],
             then: &pair[1],
-            took,
-            won_by_white: balances[from] - balances[from.saturating_sub(RECENT)],
+            took: took.last().copied(),
+            won_by_white: balances[from] - balances[lately(from, &took)],
         };
         insights[from + 1] = turn.insight()?;
         let captures = exchange(fen, &move_.uci)?;
-        took = Some((captures.to, captures.taken));
+        took.push((captures.to, captures.taken));
     }
     Ok(insights)
+}
+
+/// The half-move from which on it counts as recent what was won before `now`. It is not in the middle of a trade, or what
+/// was only taken back would seem to be won.
+fn lately(now: usize, took: &[(Square, i32)]) -> usize {
+    let mut from = now.saturating_sub(RECENT);
+    while let (Some(before), Some(next)) = (from.checked_sub(1), took.get(from)) {
+        let is_taken_back = took[before].0 == next.0 && took[before].1 > 0 && next.1 > 0;
+        if !is_taken_back {
+            break;
+        }
+        from = before;
+    }
+    from
 }
 
 /// A move of the game with the positions around it.
@@ -280,15 +295,17 @@ impl Turn<'_> {
         line.map_or(&[], |line| &line.moves)
     }
 
-    /// The engine's line with the move that was played before it.
-    fn played(&self) -> Vec<&str> {
+    /// What the exchanges of both lines come to for the player: with the best move, and with the one that was played.
+    /// `gives` says whose gifts end them, the player's or those of the other side.
+    fn tallies(&self, gives: bool) -> Result<[Tally; 2], CoreError> {
+        let best: Vec<&str> = self.best().iter().map(String::as_str).collect();
         let answer = self.answer().iter().map(String::as_str);
-        std::iter::once(self.uci).chain(answer).collect()
-    }
-
-    /// What the exchanges of a line come to for the player.
-    fn tally(&self, line: &[impl AsRef<str>]) -> Result<Tally, CoreError> {
-        Ok(Tally::of(follow(self.fen, line)?))
+        let played: Vec<&str> = std::iter::once(self.uci).chain(answer).collect();
+        let tally = |line: &[&str]| -> Result<Tally, CoreError> {
+            let line = until_a_gift(self.fen, line, gives)?;
+            Ok(Tally::of(follow(self.fen, line)?))
+        };
+        Ok([tally(&best)?, tally(&played)?])
     }
 
     /// What the best move would have won, if the one that was played doesn't win as much.
@@ -296,15 +313,16 @@ impl Turn<'_> {
         let Some(first) = self.best().first() else {
             return Ok(None);
         };
-        let best = self.tally(until_a_gift(self.fen, self.best(), false)?)?;
-        let played = self.tally(&self.played())?;
+        let [best, played] = self.tallies(false)?;
         if best.amount() <= played.amount().max(0) {
             return Ok(None);
         }
         let tactics = tactics(self.fen, first)?
             .into_iter()
             .filter(|tactic| !self.takes_back(tactic));
-        let win = best.win(tactics.collect(), |square| square);
+        let win = best
+            .without(&played)
+            .win(tactics.collect(), |square| square);
         Ok(win.and_then(|win| self.checked(win, self.is_white)))
     }
 
@@ -313,17 +331,18 @@ impl Turn<'_> {
         let Some(reply) = self.answer().first() else {
             return Ok(None);
         };
-        let best = self.tally(self.best())?;
-        let played = self.tally(until_a_gift(self.fen, &self.played(), true)?)?;
+        let [best, played] = self.tallies(true)?;
         if played.amount() >= best.amount().min(0) {
             return Ok(None);
         }
-        let square = |text: Option<&str>| text.and_then(|text| text.parse::<Square>().ok());
-        let (from, to) = (square(self.uci.get(..2)), square(self.uci.get(2..4)));
         // The line begins before the move, where the piece that made it stood elsewhere.
-        let now = |origin: Square| to.filter(|_| Some(origin) == from).unwrap_or(origin);
+        let moved = moved(self.fen, self.uci)?;
+        let now = |origin: Square| {
+            let shift = moved.iter().find(|&&(from, _)| from == origin);
+            shift.map_or(origin, |&(_, to)| to)
+        };
         let tactics = tactics(self.after, reply)?;
-        let win = played.for_the_other_side().win(tactics, now);
+        let win = played.without(&best).for_the_other_side().win(tactics, now);
         Ok(win.and_then(|win| self.checked(win, !self.is_white)))
     }
 
@@ -354,15 +373,10 @@ impl Turn<'_> {
         }
         let (was, is) = (self.before.found.score, self.then.found.score);
         if let (Some(moves), Some(reply)) = (mates(is, !self.is_white), self.answer().first()) {
-            let threat = if moves == 1 {
-                threatened_mate(self.fen)?
-            } else {
-                None
-            };
             return Ok(Explanation::AllowsMate {
                 moves,
                 reply: reply.clone(),
-                was_threatened: threat.as_ref() == Some(reply),
+                was_threatened: moves == 1 && threatens_mate(self.fen, reply)?,
             });
         }
         if let (Some(moves), None) = (mates(was, self.is_white), mates(is, self.is_white)) {
@@ -459,6 +473,22 @@ impl Tally {
             }
         }
         tally
+    }
+
+    /// What this line comes to beyond what the other one does: a piece that falls in both is not what sets them apart.
+    fn without(mut self, other: &Self) -> Self {
+        fn less<T: PartialEq + Copy>(pieces: &mut Vec<T>, others: &[T]) {
+            for other in others {
+                if let Some(i) = pieces.iter().position(|piece| piece == other) {
+                    pieces.remove(i);
+                }
+            }
+        }
+        less(&mut self.won, &other.won);
+        less(&mut self.lost, &other.lost);
+        less(&mut self.promoted, &other.promoted);
+        less(&mut self.promoted_against, &other.promoted_against);
+        self
     }
 
     fn for_the_other_side(self) -> Self {
@@ -645,6 +675,7 @@ mod tests {
             motif: Motif::Fork,
             by: placed(Role::Knight, "c7"),
             targets: vec![placed(Role::King, "e8"), placed(Role::Rook, "a8")],
+            is_new: true,
         };
         assert_eq!(
             said(&missed),
@@ -703,6 +734,7 @@ mod tests {
             motif: Motif::HangingPiece,
             by: placed(Role::Queen, "d4"),
             targets: vec![placed(Role::Knight, "d4")],
+            is_new: true,
         };
         assert_eq!(
             said(&hangs),
@@ -845,6 +877,39 @@ mod tests {
         );
         // To take back is no tactic.
         assert_eq!(outcomes(&left), []);
+    }
+
+    // Verifies: FR-REV-07
+    #[test]
+    fn a_gift_in_the_best_line_hides_no_piece_that_hangs() {
+        let fen = "4k3/8/4p2p/8/8/2N2N2/8/6K1 w - - 0 1";
+        let best = (Eval::Cp(300), "g1h1 e8e7 c3d5 e6d5");
+        let hangs = insight(fen, "1. Ng5", best, (Eval::Cp(-100), "h6g5 g1h1"));
+        assert_eq!(outcomes(&hangs), [(Motif::HangingPiece, Outcome::Allowed)]);
+    }
+
+    // Verifies: FR-REV-07
+    #[test]
+    fn what_falls_in_both_lines_is_not_the_reason() {
+        let tally = |lost: &[Placed]| Tally {
+            lost: lost.to_vec(),
+            ..Tally::default()
+        };
+        let (knight, pawn) = (placed(Role::Knight, "a5"), placed(Role::Pawn, "b2"));
+        let more = tally(&[knight, pawn]).without(&tally(&[knight]));
+        assert_eq!(more.for_the_other_side().gain(), Some(Gain::Pawns(1)));
+    }
+
+    #[test]
+    fn what_was_won_lately_does_not_begin_in_a_trade() {
+        let quiet = |square| (square, 0);
+        let mut took = vec![(Square::C3, 3), (Square::C3, 3)];
+        took.extend([quiet(Square::A6), quiet(Square::A3), quiet(Square::B6)]);
+        assert_eq!(lately(5, &took), 0);
+        // Here the two captures have nothing to do with each other.
+        took[0] = (Square::F6, 3);
+        assert_eq!(lately(5, &took), 1);
+        assert_eq!(lately(0, &[]), 0);
     }
 
     #[test]

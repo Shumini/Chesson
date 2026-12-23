@@ -15,8 +15,9 @@ const tactic = (
 	kind: 'allows' | 'misses',
 	motif: MotifDto,
 	[by, ...targets]: [string, ...string[]],
-	gain: Gain = KNIGHT
-): Explanation => ({ kind, tactic: { motif, by: piece(by), targets: targets.map(piece) }, gain });
+	gain: Gain = KNIGHT,
+	isNew = true
+): Explanation => ({ kind, tactic: { motif, by: piece(by), targets: targets.map(piece), isNew }, gain });
 
 const plain = (kind: 'allows' | 'misses', gain: Gain): Explanation => ({ kind, tactic: null, gain });
 
@@ -78,15 +79,27 @@ it.each<[Explanation, Partial<Situation>, string, string | null]>([
 		'Misses a pin'
 	],
 	[
-		tactic('allows', 'pin', ['bb4', 'nc3', 'ke1']),
+		tactic('allows', 'pin', ['bb4', 'nc3', 'ke1'], KNIGHT, false),
 		{ answer: 'd4' },
 		'Allows d4, which uses the pin of the knight on c3 to the king and wins the knight.',
 		'Allows a pin'
 	],
 	[
-		tactic('misses', 'pin', ['bb5', 'nc6', 'ke8']),
+		tactic('misses', 'pin', ['bb5', 'nc6', 'ke8'], KNIGHT, false),
 		{ best: 'd5' },
 		'Misses d5, which uses the pin of the knight on c6 to the king and wins the knight.',
+		'Misses a pin'
+	],
+	[
+		tactic('allows', 'pin', ['bb4', 'nc3', 'ke1']),
+		{ answer: 'c5' },
+		'Allows c5, which lets the bishop on b4 pin the knight on c3 to the king and wins the knight.',
+		'Allows a pin'
+	],
+	[
+		tactic('misses', 'pin', ['rd1', 'nd7', 'kd8']),
+		{ best: 'O-O-O' },
+		'Misses O-O-O, which lets the rook on d1 pin the knight on d7 to the king and wins the knight.',
 		'Misses a pin'
 	],
 	[

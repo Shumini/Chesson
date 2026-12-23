@@ -52,6 +52,7 @@ function won(gain: Won): string {
 const ALLOWS = {
 	fork: m.explain_allows_fork,
 	pin: m.explain_allows_pin,
+	pinBy: m.explain_allows_pin_by,
 	useOfPin: m.explain_allows_use_of_pin,
 	skewer: m.explain_allows_skewer,
 	skewerBy: m.explain_allows_skewer_by,
@@ -65,6 +66,7 @@ const ALLOWS = {
 const MISSES: typeof ALLOWS = {
 	fork: m.explain_misses_fork,
 	pin: m.explain_misses_pin,
+	pinBy: m.explain_misses_pin_by,
 	useOfPin: m.explain_misses_use_of_pin,
 	skewer: m.explain_misses_skewer,
 	skewerBy: m.explain_misses_skewer_by,
@@ -80,15 +82,18 @@ function wins(say: typeof ALLOWS, san: string, move: string, tactic: TacticDto |
 	if (what.kind === 'promotion') return say.promotion({ move });
 	const gain = won(what);
 	if (!tactic) return say.gain({ move, gain });
-	const { motif, by, targets } = tactic;
+	const { motif, by, targets, isNew } = tactic;
 	const [front, behind] = targets as [PlacedDto, PlacedDto];
 	// The piece that moves can also open the way for another one.
 	const isMover = san.includes(by.square);
 	switch (motif) {
 		case 'fork':
 			return say.fork({ move, targets: all(targets), gain });
-		case 'pin':
-			return (isMover ? say.pin : say.useOfPin)({ move, front: theOn(front), behind: the(behind), gain });
+		case 'pin': {
+			const pin = { move, by: theOn(by), front: theOn(front), behind: the(behind), gain };
+			if (!isNew) return say.useOfPin(pin);
+			return isMover ? say.pin(pin) : say.pinBy(pin);
+		}
 		case 'skewer':
 			return isMover
 				? say.skewer({ move, targets: all(targets), gain })

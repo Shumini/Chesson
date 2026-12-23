@@ -46,7 +46,7 @@ pub use speed::Speed;
 pub use study::Study;
 pub use suggest::suggest_moves;
 pub use tactics::{
-    Followed, Motif, Placed, Tactic, Taken, follow, material, tactics, threatened_mate,
+    Followed, Motif, Placed, Tactic, Taken, follow, material, moved, tactics, threatens_mate,
     until_a_gift,
 };
 pub use time_spent::time_spent;
