@@ -32,6 +32,8 @@ chesson-analysis = { may-use = ["chesson-core"], pure = true }
 chesson-engine = { may-use = ["chesson-core"] }
 chesson-store = { may-use = ["chesson-core", "chesson-analysis"] }
 chesson-import = { may-use = ["chesson-core", "chesson-store"] }
+chesson-puzzle-pack = { may-use = ["chesson-core"] }
+chesson-training = { may-use = [], pure = true }
 chesson-desktop = { may-use = ["chesson-core", "chesson-analysis", "chesson-engine", "chesson-store", "chesson-import"] }
 
 [workspace.package]
