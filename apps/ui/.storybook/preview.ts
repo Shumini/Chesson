@@ -1,4 +1,5 @@
 import type { Decorator, Preview } from '@storybook/sveltekit';
+import { configure } from 'storybook/test';
 import '../src/app.css';
 import { ENGINE_VIEW, remembered } from '../src/lib/layout/remembered.svelte.ts';
 import { expectNothingCutOff } from './cut-off.ts';
@@ -6,6 +7,10 @@ import { direction } from './direction.svelte.ts';
 import { expectMirrored } from './mirrored.ts';
 import { expectTargetSizes } from './target-size.ts';
 import ThemeDecorator from './ThemeDecorator.svelte';
+
+// How long `waitFor` and `findBy…` wait at most; the default is one second. On a slow computer, such as a busy CI
+// machine, the first dialog that closes takes longer than that. A wait still ends as soon as its check passes.
+configure({ asyncUtilTimeout: 5000 });
 
 const themes = {
 	light: { title: 'Light', dark: false, contrast: false },
