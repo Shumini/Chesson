@@ -13,7 +13,8 @@ Section 3.6 of the requirements sets the rules:
 ## 1.5 (2026-12-23)
 
 The project owner approved one "Your profile" section in Settings on 23 December 2026, after a tester took the "Your
-names" box for a Chess.com or Lichess name ([#96](https://github.com/Shumini/Chesson/issues/96)).
+names" box for a Chess.com or Lichess name ([#96](https://github.com/Shumini/Chesson/issues/96)). Pull request:
+[#112](https://github.com/Shumini/Chesson/pull/112).
 
 - New Must requirement for phase 1, which now has 163 requirements: FR-APP-18, one section with the player's name,
   their accounts and the names they play under at clubs and tournaments.
@@ -33,7 +34,8 @@ names" box for a Chess.com or Lichess name ([#96](https://github.com/Shumini/Che
 
 The project owner decided two points that the review of the project had left open, on 22 December 2026 (decision cards
 in the project thread: "Keep all eight words" and "Small, on the pawn's column"), and a third one on 23 December 2026
-([in #94](https://github.com/Shumini/Chesson/issues/94#issuecomment-7988431435)).
+([in #94](https://github.com/Shumini/Chesson/issues/94#issuecomment-7988431435)). Pull request:
+[#112](https://github.com/Shumini/Chesson/pull/112).
 
 - Must changes:
   - C-8 and NFR-LEG-03: ordinary chess words for a move are allowed, so the eight labels keep their names. The ban on
