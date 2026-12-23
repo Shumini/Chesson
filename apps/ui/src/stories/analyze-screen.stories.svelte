@@ -109,14 +109,14 @@
 			'+0.34'
 		);
 		// One arrow for each line.
-		await waitFor(() => expect(canvasElement.querySelectorAll('.cg-shapes line')).toHaveLength(3));
+		await waitFor(() => expect(canvasElement.querySelectorAll('[data-slot=board-arrow]')).toHaveLength(3));
 
 		// The switch and the menu.
 		await userEvent.click(canvas.getByRole('button', { name: 'Engine options' }));
 		await userEvent.click(await screen.findByRole('menuitemradio', { name: '1 line' }));
 		await waitFor(() => expect(orders().at(-1)).toMatchObject({ lines: 1 }));
 		await userEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Arrows on the board' }));
-		await waitFor(() => expect(canvasElement.querySelectorAll('.cg-shapes line')).toHaveLength(0));
+		await waitFor(() => expect(canvasElement.querySelectorAll('[data-slot=board-arrow]')).toHaveLength(0));
 		await userEvent.keyboard('{Escape}');
 		await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
 		await animationsSettled(document.body);
@@ -198,7 +198,7 @@
 		const lines = await canvas.findByRole('list', { name: 'Threats' });
 		await waitFor(() => expect(lines).toHaveTextContent('-M1 Qh4#'));
 		await waitFor(() =>
-			expect(canvasElement.querySelector('.cg-shapes line')).toHaveAttribute(
+			expect(canvasElement.querySelector('[data-slot=board-arrow]')).toHaveAttribute(
 				'stroke',
 				'var(--board-arrow-threat)'
 			)
