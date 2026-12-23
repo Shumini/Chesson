@@ -47,6 +47,16 @@ async function bigEnough(element: HTMLElement, least: number): Promise<boolean> 
 	return test();
 }
 
+/**
+ * The promotion chooser has one piece on each square of the board and may cover only four (FR-UI-02), so on a small
+ * phone its pieces are as large as the squares, like everything a player taps on the board.
+ */
+function leastOf(element: HTMLElement, least: number): number {
+	if (element.dataset.slot !== 'promotion-choice') return least;
+	const square = element.closest('[data-slot="chessboard"]')?.querySelector<HTMLElement>('[data-square]');
+	return square ? Math.min(least, square.offsetWidth, square.offsetHeight) : least;
+}
+
 /** Fails if a target on the page is smaller than 28 px, or 48 px where the main pointer is a finger (NFR-A11Y-06). */
 export async function expectTargetSizes() {
 	const least = matchMedia('(pointer: coarse)').matches ? 48 : 28;
@@ -58,7 +68,9 @@ export async function expectTargetSizes() {
 	});
 	const small: HTMLElement[] = [];
 	// One after the other, because each may scroll the page.
-	for (const element of targets) if (!(await bigEnough(element, least))) small.push(element);
+	for (const element of targets) {
+		if (!(await bigEnough(element, leastOf(element, least)))) small.push(element);
+	}
 	const found = small.map((element) => {
 		const name = element.getAttribute('aria-label') ?? element.textContent.trim();
 		return `${element.dataset.slot ?? element.tagName} "${name}": ${element.offsetWidth} × ${element.offsetHeight}`;

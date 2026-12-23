@@ -4,7 +4,14 @@
 	import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 	import Chessboard from '#lib/board/Chessboard.svelte';
 	import { BOARD_THEMES, PIECE_PALETTES, PIECE_SETS } from '#lib/board/theme.ts';
-	import { CHECK, OPEN_GAME, PROMOTION, START } from './chessboard-positions.ts';
+	import {
+		BLACK_PROMOTION,
+		CHECK,
+		OPEN_GAME,
+		PROMOTION,
+		PROMOTION_CAPTURE,
+		START
+	} from './chessboard-positions.ts';
 	import ChessboardPositions from './ChessboardPositions.svelte';
 
 	const { Story } = defineMeta({
@@ -39,6 +46,38 @@
 	async function announced(canvasElement: HTMLElement, text: string | RegExp) {
 		const status = within(canvasElement).getByRole('status');
 		await waitFor(() => expect(status).toHaveTextContent(text));
+	}
+
+	/** Plays a pawn to its promotion square from the keyboard and returns the chooser. */
+	async function promote(canvasElement: HTMLElement, from: string, keys: string): Promise<HTMLElement> {
+		const canvas = within(canvasElement);
+		canvas.getByRole('gridcell', { name: new RegExp(`^${from}\\b`) }).focus();
+		await userEvent.keyboard(`{Enter}${keys}{Enter}`);
+		return canvas.findByRole('dialog', { name: 'Promote pawn to' });
+	}
+
+	/** Checks that the choices lie exactly on these squares, the queen first, and that the chooser covers no others. */
+	async function expectChoicesOn(canvasElement: HTMLElement, chooser: HTMLElement, squares: string[]) {
+		const boxOf = (element: Element) => {
+			const { left, top, right, bottom } = element.getBoundingClientRect();
+			return [left, top, right, bottom].map(Math.round);
+		};
+		const cells = squares.map((square) => canvasElement.querySelector(`[data-square="${square}"]`)!);
+		const choices = within(chooser).getAllByRole('button');
+		await expect(choices.map((button) => button.getAttribute('aria-label'))).toEqual([
+			'Queen',
+			'Knight',
+			'Rook',
+			'Bishop'
+		]);
+		await expect(choices.map(boxOf)).toEqual(cells.map(boxOf));
+		const boxes = cells.map(boxOf);
+		await expect(boxOf(chooser)).toEqual([
+			boxes[0]![0],
+			Math.min(...boxes.map((box) => box[1]!)),
+			boxes[0]![2],
+			Math.max(...boxes.map((box) => box[3]!))
+		]);
 	}
 </script>
 
@@ -78,25 +117,114 @@
 	}}
 />
 
-<!-- Left open so that the accessibility check scans the dialog. -->
+<!--
+	The chooser opens on the promotion square and runs down the file, over four squares and no more. Left open, here
+	and below, so that the accessibility check scans it.
+-->
+<!-- Verifies: FR-APP-16, FR-UI-02 -->
 <Story
-	name="Promotion dialog open"
+	name="Promotion chooser"
+	args={{ fen: PROMOTION.fen, dests: PROMOTION.dests }}
+	{template}
+	play={async ({ args, canvasElement }) => {
+		const chooser = await promote(canvasElement, 'e7', '{ArrowUp}');
+		await expectChoicesOn(canvasElement, chooser, ['e8', 'e7', 'e6', 'e5']);
+		// It takes the focus; the move waits for a choice.
+		await expect(within(chooser).getByRole('button', { name: 'Queen' })).toHaveFocus();
+		await expect(args.onmove).not.toHaveBeenCalled();
+	}}
+/>
+
+<!-- Verifies: FR-APP-16, FR-UI-02 -->
+<Story
+	name="Promotion chooser, on the a-file"
+	args={{ fen: PROMOTION_CAPTURE.fen, dests: PROMOTION_CAPTURE.dests }}
+	{template}
+	play={async ({ canvasElement }) => {
+		const chooser = await promote(canvasElement, 'b7', '{ArrowUp}{ArrowLeft}');
+		await expectChoicesOn(canvasElement, chooser, ['a8', 'a7', 'a6', 'a5']);
+	}}
+/>
+
+<!-- Verifies: FR-APP-16, FR-UI-02 -->
+<Story
+	name="Promotion chooser, on the h-file"
+	args={{ fen: PROMOTION_CAPTURE.fen, dests: PROMOTION_CAPTURE.dests }}
+	{template}
+	play={async ({ canvasElement }) => {
+		const chooser = await promote(canvasElement, 'g7', '{ArrowUp}{ArrowRight}');
+		await expectChoicesOn(canvasElement, chooser, ['h8', 'h7', 'h6', 'h5']);
+	}}
+/>
+
+<!-- White's pawn promotes at the bottom of a flipped board, so the choices run upwards. -->
+<!-- Verifies: FR-APP-16, FR-UI-02 -->
+<Story
+	name="Promotion chooser, flipped"
+	args={{ fen: PROMOTION.fen, dests: PROMOTION.dests, orientation: 'b' }}
+	{template}
+	play={async ({ canvasElement }) => {
+		const chooser = await promote(canvasElement, 'e7', '{ArrowDown}');
+		await expectChoicesOn(canvasElement, chooser, ['e8', 'e7', 'e6', 'e5']);
+	}}
+/>
+
+<!-- Verifies: FR-APP-16, FR-UI-02 -->
+<Story
+	name="Promotion chooser, black"
+	args={{ fen: BLACK_PROMOTION.fen, dests: BLACK_PROMOTION.dests }}
+	{template}
+	play={async ({ canvasElement }) => {
+		const chooser = await promote(canvasElement, 'c2', '{ArrowDown}');
+		await expectChoicesOn(canvasElement, chooser, ['c1', 'c2', 'c3', 'c4']);
+		// The arrows follow the screen: up from the queen is the knight.
+		await userEvent.keyboard('{ArrowUp}');
+		await expect(within(chooser).getByRole('button', { name: 'Knight' })).toHaveFocus();
+	}}
+/>
+
+<!-- Verifies: FR-APP-16, FR-ACC-02 -->
+<Story
+	name="Promotion chosen from the keyboard"
 	args={{ fen: PROMOTION.fen, dests: PROMOTION.dests }}
 	{template}
 	play={async ({ args, canvasElement }) => {
 		const canvas = within(canvasElement);
-		canvas.getByRole('gridcell', { name: /^e7\b/ }).focus();
-		await userEvent.keyboard('{Enter}{ArrowUp}{Enter}');
-		const dialog = await canvas.findByRole('dialog', { name: 'Promote pawn to' });
-		const choices = within(dialog).getAllByRole('button');
-		await expect(choices.map((button) => button.getAttribute('aria-label'))).toEqual([
-			'Queen',
-			'Rook',
-			'Bishop',
-			'Knight'
-		]);
-		// The modal dialog takes focus; the move waits for a choice.
-		await expect(dialog).toContainElement(document.activeElement as HTMLElement);
+		const chooser = await promote(canvasElement, 'e7', '{ArrowUp}');
+		const choice = (name: string) => within(chooser).getByRole('button', { name });
+		// The arrows and Tab go round the choices and never leave them.
+		await userEvent.keyboard('{ArrowUp}');
+		await expect(choice('Bishop')).toHaveFocus();
+		await userEvent.tab();
+		await expect(choice('Queen')).toHaveFocus();
+		await userEvent.tab({ shift: true });
+		await expect(choice('Bishop')).toHaveFocus();
+		await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}');
+		await waitFor(() => expect(args.onmove).toHaveBeenCalledWith('e7', 'e8', 'n'));
+		await expect(args.onmove).toHaveBeenCalledOnce();
+		await expect(canvas.queryByRole('dialog')).not.toBeInTheDocument();
+		await expect(canvas.getByRole('gridcell', { name: /^e8\b/ })).toHaveFocus();
+	}}
+/>
+
+<!-- Escape, or a press anywhere else, puts the pawn back. -->
+<!-- Verifies: FR-APP-16, FR-ACC-02 -->
+<Story
+	name="Promotion cancelled"
+	args={{ fen: PROMOTION.fen, dests: PROMOTION.dests }}
+	{template}
+	play={async ({ args, canvasElement }) => {
+		const canvas = within(canvasElement);
+		await promote(canvasElement, 'e7', '{ArrowUp}');
+		await userEvent.keyboard('{Escape}');
+		await expect(canvas.queryByRole('dialog')).not.toBeInTheDocument();
+		await announced(canvasElement, 'Promotion cancelled.');
+		await expect(canvas.getByRole('gridcell', { name: /^e8\b/ })).toHaveFocus();
+
+		await promote(canvasElement, 'e7', '{ArrowUp}');
+		await userEvent.click(canvasElement.querySelector('cg-board')!);
+		await expect(canvas.queryByRole('dialog')).not.toBeInTheDocument();
+		await expect(canvas.getByRole('gridcell', { name: 'e7, white pawn' })).toBeInTheDocument();
 		await expect(args.onmove).not.toHaveBeenCalled();
 	}}
 />
@@ -106,15 +234,31 @@
 	name="Promotion dropped by a new position"
 	play={async ({ args, canvasElement }) => {
 		const canvas = within(canvasElement);
-		canvas.getByRole('gridcell', { name: /^e7\b/ }).focus();
-		await userEvent.keyboard('{Enter}{ArrowUp}{Enter}');
-		await canvas.findByRole('dialog', { name: 'Promote pawn to' });
+		await promote(canvasElement, 'e7', '{ArrowUp}');
 		await userEvent.keyboard('n');
 		await waitFor(() => expect(canvas.queryByRole('dialog')).not.toBeInTheDocument());
 		await expect(canvas.getByRole('grid')).toHaveAccessibleName('Chessboard, white to move');
 		await userEvent.click(canvas.getByRole('button', { name: 'Next position' }));
 		await expect(canvas.getByRole('gridcell', { name: 'e7, white pawn' })).toBeInTheDocument();
 		await expect(canvas.queryByRole('dialog')).not.toBeInTheDocument();
+		await expect(args.onmove).not.toHaveBeenCalled();
+	}}
+>
+	{#snippet template(args)}
+		<ChessboardPositions {...args} positions={[PROMOTION, START]} />
+	{/snippet}
+</Story>
+
+<!-- A press outside the board only cancels: the button under it does nothing. -->
+<!-- Verifies: FR-APP-16 -->
+<Story
+	name="Promotion cancelled outside the board"
+	play={async ({ args, canvasElement }) => {
+		const canvas = within(canvasElement);
+		await promote(canvasElement, 'e7', '{ArrowUp}');
+		await userEvent.click(canvas.getByRole('button', { name: 'Next position' }));
+		await expect(canvas.queryByRole('dialog')).not.toBeInTheDocument();
+		await expect(canvas.getByRole('gridcell', { name: 'e7, white pawn' })).toBeInTheDocument();
 		await expect(args.onmove).not.toHaveBeenCalled();
 	}}
 >
