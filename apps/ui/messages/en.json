@@ -1,0 +1,571 @@
+{
+	"$schema": "https://inlang.com/schema/inlang-message-format",
+	"common_sentence": "{text}.",
+	"common_name_of_setting": "{name}:",
+	"common_page_title": "{page} · Chesson",
+	"common_you": "You",
+	"common_cancel": "Cancel",
+	"common_close": "Close",
+	"common_done": "Done",
+	"common_remove": "Remove",
+	"common_retry": "Retry",
+	"common_undo": "Undo",
+	"common_details": "Details",
+	"common_copy_report": "Copy report",
+	"common_report_copied": "Report copied.",
+	"common_report_not_copied": "Could not copy the report. Allow clipboard access and try again.",
+	"common_problems": "Problems",
+	"common_progress_of": "Progress of {name}",
+	"common_count_and_more": [
+		{
+			"declarations": ["input count", "input names", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "{names} and {n} more",
+				"form=*": "{names} and {n} more"
+			}
+		}
+	],
+	"common_messages": "Notifications",
+	"common_games": [
+		{
+			"declarations": ["input count", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "{n} game",
+				"form=*": "{n} games"
+			}
+		}
+	],
+	"common_waiting_for_turn": "Waiting for its turn",
+	"common_paused": "Paused",
+	"screen_today": "Today",
+	"screen_review": "Review",
+	"screen_train": "Train",
+	"screen_analyze": "Analyze",
+	"screen_settings": "Settings",
+	"screen_today_empty": "Your plan for the day will be here once your own games are imported and reviewed.",
+	"screen_today_open_board": "Open the analysis board",
+	"screen_train_empty": "Puzzles and drills will be here, picked from what your own games show you miss.",
+	"screen_review_empty": "Your games will be here. Import them from Chess.com, Lichess or a PGN file.",
+	"shell_offline": "Offline",
+	"shell_jobs": "Jobs",
+	"shell_main_navigation": "Main",
+	"shell_job_failed": "a job has failed",
+	"shell_jobs_running": "jobs are running",
+	"shell_jobs_paused": "jobs are paused",
+	"speed_bullet": "Bullet",
+	"speed_blitz": "Blitz",
+	"speed_rapid": "Rapid",
+	"speed_classical": "Classical",
+	"speed_daily": "Daily",
+	"piece_name": [
+		{
+			"declarations": ["input color", "input role"],
+			"selectors": ["color", "role"],
+			"match": {
+				"color=w, role=K": "white king",
+				"color=w, role=Q": "white queen",
+				"color=w, role=R": "white rook",
+				"color=w, role=B": "white bishop",
+				"color=w, role=N": "white knight",
+				"color=w, role=P": "white pawn",
+				"color=b, role=K": "black king",
+				"color=b, role=Q": "black queen",
+				"color=b, role=R": "black rook",
+				"color=b, role=B": "black bishop",
+				"color=b, role=N": "black knight",
+				"color=b, role=P": "black pawn"
+			}
+		}
+	],
+	"piece_king": "king",
+	"piece_queen": "queen",
+	"piece_rook": "rook",
+	"piece_bishop": "bishop",
+	"piece_knight": "knight",
+	"speech_short_castle": "short castle",
+	"speech_long_castle": "long castle",
+	"speech_piece_from": "{piece} {origin}",
+	"speech_moves": "{piece} {square}",
+	"speech_takes": "{piece} takes {square}",
+	"speech_promotes": "{move}, promotes to {piece}",
+	"speech_check": "{move}, check",
+	"speech_checkmate": "{move}, checkmate",
+	"speech_empty_square": "{square}, empty",
+	"speech_piece_on_square": "{square}, {piece}",
+	"board_name": "Board",
+	"board_panel": "Panel",
+	"board_divider": "Divider between board and panel",
+	"board_panel_width": [
+		{
+			"declarations": ["input pixels", "local n = pixels: number"],
+			"selectors": [],
+			"match": {
+				"": "Panel {n} pixels wide"
+			}
+		}
+	],
+	"board_divider_help": "Drag to resize. Double-click for the largest board.",
+	"board_label_white": "Chessboard, white to move",
+	"board_label_black": "Chessboard, black to move",
+	"board_help": "Use the arrow keys to move between squares. Press Enter or Space on a piece to pick it up, then on a square to move it there. Escape puts it back.",
+	"board_promote": "Promote pawn to",
+	"board_queen": "Queen",
+	"board_rook": "Rook",
+	"board_bishop": "Bishop",
+	"board_knight": "Knight",
+	"board_promotion_cancelled": "Promotion cancelled.",
+	"board_selection_cleared": "Selection cleared.",
+	"board_moves_disabled": "Moves are disabled on this board.",
+	"board_piece_selected": "{piece} on {square} selected. Moves to {squares}.",
+	"board_not_legal": "{square} is not a legal move.",
+	"board_no_legal_moves": "No legal moves are available.",
+	"board_piece_stuck": "{piece} on {square} cannot move.",
+	"board_no_white_piece": "No white piece to move on {square}.",
+	"board_no_black_piece": "No black piece to move on {square}.",
+	"board_selected": "selected",
+	"board_legal_move": "legal move",
+	"board_type_move": "Type a move",
+	"board_play": "Play",
+	"board_type_move_help": "For example Nf3, exd5, O-O or g1f3.",
+	"board_theme_tournament": "Tournament",
+	"board_theme_maple": "Maple",
+	"board_theme_lagoon": "Lagoon",
+	"board_theme_heather": "Heather",
+	"board_theme_stone": "Stone",
+	"board_theme_contrast": "High contrast",
+	"board_palette_ivory_walnut": "Ivory and walnut",
+	"board_palette_pearl_graphite": "Pearl and graphite",
+	"board_palette_cream_burgundy": "Cream and burgundy",
+	"analysis_title": "Analysis board",
+	"analysis_game": "Game",
+	"analysis_help": "Drag, click or type moves. Press {#commands/} for all commands, or {#shortcuts/} for the keyboard shortcuts.",
+	"analysis_moves": "Moves",
+	"analysis_no_moves": "No moves yet.",
+	"analysis_flip": "Flip",
+	"analysis_reset": "Reset",
+	"analysis_copy_fen": "Copy FEN",
+	"analysis_checkmate": "Checkmate.",
+	"analysis_stalemate": "Stalemate.",
+	"analysis_insufficient_material": "Draw by insufficient material.",
+	"analysis_check": "Check.",
+	"analysis_checkmate_white_wins": "Checkmate. White wins.",
+	"analysis_checkmate_black_wins": "Checkmate. Black wins.",
+	"analysis_white_to_move": "White to move.",
+	"analysis_black_to_move": "Black to move.",
+	"analysis_check_white_to_move": "Check. White to move.",
+	"analysis_check_black_to_move": "Check. Black to move.",
+	"analysis_white_played": "White: {move}.",
+	"analysis_black_played": "Black: {move}.",
+	"analysis_played_and_drawn": "{played} {result}",
+	"analysis_took_back": "Took back {move}.",
+	"analysis_board_reset": "Board reset to the starting position.",
+	"analysis_flipped_white": "Board flipped, white at the bottom.",
+	"analysis_flipped_black": "Board flipped, black at the bottom.",
+	"analysis_fen_copied": "Position copied as FEN.",
+	"analysis_fen_not_copied": "Could not copy the position. Allow clipboard access and try again.",
+	"action_group_go_to": "Go to",
+	"action_group_games": "Games",
+	"action_group_board": "Board",
+	"action_group_app": "App",
+	"action_group_on_board": "While the board has the focus",
+	"action_import_games": "Import games",
+	"action_import_games_keywords": "open PGN file folder paste",
+	"action_add_account": "Add a Chess.com or Lichess account",
+	"action_add_account_keywords": "link username online",
+	"action_sync_accounts": "Fetch new games from my accounts",
+	"action_sync_accounts_keywords": "sync update refresh Chess.com Lichess",
+	"action_undo_move": "Take back the last move",
+	"action_undo_move_keywords": "undo",
+	"action_flip_board": "Flip the board",
+	"action_flip_board_keywords": "turn side",
+	"action_reset_board": "Reset the board",
+	"action_reset_board_keywords": "start new clear",
+	"action_copy_fen": "Copy the position as FEN",
+	"action_show_jobs": "Show background jobs",
+	"action_show_jobs_keywords": "progress pause cancel imports syncs",
+	"action_show_commands": "Commands",
+	"action_show_shortcuts": "Keyboard shortcuts",
+	"action_show_shortcuts_keywords": "keys help",
+	"action_board_move_focus": "Move between squares",
+	"action_board_row_ends": "Go to the end of the row",
+	"action_board_pick_up": "Pick up a piece, or put it down",
+	"action_board_put_back": "Put the piece back",
+	"action_find": "Find a command",
+	"action_find_help": "Type to find a command, then press Enter.",
+	"action_none_found": "No matching commands.",
+	"key_ctrl": "Ctrl",
+	"key_shift": "Shift",
+	"key_home": "Home",
+	"key_end": "End",
+	"key_enter": "Enter",
+	"key_space": "Space",
+	"key_escape": "Esc",
+	"display_title": "Display",
+	"display_text_size": "Text size",
+	"display_text_size_help": "Buttons and lists grow with the text.",
+	"display_system": "System ({percent}%)",
+	"display_percent": "{percent}%",
+	"display_density": "Density",
+	"display_density_help": "Compact shows more games at once.",
+	"display_comfortable": "Comfortable",
+	"display_compact": "Compact",
+	"network_title": "Network",
+	"network_about": "Chesson contacts only these sites. It sends no statistics and no reports.",
+	"network_sites": "Sites that Chesson can contact",
+	"network_offline": "Stay offline",
+	"network_offline_help": "Nothing is sent. New games wait until you turn this off.",
+	"jobs_title": "Jobs",
+	"jobs_about": "What Chesson does in the background. It goes on after a restart.",
+	"jobs_none": "Nothing is running. Imports and new games from your accounts show up here.",
+	"jobs_import": "Import",
+	"jobs_pause": "Pause",
+	"jobs_resume": "Resume",
+	"jobs_button_for": "{action} {name}, {kind}",
+	"jobs_details_of": "{action} of {name}, {kind}",
+	"jobs_card_title": "Background work",
+	"jobs_card_work": "Imports and new games",
+	"jobs_card_none": "Nothing is running.",
+	"jobs_card_failed": "A job has failed.",
+	"jobs_card_running": "Working on it.",
+	"jobs_card_paused": "Paused.",
+	"jobs_card_show": "Show jobs",
+	"jobs_notifications": "Notifications",
+	"jobs_notifications_help": "Tells you when long work ends while you do something else.",
+	"jobs_removed_account": "Removed account",
+	"jobs_pasted_games": "Pasted games",
+	"jobs_paused_at": "Paused at {percent}%",
+	"jobs_cancelled": "Cancelled",
+	"jobs_less_than_a_minute": "less than a minute left",
+	"jobs_minutes_left": [
+		{
+			"declarations": ["input minutes", "local form = minutes: plural", "local n = minutes: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "about {n} minute left",
+				"form=*": "about {n} minutes left"
+			}
+		}
+	],
+	"jobs_hours_left": [
+		{
+			"declarations": ["input hours", "local form = hours: plural", "local n = hours: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "about {n} hour left",
+				"form=*": "about {n} hours left"
+			}
+		}
+	],
+	"accounts_title": "Accounts",
+	"accounts_about": "Chesson fetches your games from Chess.com and Lichess, and then only the new ones.",
+	"accounts_name_at": "{name} at {site}",
+	"accounts_add": "Add an account",
+	"accounts_edit": "Edit",
+	"accounts_edit_title": "Edit account",
+	"accounts_options": "Options for {account}",
+	"accounts_retry": "Retry {account}",
+	"accounts_fetch_now": "Fetch new games now",
+	"accounts_show_last": "Show the last sync",
+	"accounts_only": "Only {filters}",
+	"accounts_interval": "Fetch new games",
+	"accounts_interval_help": "When Chesson starts, and while it is open.",
+	"accounts_every_hour": "Every hour",
+	"accounts_every_6_hours": "Every 6 hours",
+	"accounts_every_day": "Every day",
+	"accounts_on_request": "Only when I ask",
+	"accounts_edit_about": "{name} at {site}. After a change, all of its games are looked through again.",
+	"accounts_add_about": "Your name is enough. Chesson reads your public games and never asks for a password.",
+	"accounts_site": "Site",
+	"accounts_your_name_at": "Your name at {site}",
+	"accounts_which_games": "Which games",
+	"accounts_all_games": "All",
+	"accounts_time_controls": "Time controls",
+	"accounts_rated_or_casual": "Rated or casual",
+	"accounts_all": "All",
+	"accounts_rated": "Rated",
+	"accounts_casual": "Casual",
+	"accounts_from": "From",
+	"accounts_until": "Until",
+	"accounts_variants_left_out": "Chess variants are always left out.",
+	"accounts_looking_up": "Looking up your name…",
+	"accounts_save": "Save",
+	"accounts_fetch": "Fetch my games",
+	"accounts_no_speed": "Choose at least one time control.",
+	"accounts_dates_reversed": "The first day is after the last one.",
+	"accounts_filter_rated": "rated",
+	"accounts_filter_casual": "casual",
+	"accounts_filter_from": "from {day}",
+	"accounts_filter_until": "until {day}",
+	"accounts_just_now": "just now",
+	"accounts_not_synced": "Not synced yet",
+	"accounts_checked": "Checked {ago}",
+	"accounts_waiting_for": [
+		{
+			"declarations": ["input seconds", "input site", "local n = seconds: number"],
+			"selectors": [],
+			"match": {
+				"": "Waiting {n} s for {site}"
+			}
+		}
+	],
+	"accounts_fetching": "Fetching games",
+	"accounts_games_so_far": [
+		{
+			"declarations": ["input count", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "{n} game so far",
+				"form=*": "{n} games so far"
+			}
+		}
+	],
+	"accounts_month_of": [
+		{
+			"declarations": ["input month", "input months", "local n = month: number", "local of = months: number"],
+			"selectors": [],
+			"match": {
+				"": "month {n} of {of}"
+			}
+		}
+	],
+	"accounts_read_of": [
+		{
+			"declarations": ["input done", "input total", "local n = done: number", "local of = total: number"],
+			"selectors": [],
+			"match": {
+				"": "{n} of {of} read"
+			}
+		}
+	],
+	"accounts_outcome": "{site}: {outcome}",
+	"accounts_skipped": "Skipped",
+	"accounts_skipped_filters": [
+		{
+			"declarations": ["input count", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "{n} game left out by your filters",
+				"form=*": "{n} games left out by your filters"
+			}
+		}
+	],
+	"accounts_skipped_variants": [
+		{
+			"declarations": ["input count", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "{n} game of a chess variant",
+				"form=*": "{n} games of a chess variant"
+			}
+		}
+	],
+	"accounts_skipped_broken": [
+		{
+			"declarations": ["input count", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "{n} game that could not be read",
+				"form=*": "{n} games that could not be read"
+			}
+		}
+	],
+	"names_title": "Your names",
+	"names_about": "Your accounts, and the names you play under at a club or a tournament. In your games they show as “You”.",
+	"names_name": "Name",
+	"names_add": "Add",
+	"names_remove": "Remove {name}",
+	"games_loading": "Loading your games",
+	"games_unreadable": "Your games could not be read",
+	"games_try_again": "Try again",
+	"games_import": "Import games",
+	"games_importing": "Importing, {percent}%",
+	"games_player": "Player",
+	"games_speed": "Time control",
+	"games_all_speeds": "All speeds",
+	"games_result": "Result",
+	"games_all_results": "All results",
+	"games_none_match": "No games match these filters.",
+	"games_clear_filters": "Clear filters",
+	"games_list": "Games list",
+	"games_table": "Games",
+	"games_date": "Date",
+	"games_white": "White",
+	"games_black": "Black",
+	"games_time": "Time",
+	"games_moves": "Moves",
+	"games_source": "Source",
+	"games_actions": "Actions",
+	"games_unknown_player": "Unknown",
+	"games_no_result": "No result",
+	"games_excluded": "Left out of statistics",
+	"games_actions_for": "Actions for {game}",
+	"games_players": "{white} – {black}",
+	"games_loading_row": "Loading",
+	"games_include": "Count in statistics",
+	"games_exclude": "Leave out of statistics",
+	"games_delete": "Delete",
+	"games_deleted": [
+		{
+			"declarations": ["input count", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "Game deleted",
+				"form=*": "{n} games deleted"
+			}
+		}
+	],
+	"games_undo_all": "Undo all",
+	"games_days": [
+		{
+			"declarations": ["input days", "local form = days: plural", "local n = days: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "{n} day",
+				"form=*": "{n} days"
+			}
+		}
+	],
+	"import_title": "Import games",
+	"import_title_running": "Importing games",
+	"import_title_finished": "Import finished",
+	"import_title_stopped": "Import stopped",
+	"import_about": "From your accounts, or from PGN files, which every chess program can export. You can also drop files or folders anywhere on the window.",
+	"import_counting": "Counting the games…",
+	"import_accounts": "Chess.com or Lichess",
+	"import_choose_files": "Choose files",
+	"import_choose_folder": "Choose a folder",
+	"import_or_paste": "Or paste games",
+	"import_paste_example": "1. e4 e5 2. Nf3 Nc6",
+	"import_use_text": "Use this text",
+	"import_pasted_text": "Pasted text",
+	"import_no_games": "No games found",
+	"import_which_is_you": "Which of these is you?",
+	"import_not_opened": [
+		{
+			"declarations": ["input count", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "This could not be opened:",
+				"form=*": "These could not be opened:"
+			}
+		}
+	],
+	"import_not_read": [
+		{
+			"declarations": ["input count", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "This could not be read:",
+				"form=*": "These {n} could not be read:"
+			}
+		}
+	],
+	"import_choose_else": "Choose something else",
+	"import_back": "Back",
+	"import_start": [
+		{
+			"declarations": ["input count", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "Import {n} game",
+				"form=*": "Import {n} games"
+			}
+		}
+	],
+	"import_games_read": "Games read",
+	"import_read_of": [
+		{
+			"declarations": [
+				"input read",
+				"input count",
+				"local form = count: plural",
+				"local n = read: number",
+				"local of = count: number"
+			],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "{n} of {of} game",
+				"form=*": "{n} of {of} games"
+			}
+		}
+	],
+	"import_cancel": "Cancel import",
+	"import_continue": "Continue in the background",
+	"import_kept": "The imported games are kept. Import the same files again to add the rest.",
+	"import_variants": [
+		{
+			"declarations": ["input count", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "{n} game of a chess variant was skipped. Chesson reads standard chess.",
+				"form=*": "{n} games of a chess variant were skipped. Chesson reads standard chess."
+			}
+		}
+	],
+	"import_more_problems": [
+		{
+			"declarations": ["input count", "local n = count: number"],
+			"selectors": [],
+			"match": {
+				"": "And {n} more."
+			}
+		}
+	],
+	"import_drop": "Drop PGN files or folders to import them",
+	"import_imported": [
+		{
+			"declarations": ["input count", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "{n} game imported",
+				"form=*": "{n} games imported"
+			}
+		}
+	],
+	"import_already_present": [
+		{
+			"declarations": ["input count", "local n = count: number"],
+			"selectors": [],
+			"match": {
+				"": "{n} already in your library"
+			}
+		}
+	],
+	"import_skipped": [
+		{
+			"declarations": ["input count", "local n = count: number"],
+			"selectors": [],
+			"match": {
+				"": "{n} skipped"
+			}
+		}
+	],
+	"import_was_cancelled": "Import cancelled. {counts}",
+	"import_was_stopped": "Import stopped. {counts}",
+	"import_place": "game {game}, line {line}",
+	"import_place_in_file": "{file}, game {game}, line {line}",
+	"import_report_reason": "Reason: {reason}",
+	"import_report_variants": [
+		{
+			"declarations": ["input count", "local n = count: number"],
+			"selectors": [],
+			"match": {
+				"": "Chess variants skipped: {n}"
+			}
+		}
+	],
+	"import_report_unreadable": "Could not read {path}: {reason}",
+	"import_report_problem": "{where}: {reason}",
+	"import_report_unlisted": [
+		{
+			"declarations": ["input count", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "And {n} game more that could not be read.",
+				"form=*": "And {n} games more that could not be read."
+			}
+		}
+	]
+}

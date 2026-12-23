@@ -1,6 +1,7 @@
 /** The app's screens, and which form the navigation takes in a window (FR-APP-01). */
 
 import { boardSize, type BoardSizes } from '#lib/layout/board-size.ts';
+import { m } from '#lib/paraglide/messages.js';
 
 export interface Destination {
 	id: 'today' | 'review' | 'train' | 'analyze' | 'settings';
@@ -12,11 +13,11 @@ export interface Destination {
 
 /** In the order in which they are shown. The first four are the primary ones. */
 export const destinations: readonly Destination[] = [
-	{ id: 'today', label: 'Today', href: '/', shortcut: 'Mod+1' },
-	{ id: 'review', label: 'Review', href: '/review', shortcut: 'Mod+2' },
-	{ id: 'train', label: 'Train', href: '/train', shortcut: 'Mod+3' },
-	{ id: 'analyze', label: 'Analyze', href: '/analyze', shortcut: 'Mod+4' },
-	{ id: 'settings', label: 'Settings', href: '/settings', shortcut: 'Mod+,' }
+	{ id: 'today', label: m.screen_today(), href: '/', shortcut: 'Mod+1' },
+	{ id: 'review', label: m.screen_review(), href: '/review', shortcut: 'Mod+2' },
+	{ id: 'train', label: m.screen_train(), href: '/train', shortcut: 'Mod+3' },
+	{ id: 'analyze', label: m.screen_analyze(), href: '/analyze', shortcut: 'Mod+4' },
+	{ id: 'settings', label: m.screen_settings(), href: '/settings', shortcut: 'Mod+,' }
 ];
 
 /** The destination whose screen the path belongs to. */

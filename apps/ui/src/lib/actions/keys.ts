@@ -3,6 +3,8 @@
  * A press of either counts.
  */
 
+import { m } from '#lib/paraglide/messages.js';
+
 type KeyPress = Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>;
 
 function parse(shortcut: string) {
@@ -30,7 +32,9 @@ const isApple = () => /Mac|iPhone|iPad/.test(navigator.userAgent);
 
 /** The keys of a shortcut, as they are written on the keyboard. */
 export function keyLabels(shortcut: string, apple = isApple()): string[] {
-	const names: Record<string, string> = apple ? { Mod: '⌘', Shift: '⇧' } : { Mod: 'Ctrl' };
+	const names: Record<string, string> = apple
+		? { Mod: '⌘', Shift: '⇧' }
+		: { Mod: m.key_ctrl(), Shift: m.key_shift() };
 	return shortcut.split('+').map((key) => names[key] ?? key);
 }
 

@@ -32,7 +32,7 @@ export interface PanelLimits {
 }
 
 /**
- * The panel width that brings the divider closest to `x`, from the left edge of the box. The board, the gap and the
+ * The panel width that brings the divider closest to `x`, from the edge of the box that the board is at. The board, the gap and the
  * panel are centred together, and the board grows in steps, so the divider doesn't simply follow the width.
  */
 export function panelWidthAt(

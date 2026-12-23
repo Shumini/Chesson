@@ -12,6 +12,7 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { m } from '#lib/paraglide/messages.js';
 	import { panelWidthAt } from './board-size.ts';
 	import { remembered } from './remembered.svelte.ts';
 
@@ -26,7 +27,7 @@
 		panelLabel?: string;
 	}
 
-	let { board, panel, boardLabel = 'Board', panelLabel = 'Panel' }: Props = $props();
+	let { board, panel, boardLabel = m.board_name(), panelLabel = m.board_panel() }: Props = $props();
 
 	/** How far an arrow key moves the divider. The board changes in steps of 8 px. */
 	const STEP = 16;
@@ -46,6 +47,9 @@
 	let drag = $state.raw<{ grab: number; width: number; moved: boolean } | null>(null);
 	const chosen = $derived(drag?.moved ? drag.width : remembered.panel);
 
+	/** The panel is on the left in a language that is written from right to left. */
+	const mirrored = () => getComputedStyle(screen!).direction === 'rtl';
+
 	const within = (width: number) => Math.min(Math.max(width, least), most);
 
 	function startDrag(event: PointerEvent & { currentTarget: HTMLElement }) {
@@ -63,8 +67,10 @@
 
 	function moveDrag(event: PointerEvent) {
 		if (!drag || !screen) return;
-		const x = event.clientX - drag.grab - screen.getBoundingClientRect().left;
-		const panel = panelWidthAt(x, { width, height }, rem, { min: least, max: most });
+		const { left, right } = screen.getBoundingClientRect();
+		const x = event.clientX - drag.grab;
+		const fromStart = mirrored() ? right - x : x - left;
+		const panel = panelWidthAt(fromStart, { width, height }, rem, { min: least, max: most });
 		if (drag.moved || Math.abs(panel - panelWidth) >= 1) drag = { ...drag, width: panel, moved: true };
 	}
 
@@ -77,8 +83,9 @@
 	const reset = () => (remembered.panel = null);
 
 	function onKeydown(event: KeyboardEvent) {
-		if (event.key === 'ArrowLeft') remembered.panel = within(panelWidth + STEP);
-		else if (event.key === 'ArrowRight') remembered.panel = within(panelWidth - STEP);
+		if (event.key === (mirrored() ? 'ArrowRight' : 'ArrowLeft')) remembered.panel = within(panelWidth + STEP);
+		else if (event.key === (mirrored() ? 'ArrowLeft' : 'ArrowRight'))
+			remembered.panel = within(panelWidth - STEP);
 		else if (event.key === 'Home') remembered.panel = most;
 		else if (event.key === 'End') remembered.panel = least;
 		else if (event.key === 'Enter') reset();
@@ -105,13 +112,13 @@
 			role="separator"
 			tabindex="0"
 			aria-orientation="vertical"
-			aria-label="Divider between board and panel"
+			aria-label={m.board_divider()}
 			aria-controls={panelId}
 			aria-valuenow={Math.round(panelWidth)}
 			aria-valuemin={least}
 			aria-valuemax={most}
-			aria-valuetext="Panel {Math.round(panelWidth)} pixels wide"
-			title="Drag to resize. Double-click for the largest board."
+			aria-valuetext={m.board_panel_width({ pixels: Math.round(panelWidth) })}
+			title={m.board_divider_help()}
 			data-slot="board-screen-divider"
 			class="group place-items-center outline-none"
 			onmousedown={keepSelection}

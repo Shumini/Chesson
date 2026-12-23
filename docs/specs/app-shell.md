@@ -1,5 +1,5 @@
 ---
-requirements: [FR-APP-01, FR-APP-04, FR-APP-05, FR-APP-06, FR-APP-07, FR-APP-09, FR-APP-11, FR-ACC-06, NFR-A11Y-02, NFR-A11Y-05, NFR-A11Y-06, C-9]
+requirements: [FR-APP-01, FR-APP-04, FR-APP-05, FR-APP-06, FR-APP-07, FR-APP-09, FR-APP-11, FR-ACC-06, NFR-A11Y-02, NFR-A11Y-05, NFR-A11Y-06, NFR-I18N-01, NFR-I18N-03, NFR-I18N-04, C-9]
 ---
 
 # App shell
@@ -18,6 +18,9 @@ from a phone to a large monitor. The first pull request brings the navigation. T
 | FR-ACC-06, NFR-A11Y-05 | With text at 200% nothing is cut off, on any screen | `large-text.stories.svelte` with `.storybook/cut-off.ts` |
 | FR-ACC-06, NFR-A11Y-05 | Labels in the bar and the rail stop growing at 1.3 times and show large while held down | `app-shell.stories.svelte`, the two stories with text at 200% |
 | NFR-A11Y-06 | Every control is at least 28 × 28 px with a pointer and 48 × 48 px where the main pointer is a finger | `.storybook/target-size.ts`, after every story |
+| NFR-I18N-01 | No text for the player outside the message files | the lint rule `chesson/no-hard-coded-text` and its test, `messages.test.ts` |
+| NFR-I18N-04 | Every screen and window has room for texts that are 40% longer | `large-text.stories.svelte` in the test run `storybook:long-texts` |
+| NFR-I18N-04 | Every screen is mirrored for text from right to left, and the board and its notation are not | `.storybook/mirrored.ts`, after every story in the light theme and on a touch screen; `board-screen.stories.svelte`, "Divider with text from right to left"; `toast.stories.svelte` |
 | FR-APP-06 | Screens without content say what will be there | `app-shell.stories.svelte`, "Screen without content" |
 | FR-APP-04 | The palette lists every action on offer, finds it by some of its letters, and does what its button does | `action-center.stories.svelte` |
 | FR-APP-05 | The sheet lists every shortcut. Rebinding comes with the settings slice | `action-center.stories.svelte`, `keys.test.ts`, `catalogue.test.ts` |
@@ -27,7 +30,7 @@ from a phone to a large monitor. The first pull request brings the navigation. T
 ## Flow, screens and states
 
 - **Bottom bar** in windows under 600 px wide.
-- **Rail**, 64 px, in other windows: icons with labels, Settings at the bottom.
+- **Rail**, 64 px, or wider in a language with long words, in other windows: icons with labels, Settings at the bottom.
 - **Sidebar**, 256 px, instead of the rail where the board beside it stays as big as beside the rail, and the panel
   keeps at least 320 px, or the width that the player gave it. Short windows, under 480 px tall, always have the rail.
 
@@ -48,6 +51,24 @@ game while the player looks at another screen.
 | 960 × 640 | Rail | 504 |
 | 1280 × 820 | Rail | 768 |
 | 1920 × 1000 | Sidebar | 936 |
+
+### Texts
+
+Every text that a player reads or hears is in `apps/ui/messages/en.json` ([ADR 0018](../adr/0018-messages.md)).
+
+- One message is one whole sentence or label. A sentence is never put together from pieces, because other languages
+  order them differently. Numbers are part of the message, which writes them and picks the plural form by the locale.
+- Lists such as `240 games imported, 3 skipped` go through `lib/locale.ts`.
+- The rule `chesson/no-hard-coded-text` refuses text in markup, in attributes and in strings that read like words for
+  a person. `messages.test.ts` finds messages that nothing uses any more.
+- The test run `storybook:long-texts` shows every screen and window with words that are 40% longer and checks that
+  nothing is cut off.
+- The page's `dir` mirrors the layout, and the app sets it from its language. Class names therefore say start and end
+  instead of left and right, which lint checks. After each story the tests turn it around and compare where every box
+  and its text are. The direction in Storybook's toolbar shows the same by hand.
+- The board, lists of moves, results, shortcuts and PGN have `dir="ltr"`: they read from left to right in every
+  language.
+- Texts that Rust writes, such as errors, are still English: [#88](https://github.com/Shumini/Chesson/issues/88).
 
 ### Commands and shortcuts
 

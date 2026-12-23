@@ -1,17 +1,15 @@
 <script lang="ts">
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import EmptyScreen from '#lib/shell/EmptyScreen.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 </script>
 
 <svelte:head>
-	<title>Today · Chesson</title>
+	<title>{m.common_page_title({ page: m.screen_today() })}</title>
 </svelte:head>
 
-<EmptyScreen
-	title="Today"
-	text="Your plan for the day will be here once your own games are imported and reviewed."
->
+<EmptyScreen title={m.screen_today()} text={m.screen_today_empty()}>
 	{#snippet actions()}
-		<Button href="/analyze">Open the analysis board</Button>
+		<Button href="/analyze">{m.screen_today_open_board()}</Button>
 	{/snippet}
 </EmptyScreen>

@@ -27,6 +27,10 @@ record decisions.
 - **Scoring changes** (formula or threshold) bump `SCORING_VERSION` and update `docs/spec/scoring.md`.
 - **UI uses design tokens only.** No arbitrary Tailwind values (`p-[13px]`), no hard-coded colours.
   Spacing, type, colour, radius and motion come from `apps/ui/src/app.css` `@theme`.
+- **No text for the player in the code** (NFR-I18N-01). Labels, sentences, spoken text and toasts are messages in
+  `apps/ui/messages/en.json`, used as `m.<key>()`; a message is a whole sentence with its numbers in it. Lint refuses
+  the rest. Classes say `start` and `end`, not left and right, so that screens mirror for right-to-left languages;
+  the board and notation keep `dir="ltr"` (NFR-I18N-04).
 - **Accessibility is not optional.** Every interactive element is keyboard-reachable with a visible focus ring;
   the board stays playable by keyboard and announces moves to screen readers.
 - **Third-party assets** (pieces, sounds, fonts, icons) must be CC0, CC BY 4.0, CC BY-SA 4.0, OFL or
@@ -59,11 +63,12 @@ record decisions.
 | Rust only | `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` |
 | UI only | `pnpm format:check && pnpm check && pnpm lint && pnpm test` |
 | Storybook (components, tokens) | `just storybook` (<http://localhost:6006>) |
-| Storybook tests (every story in all four themes and on a touch screen, with axe and target sizes) | `pnpm --filter @chesson/ui test:storybook`; set `CHROME_PATH` to use an installed Chrome |
+| Storybook tests (every story in all four themes and on a touch screen, with axe and target sizes, and every screen with longer texts) | `pnpm --filter @chesson/ui test:storybook`; set `CHROME_PATH` to use an installed Chrome |
 | Build Storybook | `pnpm --filter @chesson/ui build-storybook` |
 | Regenerate TS bindings | `just bindings` |
 | Format all | `just fmt` |
 | Build installers | `pnpm build` |
+| Build a puzzle pack | Actions tab, Puzzle packs; by hand: `docs/specs/rated-puzzles.md` |
 | Release | Push tag `v<version>` on `main`; `.github/workflows/release.yml` reruns CI and drafts it (`docs/specs/release-drafts.md`) |
 
 While fixing failures, re-run only the failing crate or test file; run the full `just check` before pushing.
@@ -79,8 +84,10 @@ While fixing failures, re-run only the failing crate or test file; run the full 
 - `crates/net` the only way out to the network: HTTPS to a fixed list of sites, one request at a time, and Offline
 - `crates/online` fetches games from Chess.com and Lichess into the store
 - `crates/jobs` runs imports and syncs in the background: pause, resume, cancel, retry, and going on after a restart
+- `crates/training` puzzle rating with Glicko-2 (pure, no I/O)
+- `crates/puzzle-pack` builds the puzzle packs from the Lichess database; a maintainer's tool, not part of the app
 - `apps/desktop` Tauri shell, commands, capabilities, bindings exporter
-- `apps/ui` SvelteKit SPA; `src/lib` components, `src/routes` screens
+- `apps/ui` SvelteKit SPA; `src/lib` components, `src/routes` screens, `messages` every text
 - `docs/requirements` the requirements baseline and its change log; `docs/specs` one spec per slice
 - `tools/requirements` the requirement ID checker and traceability report (`pnpm req:*`)
 - `tools/supply-chain` the release-age check (`pnpm deps:age`), the licence check (`pnpm licences:check`) and the

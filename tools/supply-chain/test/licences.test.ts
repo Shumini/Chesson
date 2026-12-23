@@ -152,6 +152,8 @@ describe('reading the inputs', () => {
 		expect(shipsInUi('lib/board/board.spec.ts')).toBe(false);
 		expect(shipsInUi('stories/chessboard.stories.svelte')).toBe(false);
 		expect(shipsInUi('stories/chessboard-positions.ts')).toBe(false);
+		expect(shipsInUi('lib/paraglide/server.js')).toBe(false);
+		expect(shipsInUi('lib/paraglide/runtime.js')).toBe(true);
 	});
 
 	it('reads every table with a Licence column in THIRD_PARTY.md, except under a "(not shipped)" heading', () => {

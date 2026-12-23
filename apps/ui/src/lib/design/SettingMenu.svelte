@@ -6,6 +6,7 @@
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	interface Props {
 		name: string;
@@ -19,7 +20,7 @@
 </script>
 
 <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-	<div class="mr-auto">
+	<div class="me-auto">
 		<p class="font-medium">{name}</p>
 		<p class="text-muted-foreground">{help}</p>
 	</div>
@@ -27,7 +28,7 @@
 		<DropdownMenu.Trigger>
 			{#snippet child({ props })}
 				<Button variant="outline" {...props}>
-					<span class="sr-only">{name}:</span>
+					<span class="sr-only">{m.common_name_of_setting({ name })}</span>
 					{options.find((option) => option.value === value)?.label}
 					<ChevronDownIcon data-icon="inline-end" />
 				</Button>
