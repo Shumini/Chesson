@@ -151,7 +151,11 @@
 		const settled = () => animationsSettled(document.body);
 		await userEvent.click(within(canvasElement).getByRole('button', { name: 'Change shortcuts' }));
 		const editor = within(await screen.findByRole('dialog', { name: 'Change shortcuts' }));
+		// The list is longer than the window, and still leaves a margin.
 		await settled();
+		const { top, bottom } = screen.getByRole('dialog').getBoundingClientRect();
+		await expect(top).toBeGreaterThanOrEqual(15);
+		await expect(bottom).toBeLessThanOrEqual(window.innerHeight - 15);
 		const row = (name: string) => within(editor.getByText(name).closest('li')!);
 		const change = () => editor.getByRole('button', { name: 'Change the shortcut of “Import games”' });
 		const field = () => editor.getByRole('textbox', { name: 'New shortcut of “Import games”' });
