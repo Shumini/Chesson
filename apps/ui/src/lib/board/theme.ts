@@ -27,6 +27,11 @@ export const BOARD_THEME_NAMES: Record<BoardTheme, string> = {
 	contrast: m.board_theme_contrast()
 };
 
+export const PIECE_SET_NAMES: Record<PieceSet, string> = {
+	'chesson-regular': m.board_pieces_chesson_regular(),
+	cburnett: m.board_pieces_cburnett()
+};
+
 export const PALETTE_NAMES: Record<PiecePalette, string> = {
 	'ivory-walnut': m.board_palette_ivory_walnut(),
 	'pearl-graphite': m.board_palette_pearl_graphite(),

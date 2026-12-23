@@ -10,7 +10,7 @@
 )]
 
 use chesson_core::{GameStatus, LegalMove};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use specta::Type;
 
 /// Error sent to the UI. Messages are already user-readable.
@@ -46,6 +46,29 @@ pub(crate) struct AppInfo {
 #[tauri::command]
 pub(crate) fn take_over_text_scale<R: tauri::Runtime>(webview: tauri::Webview<R>) -> Option<f64> {
     crate::text_scale::take_over(&webview)
+}
+
+/// A colour theme that the player chose instead of the system's.
+#[derive(Debug, Clone, Copy, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum WindowThemeDto {
+    Light,
+    Dark,
+}
+
+/// Gives the frame of the window the colours of the page (FR-UI-09). Without a theme it follows the system again.
+#[tauri::command]
+pub(crate) fn set_window_theme<R: tauri::Runtime>(
+    window: tauri::Window<R>,
+    theme: Option<WindowThemeDto>,
+) -> Result<(), AppError> {
+    let theme = theme.map(|theme| match theme {
+        WindowThemeDto::Light => tauri::Theme::Light,
+        WindowThemeDto::Dark => tauri::Theme::Dark,
+    });
+    window
+        .set_theme(theme)
+        .map_err(|e| AppError::Internal(e.to_string()))
 }
 
 #[derive(Debug, Serialize, Type)]

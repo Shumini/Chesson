@@ -1,5 +1,7 @@
 import type { Decorator, Preview } from '@storybook/sveltekit';
 import '../src/app.css';
+import { boardLook, DEFAULT_LOOK } from '../src/lib/board/look.svelte.ts';
+import { appearance } from '../src/lib/design/appearance.svelte.ts';
 import { ENGINE_VIEW, remembered } from '../src/lib/layout/remembered.svelte.ts';
 import { expectNothingCutOff } from './cut-off.ts';
 import { direction } from './direction.svelte.ts';
@@ -68,6 +70,8 @@ const preview: Preview = {
 		direction.current = globals.direction === 'rtl' ? 'rtl' : 'ltr';
 		remembered.panel = null;
 		remembered.engine = ENGINE_VIEW;
+		boardLook.change(DEFAULT_LOOK);
+		appearance.theme = 'system';
 		// `parameters: { textSize: 200 }` draws a story as with that text size in Settings, in percent.
 		const textSize = longTexts ? 100 : ((parameters.textSize as number | undefined) ?? 100);
 		document.documentElement.style.fontSize = `${textSize}%`;

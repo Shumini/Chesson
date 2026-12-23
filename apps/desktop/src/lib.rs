@@ -76,6 +76,7 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         background::set_offline,
         background::set_notifications,
         commands::take_over_text_scale::<R>,
+        commands::set_window_theme::<R>,
     ])
 }
 

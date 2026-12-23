@@ -13,7 +13,7 @@ from a phone to a large monitor. The first pull request brings the navigation. T
 | --- | --- | --- |
 | FR-APP-01 | Four primary items and Settings in one order; bar, rail or sidebar by the window rule; Mod and 1 to 4 | `navigation.test.ts`, `app-shell.stories.svelte`, `action-center.stories.svelte` |
 | C-9 | The labelled sidebar never makes the board smaller | `app-shell.stories.svelte` |
-| FR-APP-09 | Text size and density, at once and after a restart. The other settings come with their slices | `display-settings.stories.svelte`, `appearance.test.ts` |
+| FR-APP-09 | Text size and density, at once and after a restart. The colour theme and the other settings: [settings.md](settings.md) | `display-settings.stories.svelte`, `appearance.test.ts` |
 | FR-ACC-06 | The text starts at the system's size | `appearance.test.ts`, `text_scale.rs` |
 | FR-ACC-06, NFR-A11Y-05 | With text at 200% nothing is cut off, on any screen | `large-text.stories.svelte` with `.storybook/cut-off.ts` |
 | FR-ACC-06, NFR-A11Y-05 | Labels in the bar and the rail stop growing at 1.3 times and show large while held down | `app-shell.stories.svelte`, the two stories with text at 200% |
@@ -119,7 +119,7 @@ open there too. `pnpm dev` keeps the browser's menu everywhere, for Inspect Elem
 
 ### Text size and density
 
-Settings has a Display card with both. They change the app at once and belong to this computer, so the webview keeps
+Settings has a Display card with both, below the colour theme ([settings.md](settings.md)). They change the app at once and belong to this computer, so the webview keeps
 them, like the layout below.
 
 - **Text size**: 100, 110, 125, 150, 175 or 200%, or the same as the system. It sets the root's font size. Every size

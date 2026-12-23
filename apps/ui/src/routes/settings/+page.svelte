@@ -4,6 +4,7 @@
 	import AccountsSetting from '#lib/accounts/AccountsSetting.svelte';
 	import { engineOptions } from '#lib/analyze/analyze.svelte.ts';
 	import EngineCard from '#lib/analyze/EngineCard.svelte';
+	import BoardCard from '#lib/board/BoardCard.svelte';
 	import DisplayCard from '#lib/design/DisplayCard.svelte';
 	import BackgroundCard from '#lib/jobs/BackgroundCard.svelte';
 	import { jobs } from '#lib/jobs/jobs.svelte.ts';
@@ -54,6 +55,7 @@
 			/>
 		</ProfileCard>
 		<DisplayCard />
+		<BoardCard />
 		<EngineCard settings={engineOptions.settings} error={engineOptions.error} onchange={engineOptions.set} />
 		{#if network.error}
 			<p class="text-destructive" role="alert">{network.error}</p>

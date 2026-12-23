@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const takeOverTextScale = vi.hoisted(() => vi.fn<() => Promise<number | null>>());
-vi.mock('#lib/bindings.ts', () => ({ commands: { takeOverTextScale } }));
+const setWindowTheme = vi.hoisted(() => vi.fn<(theme: 'light' | 'dark' | null) => Promise<null>>());
+const setMode = vi.hoisted(() => vi.fn());
+vi.mock('#lib/bindings.ts', () => ({ commands: { takeOverTextScale, setWindowTheme } }));
+vi.mock('mode-watcher', () => ({ setMode }));
 
 // These tests run without a browser.
 const stored = new Map<string, string>();
@@ -12,6 +15,7 @@ beforeEach(() => {
 	stored.clear();
 	page = new EventTarget();
 	takeOverTextScale.mockResolvedValue(null);
+	setWindowTheme.mockResolvedValue(null);
 	vi.stubGlobal('document', { documentElement: root });
 	vi.stubGlobal('window', page);
 	vi.stubGlobal('localStorage', {
@@ -76,4 +80,29 @@ it('applies a change at once and keeps it for the next start', async () => {
 	after.textSize = null;
 	expect(root.style.fontSize).toBe('125%');
 	expect((await start()).textSize).toBeNull();
+});
+
+// Verifies: FR-APP-09, FR-UI-09
+it('follows the system until the player chooses a colour theme, and again after that', async () => {
+	const before = await start();
+	expect(before.theme).toBe('system');
+	expect(setMode).toHaveBeenLastCalledWith('system');
+	expect(setWindowTheme).toHaveBeenLastCalledWith(null);
+
+	before.theme = 'dark';
+	expect(setMode).toHaveBeenLastCalledWith('dark');
+	expect(setWindowTheme).toHaveBeenLastCalledWith('dark');
+
+	setMode.mockClear();
+	const after = await start();
+	expect(after.theme).toBe('dark');
+	expect(setMode).toHaveBeenCalledExactlyOnceWith('dark');
+
+	// Light or dark is left to the system.
+	after.theme = 'contrast';
+	expect(setMode).toHaveBeenLastCalledWith('system');
+	expect(setWindowTheme).toHaveBeenLastCalledWith(null);
+	after.theme = 'system';
+	expect(setMode).toHaveBeenLastCalledWith('system');
+	expect((await start()).theme).toBe('system');
 });

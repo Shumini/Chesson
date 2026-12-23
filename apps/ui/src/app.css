@@ -149,6 +149,8 @@
 	--duration-lift: 90ms;
 	--duration-fast: 120ms;
 	--duration-piece: 150ms;
+	/* A captured piece fades and shrinks while the other one glides in. */
+	--duration-capture: 100ms;
 	--duration-normal: 200ms;
 	--duration-slow: 300ms;
 
@@ -604,6 +606,25 @@
 	}
 }
 
+/*
+ * The animation speeds of Settings (FR-APP-09): how long a piece glides, and a captured one fades. `normal` is the
+ * default above. Chessground skips an animation of less than 70 ms.
+ */
+[data-speed='off'] {
+	--duration-piece: 0ms;
+	--duration-capture: 0ms;
+}
+
+[data-speed='fast'] {
+	--duration-piece: 80ms;
+	--duration-capture: 60ms;
+}
+
+[data-speed='slow'] {
+	--duration-piece: 300ms;
+	--duration-capture: 200ms;
+}
+
 /* Compact density: every control is as tall as the smallest target. */
 @media not (pointer: coarse) {
 	:root[data-density='compact'] {
@@ -646,12 +667,17 @@
 	border-radius: inherit;
 }
 
-/* Reduced motion: no transitions or animations; spinners stop instead of flickering. */
+/*
+ * Reduced motion: no transitions or animations; spinners stop instead of flickering. A transition of any length, however
+ * short, would show each change of a size one frame late, also to the code that measures it. Animations keep a moment,
+ * because windows and menus wait for the end of theirs.
+ */
 @media (prefers-reduced-motion: reduce) {
 	*,
 	*::before,
 	*::after {
-		transition-duration: 0.01ms !important;
+		transition-duration: 0s !important;
+		transition-delay: 0s !important;
 		animation-duration: 0.01ms !important;
 		animation-iteration-count: 1 !important;
 		scroll-behavior: auto !important;

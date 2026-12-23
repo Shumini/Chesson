@@ -95,6 +95,11 @@
 	}
 }
 
+/* The player turned them off in Settings (FR-APP-09). */
+[data-slot='chessboard'][data-coordinates='false'] .cg-wrap coords {
+	display: none;
+}
+
 [data-slot='chessboard'] .cg-wrap coords.ranks {
 	top: 0;
 	left: 0;

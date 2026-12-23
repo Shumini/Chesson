@@ -51,11 +51,10 @@ squares, cburnett pieces) and closes [#25](https://github.com/Shumini/Chesson/is
   smaller boards hide them.
 - A piece moving between squares takes its new square's shadow tint when the move starts.
 - cburnett has no cast shadow; it is shown as drawn.
-- Unsupported board or palette values fall back to the defaults at the type level (TypeScript unions).
 
 ## Out of scope
 
-- Settings to choose board, piece set and palette (FR-APP-09): the settings slice.
+- Settings to choose board, piece set and palette (FR-APP-09): [settings.md](settings.md).
 - The small optical size for thumbnails (FR-UI-05): a later issue, before the paid 1.0.
 - Figurines (FR-UI-04), move-quality badges (FR-UI-03), Source Serif 4 (FR-UI-06), tab colours, sounds (FR-UI-08):
   their own slices. Their art decisions were settled on 22 December 2026.

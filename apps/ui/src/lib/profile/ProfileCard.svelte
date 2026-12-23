@@ -59,7 +59,9 @@
 					disabled={profile === null}
 					bind:value={name}
 				/>
-				<Button type="submit" variant="outline" disabled={profile === null || !isNew}>{m.profile_save()}</Button>
+				<Button type="submit" variant="outline" disabled={profile === null || !isNew}>
+					{m.profile_save()}
+				</Button>
 			</div>
 		</form>
 		{@render children()}

@@ -6,6 +6,7 @@
 	import { toast } from 'svelte-sonner';
 	import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
 	import type { GamePageDto_Serialize as GamePage } from '#lib/bindings.ts';
+	import BoardCard from '#lib/board/BoardCard.svelte';
 	import Chessboard from '#lib/board/Chessboard.svelte';
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
 	import AccountDialog from '#lib/accounts/AccountDialog.svelte';
@@ -226,6 +227,7 @@
 			/>
 		</ProfileCard>
 		<DisplayCard />
+		<BoardCard />
 	</div>
 {/snippet}
 

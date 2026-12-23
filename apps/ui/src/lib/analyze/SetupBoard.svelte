@@ -6,19 +6,16 @@
 <script lang="ts">
 	import '@lichess-org/chessground/assets/chessground.base.css';
 	import '#lib/board/chessboard.css';
+	import '#lib/board/pieces-cburnett.css';
 	import '#lib/board/pieces-chesson-regular.css';
 	import { Chessground } from '@lichess-org/chessground';
 	import type { Api } from '@lichess-org/chessground/api';
 	import { tick, untrack } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
 	import BoardGrid from '#lib/board/BoardGrid.svelte';
+	import { boardLook } from '#lib/board/look.svelte.ts';
 	import { toCgColor } from '#lib/board/moves.ts';
-	import {
-		DEFAULT_BOARD_THEME,
-		DEFAULT_PALETTE,
-		DEFAULT_PIECE_SET,
-		trackSquareTones
-	} from '#lib/board/theme.ts';
+	import { trackSquareTones } from '#lib/board/theme.ts';
 	import { describeSquare, isSquare, pieceName, type Color, type Square } from '#lib/chess/fen.ts';
 	import { joined } from '#lib/locale.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -38,6 +35,7 @@
 	let carried = $state<Square | null>(null);
 	let feedback = $state('');
 
+	const look = $derived(boardLook.current);
 	const moves = $derived(setup.tool === 'move');
 
 	const chessground: Attachment<HTMLElement> = (element) => {
@@ -166,11 +164,12 @@
 	}
 </script>
 
-<div data-board={DEFAULT_BOARD_THEME} class="w-full rounded-md bg-board-edge p-1 shadow-3">
+<div data-board={look.theme} class="w-full rounded-md bg-board-edge p-1 shadow-3">
 	<div
 		data-slot="chessboard"
-		data-pieces={DEFAULT_PIECE_SET}
-		data-palette={DEFAULT_PALETTE}
+		data-pieces={look.pieceSet}
+		data-palette={look.palette}
+		data-coordinates={look.coordinates}
 		data-view-only={!moves || undefined}
 		class="relative isolate aspect-square w-full select-none"
 	>
