@@ -20,6 +20,8 @@ export async function expectNothingCutOff() {
 		if (wide || tall) problems.add(`${element.dataset.slot ?? element.tagName} cuts off "${text}"`);
 
 		if (element.childElementCount > 0) continue;
+		// What an ellipsis stands for lies beyond it, such as the pieces in a long line of moves.
+		if (element.closest('.truncate') !== null) continue;
 		let box = element.parentElement;
 		while (
 			box &&

@@ -77,8 +77,10 @@ impl Schedule {
 mod tests {
     use chesson_net::{Client, Site};
     use chesson_online::{Filters, link};
+    use chesson_review::{Reviewer, testing::Scripted};
 
     use super::*;
+    use crate::Tools;
 
     // Verifies: FR-IMP-04
     #[test]
@@ -94,7 +96,11 @@ mod tests {
         let client = Client::new();
         // Each sync waits, so that none leaves the list by itself.
         client.set_offline(true);
-        let jobs = Jobs::new(move || Store::open(&path), client, |_| {});
+        let tools = Tools {
+            client,
+            reviewer: Reviewer::new(Scripted::default()),
+        };
+        let jobs = Jobs::new(move || Store::open(&path), tools, |_| {});
         let mut schedule = Schedule::default();
         let start = OffsetDateTime::UNIX_EPOCH;
         let mut syncs = |store: &Store, hours: f64| {
@@ -132,8 +138,12 @@ mod tests {
         let start = || {
             let client = Client::new();
             client.set_offline(true);
+            let tools = Tools {
+                client,
+                reviewer: Reviewer::new(Scripted::default()),
+            };
             let path = path.clone();
-            let jobs = Jobs::new(move || Store::open(&path), client, |_| {});
+            let jobs = Jobs::new(move || Store::open(&path), tools, |_| {});
             jobs.load().unwrap();
             jobs
         };

@@ -1,0 +1,380 @@
+<!-- The review of a game (UF-03): a real game from `reviewed-game.ts`. `mock-analysis.ts` stands in for Rust. -->
+<script module lang="ts">
+	import { defineMeta } from '@storybook/sveltekit';
+	import { toast } from 'svelte-sonner';
+	import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
+	import ActionCenter from '#lib/actions/ActionCenter.svelte';
+	import { Toaster } from '#lib/components/ui/sonner/index.ts';
+	import { Review } from '#lib/review/review.svelte.ts';
+	import ReviewScreen from '#lib/review/ReviewScreen.svelte';
+	import { animationsSettled } from './helpers.ts';
+	import { asked, LINES, mockAnalysis, type Mock } from './mock-analysis.ts';
+	import { GAME, GAME_STUDY, REVIEW, reviewedTo } from './reviewed-game.ts';
+	import { EMPTY } from './studies.ts';
+
+	const desktop = { viewport: { value: 'desktop' } };
+	const small = { viewport: { value: 'small' } };
+	const phone = { viewport: { value: 'phone' } };
+
+	const { Story } = defineMeta({
+		title: 'Review/Screen',
+		parameters: {
+			layout: 'fullscreen',
+			// The room beside the sidebar or the rail, and above the bar of a phone.
+			viewport: {
+				options: {
+					desktop: { name: 'Desktop', styles: { width: '1184px', height: '772px' } },
+					small: { name: 'Smallest window', styles: { width: '896px', height: '640px' } },
+					phone: { name: 'Phone', styles: { width: '393px', height: '716px' } }
+				}
+			}
+		}
+	});
+
+	const opened = { game: GAME, study: GAME_STUDY };
+	const onanalyse = fn();
+
+	const given =
+		(mock: Mock = { opened, report: REVIEW }) =>
+		() => {
+			// Messages belong to the page, not to a story.
+			toast.dismiss();
+			onanalyse.mockClear();
+			return mockAnalysis(mock);
+		};
+
+	const begun = () => {
+		const review = new Review();
+		void review.open(GAME);
+		return review;
+	};
+
+	const seen = (text: string | RegExp) =>
+		waitFor(() =>
+			expect(screen.getByText(text, { selector: '[data-title], [data-description]' })).toBeVisible()
+		);
+
+	/** For the check of the sizes, which a message can hide. */
+	const withoutMessages = async () => {
+		toast.dismiss();
+		await waitFor(() => expect(document.querySelector('[data-sonner-toast]')).toBeNull());
+	};
+
+	const callsOf = (command: string) =>
+		asked.mock.calls.filter(([name]) => name === command).map(([, args]) => args);
+
+	const arrows = (root: HTMLElement) =>
+		[...root.querySelectorAll('[data-slot=board-arrow]')].map((arrow) => arrow.getAttribute('data-move'));
+
+	/** 11. Qb5 instead of 11. e3, after the game's move, which stays the first. */
+	const QB5 = GAME_STUDY.moves.length;
+	const withQb5 = {
+		...GAME_STUDY,
+		canUndo: true,
+		moves: [
+			...GAME_STUDY.moves.map((move) =>
+				move.id === 20 ? { ...move, children: [...move.children, QB5] } : move
+			),
+			{
+				...GAME_STUDY.moves[20]!,
+				id: QB5,
+				parent: 20,
+				children: [],
+				san: 'Qb5',
+				uci: 'c4b5',
+				fen: 'r3k2r/pppqp1bp/2n1bpp1/1Q1n4/3P3P/2N2N2/PP2PPP1/2BRKB1R b Kkq - 6 11'
+			}
+		]
+	};
+</script>
+
+{#snippet app()}
+	<div class="h-screen bg-background">
+		<Toaster duration={Number.POSITIVE_INFINITY} />
+		<ActionCenter navigate={() => {}} />
+		<ReviewScreen review={begun()} {onanalyse} />
+	</div>
+{/snippet}
+
+<!-- Verifies: FR-REV-04, FR-REV-05, FR-REV-06, FR-REV-13, FR-UI-03 -->
+<Story
+	name="Reviewed"
+	globals={desktop}
+	template={app}
+	beforeEach={given()}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await canvas.findByRole('slider');
+		await expect(canvas.getByRole('heading', { name: 'Ann Marlowe – Ben Okafor' })).toBeVisible();
+		await expect(canvas.getByText('80.3%')).toBeVisible();
+		await expect(canvas.getByText('1650')).toBeVisible();
+		await expect(canvas.getByText('D90 Grünfeld Defense: Flohr Variation')).toBeInTheDocument();
+		// Words for the kinds of moves are only in the summary.
+		const table = canvas.getByRole('table', { name: 'Moves by quality' });
+		await expect(within(table).getByRole('row', { name: /^Blunder/ })).toHaveTextContent(/1\s*0$/);
+
+		// A critical moment: the board, the mark, the arrows and what was better.
+		const moments = within(canvas.getByRole('region', { name: 'Critical moments' })).getAllByRole('button');
+		await expect(moments).toHaveLength(5);
+		await userEvent.click(moments[0]!);
+		await expect(moments[0]).toHaveAttribute('aria-current', 'step');
+		await expect(canvasElement.querySelector('[data-slot=board-mark]')).toHaveTextContent('??');
+		await waitFor(() => expect(arrows(canvasElement)).toEqual(['c4b5', 'e2e3']));
+		await expect(canvas.getByText('Better was')).toHaveTextContent('Better was Qb5');
+		await expect(canvas.getByRole('meter', { name: 'Evaluation' })).toHaveAttribute(
+			'aria-valuetext',
+			'-4.05'
+		);
+
+		// The graph has a mark for each lapse, bigger for a worse one, and a press goes to the move.
+		const graph = canvas.getByRole('slider', { name: "White's chance to win" });
+		const sizes = (label: string) =>
+			[...graph.querySelectorAll<HTMLElement>(`[data-label=${label}]`)].map(({ offsetWidth }) => offsetWidth);
+		await expect([sizes('inaccuracy'), sizes('mistake'), sizes('blunder')]).toEqual([
+			[6],
+			[8, 8, 8, 8, 8],
+			[11]
+		]);
+		await expect(graph).toHaveAttribute('aria-valuetext', '11. e3, Blunder: White has a 18% chance to win');
+		const { left, top, width } = graph.getBoundingClientRect();
+		const at = (ply: number) => ({ clientX: left + (width * ply) / 80, clientY: top + 8 });
+		await userEvent.pointer([{ target: graph, coords: at(25) }]);
+		await expect(await within(graph).findByText('13. a3')).toBeInTheDocument();
+		await userEvent.pointer([{ target: graph, coords: at(25), keys: '[MouseLeft]' }]);
+		await expect(graph).toHaveAttribute('aria-valuenow', '25');
+		await userEvent.keyboard('{PageDown}');
+		await expect(graph).toHaveAttribute('aria-valuenow', '15');
+
+		// The move that left the opening theory.
+		await userEvent.click(canvas.getByRole('button', { name: '5... Nc6' }));
+		await expect(graph).toHaveAttribute('aria-valuenow', '10');
+	}}
+/>
+
+<!-- Without a pointer, from the first move to a critical moment. Verifies: FR-REV-19, FR-ACC-03 -->
+<Story
+	name="Keyboard only"
+	globals={desktop}
+	template={app}
+	beforeEach={given()}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		const graph = await canvas.findByRole('slider');
+		const spoken = (text: string) =>
+			waitFor(() => expect(canvas.getByText(text, { selector: '[role=status]' })).toBeInTheDocument());
+		await waitFor(() => expect(canvas.getByRole('heading', { level: 1 })).toHaveFocus());
+		await userEvent.keyboard('{ArrowRight}');
+		await spoken('White: d4. Excellent. Evaluation +0.19.');
+		await userEvent.keyboard('nn');
+		await spoken('Black: f6. Mistake, best was h6. Evaluation -0.24.');
+		await userEvent.keyboard('{End}');
+		await expect(graph).toHaveAttribute('aria-valuenow', '80');
+		await userEvent.keyboard('{ArrowLeft}{Home}');
+		await expect(graph).toHaveAttribute('aria-valuenow', '0');
+		await expect(canvas.getByRole('button', { name: 'Previous move' })).toBeDisabled();
+		const [moment] = within(canvas.getByRole('region', { name: 'Critical moments' })).getAllByRole('button');
+		moment!.focus();
+		await userEvent.keyboard('{Enter}');
+		await expect(graph).toHaveAttribute('aria-valuenow', '21');
+		// The keys go on from there, wherever the focus is.
+		await userEvent.keyboard('{ArrowRight}');
+		await expect(graph).toHaveAttribute('aria-valuenow', '22');
+	}}
+/>
+
+<!-- Verifies: FR-REV-02, FR-UI-03, FR-UI-04 -->
+<Story
+	name="Moves"
+	globals={desktop}
+	template={app}
+	beforeEach={given()}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await userEvent.click(await canvas.findByRole('tab', { name: 'Moves' }));
+		const list = within(await canvas.findByRole('list', { name: 'Moves' }));
+		await expect(list.getByRole('button', { name: /^e3 ?Blunder$/ })).toHaveTextContent('e3??');
+		await userEvent.click(list.getByRole('button', { name: /^Qxc4 ?Mistake$/ }));
+		const lines = within(canvas.getByRole('list', { name: 'Best lines' })).getAllByRole('listitem');
+		await expect(lines).toHaveLength(3);
+		await expect(callsOf('start_analysis')).toEqual([]);
+	}}
+/>
+
+<!-- Verifies: FR-REV-09 -->
+<Story
+	name="Own line"
+	globals={desktop}
+	template={app}
+	beforeEach={given({
+		opened,
+		report: REVIEW,
+		dests: [{ uci: 'c4b5', san: 'Qb5', from: 'c4', to: 'b5', promotion: null }],
+		change: () => ({ kind: 'changed', study: withQb5, at: QB5, hasCutLines: false })
+	})}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		const graph = await canvas.findByRole('slider');
+		await userEvent.keyboard('nnnnn{ArrowLeft}');
+		await expect(graph).toHaveAttribute('aria-valuenow', '20');
+		canvas.getByRole('gridcell', { name: /^c4/ }).focus();
+		await userEvent.keyboard('{Enter}{ArrowLeft}{ArrowUp}{Enter}');
+		await expect(await canvas.findByText('Your own line')).toBeVisible();
+		await expect(callsOf('change_study')).toEqual([
+			expect.objectContaining({ board: 'review', at: 20, change: { kind: 'play', uciOrSan: 'c4b5' } })
+		]);
+		// The live engine thinks about it, and the graph stays where the player left the game.
+		await waitFor(() => expect(callsOf('start_analysis')).toHaveLength(1));
+		await expect(graph).toHaveAttribute('aria-valuenow', '20');
+		await userEvent.click(canvas.getByRole('button', { name: 'Back to game' }));
+		await expect(canvas.queryByText('Your own line')).toBeNull();
+		await expect(graph).toHaveAttribute('aria-valuenow', '20');
+		await expect(canvas.getByRole('meter')).toHaveAttribute('aria-valuetext', '+0.01');
+		await expect(canvas.getByRole('heading', { level: 1 })).toHaveFocus();
+	}}
+/>
+
+<!-- Verifies: FR-REV-08 -->
+<Story
+	name="Threat"
+	globals={desktop}
+	template={app}
+	beforeEach={given({
+		opened,
+		report: REVIEW,
+		news: { lines: [{ ...LINES[0]!, first: 'd8d5', sans: ['Qxd5'] }] }
+	})}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await canvas.findByRole('slider');
+		await userEvent.keyboard('nx');
+		await userEvent.click(canvas.getByRole('tab', { name: 'Moves' }));
+		await waitFor(() =>
+			expect(callsOf('start_analysis').at(-1)).toMatchObject({ order: { isThreat: true, at: 15 } })
+		);
+		const threat = canvas.getByRole('button', { name: 'Show the threat' });
+		await expect(threat).toHaveAttribute('aria-pressed', 'true');
+		await waitFor(() => expect(arrows(canvasElement)).toEqual(['d8d5']));
+		await userEvent.click(threat);
+		await waitFor(() => expect(arrows(canvasElement)).toEqual(['a4c4', 'h2h4']));
+	}}
+/>
+
+<!-- Verifies: FR-REV-01 -->
+<Story
+	name="Being reviewed"
+	globals={small}
+	template={app}
+	beforeEach={given({ opened, report: reviewedTo(30) })}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await expect(await canvas.findByText('Reviewing: 30 of 81 positions')).toBeVisible();
+		await expect(canvas.queryByText('80.3%')).toBeNull();
+		// What is known can be looked at.
+		await userEvent.keyboard('n');
+		await expect(canvas.getByRole('slider')).toHaveAttribute('aria-valuenow', '15');
+		await userEvent.keyboard('{End}');
+		await expect(canvas.getByRole('slider')).toHaveAttribute(
+			'aria-valuetext',
+			'40... Qb7#: not reviewed yet'
+		);
+	}}
+/>
+
+<!-- Verifies: UF-03, NFR-REL-02 -->
+<Story
+	name="Stopped"
+	globals={desktop}
+	template={app}
+	beforeEach={given({
+		opened,
+		report: reviewedTo(30, {
+			kind: 'stopped',
+			reason: 'The engine stopped by itself, twice in a row.',
+			lastWords: ['info string NNUE evaluation', 'Illegal instruction']
+		})
+	})}
+	play={async ({ canvasElement }) => {
+		const alert = await within(canvasElement).findByRole('alert');
+		await expect(alert).toHaveTextContent('The engine stopped, so this review is not complete.');
+		await userEvent.click(within(alert).getByText('What the engine wrote'));
+		await expect(within(alert).getByText(/Illegal instruction/)).toBeVisible();
+		await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+		await waitFor(() => expect(callsOf('open_review')).toHaveLength(2));
+	}}
+/>
+
+<Story
+	name="No moves"
+	globals={desktop}
+	template={app}
+	beforeEach={given({
+		opened: { game: { ...GAME, moves: 0, eco: null, opening: null }, study: EMPTY },
+		report: {
+			...reviewedTo(1, { kind: 'done' }),
+			of: 1,
+			leavesTheoryAt: null,
+			white: { ...REVIEW.white, accuracy: null, rating: null, counts: [] },
+			black: { ...REVIEW.black, accuracy: null, rating: null, counts: [] }
+		}
+	})}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await expect(await canvas.findByText('This game has no moves to review.')).toBeVisible();
+		await expect(canvas.queryByRole('slider')).toBeNull();
+	}}
+/>
+
+<Story
+	name="Not opened"
+	globals={desktop}
+	template={app}
+	beforeEach={given({ notOpened: 'This game is no longer in the library.' })}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await expect(await canvas.findByText('This game is no longer in the library.')).toBeVisible();
+		await expect(canvas.getByRole('link', { name: 'All games' })).toHaveAttribute('href', '/review');
+	}}
+/>
+
+<!-- Verifies: FR-REV-20, FR-ACC-04 -->
+<Story
+	name="Export"
+	globals={desktop}
+	template={app}
+	beforeEach={given()}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await canvas.findByRole('slider');
+		await userEvent.keyboard('n');
+		const choose = async (name: string) => {
+			await userEvent.click(canvas.getByRole('button', { name: 'More actions' }));
+			await userEvent.click(await screen.findByRole('menuitem', { name }));
+			await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+			await animationsSettled(document.body);
+		};
+		await choose('Save board as SVG');
+		await seen('Picture of the board saved.');
+		const [svg] = callsOf('save_picture') as { kind: string; name: string; bytes: number[] }[];
+		await expect(svg).toMatchObject({ kind: 'svg', name: 'Ann Marlowe - Ben Okafor, 8. h4' });
+		await expect(new TextDecoder().decode(new Uint8Array(svg!.bytes))).toMatch(/^<svg /);
+		await withoutMessages();
+		await choose('Save board as PNG');
+		// Drawing 1200 × 1200 pixels takes its time on a busy computer.
+		await waitFor(() => expect(callsOf('save_picture')).toHaveLength(2), { timeout: 10_000 });
+		const png = callsOf('save_picture')[1] as { bytes: number[] };
+		await expect(png.bytes.slice(0, 4)).toEqual([0x89, 0x50, 0x4e, 0x47]);
+		await withoutMessages();
+
+		await choose('Describe the position in words');
+		const dialog = await screen.findByRole('dialog', { name: 'This position in words' });
+		await expect(within(dialog).getByText(/^White: /)).toBeVisible();
+		await userEvent.keyboard('{Escape}');
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await animationsSettled(document.body);
+		await userEvent.click(canvas.getByRole('button', { name: 'Analyze' }));
+		await expect(onanalyse).toHaveBeenCalledOnce();
+	}}
+/>
+
+<Story name="Small window" globals={small} template={app} beforeEach={given()} />
+<Story name="Phone" globals={phone} template={app} beforeEach={given()} />

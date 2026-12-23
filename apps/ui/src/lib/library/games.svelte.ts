@@ -20,6 +20,9 @@ const GROWING_MS = 3000;
 
 const UNFILTERED: Filters = { player: '', speed: null, result: null, sort: 'date', ascending: false };
 
+/** Dates start at the newest and accuracy at the best, the rest at A or the fastest. */
+export const startsAscending = (sort: GameSort): boolean => sort !== 'date' && sort !== 'accuracy';
+
 export class GameList {
 	/** What is listed, and in which order. */
 	filters = $state.raw(UNFILTERED);
@@ -88,8 +91,7 @@ export class GameList {
 
 	/** Sorts by this, starting at the end that players look for first. */
 	sortBy(sort: GameSort): void {
-		// Dates start at the newest, the rest at A or the fastest.
-		this.change({ sort, ascending: sort !== 'date' });
+		this.change({ sort, ascending: startsAscending(sort) });
 	}
 
 	/** Lists every game, the newest first, such as after an import. */

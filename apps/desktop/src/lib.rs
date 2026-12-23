@@ -19,6 +19,7 @@ mod log;
 mod main_window;
 #[cfg(desktop)]
 mod notices;
+mod review;
 mod store;
 mod text_scale;
 mod watch;
@@ -67,6 +68,10 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         analyze::engine_name,
         analyze::engine_settings,
         analyze::set_engine_settings,
+        review::watch_review,
+        review::open_review,
+        review::review_pgn,
+        review::save_picture::<R>,
         accounts::watch_accounts,
         accounts::add_account,
         accounts::cancel_lookup,
@@ -82,6 +87,7 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         background::background_settings,
         background::set_offline,
         background::set_notifications,
+        background::set_automatic_reviews,
         commands::take_over_text_scale::<R>,
         commands::set_window_theme::<R>,
     ])

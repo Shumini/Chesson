@@ -58,9 +58,10 @@ mod tests {
         testing::{Reply, Server},
     };
     use chesson_online::{Filters, link};
+    use chesson_review::{Reviewer, testing::Scripted};
 
     use super::*;
-    use crate::WorkReport;
+    use crate::{Tools, WorkReport};
 
     // Verifies: FR-DAT-08
     #[test]
@@ -73,7 +74,11 @@ mod tests {
         let server = Server::start(|_| Reply::new(200, r#"{"archives": []}"#));
         let client = server.client(Site::ChessCom);
         let library = path.clone();
-        let jobs = Jobs::new(move || Store::open(&library), client.clone(), |_| {});
+        let tools = Tools {
+            client: client.clone(),
+            reviewer: Reviewer::new(Scripted::default()),
+        };
+        let jobs = Jobs::new(move || Store::open(&library), tools, |_| {});
 
         assert!(!is_offline(&store).unwrap());
         set_offline(&mut store, &client, &jobs, true).unwrap();
@@ -107,7 +112,11 @@ mod tests {
             Reply::new(status, r#"{"archives": []}"#)
         });
         let client = server.client(Site::ChessCom);
-        let jobs = Jobs::new(move || Store::open(&path), client.clone(), |_| {});
+        let tools = Tools {
+            client: client.clone(),
+            reviewer: Reviewer::new(Scripted::default()),
+        };
+        let jobs = Jobs::new(move || Store::open(&path), tools, |_| {});
         jobs.add(Work::sync(&account), WorkReport::Nothing).unwrap();
         while server.received().is_empty() {
             sleep(Duration::from_millis(1));

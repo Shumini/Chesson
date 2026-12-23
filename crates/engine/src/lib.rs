@@ -3,6 +3,7 @@
 //! [`uci`] is a pure parser for the protocol's text lines. [`Engine`] owns one
 //! engine process, performs the handshake, and runs searches with timeouts.
 //! [`Live`] keeps one engine thinking about whatever is on the board.
+//! [`Pool`] searches many positions side by side, each the same way on every computer.
 //! Engines run as separate processes so a crash never takes the app down, and
 //! behind a guard ([`guard_if_asked`]) so that none is left when the app is gone.
 
@@ -12,6 +13,7 @@ mod budget;
 mod engine;
 mod guard;
 mod live;
+mod pool;
 mod program;
 mod stderr;
 pub mod uci;
@@ -20,5 +22,6 @@ pub use budget::Machine;
 pub use engine::{Engine, EngineError, EngineInfo, Limit, Question, SearchResult};
 pub use guard::guard_if_asked;
 pub use live::{Failure, Line, Live, News, Order, Settings, State};
+pub use pool::{Answer, Pool, PoolError, Recipe, Searcher, Urgency};
 pub use program::Program;
 pub use uci::{Bound, Info, Score};
