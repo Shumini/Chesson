@@ -33,14 +33,15 @@ check:
     pnpm deps:age --base origin/main
     pnpm licences:check
 
-# At least 90% of the lines of chess-core and of analysis are tested (needs cargo-llvm-cov)
+# At least 90% of the lines of chess-core, of analysis and of training are tested (needs cargo-llvm-cov)
 coverage:
     cargo llvm-cov -p chesson-core --locked --summary-only --fail-under-lines 90
     cargo llvm-cov -p chesson-analysis --locked --summary-only --fail-under-lines 90
+    cargo llvm-cov -p chesson-training --locked --summary-only --fail-under-lines 90
 
-# Mutation tests of what this branch changes in chess-core and analysis (needs cargo-mutants)
+# Mutation tests of what this branch changes in chess-core, analysis and training (needs cargo-mutants)
 mutants base="origin/main":
-    git diff --merge-base {{base}} -- crates/chess-core/src crates/analysis/src > mutants.diff
+    git diff --merge-base {{base}} -- crates/chess-core/src crates/analysis/src crates/training/src > mutants.diff
     cargo mutants --in-diff mutants.diff -- --locked
 
 # Build the desktop app and play in it through WebDriver (Linux, needs tauri-driver and WebKitWebDriver)
