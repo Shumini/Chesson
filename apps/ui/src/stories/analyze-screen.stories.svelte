@@ -70,6 +70,9 @@
 
 	const GAME = '1. e4 e5 2. Nf3 *';
 	const TWO_KINGS = '4k3/8/8/8/8/8/8/K3K3 w - - 0 1';
+	const CHECK = study('4k3/8/8/8/8/8/8/3QK3 w - - 0 1', [
+		['Qe2+', 0, '4k3/8/8/8/8/8/4Q3/4K3 b - - 1 1', { uci: 'd1e2', isCheck: true }]
+	]);
 	const MATE = study(START.fen, [
 		['f3', 0, 'rnbqkbnr/pppppppp/8/8/8/5P2/PPPPP1PP/RNBQKBNR b KQkq - 0 1'],
 		['e5', 1, 'rnbqkbnr/pppp1ppp/8/4p3/8/5P2/PPPPP1PP/RNBQKBNR w KQkq - 0 2'],
@@ -254,16 +257,18 @@
 	}}
 />
 
-<!-- The side to move is in check, so there is nothing that the other side could threaten. -->
+<!-- The side to move is in check, so there is nothing that the other side could threaten. That is said at once, while
+     the engine still evaluates the position for the bar. -->
 <Story
 	name="No threat in check"
 	globals={small}
 	template={app}
-	beforeEach={given({ nothingToFind: true })}
+	beforeEach={given({ study: CHECK, left: { at: 1 }, nothingToFind: true, news: { depth: 3 } })}
 	play={async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
 		await userEvent.click(canvas.getByRole('button', { name: 'Show the threat' }));
 		await expect(await canvas.findByText(/^There is no threat/)).toBeVisible();
+		await waitFor(() => expect(canvas.getByRole('meter')).toHaveAttribute('aria-valuetext', '+0.34'));
 	}}
 />
 

@@ -251,6 +251,8 @@
 		await waitFor(() =>
 			expect(callsOf('start_analysis').at(-1)).toMatchObject({ order: { isThreat: true, at: 15 } })
 		);
+		// The review knows already who is better, so the engine looks for nothing else.
+		await expect(callsOf('start_analysis')).toHaveLength(1);
 		const threat = canvas.getByRole('button', { name: 'Show the threat' });
 		await expect(threat).toHaveAttribute('aria-pressed', 'true');
 		await waitFor(() => expect(arrows(canvasElement)).toEqual(['d8d5']));

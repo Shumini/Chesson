@@ -71,7 +71,8 @@ chessground gives them. `BoardArrows.svelte` draws them all (ADR 0004).
 
 **The bar while the threat is shown.** What the other side threatens doesn't say who is better. So on a new position the
 engine first evaluates the position, to depth 14, and then looks for the threat. The bar keeps that evaluation, and the
-threats appear a moment later.
+threats appear a moment later. In a reviewed game the bar has its evaluation from the review, so the engine looks for the
+threat at once.
 
 When the game is over on the board, the bar shows its result. What replaces or deletes moves can be undone for 10 s
 (FR-APP-14). That message, like every other on this screen, lies on the list of moves: above the field for moves and the

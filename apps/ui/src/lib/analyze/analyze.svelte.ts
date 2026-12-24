@@ -154,23 +154,26 @@ export class Analyze {
 		if (this.#isFirstLook && isEnough) void this.think();
 	}
 
-	/** Lets the engine think about the position on the board. */
-	think = async (): Promise<void> => {
+	/**
+	 * Lets the engine think about the position on the board. With the threat on, it evaluates the position first, unless
+	 * whoever asks knows already who is better.
+	 */
+	think = async (isJudged = false): Promise<void> => {
 		const id = this.#nextWish();
 		this.engineError = null;
 		this.#askedAbout = this.current.fen;
-		this.#nothingToFind = false;
+		this.#nothingToFind = this.threat && this.current.isCheck;
 		const isOver = this.current.status !== 'ongoing';
 		const isEvaluated = this.#evaluated?.fen === this.current.fen && this.#evaluated.isEnough;
-		this.#isFirstLook = this.threat && !isOver && !isEvaluated;
+		this.#isFirstLook = this.threat && !isOver && !isEvaluated && !isJudged;
 		this.#isAboutThreat = this.threat && !this.#isFirstLook;
 		try {
 			const { board, at } = this;
 			const order = { id, board, at, lines: remembered.engine.lines, isThreat: this.#isAboutThreat };
 			const isAsked = await commands.startAnalysis(order);
-			if (id !== this.#wish) return;
-			this.#nothingToFind = !isAsked;
-			if (!isAsked) await commands.stopAnalysis(this.#nextWish());
+			if (id !== this.#wish || isAsked) return;
+			this.#nothingToFind = true;
+			await commands.stopAnalysis(this.#nextWish());
 		} catch (e) {
 			if (id === this.#wish) this.engineError = messageOf(e);
 		}

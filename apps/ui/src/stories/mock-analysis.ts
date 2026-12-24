@@ -52,7 +52,7 @@ export interface Mock {
 	left?: { at?: number; fromBlack?: boolean };
 	/** What the engine says to every order, or to each one. */
 	news?: Partial<Analysis> | ((order: Order) => Partial<Analysis>);
-	/** The engine has nothing to look for. */
+	/** There is no threat to look for. */
 	nothingToFind?: boolean;
 	/** What becomes of the analysis. Without it, a change changes nothing. */
 	change?: (change: Change, at: number) => Answer | undefined;
@@ -98,8 +98,8 @@ export function mockAnalysis(mock: Mock = {}): () => void {
 				engine = args['events'] as Channel<Analysis>;
 				return null;
 			case 'start_analysis': {
-				if (nothingToFind) return false;
 				const order = args['order'] as Order;
+				if (nothingToFind && order.isThreat) return false;
 				const { id, lines } = order;
 				const state = { kind: 'thinking' } as const;
 				const all = { state, engine: 'Stockfish 19', depth: 24, nodesPerSecond: 1_240_000, lines: LINES };
