@@ -63,7 +63,7 @@ function worksAt(shortcut: string, target: EventTarget | null): boolean {
 	if (target.closest('dialog, [role="dialog"], [role="menu"], [role="listbox"]')) return false;
 	switch (where) {
 		case 'board':
-			return target.closest('[data-slot="chessboard"]') !== null;
+			return target.closest('[data-slot="chessboard"], [data-board-keys]') !== null;
 		case 'outsideText':
 			return target.closest('input, textarea, [contenteditable]') === null;
 		case 'everywhere':

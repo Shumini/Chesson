@@ -1,0 +1,29 @@
+[package]
+name = "chesson-review"
+description = "Reviews games: asks the engines about every position, judges the moves and keeps the result."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+chesson-analysis.workspace = true
+chesson-core.workspace = true
+chesson-engine.workspace = true
+chesson-store.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt", "macros"] }
+
+[features]
+# An engine that isn't one, for tests of this crate and of those that use it.
+testing = []
+
+[lints]
+workspace = true

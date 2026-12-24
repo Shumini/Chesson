@@ -18,6 +18,11 @@ impl MyNames {
     pub fn contains(&self, name: &str) -> bool {
         !self.0.is_empty() && self.0.contains(&plain_name(name))
     }
+
+    /// The names as they are compared.
+    pub(crate) fn plain(&self) -> impl Iterator<Item = &String> {
+        self.0.iter()
+    }
 }
 
 /// The name as it is compared, or `None` for an empty or unknown one, which is nobody's.

@@ -9,7 +9,7 @@
   workflow, Run workflow. A pull request from a fork runs its checks once a maintainer approves them.
 - UI work uses the design tokens and components described in `docs/adr/0003-design-system.md`;
   `just storybook` shows them. New UI gets a story for every state.
-- Commit messages follow Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`).
+- Commit messages follow Conventional Commits (`feat:`, `fix:`, `ci:`, `docs:`, `refactor:`, `test:`, `chore:`).
 - Business logic belongs in a crate under `crates/`, never in Tauri commands or Svelte components.
 - Any change to a scoring formula or threshold bumps `SCORING_VERSION` and updates `docs/spec/scoring.md`.
 - Significant decisions get an ADR in `docs/adr`.

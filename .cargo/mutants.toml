@@ -13,4 +13,6 @@ additional_cargo_test_args = ["--", "--skip", "a_hundred_thousand_games_are_read
 exclude_re = [
     # Counting the last move one by one gives the same number, only slower.
     "crates/chess-core/src/perft\\.rs.* delete match arm 1 in count",
+    # No evaluation in whole centipawns gives a chance to win of exactly LOST.
+    "crates/analysis/src/review\\.rs.* replace > with >= in Played.*::special",
 ]

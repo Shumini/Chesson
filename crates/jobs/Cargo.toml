@@ -11,6 +11,7 @@ publish.workspace = true
 chesson-import.workspace = true
 chesson-net.workspace = true
 chesson-online.workspace = true
+chesson-review.workspace = true
 chesson-store.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -18,7 +19,9 @@ time.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+chesson-core.workspace = true
 chesson-net = { workspace = true, features = ["testing"] }
+chesson-review = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
 
 [lints]

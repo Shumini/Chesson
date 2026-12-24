@@ -35,6 +35,9 @@ pub enum CoreError {
     /// The tree of moves has no such move, for example because it was deleted.
     #[error("that move is no longer there")]
     NoSuchMove,
+    /// A change would delete or replace moves of the game that is reviewed.
+    #[error("the moves of the game itself can't be changed")]
+    MoveOfTheGame,
     /// The game is not standard chess. Holds the variant's name from the `Variant` tag.
     #[error("{0} games are not supported")]
     UnsupportedVariant(String),

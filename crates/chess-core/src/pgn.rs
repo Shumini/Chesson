@@ -51,6 +51,34 @@ impl ParsedGame {
         }
         Some(to_fen(&pos))
     }
+
+    /// Every position of the main line as FEN, the start position first. Ends early if a move can't be played, which
+    /// never happens in a game that was read.
+    pub fn fens(&self) -> Vec<String> {
+        let Ok(mut pos) = parse_position(&self.start_fen) else {
+            return Vec::new();
+        };
+        let mut fens = Vec::with_capacity(self.moves.len() + 1);
+        fens.push(to_fen(&pos));
+        for played in &self.moves {
+            let Some(m) = played
+                .uci
+                .parse::<UciMove>()
+                .ok()
+                .and_then(|uci| uci.to_move(&pos).ok())
+            else {
+                break;
+            };
+            pos.play_unchecked(m);
+            fens.push(to_fen(&pos));
+        }
+        fens
+    }
+
+    /// The keys of its positions, the start position first, as [`theory`](crate::theory) reads them.
+    pub fn keys(&self) -> impl Iterator<Item = u64> {
+        std::iter::once(self.start_key).chain(self.moves.iter().map(|ply| ply.key_after))
+    }
 }
 
 /// Reads one game, cut out of a file by [`PgnGames`](crate::PgnGames).
@@ -332,6 +360,14 @@ mod tests {
         assert_eq!(g.result, "1-0");
         assert_eq!(g.moves[0].clock_ms, Some(300_000));
         assert_eq!(g.moves[1].clock_ms, Some(298_500));
+        let fens = g.fens();
+        assert_eq!(fens.len(), 8);
+        assert!(
+            fens.iter()
+                .enumerate()
+                .all(|(ply, fen)| g.fen_at(ply).as_ref() == Some(fen))
+        );
+        assert_eq!(g.keys().last(), crate::position_key(&fens[7]).ok());
 
         assert!(matches!(games[1], Err(CoreError::IllegalMove { .. })));
 
