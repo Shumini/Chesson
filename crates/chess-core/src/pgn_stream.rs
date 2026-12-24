@@ -64,7 +64,8 @@ impl RawGame {
 /// A game starts at a tag section, or, for games without tags, after a blank line that follows a result or comes
 /// before move 1. The text is cut before it is checked, so a broken game does not hide the ones after it. A
 /// comment that never closes ends at the next complete tag that follows a blank line. Text that is not UTF-8 is
-/// read as Windows-1252, which older chess programs write.
+/// read as Windows-1252, which older chess programs write. Text without a tag, a move or a result is no game and is
+/// left out.
 ///
 /// The iterator yields an error, and then ends, only when the underlying reader fails.
 #[derive(Debug)]
@@ -140,6 +141,17 @@ impl<R: BufRead> PgnGames<R> {
     }
 
     fn read_game(&mut self) -> io::Result<Option<RawGame>> {
+        loop {
+            match self.read_part()? {
+                None => return Ok(None),
+                Some(Part::NoGame) => {}
+                Some(Part::Game(game)) => return Ok(Some(game)),
+            }
+        }
+    }
+
+    /// Reads up to where the next game starts.
+    fn read_part(&mut self) -> io::Result<Option<Part>> {
         let first = loop {
             let next = match self.pending.take() {
                 Some(line) => Some(line),
@@ -179,9 +191,8 @@ impl<R: BufRead> PgnGames<R> {
             }
             next = self.read_line()?;
         }
-        if scan.only_comments() {
-            // The file ends with comments after its last game.
-            return Ok(None);
+        if !scan.is_game() {
+            return Ok(Some(Part::NoGame));
         }
         self.games += 1;
         let text = if too_long {
@@ -192,11 +203,11 @@ impl<R: BufRead> PgnGames<R> {
             bytes.truncate(bytes.trim_ascii_end().len());
             Ok(decode(bytes))
         };
-        Ok(Some(RawGame {
+        Ok(Some(Part::Game(RawGame {
             number: self.games,
             line: start_line,
             text,
-        }))
+        })))
     }
 }
 
@@ -214,6 +225,13 @@ impl<R: BufRead> Iterator for PgnGames<R> {
 }
 
 impl<R: BufRead> FusedIterator for PgnGames<R> {}
+
+/// What stands in the file up to where the next game starts.
+enum Part {
+    Game(RawGame),
+    /// Comments after the last game, or text that has nothing to do with chess, such as a letter.
+    NoGame,
+}
 
 /// One line of the file.
 #[derive(Debug)]
@@ -267,12 +285,23 @@ enum Progress {
     Result,
 }
 
+/// What the words outside tags and comments are.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+enum Movetext {
+    /// There are none, or they could be anything.
+    #[default]
+    Unknown,
+    /// There is a move, or a result other than `*`, which also starts the lines of many lists.
+    Chess,
+}
+
 /// What the lines of the current game so far say about where it ends.
 #[derive(Debug, Default)]
 struct Scan {
     /// Names of the tags seen, in lower case, up to the size limit of a game.
     tags: HashSet<Vec<u8>>,
     progress: Progress,
+    movetext: Movetext,
     in_comment: bool,
     /// The last line was blank.
     after_blank: bool,
@@ -352,7 +381,13 @@ impl Scan {
                     continue;
                 }
                 Token::Word(word) => {
-                    self.progress = match Word::read(word) {
+                    let word = Word::read(word);
+                    match word {
+                        Word::Move(_) => self.movetext = Movetext::Chess,
+                        Word::Result(result) if result != "*" => self.movetext = Movetext::Chess,
+                        _ => {}
+                    }
+                    self.progress = match word {
                         Word::Result(_) => Progress::Result,
                         _ => Progress::Moves,
                     };
@@ -371,9 +406,12 @@ impl Scan {
         None
     }
 
-    /// No tag, no movetext, and nothing damaged.
-    fn only_comments(&self) -> bool {
-        self.tags.is_empty() && self.progress == Progress::Tags && !self.in_comment
+    /// Whether this is a game, maybe a damaged one: it has a tag, a move, a result or an open comment.
+    fn is_game(&self) -> bool {
+        !self.tags.is_empty()
+            || self.movetext == Movetext::Chess
+            || self.progress == Progress::Result
+            || self.in_comment
     }
 }
 
@@ -480,6 +518,23 @@ mod tests {
             texts("[Event \"A\"]\n\n[White \"X\"]\n\n[Event \"B\"]\n\n1. e4 *\n"),
             ["[Event \"A\"]\n\n[White \"X\"]", "[Event \"B\"]\n\n1. e4 *"]
         );
+    }
+
+    // Verifies: FR-IMP-07
+    #[test]
+    fn text_without_chess_is_no_game() {
+        for text in [
+            "Dear Ann,\n\nthank you for the game.\n1. Bring the clock\n\n1. Bring a pen",
+            "* milk\n* bread",
+            "{a note}",
+            "",
+        ] {
+            assert_eq!(texts(text), [""; 0], "{text:?}");
+        }
+        let around = "My games of 2026\n\n[Event \"A\"]\n\n1. e9 *\n\nThat was all.\n";
+        assert_eq!(texts(around), ["[Event \"A\"]\n\n1. e9 *"]);
+        // Nothing in it can be read but the result, so it is a damaged game.
+        assert_eq!(texts("1. e9 xx 1-0"), ["1. e9 xx 1-0"]);
     }
 
     #[test]
@@ -594,12 +649,12 @@ mod tests {
     #[test]
     fn a_line_of_joined_games_is_not_read_again_for_each_game() {
         for (piece, games) in [
-            ("*[A ", 1),
-            ("*[A \"x\" ", 1),
-            ("*[A \"", 1),
+            ("*[A ", 0),
+            ("*[A \"x\" ", 0),
+            ("*[A \"", 0),
             ("*[A \"x\"]", 100_001),
         ] {
-            let text = piece.repeat(if games == 1 { 200_000 } else { 100_000 });
+            let text = piece.repeat(if games == 0 { 200_000 } else { 100_000 });
             let started = std::time::Instant::now();
             assert_eq!(split(text.as_bytes()).len(), games, "{piece:?}");
             assert!(started.elapsed().as_secs() < 5, "{piece:?}");
@@ -717,12 +772,27 @@ mod tests {
         ) {
             let text = tokens.concat();
             let games = split(text.as_bytes());
-            let without_space = |t: &str| t.split_whitespace().collect::<String>();
-            let joined: String = games.iter().map(|g| without_space(g.text.as_ref().unwrap())).collect();
-            // Only comments after the last game are left out.
-            let text = without_space(&text);
-            let left_out = text.strip_prefix(&joined);
-            prop_assert!(matches!(left_out.map(|t| t.chars().next()), Some(None | Some(';' | '{'))), "{joined}");
+            let line_starts: Vec<usize> =
+                std::iter::once(0).chain(text.match_indices('\n').map(|(i, _)| i + 1)).collect();
+            let mut left_out = String::new();
+            let mut end = 0;
+            for game in &games {
+                let game_text = game.text.as_ref().unwrap();
+                let from = end.max(line_starts[usize::try_from(game.line).unwrap() - 1]);
+                let start = from + text[from..].find(game_text).unwrap();
+                left_out.push_str(&text[end..start]);
+                end = start + game_text.len();
+            }
+            left_out.push_str(&text[end..]);
+            // Comments and damaged text without a game are left out, but nothing that belongs to a game.
+            for token in Lexer::new(left_out.as_bytes()) {
+                let is_chess = match token {
+                    Token::Tag { .. } | Token::OpenComment => true,
+                    Token::Word(word) => matches!(Word::read(word), Word::Move(_) | Word::Result(_)),
+                    _ => false,
+                };
+                prop_assert!(!is_chess, "{left_out:?}");
+            }
             for game in games {
                 let _ = game.parse();
             }

@@ -8,7 +8,8 @@
 	import ChartLineIcon from '@lucide/svelte/icons/chart-line';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import EyeOffIcon from '@lucide/svelte/icons/eye-off';
-	import { DEFAULT_PALETTE, DEFAULT_PIECE_SET, pieceImage } from '#lib/board/theme.ts';
+	import { boardLook } from '#lib/board/look.svelte.ts';
+	import { pieceImage } from '#lib/board/theme.ts';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
@@ -16,8 +17,11 @@
 		RESULTS,
 		SPEEDS,
 		formatDate,
+		formatPlayer,
+		formatPlayers,
 		formatSource,
 		formatTimeControl,
+		isSavedAnalysis,
 		outcomeFor,
 		winnerOf
 	} from './format.ts';
@@ -35,9 +39,10 @@
 
 	let { game, menuOpen, onopen, onmenu }: Props = $props();
 
+	const look = $derived(boardLook.current);
 	const outcome = $derived(outcomeFor(game.mySide, game.result));
 	const time = $derived(game.timeControl ? formatTimeControl(game.timeControl) : '');
-	const players = $derived(m.games_players({ white: game.white, black: game.black }));
+	const players = $derived(formatPlayers(game));
 	/** Shows on hover: the names in full, and what the pictures mean. */
 	const details = $derived(
 		[players, game.speed && SPEEDS[game.speed], game.excluded && m.games_excluded()]
@@ -53,7 +58,7 @@
 	<div class="flex min-w-0 items-center gap-2">
 		<!-- On a square of the other colour each king stands out, in every theme. -->
 		<img
-			src={pieceImage(DEFAULT_PIECE_SET, DEFAULT_PALETTE, side === 'white' ? 'w' : 'b', 'k')}
+			src={pieceImage(look.pieceSet, look.palette, side === 'white' ? 'w' : 'b', 'k')}
 			alt={side === 'white' ? m.games_white() : m.games_black()}
 			class={[
 				'size-6 shrink-0 rounded-sm @3xl:size-7 compact:size-6',
@@ -70,7 +75,7 @@
 				(me || (game.mySide === null && winnerOf(game.result) === side)) && 'font-semibold'
 			]}
 		>
-			{me ? m.common_you() : name === '?' ? m.games_unknown_player() : name}
+			{me ? m.common_you() : formatPlayer(name)}
 		</span>
 		{#if elo !== null}
 			<span class="shrink-0 text-sm text-muted-foreground tabular-nums">{elo}</span>
@@ -112,8 +117,12 @@
 	</div>
 
 	<div class="col-start-2 flex min-w-0 flex-col gap-1 compact:gap-0">
-		{@render player('white')}
-		{@render player('black')}
+		{#if isSavedAnalysis(game)}
+			<span class="truncate font-semibold">{players}</span>
+		{:else}
+			{@render player('white')}
+			{@render player('black')}
+		{/if}
 	</div>
 
 	<div class="col-start-3 flex flex-col text-end @3xl:text-start">

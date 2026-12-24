@@ -705,11 +705,17 @@ mod tests {
             .store
             .with(|store| chesson_online::link(store, Site::ChessCom, "Ann", &Filters::default()));
         let id = linked.unwrap().unwrap();
+        let account = library.accounts.account(AccountId(id)).unwrap();
+        let was_synced = library
+            .accounts
+            .store
+            .with(|store| store.set_account_synced(&account, 1));
+        assert!(was_synced.unwrap());
 
         let library = start();
         keep_current(Arc::clone(&library.accounts));
         let begin = std::time::Instant::now();
-        while library.accounts.account(AccountId(id)).unwrap().is_unread() {
+        while library.accounts.account(AccountId(id)).unwrap().synced_at == Some(1) {
             assert!(begin.elapsed() < Duration::from_secs(20), "no sync");
             thread::sleep(Duration::from_millis(5));
         }

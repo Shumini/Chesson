@@ -1,6 +1,7 @@
 // The Analyze screen in the real app: the page, the commands it calls over IPC, and the Rust and Stockfish behind them.
 // The move list and the squares change only after Rust has answered.
 import assert from 'node:assert/strict';
+import { setTimeout } from 'node:timers/promises';
 import { appTest, message, occupied } from '../src/app.ts';
 import { Key, until } from '../src/webdriver.ts';
 
@@ -59,6 +60,27 @@ appTest('a pawn is promoted to the piece the player chooses', async (app) => {
 	await (await app.get('button', message('board_knight'))).click();
 	await app.moves(`${played.trim()} 5. hxg8=N`);
 	await app.square(occupied('g8', 'N'));
+});
+
+// Verifies: FR-APP-11, FR-APP-05
+appTest('the analysis is there again after a restart, from the same side', async (app) => {
+	await app.openBoard();
+	await app.typeMove('e4');
+	await app.moves('1. e4');
+	// The letter works once the board has the focus, which a click on it gives, as in play.
+	await app.clickMove('e7', 'e5');
+	await app.moves('1. e4 e5');
+	const corner = async () => (await app.session.find('//*[@role="gridcell"]'))[0]!.text();
+	assert.equal(await corner(), occupied('a8', 'r'));
+	await app.session.press('f');
+	await until('the board to flip', async () => (await corner()) === occupied('h1', 'R'));
+	// The test ends the app the hard way. Until then it has to be in the library, a moment after the last change.
+	await setTimeout(1000);
+	await app.restart();
+	await app.openBoard();
+	await app.moves('1. e4 e5');
+	await app.square(occupied('e5', 'p'));
+	assert.equal(await corner(), occupied('h1', 'R'));
 });
 
 appTest('undo takes back one move at a time', async (app) => {

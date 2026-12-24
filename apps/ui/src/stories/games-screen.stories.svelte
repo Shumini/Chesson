@@ -74,6 +74,19 @@
 		speed,
 		timeControl
 	}));
+	/** A position that the player set up and saved. */
+	endings.push({
+		...endings[4]!,
+		id: 5,
+		source: 'analysis',
+		white: '?',
+		black: '?',
+		whiteElo: null,
+		blackElo: null,
+		result: '*',
+		speed: null,
+		timeControl: null
+	});
 
 	const onimport = fn();
 	const onanalyse = fn();
@@ -169,6 +182,9 @@
 		await expect(cards[3]).toHaveTextContent('No result');
 		await expect(outcome(4)).toBeNull();
 		await expect(within(cards[4]!).getByText('Marek Dvorak')).toHaveClass('font-semibold');
+
+		await expect(within(cards[5]!).getByText('Saved analysis')).toBeVisible();
+		await expect(cards[5]).not.toHaveTextContent('Unknown');
 
 		// The kind of time control is in words only where there is no time to show.
 		await expect(within(cards[1]!).getByText('Blitz')).toHaveClass('sr-only');

@@ -207,7 +207,9 @@
 	play={async () => {
 		oncancel.mockClear();
 		const view = await openDialog('Add an account');
-		await userEvent.type(view.getByRole('textbox', { name: 'Your name at Chess.com' }), 'anna{Enter}');
+		// The field for the name has the focus from the start.
+		await waitFor(() => expect(view.getByRole('textbox', { name: 'Your name at Chess.com' })).toHaveFocus());
+		await userEvent.keyboard('anna{Enter}');
 		await expect(view.getByRole('button', { name: 'Looking up your name…' })).toBeDisabled();
 		await userEvent.click(view.getByRole('button', { name: 'Cancel' }));
 		await expect(oncancel).toHaveBeenCalledOnce();
@@ -231,13 +233,18 @@
 		await userEvent.click(view.getByRole('button', { name: 'Save' }));
 		await expect(view.getByRole('alert')).toHaveTextContent('Choose at least one time control.');
 		await userEvent.click(view.getByRole('checkbox', { name: 'Daily' }));
+		// A date that isn't chosen says so.
+		await expect(view.getAllByText('Any date')).toHaveLength(2);
 		await userEvent.type(view.getByLabelText('From'), '2026-02-01');
+		await expect(view.getAllByText('Any date')).toHaveLength(1);
 		await userEvent.type(view.getByLabelText('Until'), '2026-01-01');
 		await userEvent.click(view.getByRole('button', { name: 'Save' }));
 		await expect(view.getByRole('alert')).toHaveTextContent('The first day is after the last one.');
 		await expect(args.onsave).not.toHaveBeenCalled();
 		await userEvent.clear(view.getByLabelText('From'));
 		await userEvent.clear(view.getByLabelText('Until'));
+		await userEvent.tab();
+		await expect(view.getAllByText('Any date')).toHaveLength(2);
 		await userEvent.click(view.getByRole('button', { name: 'Save' }));
 		await expect(args.onsave).toHaveBeenCalledWith('chesscom', 'Anna_L77', {
 			...ann.filters,

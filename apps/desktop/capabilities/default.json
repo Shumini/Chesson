@@ -23,6 +23,7 @@
 		"allow-legal-moves",
 		"allow-licences",
 		"allow-list-games",
+		"allow-look-at-move",
 		"allow-mark-my-name",
 		"allow-offer-import-text",
 		"allow-open-data-folder",

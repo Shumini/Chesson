@@ -121,9 +121,11 @@
 <form data-slot="move-input" class="grid gap-2" onsubmit={submit}>
 	<div class="flex flex-wrap justify-between gap-x-2 text-sm">
 		<label for="{uid}-move" class="font-medium">{m.board_type_move()}</label>
-		<p id="{uid}-hint" class="text-muted-foreground">{m.board_type_move_help()}</p>
+		<p id="{uid}-hint" data-slot="move-input-hint" class="text-muted-foreground">
+			{m.board_type_move_help()}
+		</p>
 	</div>
-	<div class="relative flex gap-2">
+	<div class="relative flex flex-1 gap-2">
 		<Input
 			id="{uid}-move"
 			bind:value
@@ -179,3 +181,20 @@
 		<p id="{uid}-error" class="text-sm text-destructive" role="alert">{error}</p>
 	{/if}
 </form>
+
+<style>
+	/* On a low screen the name stands beside the field, which leaves the list of moves one more row. The hint is still
+	   read out. */
+	@container (height < 700px) {
+		[data-slot='move-input'] {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+		}
+
+		[data-slot='move-input-hint'] {
+			position: absolute;
+			clip-path: inset(50%);
+		}
+	}
+</style>

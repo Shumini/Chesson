@@ -11,6 +11,7 @@ mod identity;
 mod jobs;
 mod migrate;
 mod names;
+mod open_analysis;
 mod settings;
 
 use std::{
@@ -31,6 +32,7 @@ use identity::Identity;
 pub use identity::plain_name;
 pub use jobs::SavedJob;
 pub use names::MyNames;
+pub use open_analysis::OpenAnalysis;
 
 /// How long a connection waits for another one to finish writing.
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);

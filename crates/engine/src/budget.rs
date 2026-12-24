@@ -12,8 +12,10 @@ const MAX_AUTOMATIC_HASH_MB: u32 = 2048;
 /// What a computer has to give.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Machine {
-    /// Logical processor cores.
+    /// Logical processor cores, as many as threads can run at once.
     pub cores: u32,
+    /// The cores that the processor really has. Two threads on one of them get in each other's way.
+    pub physical_cores: u32,
     /// Memory in MB.
     pub memory_mb: u32,
 }
@@ -26,9 +28,15 @@ impl Machine {
             system.refresh_memory_specifics(sysinfo::MemoryRefreshKind::nothing().with_ram());
             system.total_memory()
         });
+        let cores = std::thread::available_parallelism()
+            .map_or(1, |cores| u32::try_from(cores.get()).unwrap_or(u32::MAX));
         Self {
-            cores: std::thread::available_parallelism()
-                .map_or(1, |cores| u32::try_from(cores.get()).unwrap_or(u32::MAX)),
+            cores,
+            // Of a system that doesn't tell only the logical ones are known.
+            physical_cores: sysinfo::System::physical_core_count()
+                .ok()
+                .and_then(|physical| u32::try_from(physical).ok())
+                .map_or(cores, |physical| physical.clamp(1, cores)),
             memory_mb: u32::try_from(memory / (1024 * 1024)).unwrap_or(u32::MAX),
         }
     }
@@ -43,14 +51,15 @@ impl Machine {
         sizes
     }
 
-    /// What is used unless the player chooses something else: all cores but one, and an eighth of the memory.
+    /// What is used unless the player chooses something else: all physical cores but one, and an eighth of the
+    /// memory. More threads than that make the engine a little stronger, but the computer hot, loud and slow.
     pub fn automatic(self) -> Settings {
         // A computer sold with 16 GB reports a little less.
         let installed_mb = self.memory_mb.div_ceil(1024).saturating_mul(1024);
         let eighth = (installed_mb / 8).min(MAX_AUTOMATIC_HASH_MB);
         let sizes = self.hash_sizes();
         Settings {
-            threads: self.cores.saturating_sub(1).max(1),
+            threads: self.physical_cores.saturating_sub(1).max(1),
             hash_mb: sizes
                 .iter()
                 .rfind(|&&size| size <= eighth)
@@ -79,16 +88,20 @@ mod tests {
     // Verifies: NFR-SAFE-01
     #[test]
     fn one_core_stays_free_and_an_eighth_of_the_memory_is_used() {
-        for (cores, memory_mb, threads, hash_mb) in [
-            (8, 7_900, 7, 1024),
-            (12, 16_300, 11, 2048),
-            (32, 65_000, 31, 2048),
-            (4, 5_800, 3, 768),
-            (2, 3_900, 1, 512),
-            (1, 1_000, 1, 128),
-            (1, 40, 1, 16),
+        for (cores, physical_cores, memory_mb, threads, hash_mb) in [
+            (8, 8, 7_900, 7, 1024),
+            (16, 8, 16_300, 7, 2048),
+            (32, 16, 65_000, 15, 2048),
+            (4, 4, 5_800, 3, 768),
+            (4, 2, 3_900, 1, 512),
+            (2, 1, 1_000, 1, 128),
+            (1, 1, 40, 1, 16),
         ] {
-            let machine = Machine { cores, memory_mb };
+            let machine = Machine {
+                cores,
+                physical_cores,
+                memory_mb,
+            };
             assert_eq!(
                 machine.automatic(),
                 Settings { threads, hash_mb },
@@ -102,6 +115,7 @@ mod tests {
     fn nobody_can_ask_for_more_than_a_quarter_of_the_memory() {
         let machine = Machine {
             cores: 8,
+            physical_cores: 4,
             memory_mb: 16_300,
         };
         assert_eq!(machine.hash_sizes().last(), Some(&3072));
@@ -116,7 +130,9 @@ mod tests {
     fn this_computer_is_known() {
         let machine = Machine::this();
         assert!(
-            machine.cores >= 1 && machine.memory_mb >= 256,
+            machine.physical_cores >= 1
+                && machine.physical_cores <= machine.cores
+                && machine.memory_mb >= 256,
             "{machine:?}"
         );
     }

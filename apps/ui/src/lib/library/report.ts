@@ -11,11 +11,14 @@ import { m } from '#lib/paraglide/messages.js';
 /** `1 game`, `1,240 games`. */
 export const games = (count: number): string => m.common_games({ count });
 
+/** How many games an import has added to the library or made longer. */
+export const gamesAdded = ({ stored, continued }: Totals): number => stored + continued;
+
 /** One line, such as `1,240 games imported, 3 skipped`. `filtered` counts those that the filters left out. */
 export function counts(totals: Totals, filtered = 0): string {
 	const skipped = totals.broken + totals.variants + filtered;
 	return joined([
-		m.import_imported({ count: totals.stored + totals.continued }),
+		m.import_imported({ count: gamesAdded(totals) }),
 		...(totals.alreadyPresent > 0 ? [m.import_already_present({ count: totals.alreadyPresent })] : []),
 		...(skipped > 0 ? [m.import_skipped({ count: skipped })] : [])
 	]);

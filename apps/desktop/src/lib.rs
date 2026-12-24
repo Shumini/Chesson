@@ -57,6 +57,7 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         analyze::start_analysis,
         analyze::stop_analysis,
         analyze::study,
+        analyze::look_at_move,
         analyze::change_study,
         analyze::save_study,
         analyze::study_pgn,
@@ -127,8 +128,13 @@ pub mod entry {
                 super::devtools::grant_permissions(app)?;
                 Ok(())
             })
-            .run(tauri::generate_context!())
-            .expect("failed to run Chesson");
+            .build(tauri::generate_context!())
+            .expect("failed to run Chesson")
+            .run(|app, event| {
+                if let tauri::RunEvent::Exit = event {
+                    super::analyze::close(app);
+                }
+            });
     }
 }
 
