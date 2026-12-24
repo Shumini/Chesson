@@ -180,7 +180,7 @@
 	}}
 />
 
-<!-- Verifies: FR-ANA-06 -->
+<!-- Verifies: FR-ANA-06, FR-ACC-05 -->
 <Story
 	name="Threat"
 	globals={desktop}
@@ -195,6 +195,9 @@
 		const threat = canvas.getByRole('button', { name: 'Show the threat' });
 		await userEvent.click(threat);
 		await expect(threat).toHaveAttribute('aria-pressed', 'true');
+		// A line around it, so that not only a colour says that it is on (FR-ACC-05).
+		await waitFor(() => expect(getComputedStyle(threat).borderTopColor).not.toBe('rgba(0, 0, 0, 0)'));
+		await expect(getComputedStyle(threat).borderTopWidth).toBe('1px');
 		await waitFor(() => expect(orders().at(-1)).toMatchObject({ isThreat: true }));
 		const lines = await canvas.findByRole('list', { name: 'Threats' });
 		await waitFor(() => expect(lines).toHaveTextContent('-M1 Qh4#'));

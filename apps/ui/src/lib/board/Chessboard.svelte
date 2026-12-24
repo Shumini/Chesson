@@ -166,7 +166,9 @@
 		return [
 			...shapes.flatMap(drawingOf),
 			...own.flatMap((shape) =>
-				drawingOf(shape).map((look) => (shape === again ? { ...look, opacity: look.opacity / 2 } : look))
+				drawingOf(shape).map((look) =>
+					shape === again ? { ...look, opacity: `calc(${look.opacity} / 2)` } : look
+				)
 			)
 		];
 	});

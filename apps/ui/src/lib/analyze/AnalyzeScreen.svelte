@@ -294,12 +294,7 @@
 {#snippet panel()}
 	<Card.Root size="sm" class="min-h-min flex-1">
 		<Card.Header>
-			<h1
-				bind:this={heading}
-				tabindex="-1"
-				dir="auto"
-				class="text-xl font-semibold wrap-break-word outline-none"
-			>
+			<h1 bind:this={heading} tabindex="-1" dir="auto" class="text-xl font-bold wrap-break-word outline-none">
 				{title}
 			</h1>
 			<!-- One live region: the move in words, for screen readers only, and what everyone sees. -->

@@ -25,7 +25,11 @@
 	</EmptyScreen>
 {:else if games}
 	{@const hasGames = games.length > 0}
-	<EmptyScreen title={m.screen_today()} text={hasGames ? m.screen_today_games() : m.screen_today_empty()}>
+	<EmptyScreen
+		title={m.screen_today()}
+		text={hasGames ? m.screen_today_games() : m.screen_today_empty()}
+		pieces
+	>
 		{#snippet actions()}
 			<div class="flex flex-wrap justify-center gap-2">
 				{#if hasGames}
