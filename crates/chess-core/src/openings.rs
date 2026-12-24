@@ -193,4 +193,14 @@ mod tests {
             longest_opening()
         );
     }
+
+    // Verifies: FR-REV-13
+    #[test]
+    fn the_longest_opening_is_known_to_its_end() {
+        let lines = FILES.into_iter().flat_map(|file| file.lines().skip(1));
+        let games = lines.map(|line| game(line.rsplit('\t').next().unwrap()));
+        let longest = games.max_by_key(|game| game.moves.len()).unwrap();
+        assert_eq!(longest.moves.len(), longest_opening());
+        assert_eq!(theory(longest.keys()).known_plies, longest_opening());
+    }
 }
