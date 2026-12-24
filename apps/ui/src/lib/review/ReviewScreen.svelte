@@ -111,12 +111,15 @@
 	// The keys of the board work from here, and a screen reader begins with the names of the players.
 	$effect(() => heading?.focus({ preventScroll: true }));
 
+	/** In the game, the bar shows what the review found, so the engine can look for the threat at once. */
+	const think = () => board.think(review.isInGame);
+
 	const question = $derived(
 		view.on && isLive ? [current.id, current.fen, view.lines, board.threat].join() : null
 	);
 	$effect(() => {
 		const isAsked = question !== null;
-		untrack(() => void (isAsked ? board.think() : board.stop()));
+		untrack(() => void (isAsked ? think() : board.stop()));
 	});
 	$effect(() => () => void board.stop());
 
@@ -269,7 +272,7 @@
 			error={board.engineError}
 			onview={(view) => (remembered.engine = view)}
 			onthreat={(threat) => (board.threat = threat)}
-			onretry={() => void board.think()}
+			onretry={() => void think()}
 		/>
 	{:else}
 		<div class="flex items-start gap-2">
