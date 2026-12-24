@@ -39,10 +39,13 @@ impl Notice {
             (Work::Sync { site, .. }, Some(_)) => {
                 format!("Games from {} not fetched", site_name(site))
             }
+            (Work::Review, None) => "Games reviewed".to_owned(),
+            (Work::Review, Some(_)) => "Reviews stopped".to_owned(),
         };
         let body = failed.cloned().unwrap_or_else(|| match &job.report {
             WorkReport::Import(report) => added(report.totals),
             WorkReport::Sync(report) => added(report.totals),
+            WorkReport::Review(report) => reviewed(report.done),
             WorkReport::Nothing => added(Totals::default()),
         });
         Some(Self { title, body })
@@ -61,6 +64,13 @@ fn added(totals: Totals) -> String {
         0 => "No new games.".to_owned(),
         1 => "1 new game in your library.".to_owned(),
         games => format!("{} new games in your library.", grouped(games)),
+    }
+}
+
+fn reviewed(games: u64) -> String {
+    match games {
+        1 => "1 game is ready to look at.".to_owned(),
+        games => format!("{} games are ready to look at.", grouped(games)),
     }
 }
 
@@ -149,6 +159,23 @@ mod tests {
         ] {
             assert_eq!(told(state, Some(31)), None);
         }
+        let reviews = |state, done| {
+            let report = chesson_review::NewestReport { done, of: 20 };
+            Notice::of(&Job {
+                task: Arc::new(Work::Review),
+                report: WorkReport::Review(report),
+                ..job(state, Some(31))
+            })
+        };
+        let ready = notice("Games reviewed", "20 games are ready to look at.");
+        assert_eq!(reviews(State::Done, 20), ready);
+        let ready = notice("Games reviewed", "1 game is ready to look at.");
+        assert_eq!(reviews(State::Done, 1), ready);
+        let reason = "No engine.".to_owned();
+        assert_eq!(
+            reviews(State::Failed(reason), 1),
+            notice("Reviews stopped", "No engine.")
+        );
         // It failed before the app was started.
         assert_eq!(told(State::Failed("No.".to_owned()), None), None);
     }

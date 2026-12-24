@@ -50,7 +50,9 @@ export const SORTS: Record<GameSort, string> = {
 	white: m.games_white(),
 	black: m.games_black(),
 	result: m.games_result(),
-	speed: m.games_speed()
+	speed: m.games_speed(),
+	opening: m.review_opening(),
+	accuracy: m.review_accuracy()
 };
 
 /** What comes first in each order, for the two ways round. */
@@ -59,7 +61,9 @@ export const ORDERS: Record<GameSort, { ascending: string; descending: string }>
 	white: { ascending: m.games_a_to_z(), descending: m.games_z_to_a() },
 	black: { ascending: m.games_a_to_z(), descending: m.games_z_to_a() },
 	result: { ascending: m.games_black_wins_first(), descending: m.games_draws_first() },
-	speed: { ascending: m.games_fastest_first(), descending: m.games_slowest_first() }
+	speed: { ascending: m.games_fastest_first(), descending: m.games_slowest_first() },
+	opening: { ascending: m.games_a_to_z(), descending: m.games_z_to_a() },
+	accuracy: { ascending: m.games_lowest_first(), descending: m.games_highest_first() }
 };
 
 const SOURCES: Record<string, string> = {

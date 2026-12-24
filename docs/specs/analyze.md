@@ -122,7 +122,7 @@ loud. Settings offer them, and never allow more than a quarter of the memory.
 ## Out of scope
 
 - The player's own engines (FR-ANA-07) and what was played from here (FR-ANA-05): Phase 2.
-- Reviews of whole games: the review slice, with the same engine.
+- Reviews of whole games: [game-review.md](game-review.md), with the same engine.
 - Less work when the computer gets hot (NFR-SAFE-01): the slice for analysis in the background, which is what
   heats a computer up.
 

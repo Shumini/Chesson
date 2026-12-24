@@ -13,6 +13,8 @@
 
 	interface Props {
 		list: GameList;
+		/** Opens the review of the game, or a saved analysis. */
+		onopen: (game: Game) => void;
 		/** Opens the game on the Analyze screen. */
 		onanalyse: (game: Game) => void;
 		/** Leaves the game out of statistics, or counts it again. */
@@ -20,7 +22,7 @@
 		ondelete: (game: Game) => void;
 	}
 
-	let { list, onanalyse, onexclude, ondelete }: Props = $props();
+	let { list, onopen, onanalyse, onexclude, ondelete }: Props = $props();
 
 	/** Cards drawn above and below the ones in view, so that scrolling shows no gap. */
 	const MARGIN = 6;
@@ -123,7 +125,7 @@
 							<GameCard
 								{game}
 								menuOpen={menuOpen && menu?.game.id === game.id}
-								onopen={() => onanalyse(game)}
+								onopen={() => onopen(game)}
 								onmenu={(button) => {
 									menu = { game, index, button };
 									menuOpen = true;

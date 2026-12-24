@@ -2,7 +2,7 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/sveltekit';
 	import type { ComponentProps } from 'svelte';
-	import { expect, fn, screen, userEvent, within } from 'storybook/test';
+	import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
 	import BackgroundCard from '#lib/jobs/BackgroundCard.svelte';
 	import type { Job } from '#lib/jobs/format.ts';
 	import JobsSheet from '#lib/jobs/JobsSheet.svelte';
@@ -50,6 +50,13 @@
 			state: { kind: 'paused' },
 			progress: { done: 11, of: 60 },
 			secondsLeft: null
+		},
+		{
+			id: 8,
+			work: { kind: 'review' },
+			state: { kind: 'running' },
+			progress: { done: 3, of: 20 },
+			secondsLeft: 95
 		}
 	];
 	const ended: Job[] = [
@@ -58,6 +65,13 @@
 			work: importOf(['club.pgn']),
 			state: { kind: 'failed', reason: 'The disk is full. Free some space, then try again.' },
 			progress: null,
+			secondsLeft: null
+		},
+		{
+			id: 9,
+			work: { kind: 'review' },
+			state: { kind: 'done' },
+			progress: { done: 20, of: 20 },
 			secondsLeft: null
 		},
 		{ id: 6, work: syncOf(1), state: { kind: 'done' }, progress: null, secondsLeft: null },
@@ -104,6 +118,7 @@
 		await expect(
 			view.getByRole('progressbar', { name: 'Progress of club-championship-2026.pgn and 2 more' })
 		).toHaveValue(6400);
+		await expect(view.getByText('Reviewed 3 of 20 games, about 2 minutes left')).toBeVisible();
 		await userEvent.click(view.getByRole('button', { name: 'Pause Pasted games, Import' }));
 		await expect(onchange).toHaveBeenLastCalledWith(jobs[1], 'pause');
 		await userEvent.click(view.getByRole('button', { name: 'Resume anna_l77, Lichess' }));
@@ -123,10 +138,11 @@
 		await expect(view.getByText('The disk is full. Free some space, then try again.')).toBeVisible();
 		await userEvent.click(view.getByRole('button', { name: 'Retry club.pgn, Import' }));
 		await expect(onchange).toHaveBeenLastCalledWith(ended[0], 'resume');
+		await expect(view.getByText('20 games reviewed')).toBeVisible();
 		await userEvent.click(view.getByRole('button', { name: 'Details of Anna_L77, Chess.com' }));
-		await expect(ondetails).toHaveBeenLastCalledWith(ended[1]);
+		await expect(ondetails).toHaveBeenLastCalledWith(ended[2]);
 		await userEvent.click(view.getByRole('button', { name: 'Remove old.pgn, Import' }));
-		await expect(onchange).toHaveBeenLastCalledWith(ended[2], 'remove');
+		await expect(onchange).toHaveBeenLastCalledWith(ended[3], 'remove');
 		// The button goes, so the focus moves to a place that stays.
 		await expect(view.getByRole('heading', { name: 'Jobs' })).toHaveFocus();
 	}}
@@ -148,10 +164,17 @@
 	<div class="max-w-xl"><BackgroundCard {...args} /></div>
 {/snippet}
 
-<!-- Verifies: FR-APP-08 -->
+<!-- Verifies: FR-APP-08, FR-REV-01 -->
 <Story
 	name="Background work"
-	args={{ activity: null, notifications: true, onjobs: fn(), onnotifications: fn() }}
+	args={{
+		activity: null,
+		notifications: true,
+		automaticReviews: 20,
+		onjobs: fn(),
+		onautomaticreviews: fn(),
+		onnotifications: fn()
+	}}
 	template={background}
 	play={async ({ canvasElement, args }) => {
 		const view = within(canvasElement);
@@ -160,12 +183,26 @@
 		await expect(args.onjobs).toHaveBeenCalled();
 		await userEvent.click(view.getByRole('switch', { name: 'Notifications' }));
 		await expect(args.onnotifications).toHaveBeenLastCalledWith(false);
+		const reviews = view.getByRole('button', { name: /^Review new games/ });
+		await expect(reviews).toHaveTextContent('The 20 newest games');
+		await userEvent.click(reviews);
+		await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Off' }));
+		await expect(args.onautomaticreviews).toHaveBeenLastCalledWith(0);
+		await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+		await animationsSettled(document.body);
 	}}
 />
 
 <Story
 	name="Background work that failed"
-	args={{ activity: 'failed', notifications: false, onjobs: fn(), onnotifications: fn() }}
+	args={{
+		activity: 'failed',
+		notifications: false,
+		automaticReviews: 0,
+		onjobs: fn(),
+		onautomaticreviews: fn(),
+		onnotifications: fn()
+	}}
 	template={background}
 />
 

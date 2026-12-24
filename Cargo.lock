@@ -645,6 +645,7 @@ dependencies = [
 name = "chesson-analysis"
 version = "0.1.0"
 dependencies = [
+ "chesson-core",
  "proptest",
  "serde",
 ]
@@ -671,6 +672,7 @@ dependencies = [
  "chesson-logs",
  "chesson-net",
  "chesson-online",
+ "chesson-review",
  "chesson-secrets",
  "chesson-store",
  "gtk",
@@ -722,9 +724,11 @@ dependencies = [
 name = "chesson-jobs"
 version = "0.1.0"
 dependencies = [
+ "chesson-core",
  "chesson-import",
  "chesson-net",
  "chesson-online",
+ "chesson-review",
  "chesson-store",
  "serde",
  "serde_json",
@@ -786,6 +790,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "chesson-review"
+version = "0.1.0"
+dependencies = [
+ "chesson-analysis",
+ "chesson-core",
+ "chesson-engine",
+ "chesson-store",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "chesson-secrets"
 version = "0.1.0"
 dependencies = [
@@ -800,6 +820,7 @@ dependencies = [
 name = "chesson-store"
 version = "0.1.0"
 dependencies = [
+ "chesson-analysis",
  "chesson-core",
  "rusqlite",
  "serde",

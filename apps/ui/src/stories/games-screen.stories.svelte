@@ -42,7 +42,11 @@
 			playedOn: id % 9 === 8 ? null : new Date(Date.UTC(2026, 11, 20 - id)).toISOString().slice(0, 10),
 			moves: 12 + (id % 60),
 			mySide: id % 4 === 0 ? 'white' : id % 4 === 3 ? 'black' : null,
-			excluded: id === 2
+			excluded: id === 2,
+			eco: id % 4 === 3 ? null : 'C60',
+			opening: id % 4 === 3 ? null : 'Ruy Lopez: Morphy Defense, Anderssen Variation',
+			whiteAccuracy: id % 2 === 0 ? 81.6 : null,
+			blackAccuracy: id % 2 === 0 ? 74.2 : null
 		};
 	}
 
@@ -89,6 +93,7 @@
 	});
 
 	const onimport = fn();
+	const onopen = fn();
 	const onanalyse = fn();
 	const onexclude = fn();
 	const ondelete = fn();
@@ -115,7 +120,15 @@
 
 {#snippet app({ width, height, read, importState = { kind: 'idle' } }: Args)}
 	<div style:width="{width}px" style:height="{height}px" class="bg-background">
-		<GamesScreen list={new GameList(read)} {importState} {onimport} {onanalyse} {onexclude} {ondelete} />
+		<GamesScreen
+			list={new GameList(read)}
+			{importState}
+			{onimport}
+			{onopen}
+			{onanalyse}
+			{onexclude}
+			{ondelete}
+		/>
 	</div>
 {/snippet}
 
@@ -123,7 +136,15 @@
 	<Button onclick={() => (away = !away)}>Another screen</Button>
 	{#if !away}
 		<div style:width="960px" style:height="600px" class="bg-background">
-			<GamesScreen list={kept} importState={{ kind: 'idle' }} {onimport} {onanalyse} {onexclude} {ondelete} />
+			<GamesScreen
+				list={kept}
+				importState={{ kind: 'idle' }}
+				{onimport}
+				{onopen}
+				{onanalyse}
+				{onexclude}
+				{ondelete}
+			/>
 		</div>
 	{/if}
 {/snippet}
@@ -192,17 +213,19 @@
 	}}
 />
 
-<!-- Verifies: FR-IMP-10, FR-DB-06 -->
+<!-- Verifies: FR-IMP-10, FR-DB-01, FR-DB-06 -->
 <Story
 	name="Actions for a game"
 	args={{ ...windows.small, read: library(300) } as Args}
 	template={app}
 	play={async ({ canvasElement }) => {
-		for (const action of [onanalyse, onexclude, ondelete]) action.mockClear();
+		for (const action of [onopen, onanalyse, onexclude, ondelete]) action.mockClear();
 		const cards = await loadedCards(canvasElement);
 		// The player's own name is "You", with the name itself on hover.
 		await expect(within(cards[0]!).getByText('You')).toBeVisible();
-		await expect(within(cards[0]!).getByTitle(/^Anna Lindqvist – Marek Dvorak\s+Blitz$/)).toBeVisible();
+		await expect(
+			within(cards[0]!).getByTitle(/^Anna Lindqvist – Marek Dvorak\s+Ruy Lopez: .+\s+Blitz$/)
+		).toBeVisible();
 		await expect(cards[2]).toHaveTextContent('Left out of statistics');
 
 		const choose = async (card: number, name: string) => {
@@ -215,21 +238,25 @@
 		};
 		await choose(1, 'Open in Analyze');
 		await expect(onanalyse).toHaveBeenCalledWith(game(1));
-		// So does the card itself, with the keyboard and with a press on it.
+		// The card itself opens the review, with the keyboard and with a press on it.
 		within(cards[3]!)
-			.getByRole('button', { name: /^Analyze/ })
+			.getByRole('button', { name: /^Review/ })
 			.focus();
 		await userEvent.keyboard('{Enter}');
-		await expect(onanalyse).toHaveBeenLastCalledWith(game(3));
-		await userEvent.click(within(cards[0]!).getByRole('button', { name: /^Analyze/ }));
-		await expect(onanalyse).toHaveBeenLastCalledWith(game(0));
-		await expect(onanalyse).toHaveBeenCalledTimes(3);
+		await expect(onopen).toHaveBeenLastCalledWith(game(3));
+		await userEvent.click(within(cards[0]!).getByRole('button', { name: /^Review/ }));
+		await expect(onopen).toHaveBeenLastCalledWith(game(0));
+		await expect(onopen).toHaveBeenCalledTimes(2);
 		// What looks like a button on the card belongs to it.
-		const label = within(cards[0]!).getByText('Analyze');
+		const label = within(cards[0]!).getByText('Review');
 		const { left, top, width, height } = label.getBoundingClientRect();
 		await expect(document.elementFromPoint(left + width / 2, top + height / 2)).toHaveAccessibleName(
-			'Analyze Anna Lindqvist – Marek Dvorak'
+			'Review Anna Lindqvist – Marek Dvorak'
 		);
+		// How accurate both players were, once the game is reviewed (FR-DB-01).
+		await expect(within(cards[0]!).getByText('82%')).toBeVisible();
+		await expect(cards[0]).toHaveTextContent(/Accuracy 82%.*Accuracy 74%/);
+		await expect(cards[1]).not.toHaveTextContent('Accuracy');
 		await choose(1, 'Leave out of statistics');
 		await expect(onexclude).toHaveBeenCalledWith(game(1), true);
 		await choose(2, 'Count in statistics');
