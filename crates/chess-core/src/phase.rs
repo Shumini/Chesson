@@ -88,4 +88,29 @@ mod tests {
             }
         );
     }
+
+    // Verifies: FR-REV-05
+    #[test]
+    fn pawns_and_kings_are_no_pieces() {
+        let start = |black: &str, white: &str| {
+            let fen = format!("{black}/pppppppp/8/8/8/8/PPPPPPPP/{white} w - - 0 1");
+            phases_of(&format!("[SetUp \"1\"]\n[FEN \"{fen}\"]\n\n1. a3 *"))
+        };
+        let middlegame = Phases {
+            middlegame: Some(0),
+            endgame: None,
+        };
+        // Both sides have four pieces or more on their first rank, so only the number of all pieces counts.
+        assert_eq!(start("r1bqkb1r", "RNBQKB1R"), Phases::default(), "eleven");
+        assert_eq!(start("r1bqkb1r", "R1BQKB1R"), middlegame, "ten");
+        assert_eq!(start("r2qk2r", "R2QKB1R"), middlegame, "seven");
+        assert_eq!(
+            start("r2qk2r", "R2QK2R"),
+            Phases {
+                middlegame: None,
+                endgame: Some(0)
+            },
+            "six"
+        );
+    }
 }

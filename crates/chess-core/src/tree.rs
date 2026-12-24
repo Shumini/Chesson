@@ -1152,4 +1152,31 @@ mod tests {
             prop_assert_eq!(&read.tags.last(), &tree.tags.last());
         }
     }
+
+    // Verifies: FR-REV-20
+    #[test]
+    fn a_judgement_replaces_the_one_before() {
+        let mut tree = GameTree::from_text("1. e4 $1 $14 e5 *").unwrap().tree;
+        let e4 = tree.main_line()[1];
+        tree.judge(e4, 4).unwrap();
+        assert_eq!(tree.get(e4).unwrap().glyphs, [4, 14]);
+        tree.judge(e4, 6).unwrap();
+        assert_eq!(tree.get(e4).unwrap().glyphs, [6, 14]);
+        let gone = tree.main_line()[2];
+        tree.delete(gone).unwrap();
+        assert!(tree.judge(gone, 4).is_err());
+    }
+
+    // Verifies: FR-REV-20
+    #[test]
+    fn a_command_replaces_the_one_of_its_name() {
+        let text = "1. e4 { [%clk 0:05:00] [%eval 0.10] } *";
+        let mut tree = GameTree::from_text(text).unwrap().tree;
+        let e4 = tree.main_line()[1];
+        tree.note(e4, "eval", "0.35").unwrap();
+        assert_eq!(
+            tree.get(e4).unwrap().commands,
+            ["[%clk 0:05:00]", "[%eval 0.35]"]
+        );
+    }
 }

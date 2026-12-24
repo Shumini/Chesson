@@ -11,7 +11,7 @@ This slice does two things:
 - It gives every board screen one layout: the board is the largest whole-pixel square that fits, beside a panel of
   320 to 560 px or above one.
 
-Today the analysis board uses it. Review and Train will use the same component.
+Analyze and the review of a game use it. Train will use the same component.
 
 ## Requirements covered
 
