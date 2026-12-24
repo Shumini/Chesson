@@ -3,9 +3,10 @@
 //! The model follows the openly documented approach used by Lichess:
 //! centipawns become a win probability through a logistic curve, each move
 //! is scored by how much win probability it gave away, and a game's accuracy
-//! blends a volatility-weighted mean with a harmonic mean. Label thresholds
-//! are our own and are measured in win-probability points, so a label means
-//! the same thing in quiet and sharp positions. See `docs/spec/scoring.md`.
+//! blends a volatility-weighted mean with a harmonic mean. Labels follow what
+//! Chess.com publishes about its own: they go by the points that the mover
+//! can expect at their rating, and by what the move really lost. See
+//! `docs/spec/scoring.md`.
 
 // A pure crate prints nothing: it returns what it has to say. The crate-rules check also bans
 // the console handles in `std::io` (docs/specs/crate-rules.md).
@@ -18,14 +19,14 @@ mod review;
 
 use serde::Serialize;
 
-pub use explain::{Explanation, Gain, Insight, MotifRecord, Outcome, Swing, insights};
+pub use explain::{Explanation, Gain, Insight, MotifRecord, Outcome, Standing, insights};
 pub use rating::estimated_rating;
 pub use review::{
     BothSides, Found, GameReview, Line, Moment, ReviewedMove, ReviewedPosition, review,
 };
 
 /// Bumped whenever any formula or threshold changes, and stored with every review.
-pub const SCORING_VERSION: u32 = 3;
+pub const SCORING_VERSION: u32 = 4;
 
 /// An engine score from White's point of view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -58,17 +59,77 @@ impl Eval {
         }
     }
 
+    /// In how many moves this side mates. `None` if it doesn't, and once it has.
+    pub(crate) fn mates_in(self, for_white: bool) -> Option<u32> {
+        let Self::Mate(moves) = self else {
+            return None;
+        };
+        let moves = if for_white { moves } else { -moves };
+        u32::try_from(moves).ok().filter(|&moves| moves != 0)
+    }
+
+    /// Whether a move that led from this score to `after` gave nothing away: the score is as good for the side that
+    /// moved, or the mate is as near as it can be, or as far off as it was.
+    fn is_kept_by(self, after: Self, white_moved: bool) -> bool {
+        let of_mover = |score: i32| if white_moved { score } else { -score };
+        match (self, after) {
+            // Whoever moves has given mate.
+            (_, Self::Mate(0)) => true,
+            (Self::Cp(was), Self::Cp(is)) => of_mover(is) >= of_mover(was),
+            (Self::Mate(was), Self::Mate(is)) => match (of_mover(was), of_mover(is)) {
+                (was @ 1.., is @ 1..) => is < was,
+                (was @ ..=-1, is @ ..=-1) => is <= was,
+                (_, is) => is.is_positive(),
+            },
+            (Self::Cp(_), Self::Mate(is)) => of_mover(is).is_positive(),
+            (Self::Mate(was), Self::Cp(_)) => of_mover(was) <= 0,
+        }
+    }
+
     /// Win probability for White, 0 to 100. `white_to_move` only matters for
     /// `Mate(0)`.
     pub fn white_win_percent(self, white_to_move: bool) -> f64 {
         win_percent_from_cp(self.to_cp(white_to_move))
     }
+
+    /// Win probability for one side with this rating, 0 to 100.
+    pub(crate) fn win_percent(
+        self,
+        for_white: bool,
+        white_to_move: bool,
+        rating: Option<u32>,
+    ) -> f64 {
+        let white = win_percent_at_rating(self.to_cp(white_to_move), rating);
+        if for_white { white } else { 100.0 - white }
+    }
 }
+
+/// How steep the curve from centipawns to win probability is, as Lichess measured it for players of
+/// [`STRONG`] and more.
+const STEEPEST: f64 = 0.003_682_08;
+/// The same for players of [`WEAK`] and less, for whom an advantage means less. `docs/spec/scoring.md` says where it
+/// comes from.
+const FLATTEST: f64 = 0.0027;
+const STRONG: f64 = 2300.0;
+const WEAK: f64 = 800.0;
 
 /// Logistic curve from centipawns to win probability (0 to 100).
 pub fn win_percent_from_cp(cp: f64) -> f64 {
+    win_percent(cp, STEEPEST)
+}
+
+/// Win probability (0 to 100) of a player with this rating. Without one, it is [`win_percent_from_cp`].
+pub fn win_percent_at_rating(cp: f64, rating: Option<u32>) -> f64 {
+    let steepness = rating.map_or(STEEPEST, |rating| {
+        let share = (f64::from(rating) - WEAK) / (STRONG - WEAK);
+        FLATTEST + (STEEPEST - FLATTEST) * share.clamp(0.0, 1.0)
+    });
+    win_percent(cp, steepness)
+}
+
+fn win_percent(cp: f64, steepness: f64) -> f64 {
     let cp = cp.clamp(-1000.0, 1000.0);
-    50.0 + 50.0 * (2.0 / (1.0 + (-0.003_682_08 * cp).exp()) - 1.0)
+    50.0 + 50.0 * (2.0 / (1.0 + (-steepness * cp).exp()) - 1.0)
 }
 
 /// Accuracy of a single move (0 to 100) from the win probability the mover
@@ -87,7 +148,7 @@ pub enum Label {
     Brilliant,
     /// The only good move.
     Great,
-    /// The engine's best move, or a loss under 0.5 win-probability points.
+    /// The engine's best move, or another one that gives nothing away.
     Best,
     /// Lost less than [`Thresholds::excellent`].
     Excellent,
@@ -95,15 +156,17 @@ pub enum Label {
     Good,
     /// Lost less than [`Thresholds::inaccuracy`].
     Inaccuracy,
-    /// Lost less than [`Thresholds::blunder`].
+    /// Lost less than [`Thresholds::blunder`], or more without losing material or allowing a mate.
     Mistake,
-    /// Lost [`Thresholds::blunder`] or more.
+    /// Let a chance go that the other side's mistake had just given.
+    Miss,
+    /// Lost [`Thresholds::blunder`] or more, with material or a mate.
     Blunder,
 }
 
 impl Label {
     /// Every label, best first.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Brilliant,
         Self::Great,
         Self::Best,
@@ -111,6 +174,7 @@ impl Label {
         Self::Good,
         Self::Inaccuracy,
         Self::Mistake,
+        Self::Miss,
         Self::Blunder,
     ];
 
@@ -124,6 +188,7 @@ impl Label {
             Self::Good => "good",
             Self::Inaccuracy => "inaccuracy",
             Self::Mistake => "mistake",
+            Self::Miss => "miss",
             Self::Blunder => "blunder",
         }
     }
@@ -141,7 +206,7 @@ impl Label {
             Self::Great => Some(1),
             Self::Best | Self::Excellent | Self::Good => None,
             Self::Inaccuracy => Some(6),
-            Self::Mistake => Some(2),
+            Self::Mistake | Self::Miss => Some(2),
             Self::Blunder => Some(4),
         }
     }
@@ -158,7 +223,7 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, in the order in which a review counts them.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Judged(Label::Brilliant),
         Self::Judged(Label::Great),
         Self::Judged(Label::Best),
@@ -167,13 +232,14 @@ impl Kind {
         Self::Book,
         Self::Judged(Label::Inaccuracy),
         Self::Judged(Label::Mistake),
+        Self::Judged(Label::Miss),
         Self::Judged(Label::Blunder),
     ];
 
     /// The kind of a move with this label. `is_theory` says whether it leads to a position of a known opening.
     ///
-    /// Theory has dubious moves too. One that is an Inaccuracy, a Mistake or a Blunder is shown as that, and so is one
-    /// that is Brilliant or Great.
+    /// Theory has dubious moves too. One that is an Inaccuracy or worse is shown as that, and so is one that is
+    /// Brilliant or Great.
     pub fn of(label: Label, is_theory: bool) -> Self {
         match label {
             Label::Best | Label::Excellent | Label::Good if is_theory => Self::Book,
@@ -214,9 +280,10 @@ impl Default for Thresholds {
     }
 }
 
-/// Label a move from the mover's win-probability loss. [`review`] adds Brilliant and Great, which need more than that.
-pub fn label_for(loss: f64, played_best: bool, t: Thresholds) -> Label {
-    if played_best || loss < 0.5 {
+/// Label a move from the mover's win-probability loss. `is_best` says that no move is better. [`review`] adds
+/// Brilliant, Great and Miss, and says which Blunders are only Mistakes: those need more than the loss.
+pub fn label_for(loss: f64, is_best: bool, t: Thresholds) -> Label {
+    if is_best {
         Label::Best
     } else if loss < t.excellent {
         Label::Excellent
@@ -239,31 +306,45 @@ pub struct MoveVerdict {
     pub win_before: f64,
     /// Mover's win probability after the move.
     pub win_after: f64,
+    /// The points lost for a player of the mover's rating ([`win_percent_at_rating`]).
+    pub loss: f64,
     /// Accuracy of the move, 0 to 100 ([`move_accuracy`]).
     pub accuracy: f64,
-    /// The label the loss earns under the thresholds used.
+    /// The label that `loss` earns under the thresholds used.
     pub label: Label,
 }
 
 /// Judge one move. `before` and `after` are White-POV evaluations of the
-/// positions before and after the move; `white_moved` says who played it.
-/// An `after` of `Mate(0)` means the move delivered mate.
+/// positions before and after the move; `white_moved` says who played it, and
+/// `rating` how strong they are. An `after` of `Mate(0)` means the move
+/// delivered mate.
 pub fn judge_move(
     before: Eval,
     after: Eval,
     white_moved: bool,
+    rating: Option<u32>,
     played_best: bool,
     t: Thresholds,
 ) -> MoveVerdict {
-    let flip = |w: f64| if white_moved { w } else { 100.0 - w };
-    let win_before = flip(before.white_win_percent(white_moved));
-    let win_after = flip(after.white_win_percent(!white_moved));
-    let loss = (win_before - win_after).max(0.0);
+    let win = |rating| {
+        [
+            before.win_percent(white_moved, white_moved, rating),
+            after.win_percent(white_moved, !white_moved, rating),
+        ]
+    };
+    let [win_before, win_after] = win(None);
+    let [expected, left] = win(rating);
+    let loss = (expected - left).max(0.0);
     MoveVerdict {
         win_before,
         win_after,
+        loss,
         accuracy: move_accuracy(win_before, win_after),
-        label: label_for(loss, played_best, t),
+        label: label_for(
+            loss,
+            played_best || before.is_kept_by(after, white_moved),
+            t,
+        ),
     }
 }
 
@@ -358,6 +439,22 @@ mod tests {
         assert!((Eval::Cp(0).white_win_percent(true) - 50.0).abs() < 1e-9);
     }
 
+    // Verifies: FR-REV-03
+    #[test]
+    fn an_advantage_means_less_at_a_lower_rating() {
+        let win = |cp, rating| win_percent_at_rating(cp, Some(rating));
+        for (rating, expected) in [(800, 69.21), (1550, 72.26), (2300, 75.11)] {
+            assert!((win(300.0, rating) - expected).abs() < 0.01, "{rating}");
+            assert!((win(-300.0, rating) - (100.0 - expected)).abs() < 0.01);
+        }
+        // Outside of what was measured, nothing changes any more.
+        assert!((win(300.0, 100) - win(300.0, 800)).abs() < 1e-9);
+        assert!((win(300.0, 2900) - win(300.0, 2300)).abs() < 1e-9);
+        // Without a rating, the curve is that of the graph.
+        let unknown = win_percent_at_rating(300.0, None);
+        assert!((unknown - win_percent_from_cp(300.0)).abs() < 1e-9);
+    }
+
     #[test]
     fn mates_rank_by_distance() {
         assert!(Eval::Mate(1).to_cp(true) > Eval::Mate(5).to_cp(true));
@@ -399,7 +496,8 @@ mod tests {
     #[test]
     fn labels_follow_thresholds() {
         let t = Thresholds::CURRENT;
-        assert_eq!(label_for(0.0, false, t), Label::Best);
+        assert_eq!(label_for(0.0, true, t), Label::Best);
+        assert_eq!(label_for(0.0, false, t), Label::Excellent);
         assert_eq!(label_for(1.0, false, t), Label::Excellent);
         assert_eq!(label_for(4.0, false, t), Label::Good);
         assert_eq!(label_for(7.0, false, t), Label::Inaccuracy);
@@ -413,7 +511,6 @@ mod tests {
     #[test]
     fn a_loss_at_a_threshold_gets_the_worse_label() {
         let t = Thresholds::CURRENT;
-        assert_eq!(label_for(0.5, false, t), Label::Excellent);
         assert_eq!(label_for(t.excellent, false, t), Label::Good);
         assert_eq!(label_for(t.good, false, t), Label::Inaccuracy);
         assert_eq!(label_for(t.inaccuracy, false, t), Label::Mistake);
@@ -448,9 +545,45 @@ mod tests {
                 None,
                 Some(6),
                 Some(2),
+                Some(2),
                 Some(4)
             ]
         );
+    }
+
+    // Verifies: FR-REV-03
+    #[test]
+    fn only_a_move_that_gives_nothing_away_is_best() {
+        use Eval::{Cp, Mate};
+        // For White. Black's scores are the same with the other sign.
+        for (before, after, is_best) in [
+            (Cp(30), Cp(30), true),
+            (Cp(30), Cp(29), false),
+            (Cp(900), Cp(870), false),
+            // A mate is kept if it comes a move nearer, by the side that mates, or no nearer, by the other one.
+            (Mate(5), Mate(4), true),
+            (Mate(5), Mate(5), false),
+            (Mate(2), Mate(8), false),
+            (Mate(5), Cp(2000), false),
+            (Cp(2000), Mate(9), true),
+            (Mate(-3), Mate(-3), true),
+            (Mate(-3), Mate(-2), false),
+            (Mate(-3), Cp(-2000), true),
+            (Mate(-3), Mate(4), true),
+            (Mate(1), Mate(0), true),
+        ] {
+            let other = |score| match score {
+                Cp(cp) => Cp(-cp),
+                Mate(moves) => Mate(-moves),
+            };
+            for (before, after, is_white) in
+                [(before, after, true), (other(before), other(after), false)]
+            {
+                let v = judge_move(before, after, is_white, None, false, Thresholds::CURRENT);
+                let case = format!("{before:?} {after:?} {v:?}");
+                assert_eq!(v.label == Label::Best, is_best, "{case}");
+            }
+        }
     }
 
     #[test]
@@ -459,6 +592,7 @@ mod tests {
             Eval::Cp(0),
             Eval::Cp(900),
             false,
+            None,
             false,
             Thresholds::CURRENT,
         );
@@ -473,6 +607,7 @@ mod tests {
             Eval::Mate(1),
             Eval::Mate(0),
             true,
+            None,
             false,
             Thresholds::CURRENT,
         );
@@ -482,6 +617,7 @@ mod tests {
             Eval::Mate(-1),
             Eval::Mate(0),
             false,
+            None,
             false,
             Thresholds::CURRENT,
         );
@@ -580,7 +716,7 @@ mod tests {
             before in prop_oneof![any::<i32>().prop_map(Eval::Cp), any::<i32>().prop_map(Eval::Mate)],
             white_moved in any::<bool>(),
         ) {
-            let v = judge_move(before, Eval::Mate(0), white_moved, false, Thresholds::CURRENT);
+            let v = judge_move(before, Eval::Mate(0), white_moved, None, false, Thresholds::CURRENT);
             prop_assert_eq!(v.label, Label::Best);
             prop_assert!(v.accuracy > 99.9);
         }

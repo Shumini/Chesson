@@ -6,13 +6,14 @@ use chesson_core::{
 use serde::Serialize;
 
 use crate::{
-    Eval, Kind, Label, MoveVerdict, Thresholds, estimated_rating, game_accuracy, judge_move,
+    Eval, Explanation, Gain, Kind, Label, MoveVerdict, Thresholds, estimated_rating, game_accuracy,
+    insights, judge_move,
 };
 
 /// Above this chance to win, the game counts as decided: a move that keeps it there is nothing special.
-pub(crate) const DECIDED: f64 = 80.0;
+const DECIDED: f64 = 80.0;
 /// Below this chance to win, no move saves the game.
-pub(crate) const LOST: f64 = 100.0 - DECIDED;
+const LOST: f64 = 100.0 - DECIDED;
 /// From this chance to win on, the mover is a little better.
 const BETTER: f64 = 52.0;
 /// How much worse the second-best move has to be for the best one to be Great: as much as a Mistake.
@@ -23,7 +24,11 @@ const SACRIFICE: i32 = 2;
 /// side.
 const FOLLOWED: usize = 5;
 /// A win is missed if the chance to win falls from [`DECIDED`] to this.
-pub(crate) const NO_LONGER_WINNING: f64 = 60.0;
+const NO_LONGER_WINNING: f64 = 60.0;
+/// A mate in more moves than this is no Miss if it only takes longer.
+const MATE_IN_SIGHT: u32 = 2;
+/// What a piece is worth to the engine, in hundredths of a pawn.
+const WORTH_A_PIECE: f64 = 300.0;
 /// A mate in more moves than this is not held against anyone.
 const VISIBLE_MATE: i32 = 5;
 /// How many critical moments a review lists at most (FR-REV-06).
@@ -76,6 +81,13 @@ pub struct BothSides<T> {
     pub white: T,
     /// Black's.
     pub black: T,
+}
+
+impl<T: Copy> BothSides<T> {
+    /// The value of one of them.
+    fn of(self, is_white: bool) -> T {
+        if is_white { self.white } else { self.black }
+    }
 }
 
 /// A move of the game, judged.
@@ -140,6 +152,7 @@ pub fn review(game: &ParsedGame, found: &[Found]) -> Result<GameReview, CoreErro
     let fens = game.fens();
     let is_white_first = fens.first().is_none_or(|fen| fen.contains(" w "));
     let is_white_to_move = |ply: usize| ply.is_multiple_of(2) == is_white_first;
+    let elo = known_ratings(game);
     let mut positions: Vec<ReviewedPosition> = Vec::with_capacity(found.len());
     let mut before: Option<Exchange> = None;
     for (ply, here) in found.iter().enumerate().take(fens.len()) {
@@ -153,11 +166,12 @@ pub fn review(game: &ParsedGame, found: &[Found]) -> Result<GameReview, CoreErro
                 let played = Played {
                     uci,
                     is_white: is_white_to_move(from),
+                    rating: elo.of(is_white_to_move(from)),
                     is_sacrifice: is_sacrifice(&captures, &fens[ply], here)?,
                     // What anyone would do.
-                    is_plain: captures.answers_check
-                        || takes_back
-                        || captures.balance() >= SACRIFICE,
+                    is_plain: takes_back
+                        || captures.balance() >= SACRIFICE
+                        || here.score == Eval::Mate(0),
                 };
                 before = Some(captures);
                 Some(played.judge(&found[from], here))
@@ -179,7 +193,7 @@ pub fn review(game: &ParsedGame, found: &[Found]) -> Result<GameReview, CoreErro
         (second, first)
     };
     let rate = |accuracy: Option<f64>, moves| accuracy.and_then(|a| estimated_rating(a, moves));
-    Ok(GameReview {
+    let mut review = GameReview {
         is_white_first,
         positions,
         accuracy: BothSides {
@@ -191,15 +205,31 @@ pub fn review(game: &ParsedGame, found: &[Found]) -> Result<GameReview, CoreErro
             black: rate(accuracy.black, black),
         },
         phases: phases(game)?,
-    })
+    };
+    review.look_at_what_was_lost(game, elo)?;
+    Ok(review)
+}
+
+/// The ratings that the game names. The other player's says more than nothing where only one is known.
+fn known_ratings(game: &ParsedGame) -> BothSides<Option<u32>> {
+    let elo = |tag| {
+        let rating = game.header(tag)?.trim().parse().ok()?;
+        (rating > 0).then_some(rating)
+    };
+    let (white, black) = (elo("WhiteElo"), elo("BlackElo"));
+    BothSides {
+        white: white.or(black),
+        black: black.or(white),
+    }
 }
 
 /// A move and what the labels need to know about it.
 struct Played<'a> {
     uci: &'a str,
     is_white: bool,
+    rating: Option<u32>,
     is_sacrifice: bool,
-    /// It answers a check, takes back, or wins material by a plain capture.
+    /// It takes back, wins material by a plain capture, or mates.
     is_plain: bool,
 }
 
@@ -223,6 +253,26 @@ fn is_sacrifice(captures: &Exchange, after: &str, found: &Found) -> Result<bool,
     Ok(material_won(after, moves)? - captures.taken >= SACRIFICE)
 }
 
+/// Whether the move loses material, or the game at once.
+fn is_costly(explanation: &Explanation) -> bool {
+    match explanation {
+        Explanation::AllowsMate { .. } | Explanation::Stalemates | Explanation::Allows { .. } => {
+            true
+        }
+        // What the other side has just taken stays lost.
+        Explanation::Misses { gain, .. } => *gain == Gain::Back,
+        Explanation::MissesMate { .. } | Explanation::Weakens { .. } => false,
+    }
+}
+
+/// Whether the engine finds the position worse by a piece after a move that costs much. An attack can be worth that much
+/// long before it takes anything.
+fn is_worse_by_a_piece(before: &Found, after: &Found) -> bool {
+    // Whose turn it is only matters after mate, and that costs nothing.
+    let [was, is] = [before, after].map(|found| found.score.to_cp(true));
+    (was - is).abs() >= WORTH_A_PIECE
+}
+
 impl Played<'_> {
     fn judge(&self, before: &Found, after: &Found) -> ReviewedMove {
         let best = before.lines.first().and_then(|line| line.moves.first());
@@ -231,6 +281,7 @@ impl Played<'_> {
             before.score,
             after.score,
             self.is_white,
+            self.rating,
             is_best,
             Thresholds::CURRENT,
         );
@@ -255,8 +306,7 @@ impl Played<'_> {
             .iter()
             .find(|line| line.moves.first().is_some_and(|first| first != self.uci))
             .map(win)?;
-        let loss = verdict.win_before - verdict.win_after;
-        if other >= DECIDED || loss >= Thresholds::CURRENT.excellent {
+        if other >= DECIDED || verdict.loss >= Thresholds::CURRENT.excellent {
             return None;
         }
         let gap = if is_best {
@@ -274,6 +324,87 @@ impl Played<'_> {
 }
 
 impl GameReview {
+    /// A move that lets go what the other side had just given is a Miss: what its mistake was worth, or a mate that was in
+    /// sight. Any other move that costs much is only a Blunder if it loses material or allows a mate, and a Mistake if not.
+    fn look_at_what_was_lost(
+        &mut self,
+        game: &ParsedGame,
+        elo: BothSides<Option<u32>>,
+    ) -> Result<(), CoreError> {
+        for ply in 2..self.positions.len() {
+            if self.is_given_mate_let_go(ply)
+                && let Some(played) = &mut self.positions[ply].played
+                && played.label > Label::Best
+            {
+                played.label = Label::Miss;
+            }
+        }
+        let is_costly_size =
+            |played: &ReviewedMove| matches!(played.label, Label::Mistake | Label::Blunder);
+        let has_cost = |position: &ReviewedPosition| {
+            let played = position.played.as_ref();
+            played.is_some_and(is_costly_size)
+        };
+        if !self.positions.iter().any(has_cost) {
+            return Ok(());
+        }
+        let insights = insights(game, self)?;
+        for ply in 1..self.positions.len() {
+            if !has_cost(&self.positions[ply]) {
+                continue;
+            }
+            let [before, after] = [ply - 1, ply].map(|at| &self.positions[at].found);
+            let label = if self.is_given_chance_let_go(ply, elo) {
+                Some(Label::Miss)
+            } else if insights[ply].explanation.as_ref().is_some_and(is_costly)
+                || is_worse_by_a_piece(before, after)
+            {
+                None
+            } else {
+                Some(Label::Mistake)
+            };
+            if let (Some(label), Some(played)) = (label, &mut self.positions[ply].played) {
+                played.label = label;
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether White made the move that led to this position.
+    fn is_by_white(&self, ply: usize) -> bool {
+        ply.is_multiple_of(2) != self.is_white_first
+    }
+
+    /// Whether the other side's last move was a mistake, and this one costs so much that nothing is left of it. If the
+    /// player is now worse off by a whole Blunder than before both, it was more than a missed chance.
+    fn is_given_chance_let_go(&self, ply: usize, elo: BothSides<Option<u32>>) -> bool {
+        let is_white = self.is_by_white(ply);
+        // The chance of one side after this many half-moves. Whose turn it is only matters after mate, and a move that mates
+        // costs nothing.
+        let chance = |at: usize, of_white: bool| {
+            let score = self.positions[at].found.score;
+            score.win_percent(of_white, true, elo.of(of_white))
+        };
+        // Without the move that the other side made before, there is nothing that it gave.
+        ply.checked_sub(2).is_some_and(|earlier| {
+            let given = chance(earlier, !is_white) - chance(ply - 1, !is_white);
+            let lost = chance(earlier, is_white) - chance(ply, is_white);
+            let was_worth_less = lost >= Thresholds::CURRENT.blunder;
+            given >= Thresholds::CURRENT.inaccuracy && !was_worth_less
+        })
+    }
+
+    /// Whether the other side's last move brought a mate in one or two into sight, and this one makes it take longer, or
+    /// loses it.
+    fn is_given_mate_let_go(&self, ply: usize) -> bool {
+        let is_white = self.is_by_white(ply);
+        let mates = |at: usize| self.positions[at].found.score.mates_in(is_white);
+        mates(ply - 1).is_some_and(|given| {
+            let is_longer = |at| mates(at).is_none_or(|moves| moves > given);
+            given <= MATE_IN_SIGHT && is_longer(ply - 2) && is_longer(ply)
+        })
+    }
+
     /// What the move that led to this position is shown as. `known_plies` says how many half-moves of the game are known
     /// theory ([`Theory`](chesson_core::Theory)). `None` for the start position and for what isn't known yet.
     pub fn kind(&self, ply: usize, known_plies: usize) -> Option<Kind> {
@@ -295,8 +426,8 @@ impl GameReview {
         u32::try_from(moves).unwrap_or(u32::MAX)
     }
 
-    /// The moves that decided the game, the largest swing first (FR-REV-06): Mistakes, Blunders, and the first mate in
-    /// sight that each player missed. At most five. `game` is the one that was reviewed.
+    /// The moves that decided the game, the largest swing first (FR-REV-06): Mistakes, Misses, Blunders, and the first
+    /// mate in sight that each player missed. At most five. `game` is the one that was reviewed.
     pub fn moments(&self, game: &ParsedGame) -> Vec<Moment> {
         let mut has_missed_mate = BothSides::<bool>::default();
         let mut moments = Vec::new();
@@ -332,12 +463,14 @@ impl GameReview {
                 && mates(&pair[0]).is_some_and(|n| n <= VISIBLE_MATE)
                 && mates(&pair[1]).is_none();
             *has_missed |= misses_mate;
-            let is_bad = matches!(played.label, Label::Mistake | Label::Blunder);
+            let is_bad = played.label >= Label::Mistake;
             if is_bad || misses_mate {
                 moments.push(Moment {
                     ply,
                     loss,
-                    is_missed_win: misses_mate || (before >= DECIDED && after <= NO_LONGER_WINNING),
+                    is_missed_win: misses_mate
+                        || played.label == Label::Miss
+                        || (before >= DECIDED && after <= NO_LONGER_WINNING),
                 });
             }
         }
@@ -437,10 +570,10 @@ mod tests {
         let lost = "[SetUp \"1\"]\n[FEN \"4k3/8/2p5/3Q4/8/8/P7/R3K3 w Q - 0 1\"]\n\n1. a3 *";
         let lines = [(100, "a2a3"), (50, "a2a4")];
         assert_eq!(last_label(lost, &lines, 100), Label::Best);
-        // Stepping out of check can cost a piece.
+        // Stepping out of check can cost a piece. If only one square is good, that is something to find.
         let check = "[SetUp \"1\"]\n[FEN \"4k3/8/8/8/8/2n5/3B4/R3K2q w - - 0 1\"]\n\n1. Kf2 *";
         let lines = [(300, "e1f2"), (-300, "a2a4")];
-        assert_eq!(last_label(check, &lines, 300), Label::Best);
+        assert_eq!(last_label(check, &lines, 300), Label::Great);
     }
 
     // Verifies: FR-REV-03
@@ -465,6 +598,149 @@ mod tests {
         assert_eq!(last_label(hanging, &lines, 300), Label::Best);
         // There was no other move.
         assert_eq!(last_label(quiet, &[(30, "g1f3")], 30), Label::Best);
+        // To mate is what everyone wants, however bad the other moves are.
+        let mate = game("1. f3 e5 2. g4 Qh4# *");
+        let mut all = vec![found(&[(-60, "d8h4"), (100, "a7a6")]); mate.moves.len()];
+        all.push(Found::at_the_end(GameStatus::Checkmate).unwrap());
+        let label_of = |all: &[Found]| *labels(&review(&mate, all).unwrap()).last().unwrap();
+        assert_eq!(label_of(&all), Label::Best);
+        all[mate.moves.len()] = found(&[(-60, "e1f1")]);
+        assert_eq!(label_of(&all), Label::Great);
+    }
+
+    /// The labels of a game with these lines of the engine: the evaluation for White, and the moves.
+    fn judged(text: &str, lines: &[(i32, &str)]) -> Vec<Label> {
+        let all: Vec<Found> = lines
+            .iter()
+            .map(|&(cp, moves)| Line {
+                score: Eval::Cp(cp),
+                moves: moves.split(' ').map(str::to_owned).collect(),
+            })
+            .map(|line| Found::from_lines(vec![line]).unwrap())
+            .collect();
+        labels(&review(&game(text), &all).unwrap())
+    }
+
+    // Verifies: FR-REV-03
+    #[test]
+    fn a_blunder_loses_material() {
+        let knight = |mv: &str| {
+            format!("[SetUp \"1\"]\n[FEN \"4k3/8/2n5/8/8/8/6PP/3Q2K1 b - - 0 1\"]\n\n1... {mv} *")
+        };
+        let after = |mv: &str, answer| judged(&knight(mv), &[(100, "c6e7 d1d4"), answer]);
+        assert_eq!(after("Nd4", (380, "d1d4 e8e7")), [Label::Blunder]);
+        // As much worse, but nothing is lost.
+        assert_eq!(after("Nb8", (380, "d1d4 e8e7")), [Label::Mistake]);
+        // The attack is worth a piece.
+        assert_eq!(after("Nb8", (399, "d1d4 e8e7")), [Label::Mistake]);
+        assert_eq!(after("Nb8", (400, "d1d4 e8e7")), [Label::Blunder]);
+
+        // Black takes a knight, and White doesn't take back.
+        let lets_go = judged(
+            "[SetUp \"1\"]\n[FEN \"r3k3/8/2n5/8/3N4/4P3/6PP/6K1 b - - 0 1\"]\n\n1... Nxd4 2. h3 *",
+            &[
+                (-250, "c6d4 e3d4"),
+                (-250, "e3d4 a8a4"),
+                (-800, "d4c6 h3h4"),
+            ],
+        );
+        assert_eq!(lets_go, [Label::Best, Label::Blunder]);
+    }
+
+    // Verifies: FR-REV-03
+    #[test]
+    fn a_chance_that_was_just_given_and_let_go_is_a_miss() {
+        // Black's king goes where a knight can fork it with the rook, and White plays something else.
+        let text =
+            "[SetUp \"1\"]\n[FEN \"r2k4/8/8/1N6/8/8/6PP/6K1 b - - 0 1\"]\n\n1... Ke8 2. h3 *";
+        let label = |before, forks, after| {
+            let lines = [
+                (before, "a8a5 b5c3 d8c7"),
+                (forks, "b5c7 e8d7 c7a8"),
+                (after, "a8b8 b5d4"),
+            ];
+            judged(text, &lines)[1]
+        };
+        assert_eq!(label(-200, 600, -200), Label::Miss);
+        // No win is needed, and something may be left of it.
+        assert_eq!(label(-150, 100, -180), Label::Miss);
+        assert_eq!(label(-200, 600, 260), Label::Miss);
+        // It was there before.
+        assert_eq!(label(250, 250, -30), Label::Mistake);
+        assert_eq!(label(600, 600, -200), Label::Blunder);
+        // An Inaccuracy gives nothing that has to be used.
+        assert_eq!(label(150, 250, 30), Label::Mistake);
+        // White has lost some of their own as well, and then as much as a Blunder.
+        assert_eq!(label(100, 250, -30), Label::Miss);
+        assert_eq!(label(100, 250, -130), Label::Blunder);
+
+        // The same for Black.
+        let mirrored = "[SetUp \"1\"]\n[FEN \"6k1/6pp/8/8/1n6/8/8/R2K4 w - - 0 1\"]\n\n1. Ke1 h6 *";
+        let label = |before, forks, after| {
+            let lines = [
+                (before, "a1a4 b4c6 d1c2"),
+                (forks, "b4c2 e1d2 c2a1"),
+                (after, "a1b1 b4d5"),
+            ];
+            judged(mirrored, &lines)[1]
+        };
+        assert_eq!(label(200, -600, 200), Label::Miss);
+        assert_eq!(label(-250, -250, 30), Label::Mistake);
+
+        // Nobody knows what Black did before.
+        let first = "[SetUp \"1\"]\n[FEN \"r3k3/8/8/1N6/8/8/6PP/6K1 w - - 0 1\"]\n\n1. h3 *";
+        let lines = [(250, "b5c7 e8d7 c7a8"), (-30, "a8b8 b5d4")];
+        assert_eq!(judged(first, &lines), [Label::Mistake]);
+    }
+
+    // Verifies: FR-REV-03
+    #[test]
+    fn a_mate_in_sight_that_was_just_given_and_let_go_is_a_miss() {
+        let text =
+            "[SetUp \"1\"]\n[FEN \"r2k4/8/8/1N6/8/8/6PP/6K1 b - - 0 1\"]\n\n1... Ke8 2. h3 *";
+        let label = |scores: [Eval; 3]| {
+            let lines = ["a8a5 b5c3", "b5c7 e8d7", "a8b8 b5d4"];
+            let all = scores.into_iter().zip(lines).map(|(score, moves)| {
+                let moves = moves.split(' ').map(str::to_owned).collect();
+                Found::from_lines(vec![Line { score, moves }]).unwrap()
+            });
+            let review = review(&game(text), &all.collect::<Vec<_>>()).unwrap();
+            labels(&review)[1]
+        };
+        let mates = |moves: [i32; 3]| label(moves.map(Eval::Mate));
+        assert_eq!(mates([6, 1, 3]), Label::Miss);
+        assert_eq!(mates([5, 2, 8]), Label::Miss);
+        assert_eq!(
+            label([Eval::Cp(900), Eval::Mate(2), Eval::Cp(900)]),
+            Label::Miss
+        );
+        // As near as before, though a move was lost.
+        assert_eq!(mates([6, 2, 2]), Label::Excellent);
+        // It was in sight before.
+        assert_eq!(mates([1, 1, 3]), Label::Excellent);
+        // Nobody sees that far.
+        assert_eq!(mates([6, 3, 5]), Label::Excellent);
+        // The other side mates.
+        assert_eq!(mates([-6, -1, -1]), Label::Best);
+    }
+
+    // Verifies: FR-REV-03
+    #[test]
+    fn the_same_loss_weighs_less_at_a_lower_rating() {
+        let label = |tags: &str| {
+            let text = format!("{tags}\n\n1. a3 *");
+            judged(&text, &[(0, "e2e4"), (-130, "e7e5")])[0]
+        };
+        assert_eq!(label(""), Label::Mistake);
+        assert_eq!(label("[WhiteElo \"2300\"]"), Label::Mistake);
+        assert_eq!(label("[WhiteElo \"1000\"]"), Label::Inaccuracy);
+        // Players meet others of about their strength.
+        assert_eq!(label("[BlackElo \"1000\"]"), Label::Inaccuracy);
+        let both = "[WhiteElo \"2300\"]\n[BlackElo \"1000\"]";
+        assert_eq!(label(both), Label::Mistake);
+        for unknown in ["?", "0", "-"] {
+            assert_eq!(label(&format!("[WhiteElo \"{unknown}\"]")), Label::Mistake);
+        }
     }
 
     // Verifies: FR-REV-02, FR-REV-04
@@ -513,9 +789,9 @@ mod tests {
             let count = |kind| whole.count(is_white, kind, known);
             Kind::ALL.map(count)
         };
-        assert_eq!(counts(true, 2), [0, 0, 0, 0, 0, 0, 1, 0, 1]);
-        assert_eq!(counts(false, 2), [0, 0, 1, 0, 0, 1, 0, 0, 0]);
-        assert_eq!(counts(false, 4), [0, 0, 0, 0, 0, 2, 0, 0, 0]);
+        assert_eq!(counts(true, 2), [0, 0, 0, 0, 0, 0, 1, 0, 0, 1]);
+        assert_eq!(counts(false, 2), [0, 0, 1, 0, 0, 1, 0, 0, 0, 0]);
+        assert_eq!(counts(false, 4), [0, 0, 0, 0, 0, 2, 0, 0, 0, 0]);
 
         // The engine got only this far.
         let part = review(&game, &all[..3]).unwrap();

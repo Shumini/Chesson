@@ -1,11 +1,13 @@
 <!--
 	@component
-	White's chance to win after each move of the game (FR-REV-05). White's share is as light as in the evaluation bar.
-	Dots mark the Inaccuracies, Mistakes and Blunders, a worse move has a bigger one, and lines show where the middlegame
-	and the endgame begin. A press goes to that move. With the focus on it, the keys that go through the game do the same.
+	Who was better after each move of the game, by White's chance to win (FR-REV-05). White's share is as light as in the
+	evaluation bar. Dots mark the Inaccuracies, Mistakes, Misses and Blunders, a worse move has a bigger one, and lines
+	show where the middlegame and the endgame begin. A press goes to that move. With the focus on it, the keys that go
+	through the game do the same.
 -->
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
+	import { formatScore } from '#lib/analyze/score.ts';
 	import San from '#lib/chess/San.svelte';
 	import { isLapse, LABELS, LAPSE_FILLS, LAPSES } from './labels.ts';
 	import type { Report } from './review.svelte.ts';
@@ -67,12 +69,12 @@
 		return Math.min(Math.max(ply, 0), positions.length - 1);
 	}
 
-	const percentAt = (ply: number) => Math.round(positions[ply]!.whitePercent);
+	const scoreAt = (ply: number) => formatScore(positions[ply]!.score);
 
 	const text = $derived.by(() => {
 		const at = positions[ply];
 		if (!at) return m.review_graph_unknown({ move: nameOf(ply) });
-		const words = { move: nameOf(ply), percent: percentAt(ply) };
+		const words = { move: nameOf(ply), score: scoreAt(ply) };
 		return at.played
 			? m.review_graph_at_marked({ ...words, label: LABELS[at.played.label] })
 			: m.review_graph_at(words);
@@ -141,14 +143,14 @@
 				style:--back="{x(hovered)}%"
 			>
 				<strong class="font-semibold tabular-nums">
-					{m.review_accuracy_of({ percent: percentAt(hovered) })}
+					{scoreAt(hovered)}
 				</strong>
 				<span class="text-muted-foreground"><San text={nameOf(hovered)} /></span>
 				{#if played}<Seal kind={played.label} class="size-seal align-text-bottom" />{/if}
 			</div>
 		{/if}
 	</div>
-	<div class="flex text-xs text-muted-foreground">
+	<div data-slot="phases" class="flex text-xs text-muted-foreground">
 		{#each phases as { name, from, to } (from)}
 			<span class="truncate not-first:ps-1" style:width="{x(to) - x(from)}%">{name}</span>
 		{/each}
@@ -156,6 +158,23 @@
 </div>
 
 <style>
+	/* In a low window the moves need the room. The lines still show where the phases begin. */
+	@media (height < 700px) {
+		[role='slider'] {
+			block-size: var(--spacing-8);
+		}
+
+		[data-slot='phases'] {
+			display: none;
+		}
+	}
+
+	@media (height < 700px) and (pointer: coarse) {
+		[role='slider'] {
+			block-size: var(--spacing-12);
+		}
+	}
+
 	[data-slot='known'] {
 		fill: var(--eval-black);
 	}

@@ -10,13 +10,12 @@ import {
 	type ReviewDto_Serialize as Report,
 	type ReviewedPositionDto_Serialize as Reviewed
 } from '#lib/bindings.ts';
-import { sideToMove } from '#lib/chess/fen.ts';
 import { sanToSpeech } from '#lib/chess/speech.ts';
 import { messageOf } from '#lib/errors.ts';
 import { gameList, type Game } from '#lib/library/games.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { explain, inShort } from './explain.ts';
-import { isLapse, LABELS, type Label } from './labels.ts';
+import { isGrave, isLapse, LABELS, type Label } from './labels.ts';
 
 export type { Report, Reviewed };
 
@@ -76,16 +75,38 @@ export class Review {
 		this.report?.positions.forEach(({ played }, ply) => {
 			if (played) kinds.set(this.line[ply]!, played.label);
 		});
+		// A best move that wasn't played can be tried beside the game.
+		this.line.forEach((id, ply) => {
+			const best = this.report?.positions[ply]?.lines[0]?.first;
+			const found = this.board.moves
+				.get(id)
+				?.children.find((child) => this.board.moves.get(child)?.uci === best);
+			if (found !== undefined && found !== this.line[ply + 1]) kinds.set(found, 'best');
+		});
 		return kinds;
 	});
 
-	/** The better move, where the one that was played is an Inaccuracy, a Mistake or a Blunder. */
+	/** The better move, where the one that was played is an Inaccuracy or worse. */
 	readonly better = $derived(this.isInGame ? this.betterAt(this.ply) : null);
 
-	/** The next Mistake or Blunder of either player. */
+	/** The best move instead of the last one of the game. `null` if that was the best. */
+	readonly bestInstead = $derived.by(() => {
+		const best = this.report?.positions[this.ply - 1]?.lines[0]?.first;
+		const isKnown = this.isInGame && this.position !== undefined;
+		return isKnown && best !== undefined && best !== this.board.current.uci ? best : null;
+	});
+
+	/** The move of the game that the best one stands on the board for. */
+	readonly insteadOf = $derived.by(() => {
+		const { id, parent } = this.board.current;
+		const isBest = !this.isInGame && this.kinds.get(id) === 'best' && parent === this.line[this.ply];
+		return isBest ? this.ply + 1 : null;
+	});
+
+	/** The next Mistake, Miss or Blunder of either player. */
 	readonly nextMistake = $derived.by(() => {
 		const ply = this.report?.positions.findIndex(
-			({ played }, ply) => ply > this.ply && (played?.label === 'mistake' || played?.label === 'blunder')
+			({ played }, ply) => ply > this.ply && !!played && isGrave(played.label)
 		);
 		return ply === undefined || ply === -1 ? null : ply;
 	});
@@ -111,7 +132,7 @@ export class Review {
 		return move && ply > 0 ? numbered(this.board.moves, move) : m.review_graph_start();
 	}
 
-	/** What was better than this half-move, if it was an Inaccuracy, a Mistake or a Blunder. */
+	/** What was better than this half-move, if it was an Inaccuracy or worse. */
 	betterAt(ply: number): { uci: string; san: string; line: readonly string[] } | null {
 		const played = this.report?.positions[ply]?.played;
 		const [best] = this.report?.positions[ply - 1]?.lines ?? [];
@@ -125,27 +146,21 @@ export class Review {
 		const explanation = this.report?.positions[ply]?.played?.explanation;
 		const better = this.betterAt(ply);
 		if (!explanation || !better) return null;
-		const isWhite = sideToMove(this.moveAt(ply)!.fen) === 'b';
-		const chance = (at: number) => {
-			const { whitePercent } = this.report!.positions[at]!;
-			return isWhite ? whitePercent : 100 - whitePercent;
-		};
 		const answer = this.report!.positions[ply]!.lines[0]?.sans[0] ?? null;
-		const situation = { best: better.san, answer, before: chance(ply - 1), after: chance(ply) };
-		return explain(explanation, situation, write);
+		return explain(explanation, { best: better.san, answer }, write);
 	}
 
 	/** The same in a few words, for a critical moment. */
-	momentAt({ ply, loss, isMissedWin }: Report['moments'][number]): string {
+	momentAt({ ply }: Report['moments'][number]): string {
 		const explanation = this.report?.positions[ply]?.played?.explanation;
-		const short = explanation ? inShort(explanation) : null;
-		if (short !== null) return short;
-		return isMissedWin ? m.review_moment_missed() : m.review_moment_loss({ percent: Math.round(loss) });
+		// The other moments are those where a mate was let go and nothing else was lost.
+		return explanation ? inShort(explanation) : m.review_moment_missed();
 	}
 
 	/** `Black: a5. Blunder, best was knight to c6. Loses the knight. Evaluation +2.10.` (FR-ACC-03) */
 	readonly spoken = $derived.by(() => {
 		const move = spoken(this.board.moves, this.board.current);
+		if (this.insteadOf !== null) return `${move} ${m.review_judged({ label: LABELS.best })}`;
 		if (!this.position) return move;
 		const { played, score } = this.position;
 		const { better } = this;
@@ -216,8 +231,18 @@ export class Review {
 		this.board.at = this.line[ply] ?? this.board.at;
 	};
 
-	/** Back to where the player left the game (FR-REV-09). */
-	backToGame = (): void => this.goTo(this.ply);
+	/** Plays the best move on the board instead of the last one of the game. */
+	showBest = async (): Promise<void> => {
+		const best = this.bestInstead;
+		if (best === null) return;
+		const { at } = this.board;
+		this.goTo(this.ply - 1);
+		const answer = await this.board.play(best);
+		if (answer.kind === 'refused') this.board.at = at;
+	};
+
+	/** Back to where the player left the game (FR-REV-09), or to the move that the best one stood for. */
+	backToGame = (): void => this.goTo(this.insteadOf ?? this.ply);
 }
 
 export const review = new Review();

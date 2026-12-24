@@ -28,15 +28,16 @@ async function openGame(app: App): Promise<void> {
 	await app.session.mouseUp();
 }
 
-/** Goes on from the recap in front of the review, once it says how the game went. */
+/** Goes on from the recap in front of the review, once it is complete, to the summary. */
 async function goOn(app: App, press: () => Promise<void>): Promise<void> {
 	await app.see(message('recap_won', { name: 'Ben' }));
 	await until(
-		'the praise',
-		async () => (await app.session.find('//*[@role="dialog"]//*[@role="status"]/p')).length === 1
+		'the end of the review',
+		async () => (await app.session.find('//*[@role="dialog"]//*[@role="progressbar"]')).length === 0
 	);
 	await press();
 	await until('the recap to close', async () => (await app.session.find('//*[@role="dialog"]')).length === 0);
+	await (await app.get('tab', message('review_summary'))).click();
 }
 
 /** Goes to the critical moment with the greatest loss, and waits until the page says what was wrong with the move. */

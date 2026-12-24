@@ -28,7 +28,7 @@
 		}
 	});
 
-	const BRILLIANT = reviewedWith({ 20: 'great', 23: 'brilliant', 39: 'great' });
+	const BRILLIANT = reviewedWith({ 20: 'great', 23: 'brilliant', 31: 'great', 39: 'miss' });
 	const won = { ...GAME, result: '1-0' };
 	const few = reviewedTo(18, { kind: 'done' });
 	const SHORT = {
@@ -60,14 +60,15 @@
 		await animationsSettled(document.body);
 	};
 
-	/** Both players in words, White first. */
-	const players = (dialog: ReturnType<typeof within>) =>
-		dialog.getAllByRole('group').map((card: HTMLElement) => card.textContent.replaceAll(/\s+/g, ' ').trim());
-	/** The moves of each kind, as a screen reader says them. */
-	const kinds = (dialog: ReturnType<typeof within>) =>
-		within(dialog.getByRole('list', { name: 'Moves of each kind' }))
-			.getAllByRole('listitem')
-			.map((item) => item.querySelector('.sr-only')?.textContent.trim());
+	/** The rows of the table: White's number stands before Black's. */
+	const rows = (dialog: ReturnType<typeof within>) =>
+		within(dialog.getByRole('table', { name: 'Both players in numbers' }))
+			.getAllByRole('row')
+			.map((row) => {
+				const cells = [...row.children].map((cell) => cell.textContent.replaceAll(/\s+/g, ' ').trim());
+				// The seals stand in a column of their own.
+				return cells.filter(Boolean).join(' | ');
+			});
 </script>
 
 {#snippet app()}
@@ -84,25 +85,24 @@
 	beforeEach={given(BRILLIANT)}
 	play={async ({ canvasElement }) => {
 		const dialog = await recap('You won');
-		await expect(dialog.getByText('You played a brilliant move.')).toBeVisible();
 		// The numbers count up first.
 		await waitFor(() =>
-			expect(players(dialog)).toEqual([
-				'You 1540 Accuracy 80.3% Estimated Elo 1650',
-				'Ben Okafor 1585 Accuracy 91.9% Estimated Elo 2800'
+			expect(rows(dialog)).toEqual([
+				'You 1540 | Ben Okafor 1585',
+				'Accuracy | 80.3% | 91.9%',
+				'Estimated Elo | 1650 | 2800',
+				'Brilliant | 1 | 0',
+				'Great | 1 | 1',
+				'Best | 11 | 15',
+				'Excellent | 13 | 14',
+				'Good | 4 | 3',
+				'Book | 5 | 4',
+				'Inaccuracy | 2 | 2',
+				'Mistake | 1 | 1',
+				'Miss | 1 | 0',
+				'Blunder | 1 | 0'
 			])
 		);
-		await expect(kinds(dialog)).toEqual([
-			'Brilliant: You 1, Ben Okafor 0',
-			'Great: You 1, Ben Okafor 1',
-			'Best: You 22, Ben Okafor 27',
-			'Excellent: You 2, Ben Okafor 1',
-			'Good: You 4, Ben Okafor 5',
-			'Book: You 5, Ben Okafor 4',
-			'Inaccuracy: You 1, Ben Okafor 0',
-			'Mistake: You 3, Ben Okafor 2',
-			'Blunder: You 1, Ben Okafor 0'
-		]);
 		// Enter goes on, and the keys of the board work from there.
 		await expect(dialog.getByRole('button', { name: 'Review' })).toHaveFocus();
 		await userEvent.keyboard('{Enter}');
@@ -121,7 +121,6 @@
 	beforeEach={given(REVIEW, GAME)}
 	play={async () => {
 		const dialog = await recap('You lost');
-		await expect(dialog.getByText('You played 23 best moves.')).toBeVisible();
 		await expect(dialog.getByRole('link', { name: 'All games' })).toHaveAttribute('href', '/review');
 	}}
 />
@@ -134,9 +133,8 @@
 	play={async ({ canvasElement }) => {
 		const dialog = await recap('You won');
 		await expect(dialog.getByText('Reviewing: 30 of 81 positions')).toBeVisible();
-		await expect(players(dialog)[0]).toBe('You 1540 Accuracy – Estimated Elo –');
-		await expect(kinds(dialog)[2]).toBe('Best: You 3, Ben Okafor 4');
-		await expect(dialog.queryByText(/^You played/)).toBeNull();
+		await expect(rows(dialog).slice(1, 3)).toEqual(['Accuracy | – | –', 'Estimated Elo | – | –']);
+		await expect(rows(dialog)[5]).toBe('Best | 3 | 4');
 		// Nobody has to wait for the engine.
 		await userEvent.keyboard('{Escape}');
 		await gone();
@@ -151,10 +149,7 @@
 	beforeEach={given(SHORT, { ...GAME, mySide: null, result: '1/2-1/2', whiteElo: null, playedOn: null })}
 	play={async () => {
 		const dialog = await recap('A draw');
-		await waitFor(() =>
-			expect(players(dialog)[0]).toBe('Ann Marlowe Accuracy 80.3% Estimated Elo Too few moves')
-		);
-		await expect(dialog.getByText('Ben Okafor played one best move.')).toBeVisible();
+		await waitFor(() => expect(rows(dialog)[2]).toBe('Estimated Elo | Too few moves | Too few moves'));
 	}}
 />
 

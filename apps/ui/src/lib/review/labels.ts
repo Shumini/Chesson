@@ -14,6 +14,7 @@ export const LABELS: Readonly<Record<Label, string>> = {
 	book: m.label_book(),
 	inaccuracy: m.label_inaccuracy(),
 	mistake: m.label_mistake(),
+	miss: m.label_miss(),
 	blunder: m.label_blunder()
 };
 
@@ -23,17 +24,22 @@ export const GLYPH_OF: Readonly<Partial<Record<Label, number>>> = {
 	great: 1,
 	inaccuracy: 6,
 	mistake: 2,
+	miss: 2,
 	blunder: 4
 };
 
 /** The kinds of moves where something better is worth pointing out, the worst last. */
-export const LAPSES: readonly Label[] = ['inaccuracy', 'mistake', 'blunder'];
+export const LAPSES: readonly Label[] = ['inaccuracy', 'mistake', 'miss', 'blunder'];
 
 export const isLapse = (label: Label): boolean => LAPSES.includes(label);
+
+/** Those among them that can turn a game. */
+export const isGrave = (label: Label): boolean => isLapse(label) && label !== 'inaccuracy';
 
 /** The dots of these moves on the graph. */
 export const LAPSE_FILLS: Readonly<Partial<Record<Label, string>>> = {
 	inaccuracy: 'bg-move-inaccuracy',
 	mistake: 'bg-move-mistake',
+	miss: 'bg-move-miss',
 	blunder: 'bg-move-blunder'
 };

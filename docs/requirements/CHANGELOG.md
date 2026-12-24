@@ -17,11 +17,20 @@ The project owner asked on 23 December 2026 for a preview of the match before it
 ([#116](https://github.com/Shumini/Chesson/issues/116)). A tester's wishes from the same day fill in how both look: a
 window in front of the review, and seals of wax.
 
-- New Should requirement for phase 1, which now has 164 requirements: FR-REV-22, the recap in front of a review. UF-03
-  follows.
+- New Should requirement for phase 1: FR-REV-22, the recap in front of a review. UF-03 follows.
 - Should change: FR-UI-03 asks for the kind of every move, as a seal with a sign of its own. Before, only Brilliant,
   Great, Inaccuracy, Mistake and Blunder had a sign, and words stood only in the summary. It replaces decision 5 of the
-  art direction. `docs/spec/scoring.md` says what a Book move is. No label, accuracy or critical moment changes.
+  art direction. `docs/spec/scoring.md` says what a Book move is.
+
+A tester compared reviews with those of Chess.com on 24 December 2026 and asked for labels that agree with them, for a
+button that shows the best move, and for explanations in chess words. This still needs the project owner's approval,
+with the pull request that brings it:
+
+- New Should requirement for phase 1, which now has 165 requirements: FR-REV-23, a button that shows the best move.
+- New label Miss, in FR-UI-03 and the glossary: the player let go what the other side had just given.
+- The rules of the labels in `docs/spec/scoring.md` (version 4) follow what Chess.com publishes about its own. FR-REV-03
+  itself doesn't change.
+- UF-03, step 1: the moves come before the summary, which is on a second tab.
 
 ## 1.5 (2026-12-23)
 

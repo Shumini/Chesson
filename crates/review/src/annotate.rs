@@ -30,10 +30,7 @@ pub fn annotate(tree: &mut GameTree, review: &GameReview) -> Result<(), CoreErro
         if let Some(glyph) = played.label.glyph() {
             tree.judge(at, glyph)?;
         }
-        let is_lapse = matches!(
-            played.label,
-            Label::Inaccuracy | Label::Mistake | Label::Blunder
-        );
+        let is_lapse = played.label >= Label::Inaccuracy;
         if is_lapse && let Some(better) = review.positions[ply - 1].found.lines.first() {
             let mut end = before;
             for mv in better.moves.iter().take(BETTER_LINE) {

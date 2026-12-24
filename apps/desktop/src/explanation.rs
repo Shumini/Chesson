@@ -1,7 +1,7 @@
 //! What was wrong with a move, as the review page gets it. The page makes the sentences (FR-REV-07, NFR-I18N-01), and
 //! takes the moves in them from the engine's lines, which it has already.
 
-use chesson_analysis::{Explanation, Gain, Swing};
+use chesson_analysis::{Explanation, Gain, Standing};
 use chesson_core::{Motif, Placed, Tactic, shakmaty::Role};
 use serde::Serialize;
 use specta::Type;
@@ -34,8 +34,8 @@ pub(crate) enum ExplanationDto {
         tactic: Option<TacticDto>,
         gain: GainDto,
     },
-    /// Nothing is easier to say than how much worse the player stands.
-    Weakens { swing: SwingDto },
+    /// Nothing is won or lost, but the player stands worse than before.
+    Weakens { was: StandingDto, is: StandingDto },
 }
 
 /// What a line of the engine wins.
@@ -75,12 +75,12 @@ pub(crate) enum TradeDto {
 
 #[derive(Debug, Clone, Copy, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
-pub(crate) enum SwingDto {
-    /// The player was winning, and no longer is.
-    NoLongerWinning,
-    /// The player is losing now, and wasn't before.
-    NowLosing,
+pub(crate) enum StandingDto {
+    Losing,
     Worse,
+    Equal,
+    Better,
+    Winning,
 }
 
 #[derive(Debug, Clone, Serialize, Type)]
@@ -151,13 +151,22 @@ impl From<&Explanation> for ExplanationDto {
                 tactic: tactic.as_ref().map(Into::into),
                 gain: (*gain).into(),
             },
-            Explanation::Weakens { swing, .. } => Self::Weakens {
-                swing: match swing {
-                    Swing::NoLongerWinning => SwingDto::NoLongerWinning,
-                    Swing::NowLosing => SwingDto::NowLosing,
-                    Swing::Worse => SwingDto::Worse,
-                },
+            Explanation::Weakens { was, is, .. } => Self::Weakens {
+                was: (*was).into(),
+                is: (*is).into(),
             },
+        }
+    }
+}
+
+impl From<Standing> for StandingDto {
+    fn from(standing: Standing) -> Self {
+        match standing {
+            Standing::Losing => Self::Losing,
+            Standing::Worse => Self::Worse,
+            Standing::Equal => Self::Equal,
+            Standing::Better => Self::Better,
+            Standing::Winning => Self::Winning,
         }
     }
 }
@@ -307,12 +316,13 @@ mod tests {
             json!({ "kind": "allowsMate", "moves": 2, "wasThreatened": true })
         );
         let weakens = Explanation::Weakens {
-            swing: Swing::NowLosing,
+            was: Standing::Equal,
+            is: Standing::Losing,
             reply: None,
         };
         assert_eq!(
             sent(weakens),
-            json!({ "kind": "weakens", "swing": "nowLosing" })
+            json!({ "kind": "weakens", "was": "equal", "is": "losing" })
         );
         assert_eq!(
             sent(Explanation::Stalemates),

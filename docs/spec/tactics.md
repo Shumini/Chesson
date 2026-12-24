@@ -33,7 +33,7 @@ At checkmate only a hanging piece and the use of a pin count: nothing else that 
 
 Each record has the motif, the piece that does it, its targets, their squares, the side and what became of it:
 
-- **Found:** the move was no Inaccuracy, Mistake or Blunder, and brings the tactic about.
+- **Found:** the move was no Inaccuracy, Mistake, Miss or Blunder, and brings the tactic about.
 - **Missed:** the move was one, the engine's best move brings the tactic about, and its line wins what the
   tactic aims at.
 - **Allowed:** the move was one, and the same holds for the engine's answer to it.
@@ -66,22 +66,33 @@ only those that are left count.
 
 ## The explanation
 
-The first of these that is true is what the review says about an Inaccuracy, a Mistake or a Blunder:
+The first of these that is true is what the review says about an Inaccuracy, a Mistake, a Miss or a Blunder:
 
 1. The move stalemates.
 2. The other side mates now. If the same move threatened to mate at once before, the player overlooked it.
-3. The player could have mated, and can't any more.
+3. The player could have mated, and can't any more, or only in more moves.
 4. The best move would have won something that the one that was played doesn't.
 5. The answer of the other side wins something that it could not have won after the best move.
-6. Nothing of this: then only how far the chance to win fell, and the engine's answer.
+6. Nothing of this: then how the player stood before and how they stand now, and the engine's answer.
 
 Of 4 and 5 the one that is worth more is told, and 5 if they are equal. The tactic is named with it if what the line
 wins is one of its targets, or if it threatens mate. Without a tactic, a piece that is won is named with its square, as
 long as no other piece of the same worth is traded in the line.
 
-The review says 6 in three ways: the player was winning (80% or more) and no longer is (60% or less), is losing now (20%
-or less) and wasn't (40% or more), or neither. The first is what [`scoring.md`](scoring.md) calls a missed win, and the
-second is the same for the other side. So no sentence says more than the engine's lines and the board show.
+The review says 6 in the words that players use, never as a percentage. The chance to win decides on the word, always by
+the curve of the graph:
+
+| Chance to win | About, in pawns | Word |
+| --- | --- | --- |
+| 75% or more | 3 ahead | winning |
+| 57% or more | 0.8 ahead | better |
+| more than 43% | less than 0.8 either way | equal |
+| more than 25% | 0.8 behind | worse |
+| 25% or less | 3 behind | losing |
+
+If the word changes, the sentence names both: "Gives the advantage away: the game is about equal now." If it doesn't, the move
+only made things a little harder, and the sentence says that. So no sentence says more than the engine's lines and the
+board show.
 
 The page makes the sentences, in the language of the app: `apps/ui/src/lib/review/explain.ts`. It takes the moves from
 the engine's lines.

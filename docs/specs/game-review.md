@@ -11,6 +11,7 @@ requirements:
   - FR-REV-13
   - FR-REV-19
   - FR-REV-20
+  - FR-REV-23
   - FR-UI-03
   - FR-UI-04
   - FR-ACC-03
@@ -47,6 +48,7 @@ have been better. The newest games are reviewed by themselves after an import. T
 | FR-REV-13 | Names and codes come from the Lichess openings; the move that left them is shown | Tests of `chess-core` |
 | FR-REV-19 | A game can be played through with the keyboard alone | Stories of the screen |
 | FR-REV-20 | The PGN comes back unchanged; the picture has the theme on the screen | Desktop tests, story of the export |
+| FR-REV-23 | The best move goes on the board with its seal and its line, and the same button leads back | Story "Best move", unit tests of the review |
 | FR-UI-03 | Every move has the seal of its kind, by `scoring.md`: [`move-seals.md`](move-seals.md) | Unit tests of the kinds, stories |
 | FR-UI-04 | No chess symbol of Unicode is drawn; the figurines follow the piece set | Unit test over the interface's texts, stories |
 | FR-ACC-03 | "Mistake, best was Bishop takes e5" | Unit tests of the spoken text, stories |
@@ -62,21 +64,28 @@ have been better. The newest games are reviewed by themselves after an import. T
 
 1. After an import or a sync, a job reviews the newest games that have no review yet, the newest first. The jobs panel
    shows it like any other. Settings say how many games: 20 by default, or none.
-2. Pressing a game, anywhere in the app, opens its review, with a recap in front of it ([`move-seals.md`](move-seals.md)). One without a review is reviewed at once, before all others.
-   The board can be used meanwhile, and the graph grows with each position.
+2. Pressing a game, anywhere in the app, opens its review, with a recap in front of it
+   ([`move-seals.md`](move-seals.md)). One without a review is reviewed at once, before all others. The board can be
+   used meanwhile, and the graph grows with each position.
 3. Beside the board are, from top to bottom:
-   - **Graph:** White's chance to win after each move. Dots mark the Inaccuracies, Mistakes and Blunders, a worse move has
-     a bigger one, and lines show where the middlegame and the endgame begin. A press or a key goes to a move.
-   - **The move on the board** with its seal and the name of its kind, and what was better.
-   - **Summary,** the first of two tabs: the accuracy and the estimated rating of both players, up to five critical
-     moments with the largest first, the opening and the move that left it, and how many moves of each kind they played.
-   - **Moves,** the other tab: the engine's best lines, and the moves, each with the seal of its kind.
+   - **How good the move on the board was:** its seal and its name on a field of their own, what was better, and what
+     was wrong with it ([`explanations.md`](explanations.md)).
+   - **Best move** plays the engine's move on the board instead, and the same button leads back to the game. It can't be
+     pressed where the game's move was the best. **Next mistake** goes on to the next Mistake, Miss or Blunder.
+   - **Moves,** the first of two tabs: the engine's best line, and the moves, each with the seal of its kind.
+   - **Summary,** the other tab: the accuracy and the estimated rating of both players, up to five critical moments with
+     the largest first, the opening and the move that left it, and how many moves of each kind they played.
+   - **Graph:** White's chance to win after each move. Dots mark the Inaccuracies, Mistakes, Misses and Blunders, a
+     worse move has a bigger one, and lines show where the middlegame and the endgame begin. A press or a key goes to a
+     move.
+   - **The steps** through the game, the button that turns the board, and the menu.
 4. The board shows the seal of the last move. If it could have been better, there are two arrows as well: the better
    move, and the one that was played.
 5. A move on the board that wasn't played begins a side line. The live engine thinks about it, and **Back to game**
    returns to the move where the player left. The live engine also shows what the opponent threatens (FR-REV-08).
 6. The menu copies the PGN with the marks and evaluations or the FEN, saves the board as PNG or SVG, and describes the
-   position in words, by piece or by rank. **Analyze** goes on with the game and its side lines on the Analyze screen.
+   position in words, by piece or by rank. **Open in Analyze**, in the same menu, goes on with the game and its side
+   lines on the Analyze screen. It is no button, because a player who reviews a game is analysing it already.
 7. The games list shows the opening and both accuracies, and can be sorted by them.
 
 | State | What the screen shows |
@@ -89,8 +98,8 @@ have been better. The newest games are reviewed by themselves after an import. T
 | Gone | A game that was deleted leads back to the list |
 
 **Keys.** Left and right for moves, up and down for side lines, Home and End for the start and the end, N for the next
-Mistake or Blunder, B for back to the game, X for the threat, D for the position in words. Enter on a moment opens it.
-Single letters work while the focus is on the board or in the panel beside it (WCAG 2.1.4).
+Mistake, Miss or Blunder, H for the best move, B for back to the game, X for the threat, D for the position in words.
+Enter on a moment opens it. Single letters work while the focus is on the board or in the panel beside it (WCAG 2.1.4).
 
 | Light | Dark |
 | --- | --- |
@@ -101,10 +110,10 @@ Single letters work while the focus is on the board or in the panel beside it (W
 ## The review
 
 **What the engine does.** `chesson-engine` keeps a pool of Stockfish processes with one thread each: as many as there
-are physical cores but one, at most eight, and only as many as fit into a quarter of the memory. Each position is searched on its
-own, from an empty hash table, with three lines and a fixed number of nodes. So a review is the same on every computer
-and in every order (NFR-FUNC-04), which one search with many threads never is. While the live engine thinks, the
-reviews in the background keep to one process.
+are physical cores but one, at most eight, and only as many as fit into a quarter of the memory. Each position is
+searched on its own, from an empty hash table, with three lines and a fixed number of nodes. So a review is the same on
+every computer and in every order (NFR-FUNC-04), which one search with many threads never is. While the live engine
+thinks, the reviews in the background keep to one process.
 
 **What comes of it.** `chesson-analysis` turns the lines into labels, accuracy, rating, phases and moments, by
 [`scoring.md`](../spec/scoring.md). It reads no file and starts no program.
@@ -117,8 +126,8 @@ reviews in the background keep to one process.
 
 - A game that got more moves, such as a daily game, loses its review and gets a new one.
 - A game that starts from its own position has an opening only if it reaches a known one.
-- Reviews that the player cancels in the jobs panel stay cancelled, also after a restart. New games, or another number of
-  games in Settings, start them again.
+- Reviews that the player cancels in the jobs panel stay cancelled, also after a restart. New games, or another number
+  of games in Settings, start them again.
 - The game itself can't be changed in the review: its moves can't be deleted, and no side line can take their place.
 - A saved analysis opens in Analyze, not here.
 - Both players may have moved less than ten times. Then there is no estimated rating.

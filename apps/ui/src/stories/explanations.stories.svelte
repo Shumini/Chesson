@@ -79,15 +79,12 @@
 		[{ kind: 'allows', tactic: null, gain: { kind: 'piece', role: 'n', square: 'h4' } }, { answer: 'Ne4' }],
 		[{ kind: 'allows', tactic: null, gain: { kind: 'promotion' } }, { answer: 'h8=Q' }],
 		[{ kind: 'misses', tactic: null, gain: { kind: 'back' } }, { best: 'Bxc4' }],
-		[
-			{ kind: 'weakens', swing: 'noLongerWinning' },
-			{ before: 91, after: 57 }
-		],
-		[{ kind: 'weakens', swing: 'nowLosing' }, { after: 12 }],
-		[{ kind: 'weakens', swing: 'worse' }]
+		[{ kind: 'weakens', was: 'winning', is: 'equal' }],
+		[{ kind: 'weakens', was: 'equal', is: 'losing' }],
+		[{ kind: 'weakens', was: 'better', is: 'better' }]
 	];
 
-	const situation: Situation = { best: 'Nf3', answer: 'Rxd4', before: 71, after: 54 };
+	const situation: Situation = { best: 'Nf3', answer: 'Rxd4' };
 </script>
 
 {#snippet list({ examples }: { examples: Example[] })}

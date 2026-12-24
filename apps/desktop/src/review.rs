@@ -133,6 +133,7 @@ pub(crate) enum LabelDto {
     Book,
     Inaccuracy,
     Mistake,
+    Miss,
     Blunder,
 }
 
@@ -195,6 +196,7 @@ impl From<Kind> for LabelDto {
             Kind::Judged(Label::Good) => Self::Good,
             Kind::Judged(Label::Inaccuracy) => Self::Inaccuracy,
             Kind::Judged(Label::Mistake) => Self::Mistake,
+            Kind::Judged(Label::Miss) => Self::Miss,
             Kind::Judged(Label::Blunder) => Self::Blunder,
         }
     }
@@ -541,7 +543,7 @@ mod tests {
         );
         let moves = |side: &str| {
             let counts = review[side]["counts"].as_array().unwrap();
-            assert_eq!(counts.len(), 9);
+            assert_eq!(counts.len(), 10);
             counts
                 .iter()
                 .map(|count| count["moves"].as_u64().unwrap())

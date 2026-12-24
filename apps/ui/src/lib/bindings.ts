@@ -444,8 +444,8 @@ wasThreatened: boolean } |
 { kind: "allows"; tactic?: TacticDto | null; gain: GainDto_Deserialize } | 
 /**  The best move would have won something. */
 { kind: "misses"; tactic?: TacticDto | null; gain: GainDto_Deserialize } | 
-/**  Nothing is easier to say than how much worse the player stands. */
-{ kind: "weakens"; swing: SwingDto };
+/**  Nothing is won or lost, but the player stands worse than before. */
+{ kind: "weakens"; was: StandingDto; is: StandingDto };
 
 /**  Why a move was an Inaccuracy, a Mistake or a Blunder. */
 export type ExplanationDto_Serialize = 
@@ -461,8 +461,8 @@ wasThreatened: boolean } |
 { kind: "allows"; tactic: TacticDto | null; gain: GainDto_Serialize } | 
 /**  The best move would have won something. */
 { kind: "misses"; tactic: TacticDto | null; gain: GainDto_Serialize } | 
-/**  Nothing is easier to say than how much worse the player stands. */
-{ kind: "weakens"; swing: SwingDto };
+/**  Nothing is won or lost, but the player stands worse than before. */
+{ kind: "weakens"; was: StandingDto; is: StandingDto };
 
 export type FailureDto = 
 /**  The position is not legal. */
@@ -697,7 +697,7 @@ export type LabelCountDto = {
 };
 
 /**  How good a move was, or that it is known theory. */
-export type LabelDto = "brilliant" | "great" | "best" | "excellent" | "good" | "book" | "inaccuracy" | "mistake" | "blunder";
+export type LabelDto = "brilliant" | "great" | "best" | "excellent" | "good" | "book" | "inaccuracy" | "mistake" | "miss" | "blunder";
 
 /**  Everything in the app with its licence. `tools/supply-chain/src/notices.ts` writes it when the app is built. */
 export type LicencesDto = LicencesDto_Serialize | LicencesDto_Deserialize;
@@ -1067,6 +1067,8 @@ export type SiteDto = "chesscom" | "lichess";
 
 export type SpeedDto = "bullet" | "blitz" | "rapid" | "classical" | "daily";
 
+export type StandingDto = "losing" | "worse" | "equal" | "better" | "winning";
+
 export type StatusDto = "ongoing" | "checkmate" | "stalemate" | "insufficientMaterial";
 
 export type StudyAnswerDto = StudyAnswerDto_Serialize | StudyAnswerDto_Deserialize;
@@ -1175,12 +1177,6 @@ export type StudyMoveDto_Serialize = {
 	/**  Judgements of the move as PGN's numeric codes, such as 1 for `!`. */
 	glyphs: number[],
 };
-
-export type SwingDto = 
-/**  The player was winning, and no longer is. */
-"noLongerWinning" | 
-/**  The player is losing now, and wasn't before. */
-"nowLosing" | "worse";
 
 /**  What the sync of an account does, or did since the app started. */
 export type SyncDto = SyncDto_Serialize | SyncDto_Deserialize;

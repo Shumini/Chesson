@@ -38,6 +38,7 @@ export type ActionId =
 	| 'previous-line'
 	| 'next-line'
 	| 'next-mistake'
+	| 'best-move'
 	| 'back-to-game'
 	| 'undo-move'
 	| 'flip-board'
@@ -130,6 +131,12 @@ export const catalogue: Readonly<Record<ActionId, ActionInfo>> = {
 		group: 'board',
 		shortcut: 'N',
 		keywords: words(m.action_next_mistake_keywords())
+	},
+	'best-move': {
+		label: m.action_best_move(),
+		group: 'board',
+		shortcut: 'H',
+		keywords: words(m.action_best_move_keywords())
 	},
 	'back-to-game': {
 		label: m.action_back_to_game(),

@@ -65,7 +65,6 @@ function resolve(vars: Record<string, string>, spec: string, under?: Rgb): Rgb {
 }
 
 const surfaces = ['background', 'card', 'popover'];
-const moveLabels = ['inaccuracy', 'mistake', 'blunder'];
 
 /** The seals of the kinds of moves: the sign on each. They are pictures that have a name, so 3:1 is enough (WCAG 1.4.11). */
 const seals: Record<string, 'white' | 'ivory'> = {
@@ -77,8 +76,10 @@ const seals: Record<string, 'white' | 'ivory'> = {
 	book: 'ivory',
 	inaccuracy: 'ivory',
 	mistake: 'ivory',
+	miss: 'ivory',
 	blunder: 'ivory'
 };
+const moveLabels = Object.keys(seals);
 
 /** [foreground, background, surface under a translucent background]. */
 type Pair = [string, string, string];

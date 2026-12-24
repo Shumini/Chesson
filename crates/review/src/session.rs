@@ -9,7 +9,7 @@ use std::{
     thread,
 };
 
-use chesson_analysis::{GameReview, Insight};
+use chesson_analysis::{GameReview, Insight, SCORING_VERSION};
 use chesson_core::{CoreError, Opening, ParsedGame, theory};
 use chesson_engine::Urgency;
 use chesson_store::{MadeWith, StoreError, StoredReview};
@@ -138,7 +138,12 @@ impl Session {
                 ..same
             }
         } else {
-            Open::new(id, pgn, stored)?
+            let (next, judged_again) = Open::new(id, pgn, stored)?;
+            if let Some(made_with) = judged_again {
+                self.0
+                    .keep(id, &made_with, &next.opened.review, &next.opened.insights);
+            }
+            next
         };
         if let Some(before) = open.replace(next) {
             before.is_unwanted.store(true, Ordering::Relaxed);
@@ -162,16 +167,35 @@ impl Session {
 }
 
 impl Open {
-    fn new(id: i64, pgn: &str, stored: Option<StoredReview>) -> Result<Self, ReviewError> {
+    /// A game that was opened. If the rules for the labels have changed since its review was made, the moves are judged
+    /// again by what the engine found then, and what the review is now made with comes along, so that it can be kept.
+    fn new(
+        id: i64,
+        pgn: &str,
+        stored: Option<StoredReview>,
+    ) -> Result<(Self, Option<MadeWith>), ReviewError> {
         let sheet = Sheet::new(pgn)?;
         let game = sheet.game();
         let theory = theory(game.keys());
         let of = sheet.positions();
-        let (review, done, status) = match stored.map(|stored| stored.review) {
-            Some(review) if review.positions.len() == of => (review, of, Status::Done),
+        let mut judged_again = None;
+        let (review, done, status) = match stored {
+            Some(StoredReview { made_with, review }) if review.positions.len() == of => {
+                let review = if made_with.scoring_version == SCORING_VERSION {
+                    review
+                } else {
+                    judged_again = Some(MadeWith {
+                        scoring_version: SCORING_VERSION,
+                        ..made_with
+                    });
+                    let found = review.positions.into_iter().map(|position| position.found);
+                    chesson_analysis::review(game, &found.collect::<Vec<_>>())?
+                };
+                (review, of, Status::Done)
+            }
             _ => (sheet.review()?, sheet.done(), Status::Reviewing),
         };
-        Ok(Self {
+        let open = Self {
             opened: Opened {
                 id,
                 known_plies: theory.known_plies,
@@ -186,13 +210,22 @@ impl Open {
             pgn: pgn.to_owned(),
             sheet,
             is_unwanted: Arc::default(),
-        })
+        };
+        Ok((open, judged_again))
     }
 }
 
 impl Shared {
     fn open(&self) -> MutexGuard<'_, Option<Open>> {
         self.open.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Puts a review in the library. If that fails, the player can look at it all the same, and the next time it is made
+    /// again.
+    fn keep(&self, id: i64, made_with: &MadeWith, review: &GameReview, insights: &[Insight]) {
+        if let Err(e) = (self.save)(id, made_with, review, insights) {
+            warn!("the review of game {id} is not kept: {e}");
+        }
     }
 
     /// Reviews the game until it is done, the engine fails or another game is opened.
@@ -218,10 +251,8 @@ impl Shared {
         };
         if status == Status::Done
             && let (Some(made_with), Ok((review, insights))) = (sheet.made_with(), judged(&sheet))
-            // The player can look at it all the same. The next time, it is made again.
-            && let Err(e) = (self.save)(id, &made_with, &review, &insights)
         {
-            warn!("the review of game {id} is not kept: {e}");
+            self.keep(id, &made_with, &review, &insights);
         }
         self.note(&sheet, is_unwanted, status);
     }
@@ -279,7 +310,7 @@ mod tests {
     fn made_with() -> MadeWith {
         let recipe = crate::QUICK;
         MadeWith {
-            scoring_version: 1,
+            scoring_version: SCORING_VERSION,
             engine: String::new(),
             nodes: recipe.nodes,
             lines: recipe.lines,
@@ -348,6 +379,37 @@ mod tests {
         assert_eq!((done.id, done.of), (2, 2));
         assert_eq!(kept.recv_timeout(Duration::from_secs(9)).unwrap().0, 2);
         assert!(session.open(3, "1. e5 *", None).is_err());
+    }
+
+    // Verifies: FR-REV-03
+    #[test]
+    fn a_review_by_older_rules_is_judged_again() {
+        let searcher = Scripted::default();
+        let asked = searcher.asked();
+        let (session, kept) = start(searcher);
+        session.open(1, PGN, None).unwrap();
+        wait_for(&session, |opened| opened.status == Status::Done);
+        let (_, review) = kept.recv_timeout(Duration::from_secs(9)).unwrap();
+        let mut old = StoredReview {
+            made_with: made_with(),
+            review: review.clone(),
+        };
+        old.review.positions[1].played.as_mut().unwrap().label = Label::Brilliant;
+        let questions = asked.lock().unwrap().len();
+
+        // By the same rules, it stays as it is.
+        session.open(2, PGN, Some(old.clone())).unwrap();
+        assert_eq!(session.opened().unwrap().review, old.review);
+        old.made_with.scoring_version -= 1;
+        session.open(3, PGN, Some(old)).unwrap();
+        let opened = session.opened().unwrap();
+        assert_eq!((opened.status, &opened.review), (Status::Done, &review));
+        assert_eq!(
+            kept.recv_timeout(Duration::from_secs(9)).unwrap(),
+            (3, review)
+        );
+        // What the engine found is still right.
+        assert_eq!(asked.lock().unwrap().len(), questions);
     }
 
     // Verifies: FR-REV-07

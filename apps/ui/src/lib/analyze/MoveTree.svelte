@@ -59,7 +59,7 @@
 		tabindex={id === at || (at === 0 && id === study.moves[0]!.children[0]) ? 0 : -1}
 		aria-current={id === at ? 'step' : undefined}
 		class={[
-			'min-h-7 min-w-7 pointer-coarse:min-h-12 pointer-coarse:min-w-12 rounded-sm px-1 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring',
+			'min-h-7 min-w-7 pointer-coarse:min-h-12 pointer-coarse:min-w-touch rounded-sm px-1 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring',
 			id === at ? 'bg-primary font-semibold text-primary-foreground' : 'hover:bg-muted'
 		]}
 		onclick={() => onselect(id)}
@@ -94,11 +94,12 @@
 {/snippet}
 
 <ScrollArea class="min-h-moves flex-1 contain-size" bind:viewportRef={viewport}>
-	<!-- Moves are written from left to right in every language. -->
+	<!-- Moves are written from left to right in every language. What only screen readers read is placed within the list, or it
+	     would make the card longer. -->
 	<ol
 		dir="ltr"
 		aria-label={m.analysis_moves()}
-		class="grid grid-cols-move-pairs items-baseline gap-x-1 pe-3 text-sm tabular-nums"
+		class="relative grid grid-cols-move-pairs items-baseline gap-x-1 pe-3 text-sm tabular-nums"
 	>
 		{#each rows as row (row.kind === 'pair' ? `${row.white}-${row.black}` : `after-${row.after}`)}
 			{#if row.kind === 'pair'}

@@ -1,7 +1,7 @@
 //! Checks that every explanation and every record is backed by the engine's lines and by the board. It reads nothing but
 //! the claim, and works everything else out again with `shakmaty`.
 
-use chesson_analysis::{Eval, Explanation, Gain, GameReview, Insight, Label, Outcome, Swing};
+use chesson_analysis::{Eval, Explanation, Gain, GameReview, Insight, Label, Outcome, Standing};
 use chesson_core::{
     Motif, ParsedGame, Placed, Tactic,
     shakmaty::{
@@ -165,7 +165,7 @@ impl Turn {
                     tactic(how, &self.before, &self.best[0]);
                 }
             }
-            Explanation::Weakens { reply, swing } => {
+            Explanation::Weakens { reply, was, is } => {
                 assert_eq!(reply.as_ref(), self.answer.first());
                 let of_mover = |white: f64| {
                     if mover.is_white() {
@@ -174,12 +174,17 @@ impl Turn {
                         100.0 - white
                     }
                 };
-                let [was, is] = self.whites_chance.map(of_mover);
-                assert!(is < was);
-                match swing {
-                    Swing::NoLongerWinning => assert!(was >= 80.0 && is <= 60.0, "{was} {is}"),
-                    Swing::NowLosing => assert!(was >= 40.0 && is <= 20.0, "{was} {is}"),
-                    Swing::Worse => {}
+                let chances = self.whites_chance.map(of_mover);
+                assert!(chances[1] < chances[0]);
+                for (chance, standing) in chances.into_iter().zip([was, is]) {
+                    let (from, to) = match standing {
+                        Standing::Losing => (0.0, 25.0),
+                        Standing::Worse => (25.0, 43.0),
+                        Standing::Equal => (43.0, 57.0),
+                        Standing::Better => (57.0, 75.0),
+                        Standing::Winning => (75.0, 100.0),
+                    };
+                    assert!((from..=to).contains(&chance), "{chance} {standing:?}");
                 }
             }
         }

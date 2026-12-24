@@ -70,26 +70,29 @@
 	const sealsIn = (root: Element) =>
 		[...root.querySelectorAll('[data-slot=seal]')].map((seal) => seal.getAttribute('data-kind'));
 
-	/** 11. Qb5 instead of 11. e3, after the game's move, which stays the first. */
-	const QB5 = GAME_STUDY.moves.length;
-	const withQb5 = {
+	const TRIED = GAME_STUDY.moves.length;
+	/** Another 11th move of White, after the game's 11. e3, which stays the first. */
+	const withTried = (san: string, uci: string, board: string) => ({
 		...GAME_STUDY,
 		canUndo: true,
 		moves: [
 			...GAME_STUDY.moves.map((move) =>
-				move.id === 20 ? { ...move, children: [...move.children, QB5] } : move
+				move.id === 20 ? { ...move, children: [...move.children, TRIED] } : move
 			),
 			{
 				...GAME_STUDY.moves[20]!,
-				id: QB5,
+				id: TRIED,
 				parent: 20,
 				children: [],
-				san: 'Qb5',
-				uci: 'c4b5',
-				fen: 'r3k2r/pppqp1bp/2n1bpp1/1Q1n4/3P3P/2N2N2/PP2PPP1/2BRKB1R b Kkq - 6 11'
+				san,
+				uci,
+				fen: `${board} b Kkq - 4 11`
 			}
 		]
-	};
+	});
+	const withQa4 = withTried('Qa4', 'c4a4', 'r3k2r/pppqp1bp/2n1bpp1/3n4/Q2P3P/2N2N2/PP2PPP1/2BRKB1R');
+	/** What the engine would have played. */
+	const withQb5 = withTried('Qb5', 'c4b5', 'r3k2r/pppqp1bp/2n1bpp1/1Q1n4/3P3P/2N2N2/PP2PPP1/2BRKB1R');
 
 	/** 6... dxc4!? and 11. e3?? in the PGN of the game. */
 	const withSigns = {
@@ -119,6 +122,7 @@
 		const canvas = within(canvasElement);
 		await canvas.findByRole('slider');
 		await expect(canvas.getByRole('heading', { name: 'Ann Marlowe – Ben Okafor' })).toBeVisible();
+		await userEvent.click(canvas.getByRole('tab', { name: 'Summary' }));
 		await expect(canvas.getByText('80.3%')).toBeVisible();
 		await expect(canvas.getByText('1650')).toBeVisible();
 		await expect(canvas.getByText('D90 Grünfeld Defense: Flohr Variation')).toBeInTheDocument();
@@ -127,27 +131,29 @@
 
 		// A critical moment: the board, the mark, the arrows and what was better.
 		const moments = within(canvas.getByRole('region', { name: 'Critical moments' })).getAllByRole('button');
-		await expect(moments).toHaveLength(5);
+		await expect(moments).toHaveLength(3);
 		await userEvent.click(moments[0]!);
 		await expect(moments[0]).toHaveAttribute('aria-current', 'step');
 		await expect(sealsIn(canvasElement.querySelector('[data-slot=board-mark]')!)).toEqual(['blunder']);
 		await waitFor(() => expect(arrows(canvasElement)).toEqual(['e2e3', 'c4b5']));
-		await expect(canvas.getByText('Better was')).toHaveTextContent('Better was Qb5');
+		await expect(canvas.getByText(/^Better was/)).toHaveTextContent(
+			'Better was Qb5. Allows Nxe3, a discovered attack'
+		);
 		await expect(canvas.getByRole('meter', { name: 'Evaluation' })).toHaveAttribute(
 			'aria-valuetext',
 			'-4.05'
 		);
 
 		// The graph has a mark for each lapse, bigger for a worse one, and a press goes to the move.
-		const graph = canvas.getByRole('slider', { name: "White's chance to win" });
+		const graph = canvas.getByRole('slider', { name: 'Who was better' });
 		const sizes = (label: string) =>
 			[...graph.querySelectorAll<HTMLElement>(`[data-label=${label}]`)].map(({ offsetWidth }) => offsetWidth);
 		await expect([sizes('inaccuracy'), sizes('mistake'), sizes('blunder')]).toEqual([
-			[6],
-			[8, 8, 8, 8, 8],
+			[6, 6, 6, 6],
+			[8, 8],
 			[11]
 		]);
-		await expect(graph).toHaveAttribute('aria-valuetext', '11. e3, Blunder: White has a 18% chance to win');
+		await expect(graph).toHaveAttribute('aria-valuetext', '11. e3, Blunder: evaluation -4.05');
 		const { left, top, width } = graph.getBoundingClientRect();
 		const at = (ply: number) => ({ clientX: left + (width * ply) / 80, clientY: top + 8 });
 		await userEvent.pointer([{ target: graph, coords: at(25) }]);
@@ -172,23 +178,21 @@
 	play={async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
 		await canvas.findByRole('slider');
+		await userEvent.click(canvas.getByRole('tab', { name: 'Summary' }));
 		const moments = within(canvas.getByRole('region', { name: 'Critical moments' })).getAllByRole('button');
 		await expect(moments.map((moment) => moment.lastElementChild!.textContent.trim())).toEqual([
 			'Allows a discovered attack',
 			'Could have won back material',
-			'Could have won back material',
-			'Win chance down 11%',
 			'Could have won back material'
 		]);
 		const explanation = canvasElement.querySelector('[data-slot=explanation]')!;
+		const graph = canvas.getByRole('slider');
 		await expect(explanation).toHaveTextContent('');
 		const { height } = explanation.getBoundingClientRect();
 		const sentences = [
-			'Allows Nxe3, a discovered attack on the queen by the bishop on e6 that wins material.',
+			'Better was Qb5. Allows Nxe3, a discovered attack on the queen by the bishop on e6 that wins material.',
 			'Misses Bxc4, which wins back the lost material.',
-			'Misses Nxc3, which wins back the lost material.',
-			'The chance to win falls from 48% to 36%. The best answer is Nxc3.',
-			'Misses Qxc4, which wins back the lost material.'
+			'Misses Nxc3, which wins back the lost material.'
 		];
 		for (const [i, sentence] of sentences.entries()) {
 			await userEvent.click(moments[i]!);
@@ -196,6 +200,14 @@
 			// What is below it stays where it is.
 			await expect(explanation.getBoundingClientRect().height).toBe(height);
 		}
+		// The reason names the better move itself.
+		await expect(explanation).not.toHaveTextContent('Better was');
+		// Where no piece is lost, plain words say what changed, and no percentage.
+		await userEvent.keyboard('{ArrowLeft}');
+		await expect(graph).toHaveAttribute('aria-valuetext', '9. Qxc4, Inaccuracy: evaluation -1.51');
+		await expect(explanation).toHaveTextContent(
+			'The game was about equal, and now the other side is better. The best answer is Nxc3.'
+		);
 	}}
 />
 
@@ -213,15 +225,16 @@
 		await waitFor(() => expect(canvas.getByRole('heading', { level: 1 })).toHaveFocus());
 		await userEvent.keyboard('{ArrowRight}');
 		await spoken('White: d4. Book. Evaluation +0.19.');
-		await userEvent.keyboard('nn');
+		await userEvent.keyboard('n{ArrowLeft}{ArrowLeft}');
 		await spoken(
-			'Black: f6. Mistake, best was h6. The chance to win falls from 63% to 52%. The best answer is bishop to c1. Evaluation -0.24.'
+			'Black: f6. Inaccuracy, best was h6. Gives the advantage away: the game is about equal now. The best answer is bishop to c1. Evaluation -0.24.'
 		);
 		await userEvent.keyboard('{End}');
 		await expect(graph).toHaveAttribute('aria-valuenow', '80');
 		await userEvent.keyboard('{ArrowLeft}{Home}');
 		await expect(graph).toHaveAttribute('aria-valuenow', '0');
 		await expect(canvas.getByRole('button', { name: 'Previous move' })).toBeDisabled();
+		await userEvent.click(canvas.getByRole('tab', { name: 'Summary' }));
 		const [moment] = within(canvas.getByRole('region', { name: 'Critical moments' })).getAllByRole('button');
 		moment!.focus();
 		await userEvent.keyboard('{Enter}');
@@ -240,23 +253,22 @@
 	beforeEach={given({ opened: { ...opened, study: withSigns }, report: REVIEW })}
 	play={async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
-		await userEvent.click(await canvas.findByRole('tab', { name: 'Moves' }));
 		const list = within(await canvas.findByRole('list', { name: 'Moves' }));
 		await expect(list.getByRole('button', { name: /^e3\s*Blunder$/ })).toBeVisible();
 		// Every move of the game has a seal, also the good ones and those of known openings.
 		const moves = canvasElement.querySelectorAll('[data-move]');
 		await expect(moves).toHaveLength(80);
 		const seals = [...moves].map((move) => sealsIn(move)[0]);
-		await expect(seals.slice(0, 12)).toEqual([...Array(9).fill('book'), 'good', 'good', 'good']);
+		await expect(seals.slice(0, 12)).toEqual([...Array(9).fill('book'), 'excellent', 'good', 'good']);
 		await expect(seals).not.toContain(undefined);
 		await expect(list.getByRole('button', { name: 'd4 Book' })).toBeVisible();
 		// A sign in the PGN that says something else than the seal stays.
 		await expect(list.getByRole('button', { name: /^dxc4\s*Good\s*interesting move$/ })).toHaveTextContent(
 			'!?'
 		);
-		await userEvent.click(list.getByRole('button', { name: /^Qxc4\s*Mistake$/ }));
-		const lines = within(canvas.getByRole('list', { name: 'Best lines' })).getAllByRole('listitem');
-		await expect(lines).toHaveLength(3);
+		await userEvent.click(list.getByRole('button', { name: /^Qxc4\s*Inaccuracy$/ }));
+		const lines = within(canvas.getByRole('list', { name: 'Best line' })).getAllByRole('listitem');
+		await expect(lines).toHaveLength(1);
 		await expect(callsOf('start_analysis')).toEqual([]);
 	}}
 />
@@ -269,28 +281,70 @@
 	beforeEach={given({
 		opened,
 		report: REVIEW,
-		dests: [{ uci: 'c4b5', san: 'Qb5', from: 'c4', to: 'b5', promotion: null }],
-		change: () => ({ kind: 'changed', study: withQb5, at: QB5, hasCutLines: false })
+		dests: [{ uci: 'c4a4', san: 'Qa4', from: 'c4', to: 'a4', promotion: null }],
+		change: () => ({ kind: 'changed', study: withQa4, at: TRIED, hasCutLines: false })
 	})}
 	play={async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
 		const graph = await canvas.findByRole('slider');
-		await userEvent.keyboard('nnnnn{ArrowLeft}');
+		await userEvent.keyboard('nn{ArrowLeft}');
 		await expect(graph).toHaveAttribute('aria-valuenow', '20');
 		canvas.getByRole('gridcell', { name: /^c4/ }).focus();
-		await userEvent.keyboard('{Enter}{ArrowLeft}{ArrowUp}{Enter}');
-		await expect(await canvas.findByText('Your own line')).toBeVisible();
+		await userEvent.keyboard('{Enter}{ArrowLeft}{ArrowLeft}{Enter}');
+		await expect(await canvas.findByText('Your own line.')).toBeVisible();
 		await expect(callsOf('change_study')).toEqual([
-			expect.objectContaining({ board: 'review', at: 20, change: { kind: 'play', uciOrSan: 'c4b5' } })
+			expect.objectContaining({ board: 'review', at: 20, change: { kind: 'play', uciOrSan: 'c4a4' } })
 		]);
 		// The live engine thinks about it, and the graph stays where the player left the game.
 		await waitFor(() => expect(callsOf('start_analysis')).toHaveLength(1));
 		await expect(graph).toHaveAttribute('aria-valuenow', '20');
 		await userEvent.click(canvas.getByRole('button', { name: 'Back to game' }));
-		await expect(canvas.queryByText('Your own line')).toBeNull();
+		await expect(canvas.queryByText('Your own line.')).toBeNull();
 		await expect(graph).toHaveAttribute('aria-valuenow', '20');
 		await expect(canvas.getByRole('meter')).toHaveAttribute('aria-valuetext', '+0.01');
 		await expect(canvas.getByRole('heading', { level: 1 })).toHaveFocus();
+	}}
+/>
+
+<!-- One press from what was played to what was best, and back. Verifies: FR-REV-23, FR-ACC-03 -->
+<Story
+	name="Best move"
+	globals={desktop}
+	template={app}
+	beforeEach={given({
+		opened,
+		report: REVIEW,
+		change: () => ({ kind: 'changed', study: withQb5, at: TRIED, hasCutLines: false })
+	})}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		const graph = await canvas.findByRole('slider');
+		const best = () => canvas.getByRole('button', { name: 'Best move' });
+		// Before the first move there is nothing to be better than.
+		await expect(best()).toBeDisabled();
+		await userEvent.keyboard('nn');
+		await expect(graph).toHaveAttribute('aria-valuenow', '21');
+		await userEvent.click(best());
+		await expect(await canvas.findByText(/^Instead of/)).toHaveTextContent('Instead of 11. e3.');
+		await expect(callsOf('change_study')).toEqual([
+			expect.objectContaining({ board: 'review', at: 20, change: { kind: 'play', uciOrSan: 'c4b5' } })
+		]);
+		await expect(sealsIn(canvasElement.querySelector('[data-slot=board-mark]')!)).toEqual(['best']);
+		await waitFor(() =>
+			expect(canvas.getByText('White: queen to b5. Best.', { selector: '[role=status]' })).toBeInTheDocument()
+		);
+		// Back to the move that it stands for, not to the one before.
+		await userEvent.keyboard('b');
+		await expect(graph).toHaveAttribute('aria-valuenow', '21');
+		await expect(best()).toBeEnabled();
+		// The answer of the other side was the best one.
+		await userEvent.keyboard('{ArrowRight}');
+		await expect(best()).toBeDisabled();
+		// The best move stays in the list of the moves, with its seal.
+		await expect(canvas.getByRole('button', { name: /^11\. Qb5\s*Best$/ })).toBeInTheDocument();
+		await userEvent.click(canvas.getByRole('button', { name: /^e3\s*Blunder$/ }));
+		await userEvent.keyboard('h');
+		await expect(await canvas.findByText(/^Instead of/)).toBeVisible();
 	}}
 />
 
@@ -307,8 +361,7 @@
 	play={async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
 		await canvas.findByRole('slider');
-		await userEvent.keyboard('nx');
-		await userEvent.click(canvas.getByRole('tab', { name: 'Moves' }));
+		await userEvent.keyboard('n{ArrowLeft}{ArrowLeft}{ArrowLeft}x');
 		await waitFor(() =>
 			expect(callsOf('start_analysis').at(-1)).toMatchObject({ order: { isThreat: true, at: 15 } })
 		);
@@ -332,7 +385,7 @@
 		await expect(canvas.queryByText('80.3%')).toBeNull();
 		// What is known can be looked at.
 		await userEvent.keyboard('n');
-		await expect(canvas.getByRole('slider')).toHaveAttribute('aria-valuenow', '15');
+		await expect(canvas.getByRole('slider')).toHaveAttribute('aria-valuenow', '18');
 		await userEvent.keyboard('{End}');
 		await expect(canvas.getByRole('slider')).toHaveAttribute(
 			'aria-valuetext',
@@ -416,7 +469,7 @@
 		await choose('Save board as SVG');
 		await seen('Picture of the board saved.');
 		const [svg] = callsOf('save_picture') as { kind: string; name: string; bytes: number[] }[];
-		await expect(svg).toMatchObject({ kind: 'svg', name: 'Ann Marlowe - Ben Okafor, 8. h4' });
+		await expect(svg).toMatchObject({ kind: 'svg', name: 'Ann Marlowe - Ben Okafor, 9... Be6' });
 		await expect(new TextDecoder().decode(new Uint8Array(svg!.bytes))).toMatch(/^<svg /);
 		await withoutMessages();
 		await choose('Save board as PNG');
@@ -432,7 +485,7 @@
 		await userEvent.keyboard('{Escape}');
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 		await animationsSettled(document.body);
-		await userEvent.click(canvas.getByRole('button', { name: 'Analyze' }));
+		await choose('Open in Analyze');
 		await expect(onanalyse).toHaveBeenCalledOnce();
 	}}
 />

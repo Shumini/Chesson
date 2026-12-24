@@ -10,10 +10,7 @@ use chesson_core::{
 };
 use serde::Serialize;
 
-use crate::{
-    Eval, GameReview, Label, ReviewedPosition,
-    review::{DECIDED, LOST, NO_LONGER_WINNING},
-};
+use crate::{GameReview, Label, ReviewedPosition};
 
 /// What a line of the engine wins.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,25 +75,44 @@ pub enum Explanation {
         /// What it wins.
         gain: Gain,
     },
-    /// The engine's lines show nothing that is easier to say than how much worse the player stands.
+    /// The engine's lines show nothing that is won or lost, only that the player stands worse.
     Weakens {
-        /// What it changes.
-        swing: Swing,
+        /// How the player stood before the move.
+        was: Standing,
+        /// How they stand after it, which may still be the same in words.
+        is: Standing,
         /// The answer of the other side. `None` if the game is over.
         reply: Option<String>,
     },
 }
 
-/// What a move does to the player's chance to win.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+/// How a player stands, in the words that players use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub enum Swing {
-    /// The player was winning, and no longer is.
-    NoLongerWinning,
-    /// The player is losing now, and wasn't before.
-    NowLosing,
-    /// Less than either.
+pub enum Standing {
+    /// About three pawns behind, or more.
+    Losing,
+    /// Behind by less.
     Worse,
+    /// Neither side has much.
+    Equal,
+    /// Ahead by less than three pawns.
+    Better,
+    /// About three pawns ahead, or more.
+    Winning,
+}
+
+impl Standing {
+    /// By the player's chance to win, 0 to 100.
+    fn of(win: f64) -> Self {
+        match win {
+            _ if win >= 75.0 => Self::Winning,
+            _ if win >= 57.0 => Self::Better,
+            _ if win > 43.0 => Self::Equal,
+            _ if win > 25.0 => Self::Worse,
+            _ => Self::Losing,
+        }
+    }
 }
 
 /// What became of a tactic.
@@ -291,10 +307,10 @@ impl Turn<'_> {
         };
         let (was, is) = (self.before.found.score, self.then.found.score);
         let mut found = Vec::new();
-        if mates(was, self.is_white).is_some() && mates(is, self.is_white).is_none() {
+        if was.mates_in(self.is_white).is_some() && is.mates_in(self.is_white).is_none() {
             found.extend(threat(self.fen, self.best(), Outcome::Missed)?);
         }
-        if mates(is, !self.is_white).is_some() {
+        if is.mates_in(!self.is_white).is_some() {
             found.extend(threat(self.after, self.answer(), Outcome::Allowed)?);
         }
         Ok(found)
@@ -392,14 +408,15 @@ impl Turn<'_> {
             return Ok(Explanation::Stalemates);
         }
         let (was, is) = (self.before.found.score, self.then.found.score);
-        if let (Some(moves), Some(reply)) = (mates(is, !self.is_white), self.answer().first()) {
+        if let (Some(moves), Some(reply)) = (is.mates_in(!self.is_white), self.answer().first()) {
             return Ok(Explanation::AllowsMate {
                 moves,
                 reply: reply.clone(),
                 was_threatened: moves == 1 && threatens_mate(self.fen, reply)?,
             });
         }
-        if let (Some(moves), None) = (mates(was, self.is_white), mates(is, self.is_white)) {
+        // A move that keeps the mate as near as it was costs nothing, so after this one it takes longer or is gone.
+        if let Some(moves) = was.mates_in(self.is_white) {
             return Ok(Explanation::MissesMate { moves });
         }
         let amount = |win: &Option<Win>| win.as_ref().map_or(0, |win| win.amount);
@@ -424,15 +441,9 @@ impl Turn<'_> {
                 100.0 - position.white_win
             }
         };
-        let (was, is) = (win(self.before), win(self.then));
         Ok(Explanation::Weakens {
-            swing: if was >= DECIDED && is <= NO_LONGER_WINNING {
-                Swing::NoLongerWinning
-            } else if is <= LOST && was >= 100.0 - NO_LONGER_WINNING {
-                Swing::NowLosing
-            } else {
-                Swing::Worse
-            },
+            was: Standing::of(win(self.before)),
+            is: Standing::of(win(self.then)),
             reply: self.answer().first().cloned(),
         })
     }
@@ -442,15 +453,6 @@ fn with_outcome(tactics: impl Iterator<Item = Tactic>, outcome: Outcome) -> Vec<
     tactics
         .map(|tactic| MotifRecord { tactic, outcome })
         .collect()
-}
-
-/// In how many moves this side mates.
-fn mates(score: Eval, is_white: bool) -> Option<u32> {
-    let Eval::Mate(for_white) = score else {
-        return None;
-    };
-    let moves = if is_white { for_white } else { -for_white };
-    u32::try_from(moves).ok().filter(|&moves| moves != 0)
 }
 
 /// What both sides take in a line, without what is only traded.
@@ -638,7 +640,7 @@ mod tests {
     use chesson_core::{GameTree, standing};
 
     use super::*;
-    use crate::{Found, Line, review};
+    use crate::{Eval, Found, Line, review};
 
     /// A line of the engine: its score for White, and the moves.
     type Known<'a> = (Eval, &'a str);
@@ -662,6 +664,19 @@ mod tests {
         });
         let review = review(&game, &positions.collect::<Vec<_>>()).unwrap();
         insights(&game, &review).unwrap().pop().unwrap()
+    }
+
+    // Verifies: FR-REV-07
+    #[test]
+    fn the_standings_are_the_same_for_both_sides() {
+        use Standing::{Better, Equal, Losing, Winning, Worse};
+        let chances = [0.0, 25.0, 25.1, 43.0, 43.1, 56.9, 57.0, 74.9, 75.0, 100.0];
+        assert_eq!(
+            chances.map(Standing::of),
+            [
+                Losing, Losing, Worse, Worse, Equal, Equal, Better, Better, Winning, Winning
+            ]
+        );
     }
 
     fn placed(role: Role, square: &str) -> Placed {
@@ -802,33 +817,35 @@ mod tests {
     // Verifies: FR-REV-07
     #[test]
     fn a_move_that_only_makes_things_worse_says_what_changes() {
-        let swing = |best: i32, now: i32| {
+        use Standing::{Better, Equal, Losing, Winning, Worse};
+        let standings = |best: i32, now: i32| {
             let fen = "4k3/pppp4/8/8/8/8/4PPPP/4K3 w - - 0 1";
             let best = (Eval::Cp(best), "e1d2 e8e7");
             match said(&insight(fen, "1. h4", best, (Eval::Cp(now), "e8f7 h4h5"))) {
-                Explanation::Weakens { swing, reply } => {
+                Explanation::Weakens { was, is, reply } => {
                     assert_eq!(reply.as_deref(), Some("e8f7"));
-                    *swing
+                    (*was, *is)
                 }
                 other => panic!("{other:?}"),
             }
         };
-        assert_eq!(swing(600, 50), Swing::NoLongerWinning);
-        assert_eq!(swing(0, -500), Swing::NowLosing);
-        // Still far ahead, and far behind before.
-        assert_eq!(swing(600, 200), Swing::Worse);
-        assert_eq!(swing(-200, -600), Swing::Worse);
+        assert_eq!(standings(600, 50), (Winning, Equal));
+        assert_eq!(standings(310, 200), (Winning, Better));
+        assert_eq!(standings(290, 80), (Better, Better));
+        assert_eq!(standings(70, -70), (Equal, Equal));
+        assert_eq!(standings(0, -500), (Equal, Losing));
+        assert_eq!(standings(-80, -290), (Worse, Worse));
         let fen = "4k3/pppp4/8/8/8/8/4PPPP/4K3 b - - 0 1";
         let best = (Eval::Cp(-600), "e8d8 e1d2");
         let black = insight(fen, "1... a5", best, (Eval::Cp(-50), "h2h4 a5a4"));
         assert_eq!(
             said(&black),
             &Explanation::Weakens {
-                swing: Swing::NoLongerWinning,
+                was: Winning,
+                is: Equal,
                 reply: Some("h2h4".to_owned()),
             }
         );
-        assert_eq!(swing(100, -50), Swing::Worse);
     }
 
     // Verifies: FR-REV-07
@@ -1127,13 +1144,13 @@ mod tests {
 
     #[test]
     fn a_mate_belongs_to_one_side() {
-        assert_eq!(mates(Eval::Mate(3), true), Some(3));
-        assert_eq!(mates(Eval::Mate(3), false), None);
-        assert_eq!(mates(Eval::Mate(-2), false), Some(2));
-        assert_eq!(mates(Eval::Mate(-2), true), None);
+        assert_eq!(Eval::Mate(3).mates_in(true), Some(3));
+        assert_eq!(Eval::Mate(3).mates_in(false), None);
+        assert_eq!(Eval::Mate(-2).mates_in(false), Some(2));
+        assert_eq!(Eval::Mate(-2).mates_in(true), None);
         // The game is over.
-        assert_eq!(mates(Eval::Mate(0), true), None);
-        assert_eq!(mates(Eval::Cp(900), true), None);
+        assert_eq!(Eval::Mate(0).mates_in(true), None);
+        assert_eq!(Eval::Cp(900).mates_in(true), None);
     }
 
     #[test]

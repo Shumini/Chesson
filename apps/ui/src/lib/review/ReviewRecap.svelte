@@ -1,8 +1,8 @@
 <!--
 	@component
-	The game in numbers, in front of the review (FR-REV-22): how it ended, between the two players with their accuracy and
-	estimated Elo, and how many moves of each kind they played, White on the left and Black on the right. One button leads
-	on to the review. While the engine still works, the recap fills in, and the player doesn't have to wait for it.
+	The game in numbers, in front of the review (FR-REV-22): how it ended, and a table with a column for each player and a
+	row for each number: the accuracy, the estimated Elo, and how many moves of each kind they played. One button leads on
+	to the review. While the engine still works, the recap fills in, and the player doesn't have to wait for it.
 -->
 <script lang="ts">
 	import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
@@ -18,8 +18,7 @@
 	import { joined } from '#lib/locale.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { LABELS } from './labels.ts';
-	import { highlightOf } from './recap.ts';
+	import { LABELS, type Label } from './labels.ts';
 	import type { Report } from './review.svelte.ts';
 	import Seal from './Seal.svelte';
 
@@ -55,14 +54,6 @@
 
 	/** Before the end of the review, these numbers would still change with every move. */
 	const isKnown = $derived(report.status.kind !== 'reviewing');
-	const highlight = $derived(isKnown ? highlightOf(report, game.mySide) : null);
-	const praise = $derived.by(() => {
-		if (!highlight) return null;
-		const { kind, moves: count, side } = highlight;
-		return side === game.mySide
-			? m.recap_you_played({ kind, count })
-			: m.recap_player_played({ kind, count, name: name(side) });
-	});
 
 	const kinds = $derived(
 		report.white.counts.map(({ label, moves }, i) => ({
@@ -81,79 +72,92 @@
 		void grown.set(1, { duration });
 	});
 	const counted = (value: number) => (isKnown ? Math.round(value * grown.current) : value);
+
+	const accuracyOf = (side: Side) => {
+		const { accuracy } = report[side];
+		if (!isKnown || accuracy === null) return '–';
+		return m.review_accuracy_of({ percent: tenths.format(accuracy * grown.current) });
+	};
+	const ratingOf = (side: Side) => {
+		const { rating } = report[side];
+		if (!isKnown) return '–';
+		return rating === null ? m.review_rating_unknown() : `${counted(rating)}`;
+	};
 </script>
 
 <Dialog.Root bind:open>
 	<Dialog.Content
 		showCloseButton={false}
-		class="@container block bg-background p-0 sm:max-w-2xl"
+		class="@container block bg-card p-0 sm:max-w-lg"
 		data-slot="recap"
 		onCloseAutoFocus={(event) => {
 			event.preventDefault();
 			onclosed();
 		}}
 	>
-		<div bind:this={numbers} class="grid gap-2 px-3 pt-3 tabular-nums @xl:gap-4 @xl:px-6 @xl:pt-6">
-			<!-- White, how it ended, Black. In a narrow window, how it ended stands above both. -->
-			<div class="grid grid-cols-2 gap-2 @xl:grid-cols-recap @xl:gap-4">
-				<Dialog.Header
-					class="relative col-span-2 items-center justify-center gap-0 @xl:gap-1 text-center @xl:order-2 @xl:col-span-1"
-				>
-					{#if highlight}
-						<Seal kind={highlight.kind} class="my-1 size-16 @xl:my-2 @xl:size-art" isStamped />
-					{:else if !isKnown}
-						<!-- Where the seal will be pressed on, so that nothing moves then. -->
-						<div
-							class="my-1 size-16 rounded-full border-2 border-dashed border-input @xl:my-2 @xl:size-art"
-						></div>
-					{/if}
-					<Dialog.Title class="relative px-0 text-2xl pointer-coarse:pe-0">{title}</Dialog.Title>
-					<Dialog.Description class="relative">{joined(about)}</Dialog.Description>
-					<div role="status" class="relative w-full">
-						{#if praise}
-							<p class="font-semibold">{praise}</p>
-						{:else if report.status.kind === 'reviewing'}
-							<div class="mt-2 grid gap-1">
-								<Progress max={report.of} value={report.done} aria-label={m.review_progress_label()} />
-								<p aria-hidden="true">
-									{m.review_progress({ done: report.done, count: report.of })}
-								</p>
-							</div>
-						{/if}
-						{#if report.status.kind === 'stopped'}
-							<p class="mt-1">{m.review_stopped()}</p>
-						{/if}
-					</div>
-				</Dialog.Header>
-				{@render player('white')}
-				{@render player('black')}
-			</div>
+		<div bind:this={numbers} data-part="numbers" class="relative mx-4 mt-4 @md:mx-6">
+			<Dialog.Header class="gap-0 pb-3 text-center" data-part="result">
+				<Dialog.Title class="px-0 text-2xl pointer-coarse:px-0">{title}</Dialog.Title>
+				<Dialog.Description class="sr-only">{joined(about)}</Dialog.Description>
+			</Dialog.Header>
+			{#if report.status.kind === 'reviewing'}
+				<div data-part="progress" class="grid gap-1">
+					<Progress max={report.of} value={report.done} aria-label={m.review_progress_label()} />
+					<p aria-hidden="true" class="text-muted-foreground">
+						{m.review_progress({ done: report.done, count: report.of })}
+					</p>
+				</div>
+			{/if}
 
-			<ul aria-label={m.recap_numbers()} class="grid grid-cols-kinds gap-2 @xl:gap-3">
-				{#each kinds as { label, white, black } (label)}
-					<li data-part="card" class="grid content-center gap-1 rounded-md bg-card pt-2 pb-3 text-center">
-						<span class="sr-only">
-							{m.recap_kind({
-								kind: LABELS[label],
-								first: shortName('white'),
-								firstMoves: white,
-								second: shortName('black'),
-								secondMoves: black
-							})}
-						</span>
-						<span aria-hidden="true" class="flex items-center justify-center @xl:gap-3">
-							{@render count('white', white)}
-							<Seal kind={label} class="size-9 @xl:size-seal-large" />
-							{@render count('black', black)}
-						</span>
-						<span aria-hidden="true" class="font-semibold">{LABELS[label]}</span>
-					</li>
-				{/each}
-			</ul>
+			<table aria-label={m.recap_numbers()} class="w-full table-fixed tabular-nums">
+				<colgroup>
+					<col />
+					<col data-part="column" />
+					<col class="w-12" />
+					<col data-part="column" />
+				</colgroup>
+				<thead>
+					<tr class="align-top">
+						<td></td>
+						{@render player('white')}
+						<td></td>
+						{@render player('black')}
+					</tr>
+				</thead>
+				<tbody>
+					<tr>
+						<th scope="row">{m.review_accuracy()}</th>
+						{@render figure(accuracyOf('white'))}
+						<td></td>
+						{@render figure(accuracyOf('black'))}
+					</tr>
+					<tr title={m.review_rating_help()}>
+						<th scope="row">{m.review_rating()}</th>
+						{@render figure(ratingOf('white'))}
+						<td></td>
+						{@render figure(ratingOf('black'))}
+					</tr>
+				</tbody>
+				<tbody>
+					{#each kinds as { label, white, black } (label)}
+						<tr>
+							<th scope="row">{LABELS[label]}</th>
+							{@render count(label, white)}
+							<td><Seal kind={label} class="mx-auto size-6" /></td>
+							{@render count(label, black)}
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+			<div role="status">
+				{#if report.status.kind === 'stopped'}
+					<p class="pt-2">{m.review_stopped()}</p>
+				{/if}
+			</div>
 		</div>
 
 		<Dialog.Footer
-			class="sticky bottom-0 flex-row flex-wrap justify-center gap-3 bg-background px-3 pt-2 pb-3 sm:justify-center @xl:px-6 @xl:pt-3 @xl:pb-4"
+			class="sticky bottom-0 flex-row flex-wrap justify-center gap-3 bg-card px-4 pt-3 pb-4 sm:justify-center @md:px-6"
 		>
 			<Button variant="outline" size="lg" class="min-w-32" href="/review">{m.review_all_games()}</Button>
 			<Button size="lg" class="min-w-32" onclick={() => (open = false)} autofocus>
@@ -164,88 +168,106 @@
 	</Dialog.Content>
 </Dialog.Root>
 
+<!-- The head of a player's column. -->
 {#snippet player(side: Side)}
 	{@const elo = side === 'white' ? game.whiteElo : game.blackElo}
-	{@const { accuracy, rating } = report[side]}
-	<div
-		data-part="card"
-		role="group"
-		aria-label={shortName(side)}
-		data-winner={winner === side || undefined}
-		class={[
-			'grid content-start gap-2 rounded-lg bg-card px-3 pt-3 pb-3 text-center @xl:content-center @xl:pb-4',
-			side === 'white' ? '@xl:order-1' : '@xl:order-3'
-		]}
-	>
-		<div class="flex items-center justify-center gap-2">
+	<th scope="col" data-winner={winner === side || undefined}>
+		<span data-part="player" class="grid justify-items-center gap-1">
 			<img
 				src={pieceImage(look.pieceSet, look.palette, side === 'white' ? 'w' : 'b', 'k')}
 				alt={side === 'white' ? m.games_white() : m.games_black()}
-				class={['size-10 rounded-md', side === 'white' ? 'bg-board-dark' : 'bg-board-light']}
+				class={['size-9 rounded-md', side === 'white' ? 'bg-board-dark' : 'bg-board-light']}
 				draggable="false"
 			/>
-			<div class="min-w-0 text-start">
-				<p dir="auto" class="text-base font-bold wrap-anywhere">{shortName(side)}</p>
+			<span class="grid">
+				<span dir="auto" class="font-bold wrap-anywhere">{shortName(side)}</span>
 				{#if elo !== null}
-					<p class="text-muted-foreground">{elo}</p>
+					<span class="font-normal text-muted-foreground">{elo}</span>
 				{/if}
-			</div>
-		</div>
-		<dl class="grid gap-1">
-			{@render figure(
-				m.review_accuracy(),
-				accuracy === null ? '–' : m.review_accuracy_of({ percent: tenths.format(accuracy * grown.current) })
-			)}
-			{@render figure(
-				m.review_rating(),
-				rating === null ? null : `${counted(rating)}`,
-				m.review_rating_help()
-			)}
-		</dl>
-	</div>
+			</span>
+		</span>
+	</th>
 {/snippet}
 
-{#snippet figure(label: string, value: string | null, help?: string)}
-	<div class="flex flex-col-reverse" title={help}>
-		<dt class="text-muted-foreground">{label}</dt>
-		{#if isKnown && value === null}
-			<dd class="font-semibold leading-8">{m.review_rating_unknown()}</dd>
-		{:else}
-			<dd class="text-2xl font-bold">{isKnown ? value : '–'}</dd>
-		{/if}
-	</div>
+{#snippet figure(value: string)}
+	<td class="text-base font-bold">{value}</td>
 {/snippet}
 
-<!-- On the colour of the side that played them. -->
-{#snippet count(side: Side, moves: number)}
-	<span
-		class={[
-			'relative grid min-w-7 place-items-center rounded-sm px-1 text-base',
-			moves === 0
-				? 'text-muted-foreground'
-				: side === 'white'
-					? 'bg-eval-white font-bold text-eval-black ring-1 ring-border'
-					: 'bg-eval-black font-bold text-eval-white ring-1 ring-border'
-		]}
+<!-- In the colour of the seal, so that what was played catches the eye. The seal and the name of the row say the same. -->
+{#snippet count(label: Label, moves: number)}
+	<td
+		class={['text-base', moves === 0 ? 'text-muted-foreground' : 'font-bold']}
+		style:color={moves === 0 ? undefined : `var(--move-${label})`}
 	>
 		{counted(moves)}
-	</span>
+	</td>
 {/snippet}
 
 <style>
-	/* Pieces of card that lie on the page, as the games in the list do. */
-	[data-part='card'] {
-		box-shadow:
-			inset 0 0 0 1px var(--face-line),
-			inset 0 -4px 0 var(--edge),
-			var(--elevation-1);
+	[data-part='numbers'] {
+		--column: 25%;
+		--seals: var(--spacing-12);
 	}
 
-	/* The title says who won, too (FR-ACC-05). */
-	[data-part='card'][data-winner] {
-		box-shadow:
-			inset 0 0 0 3px var(--winner),
-			inset 0 -6px 0 var(--winner),
-			var(--elevation-1);
+	@container (min-width: 28rem) {
+		[data-part='numbers'] {
+			--column: 30%;
+		}
+	}
+
+	[data-part='column'] {
+		width: var(--column);
+	}
+
+	/* Above both players: as wide as their columns with the seals between them. */
+	[data-part='numbers'] :global([data-part='result']) {
+		width: calc(2 * var(--column) + var(--seals));
+		margin-inline-start: auto;
+	}
+
+	/* Beside the players, where the table has nothing, so that nothing moves when it goes. */
+	[data-part='progress'] {
+		position: absolute;
+		inset-block-start: 0;
+		inset-inline-start: 0;
+		width: calc(100% - 2 * var(--column) - var(--seals));
+	}
+
+	th[scope='row'] {
+		font-weight: var(--font-weight-medium);
+		text-align: start;
+	}
+
+	td,
+	th[scope='col'] {
+		text-align: center;
+	}
+
+	thead th {
+		padding: 0 var(--spacing-1) var(--spacing-2);
+	}
+
+	tbody :is(td, th) {
+		padding-block: var(--spacing-1);
+	}
+
+	/* The numbers of the whole game stand apart from those of the kinds. */
+	tbody {
+		border-block-start: 1px solid var(--border);
+	}
+
+	/* In a low window, the king stands beside the name, so that every row is in view. */
+	@media (height < 700px) {
+		[data-part='player'] {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			column-gap: var(--spacing-2);
+		}
+	}
+
+	/* The king of the winner stands on gold. The title says who won, too (FR-ACC-05). */
+	[data-winner] img {
+		box-shadow: 0 0 0 3px var(--winner);
 	}
 </style>
