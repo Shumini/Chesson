@@ -84,10 +84,11 @@
 	};
 </script>
 
+<!-- It fades in without growing: while a dialog grows, WebKit draws a sticky footer too high, and a press can miss it. -->
 <Dialog.Root bind:open>
 	<Dialog.Content
 		showCloseButton={false}
-		class="@container block bg-card p-0 sm:max-w-lg"
+		class="@container block bg-card p-0 data-closed:zoom-out-100 data-open:zoom-in-100 sm:max-w-lg"
 		data-slot="recap"
 		onCloseAutoFocus={(event) => {
 			event.preventDefault();
