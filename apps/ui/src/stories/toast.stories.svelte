@@ -53,6 +53,8 @@
 		message.focus();
 		await expect(message).toHaveFocus();
 		await waitFor(() => expect(getComputedStyle(message).boxShadow).toMatch(/ 0px 0px 0px 3px/));
+		// The ring fades in, and the shadow has its own colour again only after that.
+		await animationsSettled(message);
 		await expect(getComputedStyle(message).boxShadow).toContain(before);
 		await animationsSettled(document.body);
 	}}
