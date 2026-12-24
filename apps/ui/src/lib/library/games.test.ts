@@ -1,15 +1,34 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { GameDto_Serialize as Game, GameQueryDto_Serialize as GameQuery } from '#lib/bindings.ts';
+import type {
+	GameDto_Serialize as Game,
+	GamePageDto_Serialize as GamePage,
+	GameQueryDto_Serialize as GameQuery
+} from '#lib/bindings.ts';
 import { GameList, LatestGames } from './games.svelte.ts';
 
 const game = (id: number) => ({ id }) as Game;
 
+/** What a read answers, from a library of this many games. */
+const page = (total: number, games: Game[], library = total): GamePage => ({
+	total,
+	games,
+	counts: {
+		library,
+		anyMine: true,
+		outcomes: { all: total, won: 0, drawn: 0, lost: 0 },
+		times: { all: total, speeds: [] }
+	}
+});
+
 /** A library of `total` games whose id is their row. */
 function library(total: number) {
-	return vi.fn(async ({ offset, limit }: GameQuery) => ({
-		total,
-		games: Array.from({ length: Math.max(0, Math.min(limit, total - offset)) }, (_, i) => game(offset + i))
-	}));
+	return vi.fn(async ({ offset, limit }: GameQuery) => {
+		const length = Math.max(0, Math.min(limit, total - offset));
+		return page(
+			total,
+			Array.from({ length }, (_, i) => game(offset + i))
+		);
+	});
 }
 
 // Verifies: FR-DB-01
@@ -37,10 +56,9 @@ describe('GameList', () => {
 	});
 
 	it('drops the answer to filters that changed meanwhile', async () => {
-		const read = vi.fn(async ({ player }: GameQuery) => ({
-			total: player === 'anna' ? 1 : 2,
-			games: player === 'anna' ? [game(7)] : [game(1), game(2)]
-		}));
+		const read = vi.fn(async ({ player }: GameQuery) =>
+			player === 'anna' ? page(1, [game(7)], 2) : page(2, [game(1), game(2)])
+		);
 		const list = new GameList(read);
 		list.show(0, 20);
 		list.change({ player: 'an' });
@@ -59,7 +77,10 @@ describe('GameList', () => {
 		const missing: number[] = [];
 		read.mockImplementation(async ({ offset }: GameQuery) => {
 			if (!list.row(95) || !list.row(105)) missing.push(offset);
-			return { total: 299, games: Array.from({ length: 100 }, (_, i) => game(offset + i + 1)) };
+			return page(
+				299,
+				Array.from({ length: 100 }, (_, i) => game(offset + i + 1))
+			);
 		});
 		list.reload();
 		await vi.waitFor(() => expect(list.row(105)?.id).toBe(106));
@@ -67,9 +88,30 @@ describe('GameList', () => {
 		expect(missing).toEqual([]);
 	});
 
+	it('tells whether filters may leave games out, and lifts them without touching the order', async () => {
+		const read = library(9);
+		const list = new GameList(read);
+		expect(list.filtered).toBe(false);
+		list.sortBy('result');
+		list.change({ outcome: 'lost' });
+		expect(list.filtered).toBe(true);
+		list.change({ outcome: null, speed: 'blitz', pace: '180+2' });
+		expect(list.filtered).toBe(true);
+		list.clearFilters();
+		expect(list.filtered).toBe(false);
+		expect(list.filters).toMatchObject({
+			outcome: null,
+			speed: null,
+			pace: null,
+			sort: 'result',
+			ascending: true
+		});
+		await vi.waitFor(() => expect(list.counts?.library).toBe(9));
+	});
+
 	it('is empty only when there is nothing to filter', async () => {
 		const read = vi.fn(async ({ player }: GameQuery) =>
-			player === '' ? { total: 1, games: [game(1)] } : { total: 0, games: [] }
+			player === '' ? page(1, [game(1)]) : page(0, [], 1)
 		);
 		const list = new GameList(read);
 		list.change({ player: 'nobody' });
@@ -106,7 +148,14 @@ it('shows the newest games after an import, whatever was looked for before', asy
 	list.change({ player: 'nobody', sort: 'white', ascending: true });
 	list.top = 40;
 	list.showNewest();
-	expect(list.filters).toEqual({ player: '', speed: null, result: null, sort: 'date', ascending: false });
+	expect(list.filters).toEqual({
+		player: '',
+		speed: null,
+		pace: null,
+		outcome: null,
+		sort: 'date',
+		ascending: false
+	});
 	expect(list.top).toBe(0);
 	await vi.waitFor(() => expect(list.total).toBe(500));
 });
@@ -154,7 +203,14 @@ describe('LatestGames', () => {
 		await latest.read();
 		expect(latest.games?.map(({ id }) => id)).toEqual([0, 1, 2]);
 		expect(read).toHaveBeenCalledWith(
-			expect.objectContaining({ player: '', speed: null, result: null, sort: 'date', ascending: false })
+			expect.objectContaining({
+				player: '',
+				speed: null,
+				pace: null,
+				outcome: null,
+				sort: 'date',
+				ascending: false
+			})
 		);
 	});
 

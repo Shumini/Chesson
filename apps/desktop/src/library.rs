@@ -17,7 +17,7 @@ use std::{
     thread,
 };
 
-use chesson_core::Speed;
+use chesson_core::{Pace, Speed};
 use chesson_engine::{Machine, Pool};
 use chesson_import::{Offer, Report, Session, Source, State as OfferState, Totals};
 use chesson_jobs::{
@@ -27,7 +27,9 @@ use chesson_net::Client;
 use chesson_online::LichessToken;
 use chesson_review::Reviewer;
 use chesson_secrets::Keychain;
-use chesson_store::{GameQuery, GameSort, GameSummary, Side, Store, StoreError};
+use chesson_store::{
+    GameCounts, GameQuery, GameSort, GameSummary, Outcome, Side, Store, StoreError,
+};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::{DragDropEvent, Manager, Runtime, State, Window, WindowEvent, ipc::Channel};
@@ -651,6 +653,35 @@ pub(crate) enum SideDto {
     Black,
 }
 
+/// How a game ended for the person using the app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum OutcomeDto {
+    Won,
+    Drawn,
+    Lost,
+}
+
+impl From<OutcomeDto> for Outcome {
+    fn from(outcome: OutcomeDto) -> Self {
+        match outcome {
+            OutcomeDto::Won => Self::Won,
+            OutcomeDto::Drawn => Self::Drawn,
+            OutcomeDto::Lost => Self::Lost,
+        }
+    }
+}
+
+impl From<Outcome> for OutcomeDto {
+    fn from(outcome: Outcome) -> Self {
+        match outcome {
+            Outcome::Won => Self::Won,
+            Outcome::Drawn => Self::Drawn,
+            Outcome::Lost => Self::Lost,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum SpeedDto {
@@ -703,7 +734,10 @@ pub(crate) enum GameSortDto {
 pub(crate) struct GameQueryDto {
     pub(crate) player: String,
     pub(crate) speed: Option<SpeedDto>,
-    pub(crate) result: Option<String>,
+    /// Only games with exactly this time, as a PGN `TimeControl` tag such as `180+2`.
+    pub(crate) pace: Option<String>,
+    /// Leaves out the games of other people.
+    pub(crate) outcome: Option<OutcomeDto>,
     pub(crate) sort: GameSortDto,
     pub(crate) ascending: bool,
     pub(crate) offset: u32,
@@ -735,6 +769,8 @@ pub(crate) struct GameDto {
     pub(crate) black_accuracy: Option<f64>,
     /// The side the person using the app played, if they marked one of the names as theirs.
     pub(crate) my_side: Option<SideDto>,
+    /// How it ended for them, if it has a result and is their game.
+    pub(crate) outcome: Option<OutcomeDto>,
     /// Statistics leave the game out.
     pub(crate) excluded: bool,
 }
@@ -745,6 +781,97 @@ pub(crate) struct GamePageDto {
     /// How many games match, in and outside this window.
     pub(crate) total: u32,
     pub(crate) games: Vec<GameDto>,
+    pub(crate) counts: GameCountsDto,
+}
+
+/// How many games each filter leaves.
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct GameCountsDto {
+    /// Every game in the library, without any filter.
+    pub(crate) library: u32,
+    /// Whether any game in the library is one of the person using the app.
+    pub(crate) any_mine: bool,
+    /// With the other filters as they are.
+    pub(crate) outcomes: OutcomeCountsDto,
+    /// With the other filters as they are.
+    pub(crate) times: TimeCountsDto,
+}
+
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct OutcomeCountsDto {
+    /// Also those of other people and those without a result.
+    pub(crate) all: u32,
+    pub(crate) won: u32,
+    pub(crate) drawn: u32,
+    pub(crate) lost: u32,
+}
+
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TimeCountsDto {
+    /// Also those whose time control is not known.
+    pub(crate) all: u32,
+    /// The kinds that the library has, fastest first.
+    pub(crate) speeds: Vec<SpeedCountDto>,
+}
+
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SpeedCountDto {
+    pub(crate) speed: SpeedDto,
+    pub(crate) games: u32,
+    /// The times that the library has most of in this kind, shortest first.
+    pub(crate) paces: Vec<PaceCountDto>,
+}
+
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PaceCountDto {
+    /// As a PGN `TimeControl` tag: `180`, `180+2` or `1/86400`.
+    pub(crate) pace: String,
+    pub(crate) games: u32,
+}
+
+impl From<GameCounts> for GameCountsDto {
+    fn from(counts: GameCounts) -> Self {
+        let GameCounts {
+            library,
+            any_mine,
+            outcomes,
+            times,
+        } = counts;
+        Self {
+            library,
+            any_mine,
+            outcomes: OutcomeCountsDto {
+                all: outcomes.all,
+                won: outcomes.won,
+                drawn: outcomes.drawn,
+                lost: outcomes.lost,
+            },
+            times: TimeCountsDto {
+                all: times.all,
+                speeds: times
+                    .speeds
+                    .into_iter()
+                    .map(|of| SpeedCountDto {
+                        speed: of.speed.into(),
+                        games: of.games,
+                        paces: of
+                            .paces
+                            .into_iter()
+                            .map(|(pace, games)| PaceCountDto {
+                                pace: pace.to_string(),
+                                games,
+                            })
+                            .collect(),
+                    })
+                    .collect(),
+            },
+        }
+    }
 }
 
 impl From<GameSummary> for GameDto {
@@ -770,6 +897,7 @@ impl From<GameSummary> for GameDto {
             opening: game.opening,
             white_accuracy: game.accuracy.white,
             black_accuracy: game.accuracy.black,
+            outcome: game.outcome.map(Into::into),
             excluded: game.excluded,
         }
     }
@@ -910,10 +1038,18 @@ pub(crate) async fn list_games(
     library: State<'_, Library>,
     query: GameQueryDto,
 ) -> Result<GamePageDto, AppError> {
+    let exact_time = query
+        .pace
+        .map(|tag| {
+            Pace::of(&tag)
+                .ok_or_else(|| AppError::InvalidInput(format!("{tag:?} is not a time for a game.")))
+        })
+        .transpose()?;
     let query = GameQuery {
         player: query.player,
         speed: query.speed.map(Into::into),
-        result: query.result,
+        pace: exact_time,
+        outcome: query.outcome.map(Into::into),
         sort: match query.sort {
             GameSortDto::Date => GameSort::Date,
             GameSortDto::White => GameSort::White,
@@ -930,6 +1066,7 @@ pub(crate) async fn list_games(
     let page = with_store(&library, move |store| store.games(&query)).await?;
     Ok(GamePageDto {
         total: page.total,
+        counts: page.counts.into(),
         games: page.games.into_iter().map(Into::into).collect(),
     })
 }
@@ -1029,7 +1166,8 @@ mod tests {
         let query = GameQueryDto {
             player: "anna".into(),
             speed: Some(SpeedDto::Blitz),
-            result: None,
+            pace: Some("180+2".into()),
+            outcome: None,
             sort: GameSortDto::Date,
             ascending: false,
             offset: 0,
@@ -1037,6 +1175,15 @@ mod tests {
         };
         let page = block_on(list_games(app.state(), query)).unwrap();
         assert_eq!((page.total, page.games[0].moves), (1, 2));
+        assert_eq!(page.counts.times.speeds[0].paces[0].pace, "180+2");
+        let nonsense = GameQueryDto {
+            pace: Some("soon".into()),
+            ..everything()
+        };
+        assert!(matches!(
+            block_on(list_games(app.state(), nonsense)),
+            Err(AppError::InvalidInput(_))
+        ));
 
         block_on(mark_my_name(app.state(), "ANNA".into(), true)).unwrap();
         let mine = block_on(which_are_mine(
@@ -1062,7 +1209,8 @@ mod tests {
         GameQueryDto {
             player: String::new(),
             speed: None,
-            result: None,
+            pace: None,
+            outcome: None,
             sort: GameSortDto::Date,
             ascending: false,
             offset: 0,

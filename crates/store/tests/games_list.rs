@@ -13,7 +13,7 @@ use std::{
 };
 
 use chesson_core::PgnGames;
-use chesson_store::{GameQuery, GameSort, NewGame, Store};
+use chesson_store::{GameQuery, GameSort, NewGame, Outcome, Store};
 
 const ROWS: u32 = 100;
 /// How long one page may take when timed. An alarm for a query that has become much slower, not a target: a page takes
@@ -85,7 +85,10 @@ fn pages_of_a_big_library_are_right_and_fast() {
     let timed = env::var("CHESSON_LIST_GAMES").ok();
     let games: u32 = timed.as_deref().map_or(500, |n| n.parse().unwrap());
     let dir = tempfile::tempdir().unwrap();
-    let store = library(&dir.path().join("profile.sqlite"), games);
+    let mut store = library(&dir.path().join("profile.sqlite"), games);
+
+    // One of the 100 players, who won all of their games with White.
+    store.mark_my_name("player07", true).unwrap();
 
     let newest = GameQuery {
         limit: ROWS,
@@ -104,20 +107,27 @@ fn pages_of_a_big_library_are_right_and_fast() {
         player: "PLAYER07".to_owned(),
         ..newest.clone()
     };
+    let won = GameQuery {
+        outcome: Some(Outcome::Won),
+        ..newest.clone()
+    };
     for (name, query) in [
         ("the newest games", newest),
         ("a page from the middle", middle),
         ("a page from the middle, by White's name", by_white),
         ("one player's games", one_player),
+        ("the games that the player won", won),
     ] {
         let page = store.games(&query).unwrap();
-        if query.player.is_empty() {
-            assert_eq!(page.total, games);
-            assert_eq!(page.games.len(), ROWS as usize);
-        } else {
+        assert_eq!(page.counts.library, games);
+        let is_filtered = !query.player.is_empty() || query.outcome.is_some();
+        if is_filtered {
             assert_eq!(page.total, games / 100);
             assert_eq!(page.games.len(), page.total.min(ROWS) as usize);
             assert!(page.games.iter().all(|game| game.white == "player07"));
+        } else {
+            assert_eq!(page.total, games);
+            assert_eq!(page.games.len(), ROWS as usize);
         }
         if query.sort == GameSort::White {
             // 100 players with as many games each, and of each player the newest import first.
@@ -129,7 +139,7 @@ fn pages_of_a_big_library_are_right_and_fast() {
                     format!("rival{}", (each - 1 - row % each) * 100 + row / each)
                 );
             }
-        } else if query.player.is_empty() {
+        } else if !is_filtered {
             let days: Vec<_> = page
                 .games
                 .iter()

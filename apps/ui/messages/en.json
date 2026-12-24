@@ -948,11 +948,30 @@
 	"games_try_again": "Try again",
 	"games_import": "Import games",
 	"games_importing": "Importing, {percent}%",
-	"games_player": "Player",
+	"games_player": "Find a player",
 	"games_speed": "Time control",
-	"games_all_speeds": "All speeds",
+	"games_any_time": "Any time",
+	"games_time_help": "3+2 is 3 minutes for the game and 2 more seconds after each move.",
 	"games_result": "Result",
-	"games_all_results": "All results",
+	"games_all": "All",
+	"games_nobody_is_you": "None of these games is yours yet.",
+	"games_say_who_you_are": "Tell Chesson your name",
+	"games_of_library": [
+		{
+			"declarations": [
+				"input count",
+				"input library",
+				"local form = library: plural",
+				"local n = count: number",
+				"local all = library: number"
+			],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "{n} of {all} game",
+				"form=*": "{n} of {all} games"
+			}
+		}
+	],
 	"games_none_match": "No games match these filters.",
 	"games_clear_filters": "Clear filters",
 	"games_list": "Games list",
@@ -961,13 +980,15 @@
 	"games_white": "White",
 	"games_black": "Black",
 	"games_sort": "Sort by",
-	"games_order": "Order",
+	"games_turn_round": "{order}. Turn the order round.",
 	"games_newest_first": "Newest first",
 	"games_oldest_first": "Oldest first",
 	"games_a_to_z": "A to Z",
 	"games_z_to_a": "Z to A",
+	"games_wins_first": "Wins first",
+	"games_losses_first": "Losses first",
+	"games_white_wins_first": "White’s wins first",
 	"games_black_wins_first": "Black’s wins first",
-	"games_draws_first": "Draws first",
 	"games_fastest_first": "Fastest first",
 	"games_slowest_first": "Slowest first",
 	"games_highest_first": "Highest first",

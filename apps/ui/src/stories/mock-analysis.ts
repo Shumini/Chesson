@@ -8,6 +8,7 @@ import type {
 	DraftCheckDto_Serialize as DraftCheck,
 	DraftDto_Serialize as Draft,
 	GameDto_Serialize as Game,
+	GameQueryDto_Serialize as GameQuery,
 	MoveDto_Serialize as Move,
 	OpenedGameDto_Serialize as Opened,
 	OrderDto as Order,
@@ -17,6 +18,7 @@ import type {
 	StudyDto_Serialize as Study
 } from '#lib/bindings.ts';
 import { START } from './chessboard-positions.ts';
+import { mockLibrary } from './mock-library.ts';
 import { EMPTY } from './studies.ts';
 
 const everyRight = { whiteShort: true, whiteLong: true, blackShort: true, blackLong: true };
@@ -132,7 +134,7 @@ export function mockAnalysis(mock: Mock = {}): () => void {
 			case 'save_picture':
 				return true;
 			case 'list_games':
-				return { total: games.length, games };
+				return mockLibrary(games)(args['query'] as GameQuery);
 			case 'suggest_moves':
 				return suggestions;
 			case 'read_position': {
