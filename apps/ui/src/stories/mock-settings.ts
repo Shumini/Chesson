@@ -43,6 +43,7 @@ const engine: EngineSettings = {
 const background: BackgroundSettingsDto = {
 	offline: false,
 	notifications: true,
+	automaticReviews: 20,
 	hosts: [
 		{ host: 'api.chess.com', site: 'chesscom', purpose: 'Fetches the games of the accounts you add.' },
 		{ host: 'lichess.org', site: 'lichess', purpose: 'Fetches the games of the accounts you add.' }

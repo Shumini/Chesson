@@ -264,6 +264,18 @@ impl GameTree {
             .unwrap_or_else(|last| last)
     }
 
+    /// The start position and the moves of the main line.
+    pub fn main_line(&self) -> Vec<MoveId> {
+        let mut line = vec![MoveId::START];
+        while let Some(&last) = line.last()
+            && let Ok(at) = self.get(last)
+            && let Some(&next) = at.children.first()
+        {
+            line.push(next);
+        }
+        line
+    }
+
     /// Moves the side line that `id` is in up by one place. The innermost one counts. Returns whether there was one.
     ///
     /// # Errors
@@ -334,15 +346,34 @@ impl GameTree {
         self.result = None;
     }
 
+    /// Judges a move by one of PGN's numeric codes, such as 4 for `??`, in the place of the judgement it had.
+    ///
+    /// # Errors
+    /// Fails if `id` isn't in the tree.
+    pub fn judge(&mut self, id: MoveId, glyph: u8) -> Result<(), CoreError> {
+        let glyphs = &mut self.get_mut(id)?.glyphs;
+        // The codes 1 to 6 judge the move. The others say something about the position.
+        glyphs.retain(|glyph| !(1..=6).contains(glyph));
+        glyphs.insert(0, glyph);
+        Ok(())
+    }
+
+    /// Notes a command for other programs, such as `eval` with `0.35`, in the place of the one there was.
+    ///
+    /// # Errors
+    /// Fails if `id` isn't in the tree.
+    pub fn note(&mut self, id: MoveId, name: &str, value: &str) -> Result<(), CoreError> {
+        let commands = &mut self.get_mut(id)?.commands;
+        let start = format!("[%{name} ");
+        commands.retain(|command| !command.starts_with(&start));
+        commands.push(format!("{start}{value}]"));
+        Ok(())
+    }
+
     /// The result: what the game says, or how the main line ends.
     pub fn result(&self) -> &'static str {
         self.result.unwrap_or_else(|| {
-            let mut last = MoveId::START;
-            while let Ok(at) = self.get(last)
-                && let Some(&next) = at.children.first()
-            {
-                last = next;
-            }
+            let last = self.main_line().last().copied().unwrap_or(MoveId::START);
             self.get(last)
                 .and_then(|last| parse_position(&last.fen))
                 .map_or("*", |pos| outcome_text(pos.outcome()))
@@ -1120,5 +1151,32 @@ mod tests {
             prop_assert_eq!(content(&read), content(&tree));
             prop_assert_eq!(&read.tags.last(), &tree.tags.last());
         }
+    }
+
+    // Verifies: FR-REV-20
+    #[test]
+    fn a_judgement_replaces_the_one_before() {
+        let mut tree = GameTree::from_text("1. e4 $1 $14 e5 *").unwrap().tree;
+        let e4 = tree.main_line()[1];
+        tree.judge(e4, 4).unwrap();
+        assert_eq!(tree.get(e4).unwrap().glyphs, [4, 14]);
+        tree.judge(e4, 6).unwrap();
+        assert_eq!(tree.get(e4).unwrap().glyphs, [6, 14]);
+        let gone = tree.main_line()[2];
+        tree.delete(gone).unwrap();
+        assert!(tree.judge(gone, 4).is_err());
+    }
+
+    // Verifies: FR-REV-20
+    #[test]
+    fn a_command_replaces_the_one_of_its_name() {
+        let text = "1. e4 { [%clk 0:05:00] [%eval 0.10] } *";
+        let mut tree = GameTree::from_text(text).unwrap().tree;
+        let e4 = tree.main_line()[1];
+        tree.note(e4, "eval", "0.35").unwrap();
+        assert_eq!(
+            tree.get(e4).unwrap().commands,
+            ["[%clk 0:05:00]", "[%eval 0.35]"]
+        );
     }
 }

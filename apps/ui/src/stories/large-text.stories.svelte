@@ -23,6 +23,8 @@
 	import NetworkCard from '#lib/network/NetworkCard.svelte';
 	import { GameList } from '#lib/library/games.svelte.ts';
 	import DataCard from '#lib/library/DataCard.svelte';
+	import { Review } from '#lib/review/review.svelte.ts';
+	import ReviewScreen from '#lib/review/ReviewScreen.svelte';
 	import LatestGames from '#lib/library/LatestGames.svelte';
 	import GamesScreen from '#lib/library/GamesScreen.svelte';
 	import ImportDialog from '#lib/library/ImportDialog.svelte';
@@ -37,6 +39,7 @@
 	import { LICENCES } from './licences.ts';
 	import { mockAnalysis } from './mock-analysis.ts';
 	import { mockSettings } from './mock-settings.ts';
+	import { GAME, GAME_STUDY, REVIEW } from './reviewed-game.ts';
 	import SettingsDemo from './SettingsDemo.svelte';
 	import { SIDE_LINES } from './studies.ts';
 
@@ -73,7 +76,11 @@
 		playedOn: '2026-12-20',
 		moves: 112,
 		mySide: 'black',
-		excluded: i === 2
+		excluded: i === 2,
+		eco: 'C60',
+		opening: 'Ruy Lopez: Morphy Defense, Anderssen Variation',
+		whiteAccuracy: 81.6,
+		blackAccuracy: 74.2
 	}));
 	const read = ({ offset, limit }: { offset: number; limit: number }) =>
 		Promise.resolve({ total: games.length, games: games.slice(offset, offset + limit) });
@@ -103,12 +110,20 @@
 
 	const inAnalysis = () => mockAnalysis({ study: SIDE_LINES });
 
+	const begun = () => {
+		const review = new Review();
+		void review.open(GAME);
+		return review;
+	};
+
 	/** Chessground fits its squares to the board a moment after the board has got its size. */
 	async function playAnalysis({ canvasElement }: { canvasElement: HTMLElement }) {
 		const width = (selector: string) =>
 			canvasElement.querySelector(selector)?.getBoundingClientRect().width ?? 0;
 		await waitFor(() => expect(width('cg-container')).toBeGreaterThan(0));
 		await waitFor(() => expect(width('cg-container')).toBe(width('[data-slot="chessboard"]')));
+		// The engine's lines, or the moves of the review.
+		await waitFor(() => expect(canvasElement.querySelector('[data-slot="figurine"]')).not.toBeNull());
 	}
 
 	/** The editor has more in its panel than any other state of the screen. */
@@ -229,6 +244,7 @@
 				list={new GameList(read)}
 				importState={{ kind: 'idle' }}
 				onimport={fn()}
+				onopen={fn()}
 				onanalyse={fn()}
 				onexclude={fn()}
 				ondelete={fn()}
@@ -240,6 +256,14 @@
 {#snippet analysis()}
 	<div class="h-screen bg-background">
 		<AppShell path="/analyze"><AnalyzePage /></AppShell>
+	</div>
+{/snippet}
+
+{#snippet reviewed()}
+	<div class="h-screen bg-background">
+		<AppShell path="/review">
+			<ReviewScreen review={begun()} onanalyse={fn()} />
+		</AppShell>
 	</div>
 {/snippet}
 
@@ -318,7 +342,14 @@
 {#snippet background()}
 	<!-- With the margin of the section on the smallest phone. -->
 	<div class="grid gap-6 bg-background p-4">
-		<BackgroundCard activity="failed" notifications onjobs={fn()} onnotifications={fn()} />
+		<BackgroundCard
+			activity="failed"
+			notifications
+			automaticReviews={20}
+			onjobs={fn()}
+			onautomaticreviews={fn()}
+			onnotifications={fn()}
+		/>
 		<NetworkCard
 			offline
 			hosts={[
@@ -476,6 +507,20 @@
 	globals={desktop}
 	beforeEach={inAnalysis}
 	template={analysis}
+	play={playAnalysis}
+/>
+<Story
+	name="Review, phone"
+	globals={phone}
+	beforeEach={() => mockAnalysis({ opened: { game: GAME, study: GAME_STUDY }, report: REVIEW })}
+	template={reviewed}
+	play={playAnalysis}
+/>
+<Story
+	name="Review, desktop"
+	globals={desktop}
+	beforeEach={() => mockAnalysis({ opened: { game: GAME, study: GAME_STUDY }, report: REVIEW })}
+	template={reviewed}
 	play={playAnalysis}
 />
 <Story

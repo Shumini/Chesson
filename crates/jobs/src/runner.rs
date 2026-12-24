@@ -95,7 +95,7 @@ impl State {
     }
 
     /// Whether nothing is left that a restart should bring back.
-    fn is_over(&self) -> bool {
+    pub(crate) fn is_over(&self) -> bool {
         matches!(self, Self::Done | Self::Cancelled)
     }
 }

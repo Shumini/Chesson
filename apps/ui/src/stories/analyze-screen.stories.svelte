@@ -348,7 +348,7 @@
 	}}
 />
 
-<!-- A position without moves is an analysis too. Verifies: FR-ANA-08, FR-APP-14 -->
+<!-- A position without moves is an analysis too. Verifies: FR-ANA-08, FR-APP-14, FR-ACC-04 -->
 <Story
 	name="Position without moves"
 	globals={small}
@@ -357,6 +357,16 @@
 	play={async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
 		await waitFor(() => expect(canvas.getByRole('button', { name: 'Save' })).toBeEnabled());
+		canvas.getByRole('gridcell', { name: 'e1, white king' }).focus();
+		await userEvent.keyboard('d');
+		const dialog = await screen.findByRole('dialog', { name: 'This position in words' });
+		await animationsSettled(document.body);
+		await expect(within(dialog).getByText('White: king on e1, pawn on e2.')).toBeVisible();
+		await userEvent.click(within(dialog).getByRole('tab', { name: 'By rank' }));
+		await expect(within(dialog).getByText('Black, rank 8: king on e8.')).toBeVisible();
+		await userEvent.keyboard('{Escape}');
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await animationsSettled(document.body);
 		paste(document.body, GAME);
 		await seen('Analysis replaced.');
 		await withoutMessages();

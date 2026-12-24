@@ -78,7 +78,7 @@
 	--grid-template-columns-game: auto minmax(0, 5fr) minmax(5rem, 2fr) minmax(7rem, 2fr) minmax(11rem, auto);
 	--grid-template-rows-game-narrow: 1fr auto;
 	--min-width-game: 20rem; /* narrower lists scroll sideways, so that large text leaves room for the names */
-	--height-game: 6.5rem;
+	--height-game: 7rem;
 	--height-game-narrow: 8rem;
 	/*
 	 * Board screens (lib/layout/BoardScreen.svelte): the side panel is 320 to 560 px beside the board, 240 px
@@ -741,7 +741,7 @@
 		--height-10: var(--height-7);
 		--size-9: var(--size-7);
 		--size-10: var(--size-7);
-		--height-game: 5rem;
+		--height-game: 6rem;
 		--height-game-narrow: 7rem;
 	}
 }

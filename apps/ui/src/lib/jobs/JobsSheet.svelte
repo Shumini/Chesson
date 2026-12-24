@@ -91,7 +91,12 @@
 					{#each jobs as job (job.id)}
 						{@const { work, state, progress } = job}
 						{@const name = title(job, work.kind === 'sync' ? accounts.get(work.account) : undefined)}
-						{@const kind = work.kind === 'sync' ? formatSource(work.site) : m.jobs_import()}
+						{@const kind =
+							work.kind === 'sync'
+								? formatSource(work.site)
+								: work.kind === 'review'
+									? m.screen_review()
+									: m.jobs_import()}
 						{@const first = FIRST[state.kind]}
 						{@const last = isOver(job) ? m.common_remove() : m.common_cancel()}
 						<li class="grid gap-2 p-4">
@@ -135,7 +140,7 @@
 								>
 									{last}
 								</Button>
-								{#if state.kind === 'done' || state.kind === 'failed'}
+								{#if work.kind !== 'review' && (state.kind === 'done' || state.kind === 'failed')}
 									<Button
 										variant="ghost"
 										size="xs"

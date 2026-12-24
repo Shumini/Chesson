@@ -41,6 +41,8 @@ export type ActionId =
 	| 'last-move'
 	| 'previous-line'
 	| 'next-line'
+	| 'next-mistake'
+	| 'back-to-game'
 	| 'undo-move'
 	| 'flip-board'
 	| 'toggle-engine'
@@ -50,6 +52,9 @@ export type ActionId =
 	| 'save-analysis'
 	| 'copy-fen'
 	| 'copy-pgn'
+	| 'save-board-png'
+	| 'save-board-svg'
+	| 'describe-position'
 	| 'show-jobs'
 	| 'show-commands'
 	| 'show-shortcuts';
@@ -129,6 +134,18 @@ export const catalogue: Readonly<Record<ActionId, ActionInfo>> = {
 		shortcut: 'ArrowDown',
 		keywords: words(m.action_line_keywords())
 	},
+	'next-mistake': {
+		label: m.action_next_mistake(),
+		group: 'moves',
+		shortcut: 'N',
+		keywords: words(m.action_next_mistake_keywords())
+	},
+	'back-to-game': {
+		label: m.action_back_to_game(),
+		group: 'moves',
+		shortcut: 'B',
+		keywords: words(m.action_back_to_game_keywords())
+	},
 	'undo-move': {
 		label: m.action_undo_move(),
 		group: 'moves',
@@ -175,6 +192,22 @@ export const catalogue: Readonly<Record<ActionId, ActionInfo>> = {
 		shortcut: 'Mod+Shift+C'
 	},
 	'copy-pgn': { label: m.action_copy_pgn(), group: 'board' },
+	'save-board-png': {
+		label: m.action_save_board_png(),
+		group: 'board',
+		keywords: words(m.action_save_board_keywords())
+	},
+	'save-board-svg': {
+		label: m.action_save_board_svg(),
+		group: 'board',
+		keywords: words(m.action_save_board_keywords())
+	},
+	'describe-position': {
+		label: m.action_describe_position(),
+		group: 'board',
+		shortcut: 'D',
+		keywords: words(m.action_describe_position_keywords())
+	},
 	'show-jobs': {
 		label: m.action_show_jobs(),
 		group: 'app',

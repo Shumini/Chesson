@@ -73,7 +73,7 @@ Settings shows its index and one section at a time.
 | Sounds | `/settings/sounds` | Switches and volume |
 | Keyboard shortcuts | `/settings/shortcuts` | Every action with its shortcut, and the way to change it |
 | Engine | `/settings/engine` | Threads, memory, thinking time |
-| Network and background | `/settings/network` | Offline, the list of sites, background work, notifications ([online-import.md](online-import.md)) |
+| Network and background | `/settings/network` | Offline, the list of sites, background work, automatic reviews, notifications ([online-import.md](online-import.md), [game-review.md](game-review.md)) |
 | Your data | `/settings/data` | The data file and its folder |
 | About Chesson | `/settings/about` | Versions, the source code and all licences ([about.md](about.md)) |
 

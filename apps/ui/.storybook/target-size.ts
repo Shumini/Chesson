@@ -69,7 +69,9 @@ export async function expectTargetSizes() {
 	const small: HTMLElement[] = [];
 	// One after the other, because each may scroll the page.
 	for (const element of targets) {
-		if (!(await bigEnough(element, leastOf(element, least)))) small.push(element);
+		const isBig = await bigEnough(element, leastOf(element, least));
+		// A long list takes the rows out of the page that scrolled out of view.
+		if (!isBig && element.isConnected) small.push(element);
 	}
 	const found = small.map((element) => {
 		const name = element.getAttribute('aria-label') ?? element.textContent.trim();

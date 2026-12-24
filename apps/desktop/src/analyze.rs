@@ -1,4 +1,5 @@
-//! The commands of the Analyze screen: the engine, and the tree of moves that the player works on.
+//! The commands of the boards where the player tries moves: the engine, and the tree of moves of the Analyze screen and
+//! of the review.
 #![allow(
     clippy::needless_pass_by_value,
     reason = "Tauri commands receive owned arguments"
@@ -19,6 +20,7 @@ use chesson_engine::{
     Engine, Failure, Live, Machine, News, Order, Program, Question, Score, Settings,
     State as EngineState,
 };
+use chesson_review::Reviewer;
 use chesson_store::{AnalysisKey, OpenAnalysis, Store, StoreError};
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -55,7 +57,11 @@ struct Desk {
     machine: Machine,
     page: Arc<Page<AnalysisDto>>,
     engine: Mutex<EngineDesk>,
-    work: Mutex<Work>,
+    /// Makes room for the engine here while it thinks.
+    reviewer: Reviewer,
+    analysis: Mutex<Work>,
+    /// The game that is reviewed, with the moves that the player tried in it.
+    review: Mutex<Work>,
     /// Held while the analysis is saved, so that a second save finds the game of the first.
     saving: Mutex<()>,
     /// Whether the analysis that was open when the app was closed is in `work`.
@@ -86,6 +92,8 @@ struct Work {
     revision: u32,
     /// By [`Study::analysis`], what is in the library.
     saved: HashMap<u32, Saved>,
+    /// The number and the text of the game that is reviewed.
+    game: Option<(GameId, String)>,
 }
 
 struct Saved {
@@ -97,7 +105,7 @@ struct Saved {
 }
 
 impl Analyze {
-    pub(crate) fn new(store: SharedStore, program: Program) -> Self {
+    pub(crate) fn new(store: SharedStore, program: Program, reviewer: Reviewer) -> Self {
         let (changed, wakes) = Waker::new();
         let desk = Arc::new(Desk {
             store,
@@ -105,7 +113,9 @@ impl Analyze {
             machine: Machine::this(),
             page: Arc::default(),
             engine: Mutex::default(),
-            work: Mutex::default(),
+            reviewer,
+            analysis: Mutex::default(),
+            review: Mutex::default(),
             saving: Mutex::default(),
             is_open: Mutex::default(),
             keeping: Mutex::default(),
@@ -123,6 +133,34 @@ impl Analyze {
 pub(crate) fn close<R: Runtime>(app: &AppHandle<R>) {
     if let Some(analyze) = app.try_state::<Analyze>() {
         analyze.0.keep();
+    }
+}
+
+impl Analyze {
+    /// Puts a game on the board of the review. If it is there already, the moves that the player tried stay.
+    pub(crate) fn review(&self, id: GameId, pgn: &str) -> Result<StudyDto, AppError> {
+        let mut work = self.0.work(BoardDto::Review);
+        if work
+            .game
+            .as_ref()
+            .is_none_or(|(game, text)| *game != id || text != pgn)
+        {
+            let tree = GameTree::from_pgn(pgn)?.tree;
+            *work = Work {
+                study: Study::of_game(tree),
+                revision: work.revision,
+                game: Some((id, pgn.to_owned())),
+                ..Work::default()
+            };
+        }
+        Ok(work.answer())
+    }
+
+    /// The game that is reviewed, with the moves that the player tried.
+    pub(crate) fn reviewed(&self) -> Option<(GameId, GameTree)> {
+        let work = self.0.work(BoardDto::Review);
+        let (id, _) = work.game.as_ref()?;
+        Some((*id, work.study.tree().clone()))
     }
 }
 
@@ -148,18 +186,21 @@ pub(crate) fn bundled_engine() -> std::io::Result<Program> {
 }
 
 impl Desk {
-    fn work(&self) -> MutexGuard<'_, Work> {
-        lock(&self.work)
+    fn work(&self, board: BoardDto) -> MutexGuard<'_, Work> {
+        lock(match board {
+            BoardDto::Analysis => &self.analysis,
+            BoardDto::Review => &self.review,
+        })
     }
 
-    /// Puts the analysis that was open when the app was closed on the board, the first time.
-    fn open(&self) -> Result<(), AppError> {
+    /// Puts the analysis that was open when the app was closed on its board, the first time.
+    fn open(&self, board: BoardDto) -> Result<(), AppError> {
         let mut is_open = lock(&self.is_open);
-        if *is_open {
+        if *is_open || board != BoardDto::Analysis {
             return Ok(());
         }
         if let Some(open) = self.store.with(|store| store.open_analysis())? {
-            let mut work = self.work();
+            let mut work = self.work(BoardDto::Analysis);
             let saved = open.key.map(|key| Saved {
                 key,
                 tree: open.is_saved.then(|| open.tree.clone()),
@@ -172,14 +213,14 @@ impl Desk {
             work.from_black = open.from_black;
         }
         // Until the player changes something. That also keeps what this version of the app can't read.
-        self.work().is_kept = true;
+        self.work(BoardDto::Analysis).is_kept = true;
         *is_open = true;
         Ok(())
     }
 
-    /// Notes what the player looks at.
+    /// Notes what the player looks at in the analysis.
     fn look(&self, at: MoveId, from_black: bool) {
-        let mut work = self.work();
+        let mut work = self.work(BoardDto::Analysis);
         if (work.at, work.from_black) != (at, from_black) {
             work.at = at;
             work.from_black = from_black;
@@ -200,7 +241,7 @@ impl Desk {
             return;
         }
         let open = {
-            let mut work = self.work();
+            let mut work = self.work(BoardDto::Analysis);
             if work.is_kept {
                 return;
             }
@@ -209,7 +250,7 @@ impl Desk {
         };
         if let Err(e) = self.store.with(|store| store.keep_open_analysis(&open)) {
             // The next change tries again.
-            self.work().is_kept = false;
+            self.work(BoardDto::Analysis).is_kept = false;
             tracing::warn!("the open analysis was not kept: {e}");
         }
     }
@@ -223,8 +264,13 @@ impl Desk {
                 .with(|store| Ok((settings(store, self.machine)?, time_limit(store)?)))?;
             let mut engine = lock(&self.engine);
             if engine.live.is_none() {
-                let page = Arc::clone(&self.page);
-                let tell = move |news: News| page.tell(news.into());
+                let (page, reviewer) = (Arc::clone(&self.page), self.reviewer.clone());
+                let tell = move |news: News| {
+                    let is_busy =
+                        matches!(news.state, EngineState::Starting | EngineState::Thinking);
+                    reviewer.hold_back(is_busy);
+                    page.tell(news.into());
+                };
                 let live = Live::new(self.program.clone(), settings, tell);
                 engine.live = Some(live.map_err(|e| {
                     AppError::Internal(format!("The engine could not be started: {e}"))
@@ -249,8 +295,8 @@ impl Desk {
 
     /// What `order` is about. `None` if there is no threat to look for, because the side to move is in check.
     fn question(&self, order: &OrderDto) -> Result<Option<Question>, AppError> {
-        self.open()?;
-        let work = self.work();
+        self.open(order.board)?;
+        let work = self.work(order.board);
         let tree = work.study.tree();
         let at = MoveId(order.at);
         if order.is_threat {
@@ -263,8 +309,18 @@ impl Desk {
         }))
     }
 
-    fn change(&self, at: MoveId, change: StudyChangeDto) -> Result<StudyAnswerDto, AppError> {
-        self.open()?;
+    fn change(
+        &self,
+        board: BoardDto,
+        at: MoveId,
+        change: StudyChangeDto,
+    ) -> Result<StudyAnswerDto, AppError> {
+        if board == BoardDto::Review && change.replaces_all() {
+            return Err(AppError::InvalidInput(
+                "Another game is opened in the review from the games list.".to_owned(),
+            ));
+        }
+        self.open(board)?;
         // Read before the work is locked, because the library can take a while.
         let game = match &change {
             StudyChangeDto::Open { game } => Some(
@@ -276,7 +332,14 @@ impl Desk {
             ),
             _ => None,
         };
-        let mut work = self.work();
+        // One board at a time is locked.
+        let reviewed = match &change {
+            StudyChangeDto::OpenReview { .. } => {
+                Some(self.work(BoardDto::Review).study.tree().clone())
+            }
+            _ => None,
+        };
+        let mut work = self.work(board);
         let study = &mut work.study;
         let mut has_cut_lines = false;
         let at = match change {
@@ -332,9 +395,18 @@ impl Desk {
                 }
                 MoveId::START
             }
+            StudyChangeDto::OpenReview { from } => {
+                if let Some(tree) = reviewed {
+                    // The same move has the same number in the copy.
+                    study.load(at, tree);
+                }
+                MoveId(from)
+            }
         };
         work.at = at;
-        self.note_change(&mut work);
+        if board == BoardDto::Analysis {
+            self.note_change(&mut work);
+        }
         let study = work.answer();
         Ok(StudyAnswerDto::Changed {
             study,
@@ -343,11 +415,11 @@ impl Desk {
         })
     }
 
-    /// The analysis as it is. Looks up which of the saved ones the player has deleted from the library since.
-    fn study(&self) -> Result<OpenStudyDto, AppError> {
-        self.open()?;
+    /// The board as it is. Looks up which of the saved analyses the player has deleted from the library since.
+    fn study(&self, board: BoardDto) -> Result<OpenStudyDto, AppError> {
+        self.open(board)?;
         let keys: Vec<(u32, AnalysisKey)> = {
-            let work = self.work();
+            let work = self.work(board);
             work.saved.iter().map(|(id, s)| (*id, s.key)).collect()
         };
         let mut there = Vec::with_capacity(keys.len());
@@ -359,7 +431,7 @@ impl Desk {
                 Ok(())
             })?;
         }
-        let mut work = self.work();
+        let mut work = self.work(board);
         for (id, key, is_there) in there {
             // It may have been saved again meanwhile.
             if let Some(saved) = work.saved.get_mut(&id).filter(|saved| saved.key == key) {
@@ -375,16 +447,16 @@ impl Desk {
 
     /// Keeps the analysis in the library, in the place of what was saved of it before.
     fn save(&self) -> Result<StudyDto, AppError> {
-        self.open()?;
+        self.open(BoardDto::Analysis)?;
         let _saving = lock(&self.saving);
         let (analysis, tree, key) = {
-            let work = self.work();
+            let work = self.work(BoardDto::Analysis);
             let analysis = work.study.analysis();
             let key = work.saved.get(&analysis).map(|saved| saved.key);
             (analysis, work.study.tree().clone(), key)
         };
         let (_, key) = self.store.with(|store| store.save_analysis(key, &tree))?;
-        let mut work = self.work();
+        let mut work = self.work(BoardDto::Analysis);
         let saved = Saved {
             key,
             tree: Some(tree),
@@ -455,7 +527,17 @@ impl Work {
     }
 }
 
-/// The analysis as the player left it, also before the app was closed.
+/// Where the player tries moves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum BoardDto {
+    /// The one of the Analyze screen.
+    Analysis,
+    /// The game that is reviewed. Its own moves stay as they are.
+    Review,
+}
+
+/// A board as the player left it. The analysis is so also after the app was closed.
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct OpenStudyDto {
@@ -466,7 +548,7 @@ pub(crate) struct OpenStudyDto {
     from_black: bool,
 }
 
-/// The analysis as it is.
+/// The moves on a board as they are.
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct StudyDto {
@@ -558,6 +640,20 @@ pub(crate) enum StudyChangeDto {
     Open {
         game: GameId,
     },
+    /// Goes on in the analysis with the game that is reviewed, from this move of it.
+    OpenReview {
+        from: u32,
+    },
+}
+
+impl StudyChangeDto {
+    /// Whether it puts something else on the board.
+    fn replaces_all(&self) -> bool {
+        matches!(
+            self,
+            Self::Clear | Self::Load { .. } | Self::Open { .. } | Self::OpenReview { .. }
+        )
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Type)]
@@ -719,7 +815,8 @@ pub(crate) struct DraftCheckDto {
 pub(crate) struct OrderDto {
     /// Counts up from 1 with each wish of the page, and is repeated in the news.
     id: u32,
-    /// The move of the analysis after which to think.
+    board: BoardDto,
+    /// The move on that board after which to think.
     at: u32,
     /// How many lines to show, from 1 to 5.
     lines: u32,
@@ -915,28 +1012,32 @@ pub(crate) fn stop_analysis(analyze: State<'_, Analyze>, id: u32) {
     }
 }
 
-/// The analysis as it is.
+/// The moves on a board as they are.
 #[tauri::command]
-pub(crate) async fn study(analyze: State<'_, Analyze>) -> Result<OpenStudyDto, AppError> {
+pub(crate) async fn study(
+    analyze: State<'_, Analyze>,
+    board: BoardDto,
+) -> Result<OpenStudyDto, AppError> {
     let desk = Arc::clone(&analyze.0);
-    run_blocking(move || desk.study()).await?
+    run_blocking(move || desk.study(board)).await?
 }
 
-/// Notes the move that the player looks at, and from which side, for the next start of the app.
+/// Notes the move that the player looks at in the analysis, and from which side, for the next start of the app.
 #[tauri::command]
 pub(crate) fn look_at_move(analyze: State<'_, Analyze>, at: u32, from_black: bool) {
     analyze.0.look(MoveId(at), from_black);
 }
 
-/// Changes the analysis. `at` is the move the player is at, where an undo leads back to.
+/// Changes the moves on a board. `at` is the move the player is at, where an undo leads back to.
 #[tauri::command]
 pub(crate) async fn change_study(
     analyze: State<'_, Analyze>,
+    board: BoardDto,
     at: u32,
     change: StudyChangeDto,
 ) -> Result<StudyAnswerDto, AppError> {
     let desk = Arc::clone(&analyze.0);
-    run_blocking(move || desk.change(MoveId(at), change)).await?
+    run_blocking(move || desk.change(board, MoveId(at), change)).await?
 }
 
 /// Keeps the analysis as a game in the library.
@@ -949,7 +1050,7 @@ pub(crate) async fn save_study(analyze: State<'_, Analyze>) -> Result<StudyDto, 
 /// The analysis in PGN.
 #[tauri::command]
 pub(crate) fn study_pgn(analyze: State<'_, Analyze>) -> String {
-    analyze.0.work().study.tree().to_pgn()
+    analyze.0.work(BoardDto::Analysis).study.tree().to_pgn()
 }
 
 /// The moves that a half-typed text can mean.
@@ -1076,14 +1177,16 @@ mod tests {
 
     fn start(folder: &std::path::Path, engine: &str) -> App<MockRuntime> {
         let app = mock_app();
-        let library = Library::new(folder, Client::new(), Keychain::in_memory(), drop);
-        app.manage(Analyze::new(library.store.clone(), Program::new(engine)));
+        let library = Library::for_test(folder, Client::new(), Keychain::in_memory());
+        let reviewer = Reviewer::new(chesson_review::testing::Scripted::default());
+        let store = library.store.clone();
+        app.manage(Analyze::new(store, Program::new(engine), reviewer));
         app.manage(library);
         app
     }
 
     fn change(app: &App<MockRuntime>, at: u32, change: StudyChangeDto) -> (StudyDto, u32) {
-        match block_on(change_study(app.state(), at, change)).unwrap() {
+        match block_on(change_study(app.state(), BoardDto::Analysis, at, change)).unwrap() {
             StudyAnswerDto::Changed { study, at, .. } => (study, at),
             StudyAnswerDto::Refused { reason } => panic!("{reason:?}"),
         }
@@ -1128,7 +1231,8 @@ mod tests {
     #[test]
     fn the_analysis_is_there_again_after_the_app_was_closed() {
         let folder = tempfile::tempdir().unwrap();
-        let study = |app: &App<MockRuntime>| block_on(study(app.state())).unwrap();
+        let study =
+            |app: &App<MockRuntime>| block_on(study(app.state(), BoardDto::Analysis)).unwrap();
         let app = start(folder.path(), "not-used");
         let e4 = play(&app, 0, "e4");
         play(&app, e4, "e5");
@@ -1191,7 +1295,13 @@ mod tests {
         let app = start(folder.path(), "not-used");
         let load = |text: &str| {
             let text = text.to_owned();
-            block_on(change_study(app.state(), 0, StudyChangeDto::Load { text })).unwrap()
+            block_on(change_study(
+                app.state(),
+                BoardDto::Analysis,
+                0,
+                StudyChangeDto::Load { text },
+            ))
+            .unwrap()
         };
         let refusal = |text| match load(text) {
             StudyAnswerDto::Refused { reason } => reason,
@@ -1220,7 +1330,7 @@ mod tests {
         assert!(matches!(refusal("Hello"), RefusalDto::Unreadable { .. }));
         // What was there stays.
         assert_eq!(
-            block_on(super::study(app.state()))
+            block_on(super::study(app.state(), BoardDto::Analysis))
                 .unwrap()
                 .study
                 .moves
@@ -1249,7 +1359,12 @@ mod tests {
         let first = ids();
         assert_eq!(first.len(), 1);
         let e5 = play(&app, e4, "e5");
-        assert!(!block_on(super::study(app.state())).unwrap().study.is_saved);
+        assert!(
+            !block_on(super::study(app.state(), BoardDto::Analysis))
+                .unwrap()
+                .study
+                .is_saved
+        );
         assert!(block_on(save_study(app.state())).unwrap().is_saved);
         assert_eq!(ids(), first);
 
@@ -1269,11 +1384,21 @@ mod tests {
         let newest = *ids().iter().max().unwrap();
         let store = &app.state::<Analyze>().0.store;
         store.with(|store| store.delete_game(newest)).unwrap();
-        assert!(!block_on(super::study(app.state())).unwrap().study.is_saved);
+        assert!(
+            !block_on(super::study(app.state(), BoardDto::Analysis))
+                .unwrap()
+                .study
+                .is_saved
+        );
         store.with(|store| store.restore_game(newest)).unwrap();
-        assert!(block_on(super::study(app.state())).unwrap().study.is_saved);
+        assert!(
+            block_on(super::study(app.state(), BoardDto::Analysis))
+                .unwrap()
+                .study
+                .is_saved
+        );
         let gone = StudyChangeDto::Open { game: GameId(99) };
-        assert!(block_on(change_study(app.state(), 0, gone)).is_err());
+        assert!(block_on(change_study(app.state(), BoardDto::Analysis, 0, gone)).is_err());
     }
 
     fn follow(app: &App<MockRuntime>) -> impl Fn() -> Value {
@@ -1292,6 +1417,7 @@ mod tests {
     fn order(id: u32, at: u32, is_threat: bool) -> OrderDto {
         OrderDto {
             id,
+            board: BoardDto::Analysis,
             at,
             lines: 2,
             is_threat,

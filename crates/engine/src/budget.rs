@@ -8,6 +8,12 @@ const HASH_SIZES_MB: [u32; 16] = [
 ];
 /// The most that is used without being asked for.
 const MAX_AUTOMATIC_HASH_MB: u32 = 2048;
+/// The memory of the first engine of a pool, with the network that all of them share, and of each further one. Measured
+/// with Stockfish 19 and a hash table of 16 MB.
+const FIRST_ENGINE_MB: u32 = 270;
+const NEXT_ENGINE_MB: u32 = 60;
+/// More engines than this hardly shorten the review of one game, which has some 80 positions.
+const MOST_ENGINES: u32 = 8;
 
 /// What a computer has to give.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,6 +73,15 @@ impl Machine {
         }
     }
 
+    /// How many engines with one thread may run side by side in a [`Pool`](crate::Pool): one physical core stays
+    /// free, and they take at most a quarter of the memory. On the smallest computers that is still one.
+    pub fn engines(self) -> u32 {
+        let for_more = (self.memory_mb / 4).saturating_sub(FIRST_ENGINE_MB);
+        (self.physical_cores.saturating_sub(1))
+            .min(1 + for_more / NEXT_ENGINE_MB)
+            .clamp(1, MOST_ENGINES)
+    }
+
     /// The settings for what the player chose, as far as this computer can afford it. `None` leaves the choice to
     /// [`Self::automatic`].
     pub fn settings(self, threads: Option<u32>, hash_mb: Option<u32>) -> Settings {
@@ -124,6 +139,27 @@ mod tests {
         let least = machine.settings(Some(0), Some(0));
         assert_eq!((least.threads, least.hash_mb), (1, 16));
         assert_eq!(machine.settings(None, None), machine.automatic());
+    }
+
+    // Verifies: NFR-SAFE-01
+    #[test]
+    fn a_pool_leaves_a_core_and_three_quarters_of_the_memory() {
+        for (cores, physical_cores, memory_mb, engines) in [
+            (8, 8, 7_900, 7),
+            (16, 8, 16_300, 7),
+            (4, 4, 7_900, 3),
+            (32, 16, 65_000, 8),
+            (8, 8, 2_000, 4),
+            (8, 8, 1_000, 1),
+            (1, 1, 7_900, 1),
+        ] {
+            let machine = Machine {
+                cores,
+                physical_cores,
+                memory_mb,
+            };
+            assert_eq!(machine.engines(), engines, "{machine:?}");
+        }
     }
 
     #[test]

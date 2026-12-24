@@ -2,13 +2,19 @@ use std::{fs, thread, time::Duration};
 
 use chesson_net::testing::{Reply, Server};
 use chesson_online::{Filters, change, link};
+use chesson_review::testing::Scripted;
 
 use super::*;
 use crate::{Jobs, State};
 
 fn jobs(dir: &tempfile::TempDir, client: Client) -> Jobs<Work> {
     let path = dir.path().join("library.sqlite");
-    Jobs::new(move || Store::open(&path), client, |_| {})
+    let reviewer = Reviewer::new(Scripted::default());
+    Jobs::new(
+        move || Store::open(&path),
+        Tools { client, reviewer },
+        |_| {},
+    )
 }
 
 fn wait_for_end(jobs: &Jobs<Work>) -> (State, WorkReport) {

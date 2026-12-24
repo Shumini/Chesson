@@ -229,6 +229,123 @@
 	"glyph_blunder": "blunder",
 	"glyph_interesting": "interesting move",
 	"glyph_dubious": "dubious move",
+	"label_brilliant": "Brilliant",
+	"label_great": "Great",
+	"label_best": "Best",
+	"label_excellent": "Excellent",
+	"label_good": "Good",
+	"label_inaccuracy": "Inaccuracy",
+	"label_mistake": "Mistake",
+	"label_blunder": "Blunder",
+	"review_all_games": "All games",
+	"review_players": "{white} – {black}",
+	"review_loading": "Opening the game…",
+	"review_not_opened": "This game can't be opened.",
+	"review_no_moves": "This game has no moves to review.",
+	"review_progress_label": "Progress of the review",
+	"review_progress": [
+		{
+			"declarations": ["input count", "input done", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "Reviewing: {done} of {n} position",
+				"form=*": "Reviewing: {done} of {n} positions"
+			}
+		}
+	],
+	"review_stopped": "The engine stopped, so this review is not complete.",
+	"review_ready": "The review is ready.",
+	"review_summary": "Summary",
+	"review_accuracy": "Accuracy",
+	"review_accuracy_of": "{percent}%",
+	"review_rating": "Estimated rating",
+	"review_rating_unknown": "Too few moves",
+	"review_rating_help": "The rating of players who are usually this accurate. One game can only give a rough idea.",
+	"review_moves_by_quality": "Moves by quality",
+	"review_quality": "Quality",
+	"review_moments": "Critical moments",
+	"review_no_moments": "No move turned this game around.",
+	"review_moment_loss": "Win chance down {percent}%",
+	"review_moment_missed": "Missed a win",
+	"review_opening": "Opening",
+	"review_opening_unknown": "No named opening",
+	"review_opening_name": "{eco} {name}",
+	"review_leaves_theory": "Left known theory with",
+	"review_all_theory": "Every move is known theory.",
+	"review_graph": "White's chance to win",
+	"review_graph_at": "{move}: White has a {percent}% chance to win",
+	"review_graph_at_marked": "{move}, {label}: White has a {percent}% chance to win",
+	"review_graph_start": "Start position",
+	"review_graph_unknown": "{move}: not reviewed yet",
+	"review_phase_opening": "Opening",
+	"review_phase_middlegame": "Middlegame",
+	"review_phase_endgame": "Endgame",
+	"review_better_was": "Better was",
+	"review_judged": "{label}.",
+	"review_judged_with_best": "{label}, best was {move}.",
+	"review_evaluation": "Evaluation {score}.",
+	"review_side_line": "Your own line",
+	"review_back": "Back to game",
+	"review_backed": "Back in the game. {move}",
+	"review_next_mistake": "Next mistake",
+	"review_analyze": "Analyze",
+	"review_copy_pgn": "Copy PGN with the review",
+	"review_pgn_copied": "Game copied as PGN, with the review.",
+	"review_pgn_not_copied": "Could not copy the game. Allow clipboard access and try again.",
+	"review_save_png": "Save board as PNG",
+	"review_save_svg": "Save board as SVG",
+	"review_picture_name": "{white} - {black}, {move}",
+	"review_picture_saved": "Picture of the board saved.",
+	"review_picture_failed": "The picture could not be drawn.",
+	"action_next_mistake": "Go to the next mistake",
+	"action_next_mistake_keywords": "blunder error wrong",
+	"action_back_to_game": "Back to the game",
+	"action_back_to_game_keywords": "line variation return",
+	"action_describe_position": "Describe the position in words",
+	"action_describe_position_keywords": "read pieces rank screen reader",
+	"action_save_board_png": "Save the board as PNG",
+	"action_save_board_svg": "Save the board as SVG",
+	"action_save_board_keywords": "picture image export diagram",
+	"review_automatic": "Review new games",
+	"review_automatic_help": "After an import, the engine goes through your newest games by itself.",
+	"review_automatic_none": "Off",
+	"review_automatic_games": [
+		{
+			"declarations": ["input count", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "The newest game",
+				"form=*": "The {n} newest games"
+			}
+		}
+	],
+	"describe_title": "This position in words",
+	"describe_by_piece": "By piece",
+	"describe_by_rank": "By rank",
+	"describe_white": "White: {pieces}.",
+	"describe_black": "Black: {pieces}.",
+	"describe_white_rank": "White, rank {rank}: {pieces}.",
+	"describe_black_rank": "Black, rank {rank}: {pieces}.",
+	"describe_pieces": [
+		{
+			"declarations": ["input count", "input role", "input squares", "local form = count: plural"],
+			"selectors": ["role", "form"],
+			"match": {
+				"role=K, form=one": "king on {squares}",
+				"role=K, form=*": "kings on {squares}",
+				"role=Q, form=one": "queen on {squares}",
+				"role=Q, form=*": "queens on {squares}",
+				"role=R, form=one": "rook on {squares}",
+				"role=R, form=*": "rooks on {squares}",
+				"role=B, form=one": "bishop on {squares}",
+				"role=B, form=*": "bishops on {squares}",
+				"role=N, form=one": "knight on {squares}",
+				"role=N, form=*": "knights on {squares}",
+				"role=P, form=one": "pawn on {squares}",
+				"role=P, form=*": "pawns on {squares}"
+			}
+		}
+	],
 	"engine_title": "Engine",
 	"engine_depth": "Depth {depth}",
 	"engine_speed": "{speed} positions/s",
@@ -490,6 +607,27 @@
 	"jobs_notifications": "Notifications",
 	"jobs_notifications_help": "Tells you when long work ends while you do something else.",
 	"jobs_removed_account": "Removed account",
+	"jobs_reviews": "Your newest games",
+	"jobs_reviewed": [
+		{
+			"declarations": ["input count", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "{n} game reviewed",
+				"form=*": "{n} games reviewed"
+			}
+		}
+	],
+	"jobs_reviewed_of": [
+		{
+			"declarations": ["input count", "input done", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "Reviewed {done} of {n} game",
+				"form=*": "Reviewed {done} of {n} games"
+			}
+		}
+	],
 	"jobs_pasted_games": "Pasted games",
 	"jobs_paused_at": "Paused at {percent}%",
 	"jobs_cancelled": "Cancelled",
@@ -678,6 +816,8 @@
 	"games_draws_first": "Draws first",
 	"games_fastest_first": "Fastest first",
 	"games_slowest_first": "Slowest first",
+	"games_highest_first": "Highest first",
+	"games_lowest_first": "Lowest first",
 	"games_moves": [
 		{
 			"declarations": ["input moves", "local form = moves: plural", "local n = moves: number"],
@@ -695,8 +835,10 @@
 	"games_lost": "Lost",
 	"games_drawn": "Drawn",
 	"games_excluded": "Left out of statistics",
-	"games_open": "Analyze {game}",
-	"games_open_short": "Analyze",
+	"games_open": "Review {game}",
+	"games_open_short": "Review",
+	"games_open_analysis": "Analyze {game}",
+	"games_accuracy_of": "Accuracy {percent}%",
 	"games_actions_for": "Actions for {game}",
 	"games_players": "{white} – {black}",
 	"games_loading_row": "Loading",

@@ -60,10 +60,10 @@ it('puts the first shortcuts back, one by one or all of them', async () => {
 	const { shortcuts } = await start();
 	// An action without a shortcut can get one, and lose it again.
 	shortcuts.change('add-account', 'Mod+Shift+A');
-	shortcuts.change('flip-board', 'B');
+	shortcuts.change('flip-board', 'J');
 	expect(shortcuts.reset('add-account')).toBeNull();
 	expect(shortcuts.of('add-account')).toBeUndefined();
-	expect(shortcuts.of('flip-board')).toBe('B');
+	expect(shortcuts.of('flip-board')).toBe('J');
 	shortcuts.resetAll();
 	expect(shortcuts.of('flip-board')).toBe('F');
 	expect((await start()).shortcuts.areChanged).toBe(false);
