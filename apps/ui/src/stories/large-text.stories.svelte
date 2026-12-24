@@ -7,7 +7,6 @@
 	import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
 	import type { GamePageDto_Serialize as GamePage } from '#lib/bindings.ts';
 	import ShortcutsCard from '#lib/actions/ShortcutsCard.svelte';
-	import ShortcutsEditor from '#lib/actions/ShortcutsEditor.svelte';
 	import BoardCard from '#lib/board/BoardCard.svelte';
 	import { Analyze } from '#lib/analyze/analyze.svelte.ts';
 	import AnalyzeScreen from '#lib/analyze/AnalyzeScreen.svelte';
@@ -182,6 +181,16 @@
 		await opened();
 	}
 
+	/** The first action goes on waiting for its keys, because it refuses Enter. */
+	async function playRefusedShortcut() {
+		// Not one of the index, which has no buttons.
+		const [change] = await within(screen.getByRole('main')).findAllByRole('button');
+		const row = change!.closest('li')!;
+		await userEvent.click(change!);
+		await userEvent.keyboard('{Enter}');
+		await expect(within(row).getByRole('alert')).toBeVisible();
+	}
+
 	/** Opens the one with the most texts. */
 	async function playLicences() {
 		const dialog = await opened();
@@ -331,7 +340,8 @@
 {/snippet}
 
 {#snippet background()}
-	<div class="grid gap-6 bg-background p-6">
+	<!-- With the margin of the section on the smallest phone. -->
+	<div class="grid gap-6 bg-background p-4">
 		<BackgroundCard
 			activity="failed"
 			notifications
@@ -464,10 +474,6 @@
 	<Toaster duration={Number.POSITIVE_INFINITY} />
 {/snippet}
 
-{#snippet keys()}
-	<ShortcutsEditor open />
-{/snippet}
-
 {#snippet commands()}
 	<ActionCenterDemo run={fn()} />
 {/snippet}
@@ -558,19 +564,17 @@
 <Story name="Licences, desktop" globals={desktop} play={playLicences}>
 	<LicencesDialog open licences={LICENCES} />
 </Story>
+<Story name="Keyboard shortcuts, phone" globals={phone} beforeEach={mockSettings} play={playRefusedShortcut}>
+	<SettingsDemo start="/settings/shortcuts" />
+</Story>
 <Story
-	name="Change shortcuts, phone"
-	globals={phone}
-	template={keys}
-	play={async () => {
-		await opened();
-		// The first action, which goes on waiting. Enter is refused.
-		await userEvent.click(
-			within(screen.getByRole('dialog')).getAllByRole('listitem')[0]!.querySelector('button')!
-		);
-		await userEvent.keyboard('{Enter}');
-	}}
-/>
+	name="Keyboard shortcuts, desktop"
+	globals={desktop}
+	beforeEach={mockSettings}
+	play={playRefusedShortcut}
+>
+	<SettingsDemo start="/settings/shortcuts" />
+</Story>
 <Story name="Background and network, phone" globals={phone} template={background} />
 <Story name="Jobs, phone" globals={phone} template={jobs} play={async () => void (await opened())} />
 <Story name="Jobs, desktop" globals={desktop} template={jobs} play={async () => void (await opened())} />

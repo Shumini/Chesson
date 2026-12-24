@@ -21,7 +21,7 @@
 
 <Card.Root>
 	<Card.Header>
-		<Card.Title><h2>{m.data_title()}</h2></Card.Title>
+		<Card.Title class="text-xl"><h2>{m.data_title()}</h2></Card.Title>
 		<Card.Description>{m.data_help()}</Card.Description>
 	</Card.Header>
 	<Card.Content>

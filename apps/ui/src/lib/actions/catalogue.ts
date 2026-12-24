@@ -4,18 +4,22 @@ import { sections, type SectionId } from '#lib/settings/sections.ts';
 import { destinations, type Destination } from '#lib/shell/navigation.ts';
 import { m } from '#lib/paraglide/messages.js';
 
-export type Group = 'goTo' | 'games' | 'board' | 'app';
+export type Group = 'goTo' | 'games' | 'settings' | 'moves' | 'board' | 'app';
 
 /** The names of the groups. */
 export const GROUPS: Record<Group, string> = {
 	goTo: m.action_group_go_to(),
 	games: m.action_group_games(),
+	settings: m.action_group_settings(),
+	moves: m.action_group_moves(),
 	board: m.action_group_board(),
 	app: m.action_group_app()
 };
 
 export interface ActionInfo {
 	label: string;
+	/** A shorter label, for under the name of its group. */
+	inGroup?: string;
 	group: Group;
 	/** The one it has until the player changes it. Everything else asks `shortcuts.svelte.ts`. See also `keys.ts`. */
 	shortcut?: string;
@@ -65,14 +69,18 @@ const goTo = Object.fromEntries(
 const toSettings = Object.fromEntries(
 	sections.map(({ id, label, keywords }): [string, ActionInfo] => [
 		`settings-${id}`,
-		{ label: m.action_settings_section({ section: label }), group: 'goTo', keywords: words(keywords) }
+		{
+			label: m.action_settings_section({ section: label }),
+			inGroup: label,
+			group: 'settings',
+			keywords: words(keywords)
+		}
 	])
 ) as Record<`settings-${SectionId}`, ActionInfo>;
 
 /** In the order in which they are shown. */
 export const catalogue: Readonly<Record<ActionId, ActionInfo>> = {
 	...goTo,
-	...toSettings,
 	'import-games': {
 		label: m.action_import_games(),
 		group: 'games',
@@ -89,57 +97,58 @@ export const catalogue: Readonly<Record<ActionId, ActionInfo>> = {
 		group: 'games',
 		keywords: words(m.action_sync_accounts_keywords())
 	},
+	...toSettings,
 	'previous-move': {
 		label: m.action_previous_move(),
-		group: 'board',
+		group: 'moves',
 		shortcut: 'ArrowLeft',
 		repeats: true
 	},
 	'next-move': {
 		label: m.action_next_move(),
-		group: 'board',
+		group: 'moves',
 		shortcut: 'ArrowRight',
 		repeats: true
 	},
 	'first-move': {
 		label: m.action_first_move(),
-		group: 'board',
+		group: 'moves',
 		shortcut: 'Home',
 		keywords: words(m.action_first_move_keywords())
 	},
 	'last-move': {
 		label: m.action_last_move(),
-		group: 'board',
+		group: 'moves',
 		shortcut: 'End',
 		keywords: words(m.action_last_move_keywords())
 	},
 	'previous-line': {
 		label: m.action_previous_line(),
-		group: 'board',
+		group: 'moves',
 		shortcut: 'ArrowUp',
 		keywords: words(m.action_line_keywords())
 	},
 	'next-line': {
 		label: m.action_next_line(),
-		group: 'board',
+		group: 'moves',
 		shortcut: 'ArrowDown',
 		keywords: words(m.action_line_keywords())
 	},
 	'next-mistake': {
 		label: m.action_next_mistake(),
-		group: 'board',
+		group: 'moves',
 		shortcut: 'N',
 		keywords: words(m.action_next_mistake_keywords())
 	},
 	'back-to-game': {
 		label: m.action_back_to_game(),
-		group: 'board',
+		group: 'moves',
 		shortcut: 'B',
 		keywords: words(m.action_back_to_game_keywords())
 	},
 	'undo-move': {
 		label: m.action_undo_move(),
-		group: 'board',
+		group: 'moves',
 		shortcut: 'Mod+Z',
 		repeats: true,
 		keywords: words(m.action_undo_move_keywords())
@@ -214,6 +223,13 @@ export const catalogue: Readonly<Record<ActionId, ActionInfo>> = {
 };
 
 export const actionIds = Object.keys(catalogue) as ActionId[];
+
+/** The actions of each group. */
+export const groups = [...new Set(actionIds.map((id) => catalogue[id].group))].map((group) => ({
+	group,
+	name: GROUPS[group],
+	ids: actionIds.filter((id) => catalogue[id].group === group)
+}));
 
 /** The keys of the board itself. `Chessboard.svelte` handles them. */
 export const boardKeys: readonly { label: string; keys: string[] }[] = [

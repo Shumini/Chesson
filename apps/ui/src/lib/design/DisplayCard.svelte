@@ -8,6 +8,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { appearance, TEXT_SIZES, type ColourTheme, type Density } from './appearance.svelte.ts';
 	import SettingMenu from './SettingMenu.svelte';
+	import SettingRows from './SettingRows.svelte';
 
 	const finger = new MediaQuery('pointer: coarse');
 
@@ -30,31 +31,33 @@
 
 <Card.Root>
 	<Card.Header>
-		<Card.Title><h2>{m.display_title()}</h2></Card.Title>
+		<Card.Title class="text-xl"><h2>{m.display_title()}</h2></Card.Title>
 	</Card.Header>
 	<Card.Content class="gap-4 compact:gap-3">
-		<SettingMenu
-			name={m.display_theme()}
-			help={m.display_theme_help()}
-			options={themes}
-			value={appearance.theme}
-			onchange={(value) => (appearance.theme = value as ColourTheme)}
-		/>
-		<SettingMenu
-			name={m.display_text_size()}
-			help={m.display_text_size_help()}
-			options={textSizes}
-			value={appearance.textSize === null ? '' : String(appearance.textSize)}
-			onchange={(value) => (appearance.textSize = value === '' ? null : Number(value))}
-		/>
-		{#if !finger.current}
+		<SettingRows>
 			<SettingMenu
-				name={m.display_density()}
-				help={m.display_density_help()}
-				options={densities}
-				value={appearance.density}
-				onchange={(value) => (appearance.density = value as Density)}
+				name={m.display_theme()}
+				help={m.display_theme_help()}
+				options={themes}
+				value={appearance.theme}
+				onchange={(value) => (appearance.theme = value as ColourTheme)}
 			/>
-		{/if}
+			<SettingMenu
+				name={m.display_text_size()}
+				help={m.display_text_size_help()}
+				options={textSizes}
+				value={appearance.textSize === null ? '' : String(appearance.textSize)}
+				onchange={(value) => (appearance.textSize = value === '' ? null : Number(value))}
+			/>
+			{#if !finger.current}
+				<SettingMenu
+					name={m.display_density()}
+					help={m.display_density_help()}
+					options={densities}
+					value={appearance.density}
+					onchange={(value) => (appearance.density = value as Density)}
+				/>
+			{/if}
+		</SettingRows>
 	</Card.Content>
 </Card.Root>
