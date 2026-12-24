@@ -9,3 +9,7 @@ engineStrict: true
 # re-checks the platform binary that pnpm already installs as an optional dependency.
 allowBuilds:
   esbuild: false
+# On a slow computer, chessground drew a piece far off the board in the first picture of a slide. The patch goes when
+# chessground has the correction: https://github.com/Shumini/Chesson/issues/130
+patchedDependencies:
+  '@lichess-org/chessground': patches/@lichess-org__chessground.patch
