@@ -9,6 +9,7 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import { Progress } from '#lib/components/ui/progress/index.ts';
 	import SettingMenu from '#lib/design/SettingMenu.svelte';
+	import SettingRows from '#lib/design/SettingRows.svelte';
 	import { formatSource } from '#lib/library/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { filtersText, status, type Account, type Token } from './format.ts';
@@ -62,11 +63,15 @@
 		{ value: '24', label: m.accounts_every_day() },
 		{ value: '', label: m.accounts_on_request() }
 	];
+
+	const hasAccounts = $derived(accounts !== null && accounts.length > 0);
+	/** Nobody else needs to know that there are tokens. */
+	const showsToken = $derived(token.kind !== 'none' || accounts?.some(({ site }) => site === 'lichess'));
 </script>
 
 <section class="grid gap-4 border-t pt-4 compact:gap-3 compact:pt-3" aria-labelledby={id}>
 	<div>
-		<h3 {id} class="font-medium">{m.accounts_title()}</h3>
+		<h3 {id} class="text-base font-bold">{m.accounts_title()}</h3>
 		<p class="text-muted-foreground">{m.accounts_about()}</p>
 	</div>
 	{#if error}
@@ -148,17 +153,20 @@
 		</ul>
 	{/if}
 	<Button variant="outline" class="justify-self-start" onclick={onadd}>{m.accounts_add()}</Button>
-	{#if accounts && accounts.length > 0}
-		<SettingMenu
-			name={m.accounts_interval()}
-			help={m.accounts_interval_help()}
-			options={intervals}
-			value={String(syncEveryHours ?? '')}
-			onchange={(value) => oninterval(value === '' ? null : Number(value))}
-		/>
-	{/if}
-	<!-- Nobody else needs to know that there are tokens. -->
-	{#if token.kind !== 'none' || accounts?.some(({ site }) => site === 'lichess')}
-		<TokenSetting {token} onset={ontoken} onretry={ontokenretry} onremove={ontokenremove} />
+	{#if hasAccounts || showsToken}
+		<SettingRows>
+			{#if hasAccounts}
+				<SettingMenu
+					name={m.accounts_interval()}
+					help={m.accounts_interval_help()}
+					options={intervals}
+					value={String(syncEveryHours ?? '')}
+					onchange={(value) => oninterval(value === '' ? null : Number(value))}
+				/>
+			{/if}
+			{#if showsToken}
+				<TokenSetting {token} onset={ontoken} onretry={ontokenretry} onremove={ontokenremove} />
+			{/if}
+		</SettingRows>
 	{/if}
 </section>

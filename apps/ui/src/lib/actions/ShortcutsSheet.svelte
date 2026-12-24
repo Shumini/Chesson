@@ -3,30 +3,37 @@
 	The shortcuts sheet (FR-APP-05): every shortcut of the app, also those of other screens.
 -->
 <script lang="ts">
+	import { flushSync } from 'svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { actionIds, boardKeys, catalogue, GROUPS, type ActionId } from './catalogue.ts';
+	import { actionIds, boardKeys, catalogue, groups, type ActionId } from './catalogue.ts';
 	import Keys from './Keys.svelte';
 	import { whereOf } from './keys.ts';
 	import { shortcuts } from './shortcuts.svelte.ts';
 
 	interface Props {
 		open: boolean;
+		/** Opens the section of Settings where the shortcuts can be changed. */
+		onchange: () => void;
 	}
 
-	let { open = $bindable() }: Props = $props();
+	let { open = $bindable(), onchange }: Props = $props();
 
-	const ids = $derived(actionIds.filter((id) => shortcuts.of(id) !== undefined));
-	const isOnBoard = (id: ActionId) => whereOf(shortcuts.of(id)!) === 'board';
-	const rowsOf = (part: ActionId[]) =>
-		part.map((id) => ({ label: catalogue[id].label, keys: shortcuts.keys(id)! }));
-
-	const groups = $derived([
-		...[...new Set(ids.map((id) => catalogue[id].group))].map((group) => ({
-			name: GROUPS[group],
-			rows: rowsOf(ids.filter((id) => catalogue[id].group === group && !isOnBoard(id)))
-		})),
-		{ name: m.action_group_on_board(), rows: [...rowsOf(ids.filter(isOnBoard)), ...boardKeys] }
+	const onBoard = $derived(
+		actionIds.filter((id) => {
+			const shortcut = shortcuts.of(id);
+			return shortcut !== undefined && whereOf(shortcut) === 'board';
+		})
+	);
+	const rowsOf = (ids: ActionId[]) =>
+		ids.flatMap((id) => {
+			const keys = shortcuts.keys(id);
+			return keys ? [{ label: catalogue[id].label, keys }] : [];
+		});
+	const parts = $derived([
+		...groups.map(({ name, ids }) => ({ name, rows: rowsOf(ids.filter((id) => !onBoard.includes(id))) })),
+		{ name: m.action_group_on_board(), rows: [...rowsOf(onBoard), ...boardKeys] }
 	]);
 </script>
 
@@ -34,10 +41,20 @@
 	<Dialog.Content class="sm:max-w-3xl">
 		<Dialog.Header>
 			<Dialog.Title>{m.action_show_shortcuts()}</Dialog.Title>
-			<Dialog.Description>{m.shortcuts_change_in_settings()}</Dialog.Description>
+			<Button
+				variant="link"
+				class="min-h-7 self-start px-0"
+				onclick={() => {
+					// Closes first, which puts the focus back where it was. Settings then takes it to the section.
+					flushSync(() => (open = false));
+					onchange();
+				}}
+			>
+				{m.shortcuts_change_in_settings()}
+			</Button>
 		</Dialog.Header>
 		<div class="-mb-6 gap-12 sm:columns-2">
-			{#each groups.filter(({ rows }) => rows.length > 0) as { name, rows } (name)}
+			{#each parts.filter(({ rows }) => rows.length > 0) as { name, rows } (name)}
 				<section class="grid break-inside-avoid gap-2 pb-6">
 					<h3 class="font-medium text-muted-foreground">{name}</h3>
 					<dl class="grid gap-2">

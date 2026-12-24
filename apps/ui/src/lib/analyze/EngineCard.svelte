@@ -6,6 +6,7 @@
 <script lang="ts">
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import SettingMenu from '#lib/design/SettingMenu.svelte';
+	import SettingRows from '#lib/design/SettingRows.svelte';
 	import { formatTime } from '#lib/locale.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { EngineChoice, EngineSettings } from './analyze.svelte.ts';
@@ -33,7 +34,7 @@
 
 <Card.Root>
 	<Card.Header>
-		<Card.Title><h2>{m.engine_title()}</h2></Card.Title>
+		<Card.Title class="text-xl"><h2>{m.engine_title()}</h2></Card.Title>
 		<Card.Description>{m.engine_help()}</Card.Description>
 	</Card.Header>
 	<Card.Content class="grid gap-4 compact:gap-3">
@@ -43,35 +44,37 @@
 		{#if settings}
 			{@const { threads, hashMb, timeLimitSeconds } = settings}
 			{@const choice = { threads, hashMb, timeLimitSeconds }}
-			<SettingMenu
-				name={m.engine_threads()}
-				help={m.engine_threads_help()}
-				options={options(
-					Array.from({ length: settings.maxThreads }, (_, i) => i + 1),
-					m.engine_automatic({ value: String(settings.automaticThreads) }),
-					String
-				)}
-				value={toValue(threads)}
-				onchange={(value) => onchange({ ...choice, threads: toChoice(value) })}
-			/>
-			<SettingMenu
-				name={m.engine_hash()}
-				help={m.engine_hash_help()}
-				options={options(
-					settings.hashSizesMb,
-					m.engine_automatic({ value: megabytes(settings.automaticHashMb) }),
-					megabytes
-				)}
-				value={toValue(hashMb)}
-				onchange={(value) => onchange({ ...choice, hashMb: toChoice(value) })}
-			/>
-			<SettingMenu
-				name={m.engine_time_limit()}
-				help={m.engine_time_limit_help()}
-				options={options(settings.timeLimitsSeconds, m.engine_no_time_limit(), formatTime)}
-				value={toValue(timeLimitSeconds)}
-				onchange={(value) => onchange({ ...choice, timeLimitSeconds: toChoice(value) })}
-			/>
+			<SettingRows>
+				<SettingMenu
+					name={m.engine_threads()}
+					help={m.engine_threads_help()}
+					options={options(
+						Array.from({ length: settings.maxThreads }, (_, i) => i + 1),
+						m.engine_automatic({ value: String(settings.automaticThreads) }),
+						String
+					)}
+					value={toValue(threads)}
+					onchange={(value) => onchange({ ...choice, threads: toChoice(value) })}
+				/>
+				<SettingMenu
+					name={m.engine_hash()}
+					help={m.engine_hash_help()}
+					options={options(
+						settings.hashSizesMb,
+						m.engine_automatic({ value: megabytes(settings.automaticHashMb) }),
+						megabytes
+					)}
+					value={toValue(hashMb)}
+					onchange={(value) => onchange({ ...choice, hashMb: toChoice(value) })}
+				/>
+				<SettingMenu
+					name={m.engine_time_limit()}
+					help={m.engine_time_limit_help()}
+					options={options(settings.timeLimitsSeconds, m.engine_no_time_limit(), formatTime)}
+					value={toValue(timeLimitSeconds)}
+					onchange={(value) => onchange({ ...choice, timeLimitSeconds: toChoice(value) })}
+				/>
+			</SettingRows>
 		{/if}
 	</Card.Content>
 </Card.Root>
