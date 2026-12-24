@@ -1,5 +1,5 @@
 ---
-requirements: [NFR-MNT-02, FR-APP-16, FR-ANA-01, FR-ANA-02, FR-ANA-09, FR-ACC-01, FR-ACC-02, NFR-A11Y-02]
+requirements: [NFR-MNT-02, FR-APP-05, FR-APP-11, FR-APP-16, FR-ANA-01, FR-ANA-02, FR-ANA-09, FR-ACC-01, FR-ACC-02, NFR-A11Y-02]
 ---
 
 # Test strength
@@ -18,6 +18,7 @@ ADR 0022 records the choice of tools.
 | FR-APP-16 | Drag and drop, click-click and keyboard moves, promotion and flipping, in the real app | `tools/e2e/test/board.e2e.ts` |
 | FR-ANA-09, FR-ACC-01 | A typed move is played, or refused with the reason, in the real app | `tools/e2e/test/board.e2e.ts` |
 | FR-ANA-01 | Stockfish analyses the position on the board, in the real app | `tools/e2e/test/board.e2e.ts` |
+| FR-APP-11, FR-APP-05 | After a restart the analysis is there again, from the side that a shortcut turned it to, in the real app | `tools/e2e/test/board.e2e.ts` |
 | FR-ANA-02 | A piece dragged in the position editor moves no other piece, in the real app | `tools/e2e/test/board.e2e.ts` |
 | FR-ACC-02, NFR-A11Y-02 | A move is played with the keyboard alone, in the real app | `tools/e2e/test/board.e2e.ts` |
 

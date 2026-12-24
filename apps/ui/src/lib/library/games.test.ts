@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameDto_Serialize as Game, GameQueryDto_Serialize as GameQuery } from '#lib/bindings.ts';
 import { GameList, LatestGames } from './games.svelte.ts';
 
@@ -103,14 +103,48 @@ describe('GameList', () => {
 it('shows the newest games after an import, whatever was looked for before', async () => {
 	const read = library(500);
 	const list = new GameList(read);
-	expect(list.mayBeEmpty).toBe(true);
 	list.change({ player: 'nobody', sort: 'white', ascending: true });
 	list.top = 40;
 	list.showNewest();
 	expect(list.filters).toEqual({ player: '', speed: null, result: null, sort: 'date', ascending: false });
 	expect(list.top).toBe(0);
 	await vi.waitFor(() => expect(list.total).toBe(500));
-	expect(list.mayBeEmpty).toBe(false);
+});
+
+// Verifies: UF-02
+describe('while an import runs', () => {
+	beforeEach(() => void vi.useFakeTimers());
+	afterEach(() => void vi.useRealTimers());
+
+	it('shows the first games at once, and more of them every few seconds', async () => {
+		let total = 0;
+		const read = vi.fn(async (query: GameQuery) => library(total)(query));
+		const list = new GameList(read);
+		list.show(0, 0);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(list.empty).toBe(true);
+
+		total = 10;
+		list.grow();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(list.total).toBe(10);
+
+		// Rust tells of new games several times a second.
+		for (total = 20; total < 1020; total += 20) {
+			list.grow();
+			await vi.advanceTimersByTimeAsync(100);
+		}
+		expect(list.total).toBeGreaterThan(300);
+		expect(read.mock.calls.length).toBeLessThanOrEqual(4);
+
+		// At the end it is read at once, and not again after that.
+		list.reload();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(list.total).toBe(1020);
+		const calls = read.mock.calls.length;
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(read).toHaveBeenCalledTimes(calls);
+	});
 });
 
 describe('LatestGames', () => {

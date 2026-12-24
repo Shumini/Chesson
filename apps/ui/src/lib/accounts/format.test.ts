@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasEnded } from './accounts.svelte.ts';
+import { addedSince, hasEnded } from './accounts.svelte.ts';
 import {
 	filtersText,
 	formatAgo,
@@ -52,6 +52,9 @@ describe('account', () => {
 		expect(status(account(), NOW)).toBe('Not synced yet');
 		expect(status(account({ syncedAt: NOW - 5 * MINUTE }), NOW)).toBe('Checked 5 minutes ago');
 		expect(status(account({ sync: { kind: 'queued' } }), NOW)).toBe('Waiting for its turn');
+		expect(status(account({ sync: { kind: 'queued' } }), NOW, true)).toBe(
+			'Waiting until you turn off Stay offline'
+		);
 		expect(running({})).toBe('Fetching games');
 		expect(running({ totals, done: 2, of: 120 })).toBe('240 games so far, month 3 of 120');
 		expect(running({ totals, done: 120, of: 120 })).toBe('240 games so far, month 120 of 120');
@@ -83,9 +86,30 @@ describe('account', () => {
 		expect(filtersText({ ...NO_FILTERS, rated: false })).toBe('casual');
 	});
 
+	// Verifies: UF-02
+	it('tells whether a sync has brought games', () => {
+		const running = (stored: number) =>
+			account({ sync: { kind: 'running', report: report({ totals: { ...totals, stored } }) } });
+		expect(addedSince(undefined, running(0))).toBe('none');
+		expect(addedSince(running(0), running(50))).toBe('some');
+		expect(addedSince(running(50), running(50))).toBe('none');
+		expect(
+			addedSince(
+				running(50),
+				account({ ended: 1, sync: { kind: 'done', report: report({ totals: { ...totals, stored: 60 } }) } })
+			)
+		).toBe('all');
+		expect(addedSince(running(50), account())).toBe('all');
+		expect(addedSince(running(50), account({ sync: { kind: 'queued' } }))).toBe('all');
+		expect(addedSince(account(), account({ sync: { kind: 'queued' } }))).toBe('none');
+	});
+
 	it('tells a sync that has ended from the one before', () => {
 		const queued = account({ sync: { kind: 'queued' } });
-		const done = account({ ended: 5, sync: { kind: 'done', report: report() } });
+		const done = account({
+			ended: 5,
+			sync: { kind: 'done', report: report({ totals: { ...totals, stored: 60 } }) }
+		});
 		const failed = account({ ended: 6, sync: { kind: 'failed', reason: 'No.', report: report() } });
 		expect(hasEnded(undefined, queued)).toBe(false);
 		expect(hasEnded(undefined, done)).toBe(true);

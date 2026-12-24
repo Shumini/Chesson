@@ -57,7 +57,9 @@ export const commands = {
 	/** Stops the engine. `id` counts up as in [`OrderDto::id`]. */
 	stopAnalysis: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<void>("stop_analysis", { id }, options),
 	/** The analysis as it is. */
-	study: (options?: InvokeOptions) => __TAURI_INVOKE<StudyDto_Serialize>("study", undefined, options),
+	study: (options?: InvokeOptions) => __TAURI_INVOKE<OpenStudyDto_Serialize>("study", undefined, options),
+	/** Notes the move that the player looks at, and from which side, for the next start of the app. */
+	lookAtMove: (at: number, fromBlack: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("look_at_move", { at, fromBlack }, options),
 	/** Changes the analysis. `at` is the move the player is at, where an undo leads back to. */
 	changeStudy: (at: number, change: StudyChangeDto, options?: InvokeOptions) => __TAURI_INVOKE<StudyAnswerDto_Serialize>("change_study", { at, change }, options),
 	/** Keeps the analysis as a game in the library. */
@@ -677,6 +679,27 @@ export type OfferDto = {
 	/**  The players who may be the person using the app, the most frequent first. */
 	regulars: RegularDto[],
 	unreadable: UnreadableDto[],
+};
+
+/**  The analysis as the player left it, also before the app was closed. */
+export type OpenStudyDto = OpenStudyDto_Serialize | OpenStudyDto_Deserialize;
+
+/**  The analysis as the player left it, also before the app was closed. */
+export type OpenStudyDto_Deserialize = {
+	study: StudyDto_Deserialize,
+	/**  The move whose position was on the board. */
+	at: number,
+	/**  Whether Black was at the bottom. */
+	fromBlack: boolean,
+};
+
+/**  The analysis as the player left it, also before the app was closed. */
+export type OpenStudyDto_Serialize = {
+	study: StudyDto_Serialize,
+	/**  The move whose position was on the board. */
+	at: number,
+	/**  Whether Black was at the bottom. */
+	fromBlack: boolean,
 };
 
 /**  What the engine is to think about. */

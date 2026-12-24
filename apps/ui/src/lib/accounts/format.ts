@@ -50,12 +50,16 @@ export function syncProgress(site: Site, report: Counts, now: number): string {
 	]);
 }
 
+/** What a sync waits for that hasn't started or was broken off: the network, if the player has the app offline. */
+export const waitsFor = (offline: boolean): string =>
+	offline ? m.common_waiting_for_network() : m.common_waiting_for_turn();
+
 /** What is going on with an account, in one line. */
-export function status(account: Account, now: number): string {
+export function status(account: Account, now: number, offline = false): string {
 	const { sync, syncedAt } = account;
 	switch (sync.kind) {
 		case 'queued':
-			return m.common_waiting_for_turn();
+			return waitsFor(offline);
 		case 'running':
 			return syncProgress(account.site, sync.report, now);
 		case 'paused':

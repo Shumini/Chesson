@@ -38,6 +38,7 @@
 		}
 	],
 	"common_waiting_for_turn": "Waiting for its turn",
+	"common_waiting_for_network": "Waiting until you turn off Stay offline",
 	"common_paused": "Paused",
 	"screen_today": "Today",
 	"screen_review": "Review",
@@ -554,6 +555,7 @@
 	"accounts_casual": "Casual",
 	"accounts_from": "From",
 	"accounts_until": "Until",
+	"accounts_any_date": "Any date",
 	"accounts_variants_left_out": "Chess variants are always left out.",
 	"accounts_looking_up": "Looking up your name…",
 	"accounts_save": "Save",
@@ -687,6 +689,7 @@
 		}
 	],
 	"games_unknown_player": "Unknown",
+	"games_saved_analysis": "Saved analysis",
 	"games_no_result": "No result",
 	"games_won": "Won",
 	"games_lost": "Lost",

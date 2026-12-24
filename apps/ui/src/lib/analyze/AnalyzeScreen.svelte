@@ -27,6 +27,7 @@
 	import { Separator } from '#lib/components/ui/separator/index.ts';
 	import { messageOf } from '#lib/errors.ts';
 	import BoardScreen from '#lib/layout/BoardScreen.svelte';
+	import { messagePlace } from '#lib/layout/messages.svelte.ts';
 	import { remembered } from '#lib/layout/remembered.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { sounds } from '#lib/sounds/sounds.svelte.ts';
@@ -118,13 +119,15 @@
 		analyze.commentOn = null;
 	});
 
-	/** Where the player was before. */
-	let before = untrack(() => current.id);
+	$effect(() => analyze.keepPlace());
+
+	/** Where the player was before, or `null` while the analysis is not there yet. */
+	let before = untrack(() => (analyze.isLoaded ? current.id : null));
 	$effect(() => {
 		const { id, parent, san, isCheck } = current;
 		// A move that was played, or one step forward. Jumps and steps back are silent.
 		if (parent !== null && parent === before) untrack(() => sounds.playMove({ san, isCheck }));
-		before = id;
+		before = analyze.isLoaded ? id : null;
 	});
 
 	/** The position that a screen reader was told about last. */
@@ -282,7 +285,7 @@
 		{lastMove}
 		{shapes}
 		check={current.isCheck}
-		viewOnly={isOver}
+		viewOnly={isOver || !analyze.isLoaded}
 		onmove={onBoardMove}
 	/>
 {/snippet}
@@ -349,7 +352,7 @@
 
 		<Separator />
 
-		<Card.Content>
+		<Card.Content {@attach messagePlace.keepOff}>
 			{#if analyze.commentOn !== null && analyze.moves.has(analyze.commentOn)}
 				{@const move = analyze.moves.get(analyze.commentOn)!}
 				{#key analyze.commentOn}
@@ -363,7 +366,12 @@
 					/>
 				{/key}
 			{:else}
-				<MoveInput fen={current.fen} suggest={commands.suggestMoves} onplay={play} disabled={isOver} />
+				<MoveInput
+					fen={current.fen}
+					suggest={commands.suggestMoves}
+					onplay={play}
+					disabled={isOver || !analyze.isLoaded}
+				/>
 			{/if}
 		</Card.Content>
 

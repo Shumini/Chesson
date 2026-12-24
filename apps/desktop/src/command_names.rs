@@ -33,6 +33,7 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "start_analysis",
     "stop_analysis",
     "study",
+    "look_at_move",
     "change_study",
     "save_study",
     "study_pgn",

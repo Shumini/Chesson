@@ -24,6 +24,8 @@
 		error?: string | null;
 		/** The time now. */
 		now: number;
+		/** The player has the app offline. */
+		offline?: boolean;
 		onadd: () => void;
 		onedit: (account: Account) => void;
 		onremove: (account: Account) => void;
@@ -41,6 +43,7 @@
 		token,
 		error = null,
 		now,
+		offline = false,
 		onadd,
 		onedit,
 		onremove,
@@ -94,7 +97,7 @@
 								sync.kind === 'failed' ? 'text-destructive' : 'text-muted-foreground'
 							]}
 						>
-							{status(account, now)}
+							{status(account, now, offline)}
 						</p>
 						{#if sync.kind === 'running' && sync.report.of}
 							<Progress

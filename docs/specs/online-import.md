@@ -58,7 +58,8 @@ retry it. This is the online half of UF-02.
 4. A message tells when it is done: "1,240 games imported, 3 skipped", with Details. Syncs that run by themselves
    end without one.
 5. Later syncs run at start and every 6 hours. The interval can be changed or turned off. Each account shows when it
-   was last synced, because Chess.com's data can be 12 hours old.
+   was last synced, because Chess.com's data can be 12 hours old. The first sync of an account is the player's to start:
+   once cancelled, it stays so, also after a restart, until they press Sync.
 
 An account can be: never synced, syncing, waiting ("Waiting 60 s for Chess.com"), up to date, paused, or failed with
 the reason, Retry, Edit and Remove. Removing an account keeps its games. Editing can change the name, for a player who
@@ -121,8 +122,8 @@ on real computers is [#87](https://github.com/Shumini/Chesson/issues/87).
 
 **Offline** is a switch in Settings under Network and background, below the list of hosts. Rust reads it before the
 first job runs, so nothing is sent after a restart either. Turning it on ends the requests under way, and their syncs
-fail with that reason. Turning it off lets the failed syncs go on. While it is on, the rail and the sidebar say so, and
-that leads to the switch.
+wait, which the jobs panel and the account say. Turning it off lets them go on. While it is on, the rail and the sidebar
+say so, and that leads to the switch.
 
 ![Background work and the network in Settings](../screenshots/settings-network-light.png)
 
