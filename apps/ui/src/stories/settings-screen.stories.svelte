@@ -218,3 +218,22 @@
 		}
 	}}
 />
+
+<!-- Verifies: FR-APP-05, NFR-A11Y-02 -->
+<Story
+	name="From the shortcuts sheet"
+	globals={inWindow('laptop')}
+	play={async () => {
+		await opened('Profile');
+		// The second time the section is open already.
+		for (let times = 0; times < 2; times++) {
+			await userEvent.keyboard('?');
+			const sheet = within(await screen.findByRole('dialog', { name: 'Keyboard shortcuts' }));
+			await userEvent.click(sheet.getByRole('button', { name: 'Change them in Settings' }));
+			const { heading } = await opened('Keyboard shortcuts');
+			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			await waitFor(() => expect(heading).toHaveFocus());
+		}
+		await expect(onpath).toHaveBeenLastCalledWith('/settings/shortcuts');
+	}}
+/>

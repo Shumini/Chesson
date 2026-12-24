@@ -1,0 +1,26 @@
+diff --git a/dist/anim.js b/dist/anim.js
+index b482afd0fe08abaf242cd83ebd0ded9dcd588635..b0268843cffeebe218602d0b0f585c117e429960 100644
+--- a/dist/anim.js
++++ b/dist/anim.js
+@@ -58,7 +58,7 @@ function step(state, now) {
+             state.dom.redrawNow();
+         return;
+     }
+-    const rest = 1 - (now - cur.start) * cur.frequency;
++    const rest = Math.min(1 - (now - cur.start) * cur.frequency, 1);
+     if (rest <= 0) {
+         state.animation.current = undefined;
+         state.dom.redrawNow();
+diff --git a/src/anim.ts b/src/anim.ts
+index 85421ab838846732bef59ef0aad293494a43ec8e..2bfb16f7dc9e3e4c7bcf94209327ab5bd0deaae0 100644
+--- a/src/anim.ts
++++ b/src/anim.ts
+@@ -99,7 +99,7 @@ function step(state: State, now: DOMHighResTimeStamp): void {
+     if (!state.dom.destroyed) state.dom.redrawNow();
+     return;
+   }
+-  const rest = 1 - (now - cur.start) * cur.frequency;
++  const rest = Math.min(1 - (now - cur.start) * cur.frequency, 1);
+   if (rest <= 0) {
+     state.animation.current = undefined;
+     state.dom.redrawNow();

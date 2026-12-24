@@ -8,6 +8,7 @@
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import { highContrast } from '#lib/design/contrast.svelte.ts';
 	import SettingMenu from '#lib/design/SettingMenu.svelte';
+	import SettingRows from '#lib/design/SettingRows.svelte';
 	import SettingSwitch from '#lib/design/SettingSwitch.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import BoardPreview from './BoardPreview.svelte';
@@ -62,11 +63,11 @@
 
 <Card.Root>
 	<Card.Header>
-		<Card.Title><h2>{m.board_settings_title()}</h2></Card.Title>
+		<Card.Title class="text-xl"><h2>{m.board_settings_title()}</h2></Card.Title>
 	</Card.Header>
-	<Card.Content class="grid gap-4 compact:gap-3">
+	<Card.Content class="@container gap-6 compact:gap-4">
 		<fieldset class="min-w-0">
-			<legend class="mb-2 font-medium">{m.board_settings_theme()}</legend>
+			<legend class="mb-2 text-base font-bold">{m.board_settings_theme()}</legend>
 			{#if highContrast.current}
 				<p class="mb-2 text-muted-foreground">{m.board_settings_theme_contrast()}</p>
 			{/if}
@@ -76,44 +77,48 @@
 				{/each}
 			</div>
 		</fieldset>
-		<fieldset class="min-w-0">
-			<legend class="mb-2 font-medium">{m.board_settings_pieces()}</legend>
-			<div class="grid grid-cols-pair gap-2">
-				{#each PIECE_SETS as pieceSet (pieceSet)}
-					{@render choice('pieces', { pieceSet }, PIECE_SET_NAMES[pieceSet])}
-				{/each}
-			</div>
-		</fieldset>
-		<!-- cburnett has one look. -->
-		{#if look.pieceSet === 'chesson-regular'}
+		<div class="grid gap-x-8 gap-y-6 @3xl:grid-cols-2 compact:gap-y-4">
 			<fieldset class="min-w-0">
-				<legend class="mb-2 font-medium">{m.board_settings_palette()}</legend>
+				<legend class="mb-2 text-base font-bold">{m.board_settings_pieces()}</legend>
 				<div class="grid grid-cols-pair gap-2">
-					{#each PIECE_PALETTES as palette (palette)}
-						{@render choice('palette', { palette }, PALETTE_NAMES[palette])}
+					{#each PIECE_SETS as pieceSet (pieceSet)}
+						{@render choice('pieces', { pieceSet }, PIECE_SET_NAMES[pieceSet])}
 					{/each}
 				</div>
 			</fieldset>
-		{/if}
-		<SettingSwitch
-			name={m.board_settings_coordinates()}
-			help={m.board_settings_coordinates_help()}
-			checked={look.coordinates}
-			onchange={(coordinates) => boardLook.change({ coordinates })}
-		/>
-		<SettingMenu
-			name={m.board_settings_method()}
-			help={m.board_settings_method_help()}
-			options={methods}
-			value={look.moveMethod}
-			onchange={(value) => boardLook.change({ moveMethod: value as MoveMethod })}
-		/>
-		<SettingMenu
-			name={m.board_settings_speed()}
-			help={m.board_settings_speed_help()}
-			options={speeds}
-			value={look.speed}
-			onchange={(value) => boardLook.change({ speed: value as PieceSpeed })}
-		/>
+			<!-- cburnett has one look. -->
+			{#if look.pieceSet === 'chesson-regular'}
+				<fieldset class="min-w-0">
+					<legend class="mb-2 text-base font-bold">{m.board_settings_palette()}</legend>
+					<div class="grid grid-cols-pair gap-2">
+						{#each PIECE_PALETTES as palette (palette)}
+							{@render choice('palette', { palette }, PALETTE_NAMES[palette])}
+						{/each}
+					</div>
+				</fieldset>
+			{/if}
+		</div>
+		<SettingRows>
+			<SettingSwitch
+				name={m.board_settings_coordinates()}
+				help={m.board_settings_coordinates_help()}
+				checked={look.coordinates}
+				onchange={(coordinates) => boardLook.change({ coordinates })}
+			/>
+			<SettingMenu
+				name={m.board_settings_method()}
+				help={m.board_settings_method_help()}
+				options={methods}
+				value={look.moveMethod}
+				onchange={(value) => boardLook.change({ moveMethod: value as MoveMethod })}
+			/>
+			<SettingMenu
+				name={m.board_settings_speed()}
+				help={m.board_settings_speed_help()}
+				options={speeds}
+				value={look.speed}
+				onchange={(value) => boardLook.change({ speed: value as PieceSpeed })}
+			/>
+		</SettingRows>
 	</Card.Content>
 </Card.Root>

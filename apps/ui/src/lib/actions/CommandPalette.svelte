@@ -6,7 +6,7 @@
 	import { flushSync } from 'svelte';
 	import * as Command from '#lib/components/ui/command/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { actionIds, catalogue, GROUPS } from './catalogue.ts';
+	import { catalogue, groups, type ActionId } from './catalogue.ts';
 	import Keys from './Keys.svelte';
 	import { matches, whereOf } from './keys.ts';
 	import type { ActionRegistry } from './registry.svelte.ts';
@@ -31,10 +31,10 @@
 		highlighted = '';
 	});
 
-	const groups = $derived.by(() => {
-		const ids = registry.available.filter((id) => id !== 'show-commands');
-		return [...new Set(actionIds.map((id) => catalogue[id].group))]
-			.map((group) => ({ group, ids: ids.filter((id) => catalogue[id].group === group) }))
+	const offered = $derived.by(() => {
+		const available = new Set<ActionId>(registry.available.filter((id) => id !== 'show-commands'));
+		return groups
+			.map(({ group, name, ids }) => ({ group, name, ids: ids.filter((id) => available.has(id)) }))
 			.filter(({ ids }) => ids.length > 0);
 	});
 </script>
@@ -60,8 +60,8 @@
 		aria-controls={listId}
 	/>
 	<Command.List id={listId} aria-label={m.action_show_commands()}>
-		{#each groups as { group, ids } (group)}
-			<Command.Group heading={GROUPS[group]}>
+		{#each offered as { group, name, ids } (group)}
+			<Command.Group heading={name}>
 				{#each ids as id (id)}
 					{@const { label, keywords } = catalogue[id]}
 					{@const keys = shortcuts.keys(id)}
