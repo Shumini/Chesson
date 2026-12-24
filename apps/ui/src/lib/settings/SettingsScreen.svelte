@@ -51,7 +51,7 @@
 		base: 'relative flex items-center gap-3 rounded-md px-3 outline-none select-none focus-visible:ring-3 focus-visible:ring-ring pointer-coarse:min-h-12',
 		variants: {
 			isWide: { true: 'min-h-9 text-sm font-medium', false: 'min-h-12' },
-			isOpen: { true: 'bg-card font-semibold shadow-1', false: 'hover:bg-sidebar-accent' }
+			isOpen: { true: 'bg-tile font-semibold', false: 'hover:bg-sidebar-accent' }
 		},
 		compoundVariants: [{ isWide: true, isOpen: false, class: 'text-muted-foreground hover:text-foreground' }]
 	});
@@ -116,7 +116,7 @@
 			aria-labelledby="{uid}-title"
 			class={['overflow-y-auto', isWide ? 'border-e p-3' : 'mx-auto size-full max-w-xl p-4 sm:p-6']}
 		>
-			<h1 id="{uid}-title" class={['text-2xl font-semibold', isWide ? 'px-3 pt-1 pb-3' : 'pb-4']}>
+			<h1 id="{uid}-title" class={['text-2xl font-bold', isWide ? 'px-3 pt-1 pb-3' : 'pb-4']}>
 				{m.screen_settings()}
 			</h1>
 			<ul class={['grid gap-1 pointer-coarse:gap-2', !isWide && 'rounded-lg bg-card p-2 shadow-2']}>

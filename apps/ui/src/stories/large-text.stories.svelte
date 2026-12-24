@@ -129,6 +129,17 @@
 
 	async function playEmpty({ canvasElement }: { canvasElement: HTMLElement }) {
 		await expect(await within(canvasElement).findByRole('heading')).toBeVisible();
+		// The pieces are only a picture, so the check for text that is cut off passes over them.
+		const strip = canvasElement.querySelector('[data-slot="empty-screen-pieces"]')!;
+		const { left, right } = strip.getBoundingClientRect();
+		await expect(left).toBeGreaterThanOrEqual(0);
+		await expect(right).toBeLessThanOrEqual(window.innerWidth);
+		for (const piece of strip.querySelectorAll('img')) {
+			const box = piece.getBoundingClientRect();
+			await expect(box.left).toBeGreaterThanOrEqual(left);
+			await expect(box.right).toBeLessThanOrEqual(right);
+			await expect(box.height).toBeCloseTo(box.width, 0);
+		}
 	}
 
 	async function playList({ canvasElement }: { canvasElement: HTMLElement }) {

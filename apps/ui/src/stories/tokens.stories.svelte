@@ -148,7 +148,7 @@
 		{ name: 'font-normal', value: '400', classes: 'font-normal' },
 		{ name: 'font-medium', value: '500', classes: 'font-medium' },
 		{ name: 'font-semibold', value: '600', classes: 'font-semibold' },
-		{ name: 'font-bold', value: '700, buttons and large numbers only', classes: 'font-bold' }
+		{ name: 'font-bold', value: '700, headings, buttons and large numbers', classes: 'font-bold' }
 	];
 
 	const spacing = [
@@ -170,9 +170,9 @@
 	];
 
 	const shadows = [
-		{ name: 'shadow-1', use: 'Chips, inputs, small tiles', classes: 'shadow-1' },
-		{ name: 'shadow-2', use: 'Cards and panels', classes: 'shadow-2' },
-		{ name: 'shadow-3', use: 'The board, popovers, menus', classes: 'shadow-3' },
+		{ name: 'shadow-1', use: 'Buttons, cards of games', classes: 'shadow-1' },
+		{ name: 'shadow-2', use: 'Panels and the board', classes: 'shadow-2' },
+		{ name: 'shadow-3', use: 'Popovers and menus', classes: 'shadow-3' },
 		{ name: 'shadow-4', use: 'Dialogs', classes: 'shadow-4' }
 	];
 
@@ -227,7 +227,7 @@
 	<div class="grid gap-8">
 		<h2 class="text-xl font-semibold">Typography</h2>
 		<section class="grid gap-3">
-			<h3 class="text-sm font-semibold">Type scale (Inter Variable)</h3>
+			<h3 class="text-sm font-semibold">Type scale (Google Sans Flex)</h3>
 			<table class="text-start">
 				<thead class="text-xs text-muted-foreground">
 					<tr>

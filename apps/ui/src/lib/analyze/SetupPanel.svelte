@@ -67,7 +67,7 @@
 
 <Card.Root size="sm" class="min-h-min flex-1">
 	<Card.Header>
-		<h1 class="text-xl font-semibold">{m.setup_title()}</h1>
+		<h1 class="text-xl font-bold">{m.setup_title()}</h1>
 		<Card.Description>{m.setup_help()}</Card.Description>
 	</Card.Header>
 

@@ -9,11 +9,11 @@
 		variants: {
 			variant: {
 				default:
-					'relative bg-primary pb-1 text-primary-foreground shadow-lip-primary hover:bg-primary-hover active:not-aria-[haspopup]:not-aria-busy:press-sink active:not-aria-[haspopup]:not-aria-busy:shadow-lip-primary-pressed',
+					'relative border-0 bg-primary pb-1 text-primary-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background shadow-lip-primary hover:bg-primary-hover active:not-aria-[haspopup]:not-aria-busy:press-sink active:not-aria-[haspopup]:not-aria-busy:shadow-lip-primary-pressed',
 				outline:
-					'relative border-border bg-background hover:bg-muted hover:text-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 aria-expanded:bg-muted aria-expanded:text-foreground shadow-lip-secondary active:not-aria-[haspopup]:not-aria-busy:press-sink active:not-aria-[haspopup]:not-aria-busy:shadow-lip-secondary-pressed',
+					'relative border-0 bg-face pb-1 hover:bg-face-hover aria-expanded:bg-face-hover shadow-lip-secondary active:not-aria-[haspopup]:not-aria-busy:press-sink active:not-aria-[haspopup]:not-aria-busy:shadow-lip-secondary-pressed',
 				secondary:
-					'relative bg-secondary text-secondary-foreground shadow-lip-secondary hover:bg-secondary/80 active:not-aria-[haspopup]:not-aria-busy:press-sink active:not-aria-[haspopup]:not-aria-busy:shadow-lip-secondary-pressed aria-expanded:bg-secondary aria-expanded:text-secondary-foreground',
+					'relative border-0 bg-secondary pb-1 text-secondary-foreground shadow-lip-secondary hover:bg-secondary/80 active:not-aria-[haspopup]:not-aria-busy:press-sink active:not-aria-[haspopup]:not-aria-busy:shadow-lip-secondary-pressed aria-expanded:bg-secondary aria-expanded:text-secondary-foreground',
 				ghost:
 					'hover:bg-muted hover:text-foreground active:not-aria-[haspopup]:not-aria-busy:translate-y-px dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground',
 				destructive:
@@ -30,6 +30,15 @@
 				'icon-lg': 'size-10'
 			}
 		},
+		compoundVariants: [
+			// Too small for an edge and a shadow: it stays flat, and a line shows that it is on.
+			{
+				variant: ['default', 'outline', 'secondary'],
+				size: 'icon-xs',
+				class:
+					'border pb-0 shadow-none aria-pressed:border-input active:not-aria-[haspopup]:not-aria-busy:shadow-none'
+			}
+		],
 		defaultVariants: {
 			variant: 'default',
 			size: 'default'

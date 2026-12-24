@@ -18,7 +18,7 @@ No NonCommercial piece set (such as the Lichess sets under CC BY-NC-SA) is shipp
 | chessground (`@lichess-org/chessground`), including its `chessground.base.css` | The Lichess team and contributors | GPL-3.0-or-later | Board rendering, drag and drop, arrows (see ADR 0004) |
 | shakmaty (`shakmaty`) | Niklas Fiekas | GPL-3.0-or-later | Chess rules and move notation |
 | Stockfish 19 (`chesson-stockfish` in the installers, unchanged; [source](https://github.com/official-stockfish/Stockfish/tree/sf_19), commit `edb0d9d`) | The Stockfish developers | GPL-3.0-or-later | Analysis engine (ADR 0021) |
-| Inter typeface (`@fontsource-variable/inter`, bundled with the UI) | The Inter Project Authors; packaged by Fontsource | OFL-1.1 | UI typeface |
+| Google Sans Flex typeface (`@fontsource-variable/google-sans-flex`, bundled with the UI) | The Google Sans Flex Project Authors; packaged by Fontsource | OFL-1.1 | UI typeface |
 | Lucide icons (`@lucide/svelte`) | Lucide Icons and contributors | ISC | UI icons |
 | shadcn-svelte components (copied into `apps/ui/src/lib/components/ui`) and `shadcn-svelte/tailwind.css` | Hunter Johnston and contributors | MIT | UI components, adapted to Chesson's tokens |
 | Bits UI (`bits-ui`) | Hunter Johnston | MIT | Accessible component primitives |

@@ -62,10 +62,12 @@ tries moves and side lines, and keeps the result as a game. This is the Phase 1 
    closes (`open_analysis.rs`). What was undone before the restart can't come back.
 5. Settings say how many threads and how much memory the engine may use, or leave both to Chesson.
 
-**Arrows.** Each first move of the lines has an arrow. The best one is 0.13 of a square wide and strong, the others are
-0.085 wide and pale, and threats are red. An arrow starts beside its piece, its head is one piece with the line, and all
-its corners are round. The arrow of a knight turns a corner, as the knight does. The arrows that the player draws look
-the same, in the colours that chessground gives them. `BoardArrows.svelte` draws them all (ADR 0004).
+**Arrows.** Each first move of the lines has an arrow. All have one shape and size, and the pieces show through them. The
+best move is blue, the best threat red, and the others are grey and lighter; the best line is also the first and bold one
+in the panel. Where two of them share a line, the best one lies on top. A thin dark edge keeps an arrow visible on every square, and in High contrast the edge is light and nothing
+shows through. An arrow starts beside its piece, its head is one piece with the line, and all its corners are round. The
+arrow of a knight turns a corner, as the knight does. The arrows that the player draws look the same, in the colours that
+chessground gives them. `BoardArrows.svelte` draws them all (ADR 0004).
 
 **The bar while the threat is shown.** What the other side threatens doesn't say who is better. So on a new position the
 engine first evaluates the position, to depth 14, and then looks for the threat. The bar keeps that evaluation, and the

@@ -101,7 +101,7 @@
 	></button>
 
 	<div
-		class="hidden h-12 w-16 flex-col items-center justify-center rounded-md bg-card text-card-foreground shadow-1 @xs:flex @3xl:h-16 @3xl:gap-1 compact:h-12 compact:gap-0"
+		class="hidden h-12 w-16 flex-col items-center justify-center rounded-md bg-card text-card-foreground @xs:flex @3xl:h-16 @3xl:gap-1 compact:h-12 compact:gap-0"
 	>
 		{#if game.speed}
 			<SpeedIcon speed={game.speed} class="size-5 @3xl:size-6 compact:size-5" />
@@ -189,7 +189,7 @@
 	[data-slot='game-card'] {
 		background: var(--outcome);
 		box-shadow:
-			inset 0 -3px 0 var(--outcome-lip),
+			inset 0 -4px 0 var(--outcome-lip),
 			var(--elevation-1);
 		transition:
 			translate var(--duration-fast) var(--ease-out),
@@ -200,7 +200,7 @@
 		[data-slot='game-card']:hover {
 			translate: 0 -1px;
 			box-shadow:
-				inset 0 -3px 0 var(--outcome-lip),
+				inset 0 -4px 0 var(--outcome-lip),
 				var(--elevation-2);
 		}
 	}
@@ -208,6 +208,6 @@
 	/* Pressed like a button: it sinks, and the lip gets as much thinner. */
 	[data-slot='game-card']:has(> button:active) {
 		translate: 0 var(--press-depth);
-		box-shadow: inset 0 -1px 0 var(--outcome-lip);
+		box-shadow: inset 0 -2px 0 var(--outcome-lip);
 	}
 </style>
