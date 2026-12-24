@@ -4,34 +4,31 @@
 	lines. The position editor takes the place of all that while it is open.
 -->
 <script lang="ts">
-	import ChevronFirstIcon from '@lucide/svelte/icons/chevron-first';
-	import ChevronLastIcon from '@lucide/svelte/icons/chevron-last';
-	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
-	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import FlipVerticalIcon from '@lucide/svelte/icons/flip-vertical-2';
 	import Undo2Icon from '@lucide/svelte/icons/undo-2';
-	import { onMount, tick, untrack } from 'svelte';
+	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import { toast } from 'svelte-sonner';
-	import { catalogue, type ActionId } from '#lib/actions/catalogue.ts';
 	import Keys from '#lib/actions/Keys.svelte';
-	import { ariaShortcut, keyLabels } from '#lib/actions/keys.ts';
 	import { offerActions } from '#lib/actions/registry.svelte.ts';
-	import { commands, type MoveDto_Serialize as Move } from '#lib/bindings.ts';
-	import Chessboard from '#lib/board/Chessboard.svelte';
+	import { shortcuts } from '#lib/actions/shortcuts.svelte.ts';
+	import { commands } from '#lib/bindings.ts';
 	import MoveInput from '#lib/board/MoveInput.svelte';
-	import { toUci, type PromotionRole } from '#lib/board/moves.ts';
-	import { sideToMove, type Square } from '#lib/chess/fen.ts';
+	import DescribeDialog from '#lib/chess/DescribeDialog.svelte';
+	import { sideToMove } from '#lib/chess/fen.ts';
+	import { copyText } from '#lib/clipboard.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import { Separator } from '#lib/components/ui/separator/index.ts';
 	import { messageOf } from '#lib/errors.ts';
 	import BoardScreen from '#lib/layout/BoardScreen.svelte';
+	import { messagePlace } from '#lib/layout/messages.svelte.ts';
 	import { remembered } from '#lib/layout/remembered.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { changeAnalysis } from './actions.ts';
 	import type { Analyze, Change, Step } from './analyze.svelte.ts';
+	import { Announcer } from './announcer.svelte.ts';
 	import { arrowsOf } from './arrows.ts';
 	import CommentEditor from './CommentEditor.svelte';
 	import EnginePanel from './EnginePanel.svelte';
@@ -41,8 +38,16 @@
 	import SetupBoard from './SetupBoard.svelte';
 	import SetupPanel from './SetupPanel.svelte';
 	import { Setup } from './setup.svelte.ts';
+	import StepButtons from './StepButtons.svelte';
+	import StudyBoard from './StudyBoard.svelte';
 
-	let { analyze }: { analyze: Analyze } = $props();
+	interface Props {
+		analyze: Analyze;
+		/** Ways to a game, shown while there is nothing on the board. */
+		start?: Snippet;
+	}
+
+	let { analyze, start }: Props = $props();
 
 	const current = $derived(analyze.current);
 	const view = $derived(remembered.engine);
@@ -57,16 +62,14 @@
 	/** The move whose actions are open, and where. */
 	let menu = $state.raw<{ id: number; anchor: HTMLElement } | null>(null);
 	let menuOpen = $state(false);
+	let describing = $state(false);
 	/** Why a move could not be played, or the legal ones not be read. */
 	let error = $state<string | null>(null);
-	// Legal moves are kept with their position, so that a late answer is never shown.
-	let legal = $state.raw<{ fen: string; moves: Move[] } | null>(null);
-	let announcement = $state('');
-
-	const dests = $derived(legal?.fen === current.fen ? legal.moves : []);
-	const lastMove = $derived(
-		current.uci ? { from: current.uci.slice(0, 2), to: current.uci.slice(2, 4) } : null
+	const announcer = new Announcer(
+		() => current.fen,
+		() => spoken(analyze.moves, current)
 	);
+
 	const lines = $derived(analyze.news?.lines ?? []);
 	const shapes = $derived(view.on && view.arrows ? arrowsOf(lines, analyze.threat) : []);
 
@@ -89,16 +92,6 @@
 
 	onMount(() => void analyze.watch());
 
-	$effect(() => {
-		const { fen } = current;
-		commands
-			.legalMoves(fen)
-			.then((moves) => {
-				if (fen === current.fen) legal = { fen, moves };
-			})
-			.catch((e: unknown) => (error = messageOf(e)));
-	});
-
 	/** What the engine is to think about. Other changes, such as a comment, don't disturb it. */
 	const question = $derived(
 		view.on && !setup ? [current.id, current.fen, view.lines, analyze.threat].join() : null
@@ -112,58 +105,36 @@
 		analyze.commentOn = null;
 	});
 
-	/** The position that a screen reader was told about last. */
-	let told = untrack(() => current.fen);
-	let telling: ReturnType<typeof setTimeout> | undefined;
+	$effect(() => analyze.keepPlace());
 
-	/** Speaks through the status region. Clearing it first makes a repeated message heard again. */
-	function say(text: string) {
-		clearTimeout(telling);
-		announcement = '';
-		void tick().then(() => (announcement = text));
-	}
-
-	// Who goes through the moves quickly hears only where they stop.
-	$effect(() => {
-		if (current.fen === told) return;
-		const text = spoken(analyze.moves, current);
-		told = current.fen;
-		clearTimeout(telling);
-		telling = setTimeout(() => say(text), 200);
+	let heading = $state<HTMLElement>();
+	let beginning = $state<HTMLElement>();
+	$effect.pre(() => {
+		// The button of the game that was opened goes. The names of the players take the focus, and are read out.
+		if (!analyze.isBlank && beginning?.contains(document.activeElement))
+			void tick().then(() => heading?.focus());
 	});
-	$effect(() => () => clearTimeout(telling));
 
 	const change = (change: Change) => changeAnalysis(analyze, change);
 
 	async function play(uciOrSan: string) {
-		await analyze.change({ kind: 'play', uciOrSan });
+		await analyze.play(uciOrSan);
 		error = null;
 	}
 
-	const onBoardMove = (orig: Square, dest: Square, promotion?: PromotionRole) =>
-		play(toUci(orig, dest, promotion)).catch((e: unknown) => (error = messageOf(e)));
-
 	async function undo() {
 		if (await change({ kind: 'undo' }))
-			say(m.analysis_undone({ move: spoken(analyze.moves, analyze.current) }));
+			announcer.say(m.analysis_undone({ move: spoken(analyze.moves, analyze.current) }));
 	}
 
 	function flip() {
 		analyze.orientation = analyze.orientation === 'w' ? 'b' : 'w';
-		say(analyze.orientation === 'w' ? m.analysis_flipped_white() : m.analysis_flipped_black());
+		announcer.say(analyze.orientation === 'w' ? m.analysis_flipped_white() : m.analysis_flipped_black());
 	}
 
-	async function copy(text: () => Promise<string>, done: string, failed: string) {
-		try {
-			await navigator.clipboard.writeText(await text());
-			toast.success(done);
-		} catch {
-			toast.error(failed);
-		}
-	}
-
-	const copyFen = () => copy(async () => current.fen, m.analysis_fen_copied(), m.analysis_fen_not_copied());
-	const copyPgn = () => copy(commands.studyPgn, m.analysis_pgn_copied(), m.analysis_pgn_not_copied());
+	const copyFen = () =>
+		copyText(async () => current.fen, m.analysis_fen_copied(), m.analysis_fen_not_copied());
+	const copyPgn = () => copyText(commands.studyPgn, m.analysis_pgn_copied(), m.analysis_pgn_not_copied());
 
 	async function save() {
 		try {
@@ -228,17 +199,9 @@
 			disabled: () => isEditing() || analyze.isBlank || analyze.study.isSaved
 		},
 		'copy-fen': { run: () => void copyFen(), disabled: isEditing },
+		'describe-position': { run: () => (describing = true), disabled: isEditing },
 		'copy-pgn': { run: () => void copyPgn(), disabled: isEditing }
 	});
-
-	const STEPS = [
-		['first', 'first-move', m.analysis_first(), ChevronFirstIcon],
-		['previous', 'previous-move', m.analysis_previous(), ChevronLeftIcon],
-		['next', 'next-move', m.analysis_next(), ChevronRightIcon],
-		['last', 'last-move', m.analysis_last(), ChevronLastIcon]
-	] as const;
-
-	const shortcutOf = (id: ActionId) => ariaShortcut(catalogue[id].shortcut!);
 </script>
 
 <svelte:window onpaste={onPaste} />
@@ -254,16 +217,7 @@
 {/snippet}
 
 {#snippet board()}
-	<Chessboard
-		fen={current.fen}
-		orientation={analyze.orientation}
-		{dests}
-		{lastMove}
-		{shapes}
-		check={current.isCheck}
-		viewOnly={isOver}
-		onmove={onBoardMove}
-	/>
+	<StudyBoard {analyze} {shapes} bind:error />
 {/snippet}
 
 {#snippet bar()}
@@ -273,10 +227,12 @@
 {#snippet panel()}
 	<Card.Root size="sm" class="min-h-min flex-1">
 		<Card.Header>
-			<h1 dir="auto" class="text-xl font-semibold wrap-break-word">{title}</h1>
+			<h1 bind:this={heading} tabindex="-1" dir="auto" class="text-xl font-bold wrap-break-word outline-none">
+				{title}
+			</h1>
 			<!-- One live region: the move in words, for screen readers only, and what everyone sees. -->
 			<p role="status" aria-live="polite">
-				<span class="sr-only">{announcement}</span>
+				<span class="sr-only">{announcer.text}</span>
 				<span aria-hidden="true">{status}</span>
 			</p>
 			{#if error}
@@ -301,12 +257,13 @@
 
 		<Card.Content class="min-h-min flex-1">
 			{#if analyze.study.moves.length === 1 && !current.comment}
+				{#if analyze.isBlank && start}
+					<div bind:this={beginning}>{@render start()}</div>
+				{/if}
 				<p class="text-muted-foreground">
 					{#each m.analysis_how_to_start.parts() as part, i (i)}
 						{#if part.type === 'text'}{part.value}{:else if part.type === 'markup-standalone'}<Keys
-								keys={keyLabels(
-									catalogue[part.name === 'commands' ? 'show-commands' : 'show-shortcuts'].shortcut!
-								)}
+								keys={shortcuts.keys(part.name === 'commands' ? 'show-commands' : 'show-shortcuts') ?? []}
 							/>{/if}
 					{/each}
 				</p>
@@ -325,7 +282,7 @@
 
 		<Separator />
 
-		<Card.Content>
+		<Card.Content {@attach messagePlace.keepOff}>
 			{#if analyze.commentOn !== null && analyze.moves.has(analyze.commentOn)}
 				{@const move = analyze.moves.get(analyze.commentOn)!}
 				{#key analyze.commentOn}
@@ -339,35 +296,25 @@
 					/>
 				{/key}
 			{:else}
-				<MoveInput fen={current.fen} suggest={commands.suggestMoves} onplay={play} disabled={isOver} />
+				<MoveInput
+					fen={current.fen}
+					suggest={commands.suggestMoves}
+					onplay={play}
+					disabled={isOver || !analyze.isLoaded}
+				/>
 			{/if}
 		</Card.Content>
 
 		<Separator />
 
 		<Card.Footer class="flex-col items-stretch gap-3">
-			<!-- The game goes to the right in every language, as in the move list. -->
-			<div dir="ltr" class="flex flex-wrap gap-1 pointer-coarse:gap-2">
-				{#each STEPS as [step, action, label, Icon] (step)}
-					<Button
-						variant="outline"
-						class="flex-1 px-0"
-						aria-label={label}
-						title={label}
-						aria-keyshortcuts={shortcutOf(action)}
-						disabled={analyze.target(step) === null}
-						onclick={() => analyze.go(step)}
-					>
-						<Icon />
-					</Button>
-				{/each}
-			</div>
+			<StepButtons {analyze} />
 			<div class="flex flex-wrap items-center gap-2">
 				<Button variant="outline" onclick={openSetup}>{m.analysis_set_up()}</Button>
 				<Button
 					variant="outline"
 					disabled={analyze.isBlank || analyze.study.isSaved}
-					aria-keyshortcuts={shortcutOf('save-analysis')}
+					aria-keyshortcuts={shortcuts.aria('save-analysis')}
 					onclick={() => void save()}
 				>
 					{analyze.study.isSaved ? m.analysis_saved() : m.analysis_save()}
@@ -378,7 +325,7 @@
 						size="icon"
 						aria-label={m.common_undo()}
 						title={m.common_undo()}
-						aria-keyshortcuts={shortcutOf('undo-move')}
+						aria-keyshortcuts={shortcuts.aria('undo-move')}
 						disabled={!analyze.study.canUndo}
 						onclick={() => void undo()}
 					>
@@ -455,12 +402,17 @@
 			<DropdownMenu.Separator />
 			<DropdownMenu.Item onSelect={() => void copyFen()}>{m.analysis_copy_fen()}</DropdownMenu.Item>
 			<DropdownMenu.Item onSelect={() => void copyPgn()}>{m.analysis_copy_pgn()}</DropdownMenu.Item>
+			<DropdownMenu.Item onSelect={() => (describing = true)}>
+				{m.action_describe_position()}
+			</DropdownMenu.Item>
 			<DropdownMenu.Item disabled={analyze.isBlank} onSelect={() => void change({ kind: 'clear' })}>
 				{m.analysis_new()}
 			</DropdownMenu.Item>
 		</DropdownMenu.Content>
 	{/if}
 </DropdownMenu.Root>
+
+<DescribeDialog bind:open={describing} fen={current.fen} />
 
 {#if setup}
 	<BoardScreen board={editorBoard} panel={editor} panelLabel={m.setup_title()} />

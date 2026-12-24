@@ -17,7 +17,8 @@ CREATE TABLE games (
     speed        TEXT,                        -- 'bullet', 'blitz', 'rapid', 'classical' or 'daily', when known
     played_on    TEXT,                        -- ISO date when known
     started_at   TEXT,                        -- UTC start time when known, 'YYYY-MM-DDTHH:MM:SSZ'
-    eco          TEXT,
+    eco          TEXT,                        -- the opening by its code and name in English, when it has one
+    opening      TEXT,                        -- (chesson-core finds it from the positions, not from the PGN's tags)
     excluded     INTEGER NOT NULL DEFAULT 0,  -- 1: left out of statistics
     deleted_at   INTEGER,                     -- Unix time of a deletion that can still be undone
     ply_count    INTEGER NOT NULL,
@@ -36,7 +37,8 @@ CREATE INDEX games_deleted_at ON games (deleted_at) WHERE deleted_at IS NOT NULL
 -- The games that statistics are made of. Every report reads this, never the table.
 CREATE VIEW counted_games AS SELECT * FROM games WHERE deleted_at IS NULL AND excluded = 0;
 
--- The names the player uses, at sites and over the board.
+-- The names the player uses besides their own, which is in kv, and those of their accounts: over the board, and at
+-- sites whose account was removed or renamed.
 CREATE TABLE my_names (
     plain TEXT PRIMARY KEY,                   -- the name as it is compared (identity.rs)
     name  TEXT NOT NULL                       -- the name as it is shown
@@ -50,6 +52,39 @@ CREATE TABLE game_positions (
     key     INTEGER NOT NULL,                 -- Zobrist key stored as signed 64-bit
     clock_ms INTEGER,                         -- time left on the clock of the player who moved
     PRIMARY KEY (game_id, ply)
+) STRICT, WITHOUT ROWID;
+
+-- What an engine made of a game (ADR 0026). A review goes when its game does, or gets more moves.
+CREATE TABLE reviews (
+    id              INTEGER PRIMARY KEY,
+    game_id         INTEGER NOT NULL UNIQUE REFERENCES games (id) ON DELETE CASCADE,
+    scoring_version INTEGER NOT NULL,         -- of docs/spec/scoring.md
+    engine          TEXT    NOT NULL,         -- name and version
+    nodes           INTEGER NOT NULL,         -- how each position was searched
+    lines           INTEGER NOT NULL,
+    hash_mb         INTEGER NOT NULL,
+    white_accuracy  REAL,                     -- 0 to 100; nothing for a player who made no move
+    black_accuracy  REAL,
+    white_rating    INTEGER,                  -- estimated; nothing for a player who made few moves
+    black_rating    INTEGER,
+    middlegame_ply  INTEGER,                  -- the first position of the phase, if the game got there
+    endgame_ply     INTEGER,
+    reviewed_at     TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+) STRICT;
+
+-- One row per position of a reviewed game, with the move that led to it. Scores are from White's point of view.
+CREATE TABLE review_positions (
+    review_id INTEGER NOT NULL REFERENCES reviews (id) ON DELETE CASCADE,
+    ply       INTEGER NOT NULL,
+    cp        INTEGER,                        -- in hundredths of a pawn, or
+    mate      INTEGER,                        -- mate in so many moves; 0: the side to move is checkmated
+    white_win REAL    NOT NULL,               -- 0 to 100
+    lines     TEXT    NOT NULL,               -- the best lines, best first, one per row: 'cp 31 e2e4 e7e5'
+    label     TEXT,                           -- of the move that led here, 'brilliant' to 'blunder'
+    accuracy  REAL,                           -- of that move, 0 to 100
+    best      TEXT,                           -- what the engine would have played instead, or the move itself
+    PRIMARY KEY (review_id, ply),
+    CHECK ((cp IS NULL) <> (mate IS NULL))
 ) STRICT, WITHOUT ROWID;
 
 -- Games the player deleted, so that the next sync of an account doesn't bring them back.

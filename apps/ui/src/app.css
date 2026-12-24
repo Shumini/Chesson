@@ -8,7 +8,7 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import 'shadcn-svelte/tailwind.css';
-@import '@fontsource-variable/inter';
+@import '@fontsource-variable/google-sans-flex/rond.css';
 
 @custom-variant dark (&:is(.dark *));
 /* The compact density (FR-APP-09), for pointers only: a finger always gets the touch sizes. */
@@ -48,12 +48,17 @@
 	--height-10: 2.5rem; /* 40 px large control */
 	--height-72: 18rem; /* 288 px command list */
 	--max-height-72: 18rem; /* 288 px scrolling part of a dialog */
+	--max-height-dialog: calc(
+		100% - 2 * var(--spacing-4)
+	); /* a dialog, as far from the edges above and below as beside it */
 	--width-0\.5: 0.125rem;
 	--width-5: 1.25rem;
 	--width-board-thumbnail: 10rem; /* 160 px board in lists and previews */
 	--min-width-5: 1.25rem;
 	--min-width-7: 1.75rem; /* 28 px, the smallest target */
 	--min-width-32: 8rem; /* 128 px menu */
+	--size-art: 5.5rem; /* 88 px pieces on a screen that is still empty */
+	--size-art-large: 7rem;
 	--size-3\.5: 0.875rem; /* 14 px icon */
 	--size-5: 1.25rem; /* 20 px icon */
 	--size-7: 1.75rem;
@@ -67,13 +72,14 @@
 	/* Two columns, or one where large text needs the room. */
 	--grid-template-columns-pair: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
 	--grid-template-columns-move-pairs: auto minmax(0, 1fr) minmax(0, 1fr);
-	/* Games list: date, players, result and the button for the game's actions. Where there is room, also the time
-	   control after the date and the number of moves after the result. */
-	--width-row-action: 1.75rem; /* 28 px button at the end of a row, 48 px on touch screens */
-	--grid-template-columns-games-narrow: 6rem minmax(5rem, 1fr) 3rem var(--width-row-action);
-	--grid-template-columns-games: 6.5rem 6rem minmax(0, 5fr) minmax(4rem, 2fr) minmax(3.5rem, 2fr)
-		calc(var(--width-row-action) + 1.5rem);
-	--height-game: 3.5rem; /* 56 px row: two lines of text */
+	/* A game in the list: time control, players and how it ended, with the date and the button for its actions
+	   under them. Where there is room, all of it stands side by side. The heights include the gap of 8 px to the next one. */
+	--grid-template-columns-game-narrow: auto minmax(5rem, 1fr) auto;
+	--grid-template-columns-game: auto minmax(0, 5fr) minmax(5rem, 2fr) minmax(7rem, 2fr) minmax(11rem, auto);
+	--grid-template-rows-game-narrow: 1fr auto;
+	--min-width-game: 20rem; /* narrower lists scroll sideways, so that large text leaves room for the names */
+	--height-game: 7rem;
+	--height-game-narrow: 8rem;
 	/*
 	 * Board screens (lib/layout/BoardScreen.svelte): the side panel is 320 to 560 px beside the board, 240 px
 	 * at least in windows under 480 px tall. It grows with the text size up to 1.5 times (480 to 840 px);
@@ -82,8 +88,8 @@
 	--width-panel-min: min(20rem, 480px);
 	--width-panel-max: min(35rem, 840px);
 	--width-panel-min-short: min(15rem, 360px);
-	/* The move list never shrinks below three rows of moves (20 px lines, 4 px apart). */
-	--min-height-moves: 4.5rem;
+	/* The move list never shrinks below four rows of moves (28 px each). */
+	--min-height-moves: 7rem;
 	/* A list never shrinks below its header and three rows. */
 	--min-height-list: 12rem;
 
@@ -93,9 +99,14 @@
 	--height-nav: min(4rem, 83px);
 	--width-sidebar: 14rem;
 
+	/* Settings (lib/settings/SettingsScreen.svelte): the index beside the open section, which is never narrower there
+	   than on the smallest phone, and the width that both need. */
+	--grid-template-columns-settings: minmax(11rem, 14rem) minmax(22.5rem, 1fr);
+	--width-settings-both: 33.5rem;
+
 	/* Type: six sizes with line heights, four weights. */
 	--font-*: initial;
-	--font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+	--font-sans: 'Google Sans Flex Variable', ui-sans-serif, system-ui, sans-serif;
 	--font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
 	--text-*: initial;
@@ -118,7 +129,7 @@
 	--font-weight-normal: 400;
 	--font-weight-medium: 500;
 	--font-weight-semibold: 600;
-	/* For buttons and large numbers only. */
+	/* For headings, buttons and large numbers. */
 	--font-weight-bold: 700;
 
 	/* Radii (plus the static rounded-none and rounded-full for badges and toggles): 6 px for chips and
@@ -128,8 +139,8 @@
 	--radius-md: 0.625rem;
 	--radius-lg: 1rem;
 
-	/* Elevation: four levels, defined per appearance below and mapped in `@theme inline` (shadow-1 to
-	   shadow-4). Button lips are shadow-lip-primary and shadow-lip-secondary, with -pressed states. */
+	/* Elevation: four flat shadows, shadow-1 to shadow-4, and the edges under buttons, shadow-lip-*. They are in
+	   `@theme inline` below, because their colours change with the appearance. */
 	--shadow-*: initial;
 	--inset-shadow-*: initial;
 	--drop-shadow-*: initial;
@@ -150,6 +161,8 @@
 	--duration-lift: 90ms;
 	--duration-fast: 120ms;
 	--duration-piece: 150ms;
+	/* A captured piece fades and shrinks while the other one glides in. */
+	--duration-capture: 100ms;
 	--duration-normal: 200ms;
 	--duration-slow: 300ms;
 
@@ -173,8 +186,8 @@
 	   distances, shadcn-svelte scroll-fade). It is not a theme key, so it generates no utilities. */
 	--spacing: 0.25rem;
 
-	/* Warm paper and ink. Cards and popovers are white and stand on elevation, not on a border. */
-	--background: oklch(0.974 0.011 84.6);
+	/* Warm paper and ink. Cards and popovers are white and lie on a flat shadow, not in a border. */
+	--background: oklch(0.957 0.018 84.6);
 	--foreground: oklch(0.241 0.016 62.6);
 	--card: oklch(1 0 0);
 	--card-foreground: oklch(0.241 0.016 62.6);
@@ -189,12 +202,14 @@
 	--primary-ink: oklch(0.52 0.14 150);
 	--secondary: oklch(0.95 0.014 84.6);
 	--secondary-foreground: oklch(0.241 0.016 62.6);
-	--muted: oklch(0.95 0.014 84.6);
+	--muted: oklch(0.922 0.024 82);
+	/* The same on a card, menu or dialog, which is lighter than the page. */
+	--muted-raised: oklch(0.948 0.017 84);
 	--muted-foreground: oklch(0.5 0.018 61.1);
 	--accent: oklch(0.539 0.14 150);
 	--accent-foreground: oklch(1 0 0);
-	--destructive: oklch(0.487 0.19 27);
-	--border: oklch(0.899 0.012 79.8);
+	--destructive: oklch(0.475 0.185 27);
+	--border: oklch(0.88 0.02 80);
 	--input: oklch(0.61 0.02 64.7);
 	--ring: oklch(0.539 0.14 150);
 	--chart-1: oklch(0.545 0.13 254.9);
@@ -202,50 +217,65 @@
 	--chart-3: oklch(0.548 0.115 75.9);
 	--chart-4: oklch(0.559 0.151 304.9);
 	--chart-5: oklch(0.557 0.153 47.4);
-	--sidebar: oklch(0.95 0.014 84.6);
+	--sidebar: oklch(0.925 0.024 82);
 	--sidebar-foreground: oklch(0.241 0.016 62.6);
 	--sidebar-primary: oklch(0.539 0.14 150);
 	--sidebar-primary-foreground: oklch(1 0 0);
-	--sidebar-accent: oklch(0.912 0.018 81.3);
+	--sidebar-accent: oklch(0.89 0.028 80);
 	--sidebar-accent-foreground: oklch(0.241 0.016 62.6);
-	--sidebar-border: oklch(0.899 0.012 79.8);
+	--sidebar-border: oklch(0.88 0.02 80);
 	--sidebar-ring: oklch(0.539 0.14 150);
 	/* Scrim behind modal dialogs and sheets: the ink, never black. */
 	--overlay: oklch(0.241 0.016 62.6 / 0.35);
 
 	/* Move classification labels: text colours, always paired with the label text or symbol. */
-	--move-best: oklch(0.53 0.15 145.1);
-	--move-excellent: oklch(0.533 0.094 183.3);
-	--move-good: oklch(0.545 0.13 254.9);
-	--move-inaccuracy: oklch(0.548 0.115 75.9);
-	--move-mistake: oklch(0.557 0.153 47.4);
+	--move-best: oklch(0.518 0.145 145.1);
+	--move-excellent: oklch(0.52 0.09 183.3);
+	--move-good: oklch(0.532 0.13 254.9);
+	--move-inaccuracy: oklch(0.52 0.107 75.9);
+	--move-mistake: oklch(0.53 0.143 47.4);
 	--move-blunder: oklch(0.487 0.19 27);
 
 	/* Evaluation bar: white's and black's share; each is the text colour on the other. */
 	--eval-white: oklch(0.971 0.009 84.6);
 	--eval-black: oklch(0.321 0.018 60);
+	/* Behind a score that is good for White, in the lines of the engine. */
+	--score-white: oklch(0.915 0.024 82);
+
+	/* Cards of games that the player won, lost or drew: the card, the lip it stands on, and the word on it. */
+	--outcome-won: oklch(0.938 0.056 150);
+	--outcome-won-lip: oklch(0.83 0.1 150);
+	--outcome-won-ink: oklch(0.44 0.12 149.8);
+	--outcome-lost: oklch(0.925 0.036 24);
+	--outcome-lost-lip: oklch(0.81 0.095 26);
+	--outcome-lost-ink: oklch(0.45 0.17 27);
+	--outcome-drawn: oklch(0.912 0.006 80);
+	--outcome-drawn-lip: oklch(0.8 0.01 80);
+	--outcome-drawn-ink: oklch(0.4 0.016 61);
 
 	/*
-	 * Elevation: layered shadows in the paper's own brown at low opacity, never grey or black.
-	 * 1 chips, inputs and small tiles; 2 cards and panels; 3 the board, popovers and menus; 4 dialogs.
-	 * Dark mode adds a faint warm rim along the top edge.
+	 * Shape: big controls have a flat face, a thick darker edge under it and one flat shadow, down and to the right
+	 * like the shadows of the pieces. Never blurred, never a gradient. Small things stay flat.
+	 * `cast` is translucent, so a shadow is a deeper tint of whatever lies under it.
 	 */
-	--elevation-1: 0 1px 1px oklch(0.345 0.047 65.2 / 0.14), 0 2px 4px -1px oklch(0.345 0.047 65.2 / 0.12);
-	--elevation-2:
-		0 1px 2px oklch(0.345 0.047 65.2 / 0.12), 0 4px 8px -2px oklch(0.345 0.047 65.2 / 0.12),
-		0 14px 28px -10px oklch(0.345 0.047 65.2 / 0.28);
-	--elevation-3:
-		0 2px 4px oklch(0.345 0.047 65.2 / 0.12), 0 8px 16px -4px oklch(0.345 0.047 65.2 / 0.16),
-		0 26px 48px -14px oklch(0.345 0.047 65.2 / 0.38);
-	--elevation-4:
-		0 4px 8px oklch(0.345 0.047 65.2 / 0.14), 0 14px 28px -6px oklch(0.345 0.047 65.2 / 0.2),
-		0 42px 76px -18px oklch(0.345 0.047 65.2 / 0.48);
-	/* Button lips (art direction): a primary button stands on a 4 px darker edge, a secondary one on a
-	   3 px border edge; pressed, the button sinks by --press-depth and the edge shrinks to match. */
-	--lip-primary: inset 0 -4px 0 var(--primary-lip), 0 2px 6px -2px oklch(0.345 0.047 65.2 / 0.35);
-	--lip-primary-pressed: inset 0 -2px 0 var(--primary-lip);
-	--lip-secondary: inset 0 -2px 0 var(--border), 0 1px 2px oklch(0.345 0.047 65.2 / 0.08);
-	--lip-secondary-pressed: inset 0 0 0 transparent;
+	--cast: oklch(0.55 0.09 75 / 0.22);
+	/* Elevation is how far the shadow reaches: 1 buttons and the cards of games, 2 panels and the board, 3 popovers and
+	   menus, 4 dialogs. */
+	--elevation-1: 3px 3px 0 var(--cast);
+	--elevation-2: 4px 5px 0 var(--cast);
+	--elevation-3: 5px 6px 0 var(--cast);
+	--elevation-4: 6px 8px 0 var(--cast);
+	--face: oklch(0.985 0.01 85);
+	--face-hover: oklch(0.95 0.016 83);
+	/* The same on a white card, menu or dialog, where a white face would not be seen. */
+	--face-raised: oklch(0.955 0.018 84);
+	--face-raised-hover: oklch(0.925 0.023 82);
+	/* The one that is chosen: the open tab, the current screen. */
+	--tile: oklch(0.985 0.008 85);
+	--edge: oklch(0.79 0.045 76);
+	/* A line around a face, in high contrast only. */
+	--face-line: oklch(0 0 0 / 0);
+	/* A pressed button sinks by this much, and its edge gets thinner. */
 	--press-depth: 2px;
 
 	/* Keyboard focus on a square: an outer ring and an inner band, at least 9:1 apart, so one
@@ -256,9 +286,9 @@
 
 .dark {
 	/* A warm dark ramp: surfaces get lighter with each elevation level. */
-	--background: oklch(0.24 0.013 61.9);
+	--background: oklch(0.235 0.014 61.9);
 	--foreground: oklch(0.95 0.01 81.8);
-	--card: oklch(0.3 0.016 59);
+	--card: oklch(0.31 0.017 59);
 	--card-foreground: oklch(0.95 0.01 81.8);
 	--popover: oklch(0.321 0.018 60);
 	--popover-foreground: oklch(0.95 0.01 81.8);
@@ -267,14 +297,15 @@
 	--primary-lip: oklch(0.58 0.14 147.9);
 	--primary-hover: oklch(0.76 0.15 148);
 	--primary-ink: oklch(0.72 0.16 148);
-	--secondary: oklch(0.321 0.018 60);
+	--secondary: oklch(0.42 0.022 60);
 	--secondary-foreground: oklch(0.95 0.01 81.8);
-	--muted: oklch(0.218 0.011 60.8);
+	--muted: oklch(0.255 0.014 60.8);
+	--muted-raised: oklch(0.255 0.014 60.8);
 	--muted-foreground: oklch(0.74 0.014 78.2);
 	--accent: oklch(0.72 0.16 148);
 	--accent-foreground: oklch(0.237 0.047 143);
 	--destructive: oklch(0.82 0.1 27);
-	--border: oklch(0.356 0.017 60.1);
+	--border: oklch(0.385 0.018 60.1);
 	--input: oklch(0.603 0.02 64.7);
 	--ring: oklch(0.72 0.16 148);
 	--chart-1: oklch(0.635 0.11 254.8);
@@ -282,13 +313,13 @@
 	--chart-3: oklch(0.8 0.128 85.3);
 	--chart-4: oklch(0.645 0.128 305);
 	--chart-5: oklch(0.69 0.135 52.3);
-	--sidebar: oklch(0.218 0.011 60.8);
+	--sidebar: oklch(0.2 0.012 60.8);
 	--sidebar-foreground: oklch(0.95 0.01 81.8);
 	--sidebar-primary: oklch(0.72 0.16 148);
 	--sidebar-primary-foreground: oklch(0.237 0.047 143);
-	--sidebar-accent: oklch(0.283 0.015 62.8);
+	--sidebar-accent: oklch(0.27 0.015 62);
 	--sidebar-accent-foreground: oklch(0.95 0.01 81.8);
-	--sidebar-border: oklch(0.356 0.017 60.1);
+	--sidebar-border: oklch(0.385 0.018 60.1);
 	--sidebar-ring: oklch(0.72 0.16 148);
 	--overlay: oklch(0.154 0.02 64 / 0.6);
 
@@ -301,21 +332,25 @@
 
 	--eval-white: oklch(0.95 0.01 81.8);
 	--eval-black: oklch(0.177 0.01 67.1);
+	--score-white: oklch(0.95 0.01 81.8);
 
-	--elevation-1:
-		inset 0 1px 0 oklch(0.953 0.035 71.4 / 0.06), 0 1px 1px oklch(0.154 0.02 64 / 0.45),
-		0 2px 4px -1px oklch(0.154 0.02 64 / 0.35);
-	--elevation-2:
-		inset 0 1px 0 oklch(0.953 0.035 71.4 / 0.06), 0 1px 2px oklch(0.154 0.02 64 / 0.4),
-		0 4px 8px -2px oklch(0.154 0.02 64 / 0.35), 0 14px 28px -10px oklch(0.154 0.02 64 / 0.6);
-	--elevation-3:
-		inset 0 1px 0 oklch(0.953 0.035 71.4 / 0.06), 0 2px 4px oklch(0.154 0.02 64 / 0.4),
-		0 8px 16px -4px oklch(0.154 0.02 64 / 0.4), 0 26px 48px -14px oklch(0.154 0.02 64 / 0.7);
-	--elevation-4:
-		inset 0 1px 0 oklch(0.953 0.035 71.4 / 0.06), 0 4px 8px oklch(0.154 0.02 64 / 0.45),
-		0 14px 28px -6px oklch(0.154 0.02 64 / 0.45), 0 42px 76px -18px oklch(0.154 0.02 64 / 0.8);
-	--lip-primary: inset 0 -4px 0 var(--primary-lip), 0 2px 6px -2px oklch(0.154 0.02 64 / 0.6);
-	--lip-secondary: inset 0 -2px 0 var(--border), 0 1px 2px oklch(0.154 0.02 64 / 0.4);
+	--outcome-won: oklch(0.355 0.055 150);
+	--outcome-won-lip: oklch(0.27 0.045 150);
+	--outcome-won-ink: oklch(0.86 0.13 149.5);
+	--outcome-lost: oklch(0.35 0.065 25);
+	--outcome-lost-lip: oklch(0.265 0.055 25);
+	--outcome-lost-ink: oklch(0.85 0.075 26);
+	--outcome-drawn: oklch(0.37 0.006 60);
+	--outcome-drawn-lip: oklch(0.28 0.006 60);
+	--outcome-drawn-ink: oklch(0.88 0.01 80);
+
+	--cast: oklch(0.08 0.01 60 / 0.42);
+	--face: oklch(0.46 0.024 60);
+	--face-hover: oklch(0.49 0.024 60);
+	--face-raised: oklch(0.46 0.024 60);
+	--face-raised-hover: oklch(0.49 0.024 60);
+	--tile: oklch(0.38 0.02 60);
+	--edge: oklch(0.33 0.02 60);
 }
 
 /* High contrast, light. Set by the OS preference (prefers-contrast: more) or by the user. */
@@ -334,6 +369,7 @@
 	--secondary: oklch(0.93 0.016 82.8);
 	--secondary-foreground: oklch(0.209 0.012 67.1);
 	--muted: oklch(0.95 0.014 84.6);
+	--muted-raised: oklch(0.95 0.014 84.6);
 	--muted-foreground: oklch(0.335 0.017 63.4);
 	--accent: oklch(0.411 0.107 150.2);
 	--accent-foreground: oklch(1 0 0);
@@ -365,6 +401,30 @@
 
 	--eval-white: oklch(1 0 0);
 	--eval-black: oklch(0.209 0.012 67.1);
+	--score-white: oklch(1 0 0);
+
+	--outcome-won: oklch(0.95 0.045 150);
+	--outcome-won-lip: oklch(0.411 0.107 150.2);
+	--outcome-won-ink: oklch(0.34 0.09 150.2);
+	--outcome-lost: oklch(0.94 0.028 24);
+	--outcome-lost-lip: oklch(0.386 0.157 27.2);
+	--outcome-lost-ink: oklch(0.36 0.145 27.2);
+	--outcome-drawn: oklch(0.93 0.004 80);
+	--outcome-drawn-lip: oklch(0.335 0.017 63.4);
+	--outcome-drawn-ink: oklch(0.3 0.015 63.4);
+
+	--cast: oklch(0.55 0.09 75 / 0.22);
+	--face: oklch(1 0 0);
+	--face-hover: oklch(0.93 0.016 82.8);
+	--face-raised: oklch(1 0 0);
+	--face-raised-hover: oklch(0.93 0.016 82.8);
+	--tile: oklch(1 0 0);
+	--edge: oklch(0.5 0.018 61.1);
+	--face-line: oklch(0.335 0.017 63.4);
+	/* Everything lies on white or black here, so a line goes around it too. */
+	--elevation-2: 0 0 0 1px var(--border), 4px 5px 0 var(--cast);
+	--elevation-3: 0 0 0 1px var(--border), 5px 6px 0 var(--cast);
+	--elevation-4: 0 0 0 1px var(--border), 6px 8px 0 var(--cast);
 
 	--board-focus: oklch(0.209 0.012 67.1);
 	--board-focus-ring: oklch(1 0 0);
@@ -386,6 +446,7 @@
 	--secondary: oklch(0.283 0.015 62.8);
 	--secondary-foreground: oklch(1 0 0);
 	--muted: oklch(0.218 0.011 60.8);
+	--muted-raised: oklch(0.218 0.011 60.8);
 	--muted-foreground: oklch(0.893 0.012 79.8);
 	--accent: oklch(0.818 0.136 149.5);
 	--accent-foreground: oklch(0.2 0.032 149.3);
@@ -417,6 +478,26 @@
 
 	--eval-white: oklch(1 0 0);
 	--eval-black: oklch(0.177 0.01 67.1);
+	--score-white: oklch(1 0 0);
+
+	--outcome-won: oklch(0.27 0.055 150);
+	--outcome-won-lip: oklch(0.818 0.136 149.5);
+	--outcome-won-ink: oklch(0.86 0.13 149.5);
+	--outcome-lost: oklch(0.265 0.065 25);
+	--outcome-lost-lip: oklch(0.788 0.122 26.8);
+	--outcome-lost-ink: oklch(0.873 0.067 26.8);
+	--outcome-drawn: oklch(0.28 0.006 60);
+	--outcome-drawn-lip: oklch(0.74 0.014 78.2);
+	--outcome-drawn-ink: oklch(0.95 0.01 80);
+
+	--cast: oklch(0.08 0.01 60 / 0.42);
+	--face: oklch(0.283 0.015 62.8);
+	--face-hover: oklch(0.335 0.018 60);
+	--face-raised: oklch(0.283 0.015 62.8);
+	--face-raised-hover: oklch(0.335 0.018 60);
+	--tile: oklch(0.283 0.015 62.8);
+	--edge: oklch(0.6 0.018 61);
+	--face-line: oklch(0.74 0.014 78.2);
 
 	--board-focus: oklch(0.177 0.01 67.1);
 	--board-focus-ring: oklch(1 0 0);
@@ -448,10 +529,18 @@
 	--board-hint: oklch(0.227 0.03 72.1 / 0.26);
 	--board-capture: oklch(0.227 0.03 72.1 / 0.32);
 	--board-check: oklch(0.579 0.2 26.9 / 0.55);
-	/* Arrows of the engine: its best moves, and what the other side threatens. */
-	--board-arrow: oklch(0.23 0.1 264);
-	--board-arrow-threat: oklch(0.27 0.1 27);
-	--board-arrow-halo: oklch(0 0 0 / 0);
+	/* Arrows: all have one shape, and the colour tells them apart. The best move is blue, what the other side threatens
+	   red, and the rest grey. The pieces show through, and a dark edge keeps them visible on every square. */
+	--board-arrow-best: oklch(0.62 0.2 258);
+	--board-arrow-best-edge: oklch(0.16 0.07 262);
+	--board-arrow-threat: oklch(0.6 0.21 27);
+	--board-arrow-threat-edge: oklch(0.17 0.065 27);
+	--board-arrow-other: oklch(0.74 0.02 82);
+	--board-arrow-other-edge: oklch(0.33 0.03 70);
+	/* Around the arrows and circles that the player draws. */
+	--board-arrow-edge: oklch(0.24 0.03 70);
+	--board-arrow-opacity: 0.7;
+	--board-arrow-other-opacity: 0.65;
 }
 
 [data-board='maple'] {
@@ -508,7 +597,15 @@
 	--board-cast-light: oklch(0.711 0.044 95.3 / 0.6);
 	--board-cast-dark: oklch(0.265 0.088 255.5 / 0.6);
 	--board-highlight-ring: oklch(0.241 0.016 62.6);
-	--board-arrow-halo: oklch(1 0 0);
+	/* Solid here, and light at the edge, because these are dark. */
+	--board-arrow-best: oklch(0.4 0.17 262);
+	--board-arrow-best-edge: oklch(1 0 0);
+	--board-arrow-threat: oklch(0.4 0.16 27);
+	--board-arrow-threat-edge: oklch(1 0 0);
+	--board-arrow-other-edge: oklch(0.241 0.016 62.6);
+	--board-arrow-edge: oklch(1 0 0);
+	--board-arrow-opacity: 1;
+	--board-arrow-other-opacity: 1;
 	/* Legal-move dots and capture rings in solid ink, 3:1 or more on every square and highlight, and a
 	   stronger check tint. */
 	--board-hint: oklch(0.241 0.016 62.6);
@@ -559,8 +656,20 @@
 	--color-move-inaccuracy: var(--move-inaccuracy);
 	--color-move-mistake: var(--move-mistake);
 	--color-move-blunder: var(--move-blunder);
+	--color-outcome-won: var(--outcome-won);
+	--color-outcome-won-lip: var(--outcome-won-lip);
+	--color-outcome-won-ink: var(--outcome-won-ink);
+	--color-outcome-lost: var(--outcome-lost);
+	--color-outcome-lost-lip: var(--outcome-lost-lip);
+	--color-outcome-lost-ink: var(--outcome-lost-ink);
+	--color-outcome-drawn: var(--outcome-drawn);
+	--color-outcome-drawn-lip: var(--outcome-drawn-lip);
+	--color-outcome-drawn-ink: var(--outcome-drawn-ink);
 	--color-eval-white: var(--eval-white);
 	--color-eval-black: var(--eval-black);
+	--color-face: var(--face);
+	--color-face-hover: var(--face-hover);
+	--color-tile: var(--tile);
 	--color-board-light: var(--board-light);
 	--color-board-coord-halo: var(--board-coord-halo);
 	--color-board-dark: var(--board-dark);
@@ -573,15 +682,20 @@
 	--color-board-coord-on-light: var(--board-coord-on-light);
 	--color-board-coord-on-dark: var(--board-coord-on-dark);
 
-	/* Elevation changes with the appearance, so it maps to its variables. */
 	--shadow-1: var(--elevation-1);
 	--shadow-2: var(--elevation-2);
 	--shadow-3: var(--elevation-3);
 	--shadow-4: var(--elevation-4);
-	--shadow-lip-primary: var(--lip-primary);
-	--shadow-lip-primary-pressed: var(--lip-primary-pressed);
-	--shadow-lip-secondary: var(--lip-secondary);
-	--shadow-lip-secondary-pressed: var(--lip-secondary-pressed);
+	/* The edge under a big control, with its shadow; pressed, it sinks by --press-depth. */
+	--shadow-lip-primary: inset 0 -5px 0 var(--primary-lip), var(--elevation-1);
+	--shadow-lip-primary-pressed: inset 0 -2px 0 var(--primary-lip), 1px 1px 0 var(--cast);
+	--shadow-lip-secondary: inset 0 0 0 1px var(--face-line), inset 0 -5px 0 var(--edge), var(--elevation-1);
+	--shadow-lip-secondary-pressed:
+		inset 0 0 0 1px var(--face-line), inset 0 -2px 0 var(--edge), 1px 1px 0 var(--cast);
+	/* The choice that is made, among several with pictures. */
+	--shadow-lip-chosen: inset 0 0 0 2px var(--primary), inset 0 -5px 0 var(--primary), var(--elevation-1);
+	/* The open tab lies in its list, so it has the edge only. */
+	--shadow-lip-tab: inset 0 0 0 1px var(--face-line), inset 0 -3px 0 var(--edge);
 }
 
 @layer base {
@@ -596,7 +710,28 @@
 
 	body {
 		@apply bg-background font-sans text-foreground antialiased;
+		/* Google Sans with its round ends: the axis goes from 0 to 100. */
+		font-variation-settings: 'ROND' 100;
 	}
+}
+
+/*
+ * The animation speeds of Settings (FR-APP-09): how long a piece glides, and a captured one fades. `normal` is the
+ * default above. Chessground skips an animation of less than 70 ms.
+ */
+[data-speed='off'] {
+	--duration-piece: 0ms;
+	--duration-capture: 0ms;
+}
+
+[data-speed='fast'] {
+	--duration-piece: 80ms;
+	--duration-capture: 60ms;
+}
+
+[data-speed='slow'] {
+	--duration-piece: 300ms;
+	--duration-capture: 200ms;
 }
 
 /* Compact density: every control is as tall as the smallest target. */
@@ -606,15 +741,42 @@
 		--height-10: var(--height-7);
 		--size-9: var(--size-7);
 		--size-10: var(--size-7);
-		--height-game: 2.75rem;
+		--height-game: 6rem;
+		--height-game-narrow: 7rem;
 	}
 }
 
-/* Touch screens: see NFR-A11Y-06. */
-@media (pointer: coarse) {
-	:root {
-		--width-row-action: var(--spacing-12);
-	}
+/* Games in the colour of how they ended for the player. An element with `data-outcome` reads these. */
+[data-outcome='none'] {
+	--outcome: var(--card);
+	--outcome-lip: var(--border);
+	--outcome-ink: var(--foreground);
+}
+[data-outcome='won'] {
+	--outcome: var(--outcome-won);
+	--outcome-lip: var(--outcome-won-lip);
+	--outcome-ink: var(--outcome-won-ink);
+}
+[data-outcome='lost'] {
+	--outcome: var(--outcome-lost);
+	--outcome-lip: var(--outcome-lost-lip);
+	--outcome-ink: var(--outcome-lost-ink);
+}
+[data-outcome='drawn'] {
+	--outcome: var(--outcome-drawn);
+	--outcome-lip: var(--outcome-drawn-lip);
+	--outcome-ink: var(--outcome-drawn-ink);
+}
+
+/* What stands on a white surface has a face that is a little darker than it, and quieter fields and fills. */
+[data-slot='card'],
+[data-slot='dialog-content'],
+[data-slot='sheet-content'],
+[data-slot='dropdown-menu-content'],
+[data-outcome='none'] {
+	--face: var(--face-raised);
+	--face-hover: var(--face-raised-hover);
+	--muted: var(--muted-raised);
 }
 
 /* Inner padding of a card, read by its header, content and footer: `card-spacing-6`. */
@@ -642,12 +804,17 @@
 	border-radius: inherit;
 }
 
-/* Reduced motion: no transitions or animations; spinners stop instead of flickering. */
+/*
+ * Reduced motion: no transitions or animations; spinners stop instead of flickering. A transition of any length, however
+ * short, would show each change of a size one frame late, also to the code that measures it. Animations keep a moment,
+ * because windows and menus wait for the end of theirs.
+ */
 @media (prefers-reduced-motion: reduce) {
 	*,
 	*::before,
 	*::after {
-		transition-duration: 0.01ms !important;
+		transition-duration: 0s !important;
+		transition-delay: 0s !important;
 		animation-duration: 0.01ms !important;
 		animation-iteration-count: 1 !important;
 		scroll-behavior: auto !important;

@@ -34,9 +34,9 @@ Parts 3 and 4 add their screens, states and tests here before their code is writ
 
 | ID | Acceptance criteria this slice meets | Test that proves it |
 | --- | --- | --- |
-| FR-TAC-09 | The starter pack has 200 puzzles or more of every theme in every band of 100 points from 600 to 2800 (see [Too few puzzles](#too-few-puzzles)) | `crates/puzzle-pack/src/choose.rs` (property test), `crates/puzzle-pack/tests/build.rs`; the report of each build shows the real numbers |
+| FR-TAC-09 | The starter pack has 200 puzzles or more of every theme in every band of 100 points from 600 to 2800, or all that Lichess has (see [Too few puzzles](#too-few-puzzles)) | `crates/puzzle-pack/src/choose.rs` (property test), `crates/puzzle-pack/tests/build.rs`; the report of each build shows the real numbers |
 | FR-TAC-02, NFR-FUNC-06 | The rating equals a reference implementation of Glicko-2 within 0.000001 | `crates/training/tests/reference.rs` |
-| NFR-MNT-02 | `training` has 90% line coverage or more and no surviving mutants | Run by hand for now, see [Out of scope](#out-of-scope) |
+| NFR-MNT-02 | `training` has 90% line coverage or more, and no surviving mutants in changed code | The CI jobs of `docs/specs/test-strength.md` |
 | FR-TAC-02 (chart), FR-TAC-01, 03, 04, 10, 12, NFR-PERF-04 | | Part 4 |
 | FR-DAT-01, FR-DAT-02, NFR-SAFE-02, NFR-SEC-06 | | Part 3 |
 
@@ -92,8 +92,8 @@ the most popular, then the most played.
 
 ### Too few puzzles
 
-FR-TAC-09 can only be met where Lichess has 200 puzzles. Where it has fewer, the pack takes all of them and the report
-says so. Whether the requirement changes is the project owner's decision, on the numbers in
+Lichess has fewer than 200 puzzles in some combinations of theme and band. There the pack takes all of them, as
+FR-TAC-09 allows, and the report shows where. The first count is in
 [#94](https://github.com/Shumini/Chesson/issues/94).
 
 ## The puzzle rating
@@ -124,8 +124,6 @@ says so. Whether the requirement changes is the project owner's decision, on the
 - Publishing a pack, and the key that signs it. Both are for the project owner to decide. Signing comes with the check of
   the signature, in part 3.
 - Rush and puzzles from the player's own mistakes: [#95](https://github.com/Shumini/Chesson/issues/95).
-- The CI jobs for coverage and mutants come with `docs/specs/test-strength.md`, which is not on `main` yet. `training`
-  joins them there.
 
 ## Plan
 

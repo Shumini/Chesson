@@ -3,7 +3,8 @@
 	"bundle": {
 		"externalBin": ["binaries/chesson-stockfish"],
 		"resources": {
-			"binaries/stockfish/": "licences/stockfish/"
+			"binaries/stockfish/": "licences/stockfish/",
+			"licences/third-party.json": "licences/third-party.json"
 		}
 	}
 }

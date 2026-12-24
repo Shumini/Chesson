@@ -4,6 +4,7 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+mod about;
 mod accounts;
 mod analyze;
 mod background;
@@ -18,6 +19,7 @@ mod log;
 mod main_window;
 #[cfg(desktop)]
 mod notices;
+mod review;
 mod store;
 mod text_scale;
 mod watch;
@@ -31,7 +33,9 @@ use tauri_specta::{Builder, collect_commands};
 /// `capabilities/default.json`, or Tauri refuses it.
 pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
     Builder::<R>::new().commands(collect_commands![
-        commands::app_info,
+        about::app_info,
+        about::open_web_page,
+        about::licences::<R>,
         commands::legal_moves,
         commands::preview_pgn,
         library::watch_import,
@@ -44,21 +48,30 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         library::delete_game,
         library::restore_game,
         library::exclude_game,
-        library::my_names,
+        library::profile,
+        library::set_profile_name,
         library::which_are_mine,
         library::mark_my_name,
+        library::data_file,
+        library::open_data_folder,
         analyze::watch_analysis,
         analyze::start_analysis,
         analyze::stop_analysis,
         analyze::study,
+        analyze::look_at_move,
         analyze::change_study,
         analyze::save_study,
         analyze::study_pgn,
         analyze::suggest_moves,
         analyze::read_position,
         analyze::check_position,
+        analyze::engine_name,
         analyze::engine_settings,
         analyze::set_engine_settings,
+        review::watch_review,
+        review::open_review,
+        review::review_pgn,
+        review::save_picture::<R>,
         accounts::watch_accounts,
         accounts::add_account,
         accounts::cancel_lookup,
@@ -74,7 +87,9 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         background::background_settings,
         background::set_offline,
         background::set_notifications,
+        background::set_automatic_reviews,
         commands::take_over_text_scale::<R>,
+        commands::set_window_theme::<R>,
     ])
 }
 
@@ -119,8 +134,13 @@ pub mod entry {
                 super::devtools::grant_permissions(app)?;
                 Ok(())
             })
-            .run(tauri::generate_context!())
-            .expect("failed to run Chesson");
+            .build(tauri::generate_context!())
+            .expect("failed to run Chesson")
+            .run(|app, event| {
+                if let tauri::RunEvent::Exit = event {
+                    super::analyze::close(app);
+                }
+            });
     }
 }
 

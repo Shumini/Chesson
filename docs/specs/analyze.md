@@ -7,7 +7,9 @@ requirements:
   - FR-ANA-06
   - FR-ANA-08
   - FR-ANA-09
+  - FR-APP-06
   - FR-APP-09
+  - FR-APP-11
   - FR-APP-14
   - NFR-PERF-08
   - NFR-PERF-10
@@ -35,33 +37,49 @@ tries moves and side lines, and keeps the result as a game. This is the Phase 1 
 | FR-ANA-06 | The arrows are the first moves of the lines; threat mode shows the other side's best move | Stories, live analysis tests |
 | FR-ANA-08 | A saved analysis is in the games list with its tree | Store and desktop tests |
 | FR-ANA-09 | “Nf3” plays the move, and an ambiguous text lists the moves it can mean | Tests of the suggestions, stories |
+| FR-APP-06 | Without a game, Analyze leads to the player's games or to the import | `latest-games.stories.svelte` |
 | FR-APP-09 | Threads and hash can be set and are kept | Desktop tests, stories |
 | NFR-COMP-01 | No engine is left after the app is killed | Guard test on all three systems; the soak test comes with beta readiness |
 | NFR-REL-02 | A crashed engine is started once more, then the reason is shown | Live analysis with a scripted engine |
 | NFR-SAFE-01 | At most a quarter of the memory, and one core stays free by default | Unit tests |
+| FR-APP-11 | The analysis is as the player left it after the app was closed | Desktop tests, story "Left open" |
 
 ## Flow, screens and states
 
 1. Analyze opens with the engine running: up to five lines with their evaluation, the depth, the speed, and a bar beside
    the board. A switch stops and starts it.
+   Before anything is on the board, the panel offers the three newest games of the library and "All games", or the
+   import if there are none (FR-APP-06). A game opens at its start, seen from the player's side.
 2. The player plays moves on the board or types them. A move at an earlier point begins a side line. Side lines can be
    promoted, deleted and commented.
 3. **Set up** opens an editor for the position: pieces, side to move, castling rights, en passant where a pawn could
    just have moved two squares, and the FEN. It names the rule that a position breaks, and can't be left with such a
    position. Pasting a FEN or a PGN anywhere on the screen loads it.
 4. The analysis can be copied as PGN, or kept as a game in the library. Any game in the list opens here again.
+   Without saving, it is there again after a look at another screen and after a restart of the app: the moves, the one on
+   the board, and the side it is seen from. It is written to the library file a moment after each change and when the app
+   closes (`open_analysis.rs`). What was undone before the restart can't come back.
 5. Settings say how many threads and how much memory the engine may use, or leave both to Chesson.
 
-**Arrows.** Each first move of the lines has an arrow. The best one is 0.13 of a square wide and strong, the others are
-0.085 wide and pale, and threats are red. An arrow starts beside its piece, its head is one piece with the line, and all
-its corners are round. The arrow of a knight turns a corner, as the knight does. The arrows that the player draws look
-the same, in the colours that chessground gives them. `BoardArrows.svelte` draws them all (ADR 0004).
+**Arrows.** Each first move of the lines has an arrow. All have one shape and size, and the pieces show through them. The
+best move is blue, the best threat red, and the others are grey and lighter; the best line is also the first and bold one
+in the panel. Where two of them share a line, the best one lies on top. A thin dark edge keeps an arrow visible on every square, and in High contrast the edge is light and nothing
+shows through. An arrow starts beside its piece, its head is one piece with the line, and all its corners are round. The
+arrow of a knight turns a corner, as the knight does. The arrows that the player draws look the same, in the colours that
+chessground gives them. `BoardArrows.svelte` draws them all (ADR 0004).
 
 When the game is over on the board, the bar shows its result. What replaces or deletes moves can be undone for 10 s
-(FR-APP-14).
+(FR-APP-14). That message, like every other on this screen, lies on the list of moves: above the field for moves and the
+buttons, and never on the board (FR-UI-02).
 
-The engine is one of: off, starting, thinking, finished (a mate or a draw is on the board), or failed. A failed one
-shows the reason, what the engine itself wrote, and Try again.
+A press on the board gives it the focus, so that F, E and X work from then on, and the arrow keys still go through the
+moves. In windows less than 700 px high the name of the field for moves stands beside it, which leaves room for four
+rows of moves in the smallest window.
+
+![A message on the Analyze screen, in the smallest window](../screenshots/analysis-smallest-window-light.png)
+
+The engine is one of: off, starting, thinking, finished (a mate or a draw is on the board), at its time limit
+([settings.md](settings.md)), or failed. A failed one shows the reason, what the engine itself wrote, and Try again.
 
 ## The engine
 
@@ -88,8 +106,9 @@ the engine. When the app ends in whatever way, the guard sees that nobody writes
 search and starts the next one. The screen gets news at most ten times a second. An engine that nobody has asked for five
 minutes is closed, which gives its memory back.
 
-**What it may use.** By default all cores but one, and an eighth of the memory up to 2,048 MB (A-12). Settings never
-allow more than a quarter of the memory.
+**What it may use.** By default all physical cores but one, and an eighth of the memory up to 2,048 MB (A-12). The
+two threads that many processors run on each core share it, so using them all gains little and makes a laptop hot and
+loud. Settings offer them, and never allow more than a quarter of the memory.
 
 ## Edge cases
 
@@ -103,7 +122,7 @@ allow more than a quarter of the memory.
 ## Out of scope
 
 - The player's own engines (FR-ANA-07) and what was played from here (FR-ANA-05): Phase 2.
-- Reviews of whole games: the review slice, with the same engine.
+- Reviews of whole games: [game-review.md](game-review.md), with the same engine.
 - Less work when the computer gets hot (NFR-SAFE-01): the slice for analysis in the background, which is what
   heats a computer up.
 

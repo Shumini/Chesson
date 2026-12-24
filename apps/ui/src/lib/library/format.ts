@@ -1,6 +1,11 @@
 /** How the games list writes the values of a game. */
 
-import type { SideDto as Side, SpeedDto as Speed } from '#lib/bindings.ts';
+import type {
+	GameDto_Serialize as Game,
+	GameSortDto as GameSort,
+	SideDto as Side,
+	SpeedDto as Speed
+} from '#lib/bindings.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 
@@ -19,21 +24,47 @@ export const RESULTS: Record<string, string> = {
 	'0-1': '0–1'
 };
 
-/** What White and Black scored, for the results above. */
-export const SCORES: Record<string, Record<Side, string>> = {
-	'1-0': { white: '1', black: '0' },
-	'1/2-1/2': { white: '½', black: '½' },
-	'0-1': { white: '0', black: '1' }
-};
+/** Who won, if anybody did. */
+export const winnerOf = (result: string): Side | null =>
+	result === '1-0' ? 'white' : result === '0-1' ? 'black' : null;
 
 export type Outcome = 'won' | 'lost' | 'drawn';
 
+export const OUTCOMES: Record<Outcome, string> = {
+	won: m.games_won(),
+	lost: m.games_lost(),
+	drawn: m.games_drawn()
+};
+
 /** How the game ended for the player on this side. `null` if it has no result, or neither side is the player. */
 export function outcomeFor(side: Side | null, result: string): Outcome | null {
-	if (side === null || !(result in SCORES)) return null;
-	if (result === '1/2-1/2') return 'drawn';
-	return (result === '1-0') === (side === 'white') ? 'won' : 'lost';
+	if (side === null || !(result in RESULTS)) return null;
+	const winner = winnerOf(result);
+	if (winner === null) return 'drawn';
+	return winner === side ? 'won' : 'lost';
 }
+
+/** What the list can be sorted by. */
+export const SORTS: Record<GameSort, string> = {
+	date: m.games_date(),
+	white: m.games_white(),
+	black: m.games_black(),
+	result: m.games_result(),
+	speed: m.games_speed(),
+	opening: m.review_opening(),
+	accuracy: m.review_accuracy()
+};
+
+/** What comes first in each order, for the two ways round. */
+export const ORDERS: Record<GameSort, { ascending: string; descending: string }> = {
+	date: { ascending: m.games_oldest_first(), descending: m.games_newest_first() },
+	white: { ascending: m.games_a_to_z(), descending: m.games_z_to_a() },
+	black: { ascending: m.games_a_to_z(), descending: m.games_z_to_a() },
+	result: { ascending: m.games_black_wins_first(), descending: m.games_draws_first() },
+	speed: { ascending: m.games_fastest_first(), descending: m.games_slowest_first() },
+	opening: { ascending: m.games_a_to_z(), descending: m.games_z_to_a() },
+	accuracy: { ascending: m.games_lowest_first(), descending: m.games_highest_first() }
+};
 
 const SOURCES: Record<string, string> = {
 	pgn: 'PGN',
@@ -41,6 +72,21 @@ const SOURCES: Record<string, string> = {
 	chesscom: 'Chess.com',
 	analysis: m.games_source_analysis()
 };
+
+type Names = Pick<Game, 'white' | 'black' | 'source'>;
+
+/** A position or moves that the player saved from the Analyze screen, without names of players. */
+export const isSavedAnalysis = ({ white, black, source }: Names): boolean =>
+	source === 'analysis' && white === '?' && black === '?';
+
+/** The name of a player in a PGN, where `?` stands for one that nobody knows. */
+export const formatPlayer = (name: string): string => (name === '?' ? m.games_unknown_player() : name);
+
+/** `Ann – Bob`, or what the game is if it has no players. */
+export const formatPlayers = (game: Names): string =>
+	isSavedAnalysis(game)
+		? m.games_saved_analysis()
+		: m.games_players({ white: formatPlayer(game.white), black: formatPlayer(game.black) });
 
 /** Where the game came from. */
 export const formatSource = (source: string): string => SOURCES[source] ?? source;

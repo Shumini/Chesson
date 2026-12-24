@@ -26,14 +26,14 @@ describe('evaluations', () => {
 describe('arrows', () => {
 	const lines = ['e7e8q', 'e7e8n', 'g1f3'].map((first) => ({ first }));
 
-	it('draws the first move of each line once, the best one widest', () => {
+	it('draws the first move of each line once, the best one on top of the others', () => {
 		expect(arrowsOf(lines, false)).toEqual([
-			{ orig: 'e7', dest: 'e8', brush: 'best' },
-			{ orig: 'g1', dest: 'f3', brush: 'other' }
+			{ orig: 'g1', dest: 'f3', brush: 'other' },
+			{ orig: 'e7', dest: 'e8', brush: 'best' }
 		]);
 	});
 
 	it('draws threats in their own colour', () => {
-		expect(arrowsOf(lines, true).map(({ brush }) => brush)).toEqual(['threat', 'otherThreat']);
+		expect(arrowsOf(lines, true).map(({ brush }) => brush)).toEqual(['other', 'threat']);
 	});
 });

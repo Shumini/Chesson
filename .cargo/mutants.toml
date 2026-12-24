@@ -1,0 +1,18 @@
+# Mutation tests (NFR-MNT-02): docs/specs/test-strength.md. `just mutants` runs them on what a branch changes.
+
+# The crates that hold the rules of chess, the scoring and the training.
+examine_globs = ["crates/chess-core/src/**/*.rs", "crates/analysis/src/**/*.rs", "crates/training/src/**/*.rs"]
+
+# A mutant often leaves something unused. CI turns warnings into errors, and a mutant that does not compile tests nothing.
+cap_lints = true
+
+# This test of memory use reads a file of 250 MB. It takes most of the time, and finds no mutant that others miss.
+additional_cargo_test_args = ["--", "--skip", "a_hundred_thousand_games_are_read_in_little_memory"]
+
+# Mutants that may survive, each with its reason. Everything else that survives in changed code fails CI.
+exclude_re = [
+    # Counting the last move one by one gives the same number, only slower.
+    "crates/chess-core/src/perft\\.rs.* delete match arm 1 in count",
+    # No evaluation in whole centipawns gives a chance to win of exactly LOST.
+    "crates/analysis/src/review\\.rs.* replace > with >= in Played.*::special",
+]

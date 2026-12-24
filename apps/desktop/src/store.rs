@@ -1,7 +1,7 @@
 //! The library that the commands read and change.
 
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
 
@@ -25,6 +25,11 @@ impl SharedStore {
             jobs,
             store: Arc::default(),
         }
+    }
+
+    /// The file that holds the library.
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
     }
 
     /// Runs `work` on the library. Can take a while, so never on the thread that draws the window.

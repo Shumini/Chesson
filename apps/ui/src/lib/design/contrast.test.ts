@@ -4,7 +4,6 @@
 // ring need 3:1 (4.5:1 in the high-contrast themes).
 import { converter, displayable, parse, wcagContrast, type Color, type Rgb } from 'culori';
 import { describe, expect, it } from 'vitest';
-import { BRUSHES } from '#lib/board/theme.ts';
 import appCss from '../../app.css?raw';
 
 const css = appCss.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -83,6 +82,7 @@ const textPairs: Pair[] = [
 	on('secondary-foreground', 'secondary'),
 	...overSurfaces('secondary-foreground', 'secondary/80'),
 	on('muted-foreground', 'muted'),
+	on('muted-foreground', 'muted-raised'),
 	...surfaces.map((s) => on('muted-foreground', s)),
 	on('accent-foreground', 'accent'),
 	...surfaces.map((s) => on('destructive', s)),
@@ -94,7 +94,14 @@ const textPairs: Pair[] = [
 	on('sidebar-accent-foreground', 'sidebar-accent'),
 	on('sidebar-primary-foreground', 'sidebar-primary'),
 	...moveLabels.flatMap((label) => surfaces.map((s) => on(`move-${label}`, s))),
-	on('eval-black', 'eval-white')
+	on('eval-black', 'eval-white'),
+	on('eval-black', 'score-white'),
+	...['face', 'face-hover', 'face-raised', 'face-raised-hover', 'tile'].map((face) => on('foreground', face)),
+	...['won', 'lost', 'drawn'].flatMap((outcome) => [
+		on('foreground', `outcome-${outcome}`),
+		on('muted-foreground', `outcome-${outcome}`),
+		on(`outcome-${outcome}-ink`, `outcome-${outcome}`)
+	])
 ];
 
 /** Fills that only light themes use (keyboard hints in tooltips). */
@@ -103,14 +110,12 @@ const lightTextPairs: Pair[] = [['background', 'background/20', 'foreground']];
 /** Fills that only dark themes use (`dark:` variants in the components). */
 const darkTextPairs: Pair[] = [
 	...overSurfaces('foreground', 'muted/50'),
-	...overSurfaces('foreground', 'input/30'),
-	...overSurfaces('foreground', 'input/50'),
 	['background', 'background/10', 'foreground']
 ];
 
 /** Pairs for UI boundaries and graphics (WCAG 1.4.11). */
 const uiPairs: Pair[] = [
-	...surfaces.map((s) => on('input', s)),
+	...[...surfaces, 'muted', 'muted-raised'].map((s) => on('input', s)),
 	...surfaces.map((s) => on('ring', s)),
 	on('sidebar-ring', 'sidebar'),
 	...['background', 'card'].flatMap((s) => [1, 2, 3, 4, 5].map((n) => on(`chart-${n}`, s)))
@@ -197,17 +202,29 @@ describe.each(Object.entries(themes))('%s theme', (_name, theme) => {
 			}
 		);
 
-		// The best move's arrow. The others are weaker on purpose, and the panel names them all.
+		// The arrow of the best move or of a threat: it or its edge stands out from the square under it. The others are
+		// weaker on purpose, and the panel names them all.
 		it.each([
-			['board-arrow', 'board-light'],
-			['board-arrow', 'board-dark'],
+			['board-arrow-best', 'board-light'],
+			['board-arrow-best', 'board-dark'],
 			['board-arrow-threat', 'board-light'],
 			['board-arrow-threat', 'board-dark']
-		])(`the best move's --%s on --%s reaches ${theme.ui}:1`, (arrow, square) => {
-			const drawn = `${arrow}/${100 * BRUSHES.best.opacity}`;
-			const ratios = [drawn, 'board-arrow-halo'].map((colour) => boardRatio(colour, square, 'background'));
+		])(`--%s on --%s reaches ${theme.ui}:1`, (arrow, square) => {
+			const opacity = 100 * Number(vars['board-arrow-opacity']);
+			const ratios = [arrow, `${arrow}-edge`].map((colour) =>
+				boardRatio(`${colour}/${opacity}`, square, 'background')
+			);
 			expect(Math.max(...ratios)).toBeGreaterThanOrEqual(theme.ui);
 		});
+
+		// Verifies: FR-ACC-05
+		it.each(['board-arrow-best', 'board-arrow-threat'])(
+			'--%s is darker than the other arrows, so they differ without colour too',
+			(arrow) => {
+				const lightness = (token: string) => converter('oklch')(parse(vars[token]!) as Color)!.l;
+				expect(lightness('board-arrow-other') - lightness(arrow)).toBeGreaterThanOrEqual(0.1);
+			}
+		);
 
 		// Coordinates are board graphics (art direction), so they need the UI ratio. Where the label has
 		// an opaque halo, the halo is what the label is read against (WCAG 1.4.3 understanding: outlined

@@ -7,7 +7,8 @@
 //! - `IgnoreStop`: a stalled search never answers `stop`.
 //!
 //! Arguments script the rest, because [`chesson_engine::Live`] sets no options but its own:
-//! - `--think`: every search writes one block of lines and then goes on until `stop`, as `Stall` does.
+//! - `--think`: every search writes one block of lines and then goes on until `stop`, which it answers at once, so that
+//!   a test can measure how long Chesson takes.
 //! - `--think-aloud <file>`: the same, and writes each `go` and `stop` to the file.
 //! - `--crash`: `go` writes to the error output and ends the process.
 //! - `--crash-once <file>`: the same, but only if the file isn't there yet. It is there afterwards.
@@ -124,8 +125,10 @@ fn engine(args: &[&str]) -> io::Result<()> {
             ignore_stop = v.trim() == "true";
         } else if cmd == "stop" {
             if searching && !ignore_stop {
-                // The search thread notices the stop flag a little later.
-                thread::sleep(Duration::from_millis(50));
+                if !thinks {
+                    // The search thread notices the stop flag a little later.
+                    thread::sleep(Duration::from_millis(50));
+                }
                 writeln!(out, "bestmove {STALE_MOVE}")?;
                 searching = false;
             }

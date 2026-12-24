@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameDto_Serialize as Game, GameQueryDto_Serialize as GameQuery } from '#lib/bindings.ts';
-import { GameList } from './games.svelte.ts';
+import { GameList, LatestGames } from './games.svelte.ts';
 
 const game = (id: number) => ({ id }) as Game;
 
@@ -80,12 +80,10 @@ describe('GameList', () => {
 		expect(list.empty).toBe(false);
 	});
 
-	it('sorts by a column and turns the order round', () => {
+	it('starts each order at the end that players look for first', () => {
 		const list = new GameList(library(1));
 		list.sortBy('white');
 		expect(list.filters).toMatchObject({ sort: 'white', ascending: true });
-		list.sortBy('white');
-		expect(list.filters).toMatchObject({ sort: 'white', ascending: false });
 		list.sortBy('date');
 		expect(list.filters).toMatchObject({ sort: 'date', ascending: false });
 	});
@@ -99,5 +97,74 @@ describe('GameList', () => {
 		list.reload();
 		await vi.waitFor(() => expect(list.total).toBe(3));
 		expect(list.error).toBeNull();
+	});
+});
+
+it('shows the newest games after an import, whatever was looked for before', async () => {
+	const read = library(500);
+	const list = new GameList(read);
+	list.change({ player: 'nobody', sort: 'white', ascending: true });
+	list.top = 40;
+	list.showNewest();
+	expect(list.filters).toEqual({ player: '', speed: null, result: null, sort: 'date', ascending: false });
+	expect(list.top).toBe(0);
+	await vi.waitFor(() => expect(list.total).toBe(500));
+});
+
+// Verifies: UF-02
+describe('while an import runs', () => {
+	beforeEach(() => void vi.useFakeTimers());
+	afterEach(() => void vi.useRealTimers());
+
+	it('shows the first games at once, and more of them every few seconds', async () => {
+		let total = 0;
+		const read = vi.fn(async (query: GameQuery) => library(total)(query));
+		const list = new GameList(read);
+		list.show(0, 0);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(list.empty).toBe(true);
+
+		total = 10;
+		list.grow();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(list.total).toBe(10);
+
+		// Rust tells of new games several times a second.
+		for (total = 20; total < 1020; total += 20) {
+			list.grow();
+			await vi.advanceTimersByTimeAsync(100);
+		}
+		expect(list.total).toBeGreaterThan(300);
+		expect(read.mock.calls.length).toBeLessThanOrEqual(4);
+
+		// At the end it is read at once, and not again after that.
+		list.reload();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(list.total).toBe(1020);
+		const calls = read.mock.calls.length;
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(read).toHaveBeenCalledTimes(calls);
+	});
+});
+
+describe('LatestGames', () => {
+	it('reads the three newest games, whatever the list is filtered by', async () => {
+		const read = library(50);
+		const latest = new LatestGames(read);
+		await latest.read();
+		expect(latest.games?.map(({ id }) => id)).toEqual([0, 1, 2]);
+		expect(read).toHaveBeenCalledWith(
+			expect.objectContaining({ player: '', speed: null, result: null, sort: 'date', ascending: false })
+		);
+	});
+
+	it('knows an empty library from one that can’t be read', async () => {
+		const empty = new LatestGames(library(0));
+		await empty.read();
+		expect(empty.games).toEqual([]);
+		const broken = new LatestGames(() => Promise.reject(new Error('The library file is damaged.')));
+		await broken.read();
+		expect(broken.games).toBeNull();
+		expect(broken.error).toBe('The library file is damaged.');
 	});
 });

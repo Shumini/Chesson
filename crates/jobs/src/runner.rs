@@ -32,6 +32,12 @@ pub trait Task: Debug + PartialEq + Serialize + DeserializeOwned + Send + Sync +
     /// How far this report is, when that is known.
     fn progress(&self, report: &Self::Report) -> Option<Progress>;
 
+    /// Whether it can be done now. One that can't stays queued and lets the others of its lane go first, until
+    /// [`Jobs::go_on`].
+    fn is_possible(&self, _tools: &Self::Tools) -> bool {
+        true
+    }
+
     /// Does the work, or the rest of it, and keeps `report` up to date. Calls `on_progress` now and then with it, and
     /// stops within two seconds of a cancel.
     fn run(
@@ -58,7 +64,7 @@ pub struct Progress {
 pub enum Finish {
     /// There is nothing left to do.
     Done,
-    /// It was cancelled before it was done.
+    /// It was cancelled before it was done, or is no longer [possible](Task::is_possible).
     Stopped,
     /// It can't go on, for this reason.
     Failed(String),
@@ -68,7 +74,7 @@ pub enum Finish {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum State {
-    /// Waits for the jobs before it. Running jobs are saved as this, so that they start again after a restart.
+    /// Waits for the jobs before it, or until it is possible. Running jobs are saved as this, so that they start again after a restart.
     Queued,
     /// Is being done.
     Running,
@@ -89,7 +95,7 @@ impl State {
     }
 
     /// Whether nothing is left that a restart should bring back.
-    fn is_over(&self) -> bool {
+    pub(crate) fn is_over(&self) -> bool {
         matches!(self, Self::Done | Self::Cancelled)
     }
 }
@@ -308,6 +314,11 @@ impl<T: Task> Jobs<T> {
         Ok(id)
     }
 
+    /// Starts what is queued and has become possible.
+    pub fn go_on(&self) {
+        self.start_next(&mut self.lock());
+    }
+
     /// Stops a job until it is resumed, also after a restart. Does nothing to one that isn't queued or running.
     pub fn pause(&self, id: i64) {
         self.stop(id, Then::Pause);
@@ -453,7 +464,10 @@ impl<T: Task> Jobs<T> {
             .collect();
         for entry in &mut list.entries {
             let lane = entry.job.task.lane();
-            if entry.job.state != State::Queued || busy.contains(&lane) {
+            if entry.job.state != State::Queued
+                || busy.contains(&lane)
+                || !entry.job.task.is_possible(&self.0.tools)
+            {
                 continue;
             }
             busy.push(lane);

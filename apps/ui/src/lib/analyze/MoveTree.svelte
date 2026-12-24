@@ -5,20 +5,25 @@
 	the arrow keys go through the game, as they do everywhere on the screen.
 -->
 <script lang="ts">
+	import San from '#lib/chess/San.svelte';
 	import { ScrollArea } from '#lib/components/ui/scroll-area/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import type { Mark } from '#lib/review/labels.ts';
+	import MarkSign from '#lib/review/MarkSign.svelte';
 	import { GLYPHS, movesById, numbered, toRows, type Study, type Token } from './move-rows.ts';
 
 	interface Props {
 		study: Study;
 		/** The move on the board. */
 		at: number;
+		/** What a review says about the moves, by their ids. It goes before the signs in the game's PGN. */
+		marks?: ReadonlyMap<number, Mark>;
 		onselect: (id: number) => void;
 		/** Opens the actions for a move, at this element. */
 		onactions: (id: number, element: HTMLElement) => void;
 	}
 
-	let { study, at, onselect, onactions }: Props = $props();
+	let { study, at, marks, onselect, onactions }: Props = $props();
 
 	const moves = $derived(movesById(study));
 	const rows = $derived(toRows(study));
@@ -45,6 +50,7 @@
 
 {#snippet button(id: number, label: string)}
 	{@const move = moves.get(id)!}
+	{@const mark = marks?.get(id)}
 	{@const glyph = GLYPHS[move.glyphs.find((code) => code in GLYPHS) ?? 0]}
 	<button
 		type="button"
@@ -62,7 +68,11 @@
 			onactions(id, event.currentTarget);
 		}}
 	>
-		{label}{#if glyph}<span aria-hidden="true">{glyph.sign}</span><span class="sr-only">
+		<San text={label} />{#if mark}<MarkSign {mark} isPlain={id === at} />{:else if glyph}<span
+				aria-hidden="true"
+			>
+				{glyph.sign}
+			</span><span class="sr-only">
 				{glyph.name}
 			</span>{/if}
 	</button>

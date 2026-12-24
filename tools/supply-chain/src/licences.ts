@@ -13,6 +13,7 @@ export interface Shipped {
 /** One row of a table in THIRD_PARTY.md. */
 export interface Row {
 	component: string;
+	author: string;
 	licence: string;
 	/** Everything in backticks in the component cell: package names and paths. */
 	names: string[];
@@ -29,7 +30,8 @@ export function isNonCommercialOrNoDerivatives(text: string): boolean {
 	return /\bCC-BY(?:-[A-Z]+)*-(?:NC|ND)\b|\bNonCommercial\b|\bNoDerivatives\b|\bNo-?Derivs?\b/i.test(text);
 }
 
-type Expr = { id: string } | { and: Expr[] } | { or: Expr[] };
+/** A licence expression that was read. */
+export type Expr = { id: string } | { and: Expr[] } | { or: Expr[] };
 
 /** Parses an SPDX licence expression. Also reads the old `MIT/Apache-2.0` form, which crates still use, as OR. */
 export function parseSpdx(text: string): Expr {
@@ -96,18 +98,32 @@ export function denyAllowList(denyToml: string): string[] {
 	return [...list.matchAll(/"([^"]+)"/g)].map((m) => m[1]!);
 }
 
-interface Metadata {
-	packages: { id: string; name: string; version: string; license: string | null }[];
+/** The parts of `cargo metadata` that are read here. */
+export interface Metadata {
+	packages: {
+		id: string;
+		name: string;
+		version: string;
+		license: string | null;
+		manifest_path: string;
+		repository: string | null;
+		authors: string[];
+	}[];
 	workspace_members: string[];
 	resolve: { nodes: { id: string; deps: { pkg: string; dep_kinds: { kind: string | null }[] }[] }[] };
 }
+
+/** What the graph of crates needs of it. */
+export type Graph = Omit<Metadata, 'packages'> & {
+	packages: Pick<Metadata['packages'][number], 'id' | 'name' | 'version' | 'license'>[];
+};
 
 /**
  * The crates that end up in the app: everything the shell crate reaches through normal dependencies, in a
  * `cargo metadata --filter-platform <target>` graph with default features. Build and dev dependencies do not ship;
  * workspace crates are Chesson's own code.
  */
-export function shippedCrates(meta: Metadata, shell: string): Shipped[] {
+export function shippedCrates(meta: Graph, shell: string): Shipped[] {
 	const packages = new Map(meta.packages.map((p) => [p.id, p]));
 	const nodes = new Map(meta.resolve.nodes.map((n) => [n.id, n]));
 	const root = meta.workspace_members.find((id) => packages.get(id)?.name === shell);
@@ -212,7 +228,8 @@ export function thirdPartyRows(markdown: string): Row[] {
 		const component = cells[columns.indexOf('component')] ?? '';
 		const licence = cells[columns.indexOf('licence')];
 		if (licence === undefined) continue;
-		rows.push({ component, licence, names: [...component.matchAll(/`([^`]+)`/g)].map((m) => m[1]!) });
+		const author = cells[columns.indexOf('author')] ?? '';
+		rows.push({ component, author, licence, names: [...component.matchAll(/`([^`]+)`/g)].map((m) => m[1]!) });
 	}
 	return rows;
 }

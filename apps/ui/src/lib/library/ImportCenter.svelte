@@ -4,6 +4,7 @@
 	Sits once in the root layout.
 -->
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { onMount, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { accounts } from '#lib/accounts/accounts.svelte.ts';
@@ -11,7 +12,7 @@
 	import { gameList } from './games.svelte.ts';
 	import { imports } from './import.svelte.ts';
 	import ImportDialog from './ImportDialog.svelte';
-	import { summary } from './report.ts';
+	import { gamesAdded, summary } from './report.ts';
 
 	onMount(() => {
 		void imports.watch(({ report }) => {
@@ -25,14 +26,12 @@
 		});
 	});
 
-	// New games show up at the end of an import, and the first ones at once.
-	const added = $derived.by(() => {
-		if (imports.state.kind === 'done') return 'all';
-		const started = imports.state.kind === 'importing' && imports.state.totals.stored > 0;
-		return started && gameList.empty ? 'some' : 'none';
-	});
+	// New games show up while an import runs, and all of them when it ends.
+	const isDone = $derived(imports.state.kind === 'done');
+	const added = $derived(imports.state.kind === 'importing' ? gamesAdded(imports.state.totals) : 0);
 	$effect(() => {
-		if (added !== 'none') untrack(() => gameList.reload());
+		if (isDone) untrack(() => gameList.reload());
+		else if (added > 0) untrack(() => gameList.grow());
 	});
 </script>
 
@@ -59,4 +58,9 @@
 	onstart={imports.start}
 	oncancel={imports.cancel}
 	onclose={imports.close}
+	ongames={() => {
+		imports.close();
+		gameList.showNewest();
+		void goto('/review');
+	}}
 />

@@ -1,5 +1,6 @@
 /** Everything a player can do by a shortcut or from the command palette (FR-APP-04, FR-APP-05). */
 
+import { sections, type SectionId } from '#lib/settings/sections.ts';
 import { destinations, type Destination } from '#lib/shell/navigation.ts';
 import { m } from '#lib/paraglide/messages.js';
 
@@ -16,14 +17,8 @@ export const GROUPS: Record<Group, string> = {
 export interface ActionInfo {
 	label: string;
 	group: Group;
-	/** See `keys.ts`. */
+	/** The one it has until the player changes it. Everything else asks `shortcuts.svelte.ts`. See also `keys.ts`. */
 	shortcut?: string;
-	/**
-	 * Where the shortcut works. Normally everywhere. `outsideText`: not where text is typed, which has its own use for
-	 * the key. `board`: only while the board has the focus, because a single letter is easily pressed or spoken by
-	 * accident (WCAG 2.1.4).
-	 */
-	where?: 'outsideText' | 'board';
 	/** Holding the keys down does it again and again. */
 	repeats?: true;
 	/** Other words to find it by. */
@@ -32,6 +27,7 @@ export interface ActionInfo {
 
 export type ActionId =
 	| `go-${Destination['id']}`
+	| `settings-${SectionId}`
 	| 'import-games'
 	| 'add-account'
 	| 'sync-accounts'
@@ -41,6 +37,8 @@ export type ActionId =
 	| 'last-move'
 	| 'previous-line'
 	| 'next-line'
+	| 'next-mistake'
+	| 'back-to-game'
 	| 'undo-move'
 	| 'flip-board'
 	| 'toggle-engine'
@@ -50,20 +48,31 @@ export type ActionId =
 	| 'save-analysis'
 	| 'copy-fen'
 	| 'copy-pgn'
+	| 'save-board-png'
+	| 'save-board-svg'
+	| 'describe-position'
 	| 'show-jobs'
 	| 'show-commands'
 	| 'show-shortcuts';
+
+/** A message with search words, which a translation may have more or fewer of. */
+const words = (message: string): string[] => message.split(' ');
 
 const goTo = Object.fromEntries(
 	destinations.map(({ id, label, shortcut }) => [`go-${id}`, { label, group: 'goTo', shortcut }])
 ) as Record<`go-${Destination['id']}`, ActionInfo>;
 
-/** A message with search words, which a translation may have more or fewer of. */
-const words = (message: string): string[] => message.split(' ');
+const toSettings = Object.fromEntries(
+	sections.map(({ id, label, keywords }): [string, ActionInfo] => [
+		`settings-${id}`,
+		{ label: m.action_settings_section({ section: label }), group: 'goTo', keywords: words(keywords) }
+	])
+) as Record<`settings-${SectionId}`, ActionInfo>;
 
 /** In the order in which they are shown. */
 export const catalogue: Readonly<Record<ActionId, ActionInfo>> = {
 	...goTo,
+	...toSettings,
 	'import-games': {
 		label: m.action_import_games(),
 		group: 'games',
@@ -84,49 +93,54 @@ export const catalogue: Readonly<Record<ActionId, ActionInfo>> = {
 		label: m.action_previous_move(),
 		group: 'board',
 		shortcut: 'ArrowLeft',
-		where: 'outsideText',
 		repeats: true
 	},
 	'next-move': {
 		label: m.action_next_move(),
 		group: 'board',
 		shortcut: 'ArrowRight',
-		where: 'outsideText',
 		repeats: true
 	},
 	'first-move': {
 		label: m.action_first_move(),
 		group: 'board',
 		shortcut: 'Home',
-		where: 'outsideText',
 		keywords: words(m.action_first_move_keywords())
 	},
 	'last-move': {
 		label: m.action_last_move(),
 		group: 'board',
 		shortcut: 'End',
-		where: 'outsideText',
 		keywords: words(m.action_last_move_keywords())
 	},
 	'previous-line': {
 		label: m.action_previous_line(),
 		group: 'board',
 		shortcut: 'ArrowUp',
-		where: 'outsideText',
 		keywords: words(m.action_line_keywords())
 	},
 	'next-line': {
 		label: m.action_next_line(),
 		group: 'board',
 		shortcut: 'ArrowDown',
-		where: 'outsideText',
 		keywords: words(m.action_line_keywords())
+	},
+	'next-mistake': {
+		label: m.action_next_mistake(),
+		group: 'board',
+		shortcut: 'N',
+		keywords: words(m.action_next_mistake_keywords())
+	},
+	'back-to-game': {
+		label: m.action_back_to_game(),
+		group: 'board',
+		shortcut: 'B',
+		keywords: words(m.action_back_to_game_keywords())
 	},
 	'undo-move': {
 		label: m.action_undo_move(),
 		group: 'board',
 		shortcut: 'Mod+Z',
-		where: 'outsideText',
 		repeats: true,
 		keywords: words(m.action_undo_move_keywords())
 	},
@@ -134,21 +148,18 @@ export const catalogue: Readonly<Record<ActionId, ActionInfo>> = {
 		label: m.action_flip_board(),
 		group: 'board',
 		shortcut: 'F',
-		where: 'board',
 		keywords: words(m.action_flip_board_keywords())
 	},
 	'toggle-engine': {
 		label: m.action_toggle_engine(),
 		group: 'board',
 		shortcut: 'E',
-		where: 'board',
 		keywords: words(m.action_toggle_engine_keywords())
 	},
 	'show-threat': {
 		label: m.action_show_threat(),
 		group: 'board',
-		shortcut: 'X',
-		where: 'board'
+		shortcut: 'X'
 	},
 	'set-up': {
 		label: m.action_set_up(),
@@ -172,6 +183,22 @@ export const catalogue: Readonly<Record<ActionId, ActionInfo>> = {
 		shortcut: 'Mod+Shift+C'
 	},
 	'copy-pgn': { label: m.action_copy_pgn(), group: 'board' },
+	'save-board-png': {
+		label: m.action_save_board_png(),
+		group: 'board',
+		keywords: words(m.action_save_board_keywords())
+	},
+	'save-board-svg': {
+		label: m.action_save_board_svg(),
+		group: 'board',
+		keywords: words(m.action_save_board_keywords())
+	},
+	'describe-position': {
+		label: m.action_describe_position(),
+		group: 'board',
+		shortcut: 'D',
+		keywords: words(m.action_describe_position_keywords())
+	},
 	'show-jobs': {
 		label: m.action_show_jobs(),
 		group: 'app',
@@ -182,7 +209,6 @@ export const catalogue: Readonly<Record<ActionId, ActionInfo>> = {
 		label: m.action_show_shortcuts(),
 		group: 'app',
 		shortcut: '?',
-		where: 'outsideText',
 		keywords: words(m.action_show_shortcuts_keywords())
 	}
 };

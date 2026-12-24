@@ -34,6 +34,14 @@ describe('navigateSquare', () => {
 		expect(navigateSquare('e4', { key: 'Home', ctrlKey: true }, 'b')).toBe('h1');
 	});
 
+	// Verifies: FR-APP-05
+	it("leaves arrows with Ctrl, Cmd or Shift to the player's shortcuts", () => {
+		for (const modifier of ['ctrlKey', 'metaKey', 'shiftKey']) {
+			expect(navigateSquare('e4', { key: 'ArrowRight', [modifier]: true }, 'w')).toBeNull();
+		}
+		expect(navigateSquare('e4', { key: 'Home', shiftKey: true }, 'w')).toBeNull();
+	});
+
 	it('ignores keys that do not navigate', () => {
 		expect(navigateSquare('e4', { key: 'Enter' }, 'w')).toBeNull();
 		expect(navigateSquare('e4', { key: 'f' }, 'w')).toBeNull();

@@ -1,0 +1,19 @@
+{
+	"name": "@chesson/e2e",
+	"private": true,
+	"type": "module",
+	"description": "End-to-end tests that use the real desktop app through WebDriver, as a player would.",
+	"engines": {
+		"node": ">=24"
+	},
+	"scripts": {
+		"check": "tsc --noEmit",
+		"lint": "oxlint --deny-warnings src test",
+		"e2e": "node --test --test-concurrency=1 \"test/*.e2e.ts\""
+	},
+	"devDependencies": {
+		"@types/node": "^24.19.5",
+		"oxlint": "^1",
+		"typescript": "^6"
+	}
+}

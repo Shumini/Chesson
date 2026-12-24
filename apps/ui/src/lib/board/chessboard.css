@@ -5,7 +5,6 @@
  *   --board-coord-on-light, --board-coord-on-dark     coordinate ink on each square colour
  *   --board-coord-halo                                halo behind the ink on dark squares
  *   --board-cast-light, --board-cast-dark             cast-shadow tint of pieces on each square colour
- *   --board-arrow-halo                                edge around arrows (High contrast only)
  *   --board-highlight-ring                            ink ring on highlighted squares (High contrast only)
  * and every board shares --board-highlight, --board-selected, --board-hint, --board-capture,
  * --board-check, and the keyboard focus tokens --board-focus and --board-focus-ring.
@@ -74,6 +73,38 @@
 	);
 }
 
+/*
+ * A captured piece fades and shrinks to 90% while the other one glides in (FR-UI-07). The shrinking is added to the
+ * transform that puts the piece on its square. Chessground only marks the piece while it animates moves, so without
+ * animation, or with reduced motion, it is gone at once.
+ */
+[data-slot='chessboard'] .cg-wrap cg-board piece.fading {
+	opacity: 0;
+	animation-name: captured-fade, captured-shrink;
+	animation-duration: var(--duration-capture);
+	animation-timing-function: var(--ease-out);
+	animation-composition: replace, add;
+	animation-fill-mode: both;
+}
+
+@keyframes captured-fade {
+	from {
+		opacity: 1;
+	}
+	to {
+		opacity: 0;
+	}
+}
+
+@keyframes captured-shrink {
+	from {
+		transform: scale(1);
+	}
+	to {
+		transform: scale(0.9);
+	}
+}
+
 /* Check: a flat red tint on the king's square. */
 [data-slot='chessboard'] .cg-wrap cg-board square.check {
 	background-color: var(--board-check);
@@ -99,6 +130,11 @@
 	[data-slot='chessboard'] .cg-wrap coords {
 		display: none;
 	}
+}
+
+/* The player turned them off in Settings (FR-APP-09). */
+[data-slot='chessboard'][data-coordinates='false'] .cg-wrap coords {
+	display: none;
 }
 
 [data-slot='chessboard'] .cg-wrap coords.ranks {
@@ -144,11 +180,6 @@
 	color: var(--board-coord-on-dark);
 	-webkit-text-stroke: 0.14em var(--board-coord-halo);
 	paint-order: stroke fill;
-}
-
-/* Arrows. Where they are dark on a dark square, in High contrast, a light edge shows them. */
-[data-slot='chessboard'] [data-slot='board-arrows'] {
-	filter: drop-shadow(0 0 1px var(--board-arrow-halo)) drop-shadow(0 0 1px var(--board-arrow-halo));
 }
 
 /* Keyboard layer: transparent cells over the squares, visible only when focused from the keyboard. The

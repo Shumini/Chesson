@@ -8,8 +8,9 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { actionIds, catalogue, GROUPS } from './catalogue.ts';
 	import Keys from './Keys.svelte';
-	import { keyLabels, matches } from './keys.ts';
+	import { matches, whereOf } from './keys.ts';
 	import type { ActionRegistry } from './registry.svelte.ts';
+	import { shortcuts } from './shortcuts.svelte.ts';
 
 	interface Props {
 		registry: ActionRegistry;
@@ -20,10 +21,14 @@
 
 	const listId = $props.id();
 
-	/** The highlighted command. Every time the palette opens, that is the first one again. */
+	let search = $state('');
+	/** The highlighted command. */
 	let highlighted = $state('');
+	// Every time the palette opens, it starts anew, also when it had no time to go away since the last time.
 	$effect.pre(() => {
-		if (open) highlighted = '';
+		if (!open) return;
+		search = '';
+		highlighted = '';
 	});
 
 	const groups = $derived.by(() => {
@@ -41,18 +46,25 @@
 	description={m.action_find_help()}
 	vimBindings={false}
 	onkeydown={(event) => {
-		// The keys that open it close it as well.
-		if (!matches(event, catalogue['show-commands'].shortcut!)) return;
+		// The keys that open it close it as well, unless the search field has its own use for them.
+		const shortcut = shortcuts.of('show-commands');
+		if (shortcut === undefined || whereOf(shortcut) !== 'everywhere' || !matches(event, shortcut)) return;
 		event.preventDefault();
 		if (!event.repeat) open = false;
 	}}
 >
-	<Command.Input placeholder={m.action_find()} aria-label={m.action_find()} aria-controls={listId} />
+	<Command.Input
+		bind:value={search}
+		placeholder={m.action_find()}
+		aria-label={m.action_find()}
+		aria-controls={listId}
+	/>
 	<Command.List id={listId} aria-label={m.action_show_commands()}>
 		{#each groups as { group, ids } (group)}
 			<Command.Group heading={GROUPS[group]}>
 				{#each ids as id (id)}
-					{@const { label, shortcut, keywords } = catalogue[id]}
+					{@const { label, keywords } = catalogue[id]}
+					{@const keys = shortcuts.keys(id)}
 					<Command.Item
 						class="flex-wrap"
 						value={label}
@@ -66,8 +78,8 @@
 						}}
 					>
 						{label}
-						{#if shortcut}
-							<Command.Shortcut><Keys keys={keyLabels(shortcut)} /></Command.Shortcut>
+						{#if keys}
+							<Command.Shortcut><Keys {keys} /></Command.Shortcut>
 						{/if}
 					</Command.Item>
 				{/each}

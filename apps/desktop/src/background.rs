@@ -28,6 +28,8 @@ pub(crate) struct Background {
     pub(crate) client: Client,
     pub(crate) page: Page<Vec<JobDto>>,
     pub(crate) changed: Waker,
+    /// Woken when there may be games to review.
+    pub(crate) games_changed: Waker,
 }
 
 impl Background {
@@ -36,11 +38,23 @@ impl Background {
         self.page.tell(jobs.iter().filter_map(JobDto::of).collect());
     }
 
+    /// Has the newest games reviewed.
+    pub(crate) fn review(&self) {
+        let result = self
+            .store
+            .with(|store| chesson_jobs::review_new_games(store, &self.jobs));
+        if let Err(e) = result {
+            // The next start of the app tries again.
+            tracing::warn!("new games are not reviewed: {e}");
+        }
+    }
+
     fn settings(&self) -> Result<BackgroundSettingsDto, AppError> {
-        let (offline, notifications) = self.store.with(|store| {
+        let (offline, notifications, automatic_reviews) = self.store.with(|store| {
             Ok((
                 chesson_jobs::is_offline(store)?,
                 chesson_jobs::wants_notices(store)?,
+                chesson_review::automatic_reviews(store)?,
             ))
         })?;
         let hosts = Site::ALL.map(|site| HostDto {
@@ -51,6 +65,7 @@ impl Background {
         Ok(BackgroundSettingsDto {
             offline,
             notifications,
+            automatic_reviews,
             hosts: hosts.into(),
         })
     }
@@ -85,6 +100,8 @@ pub(crate) enum WorkDto {
         site: SiteDto,
         report: SyncSoFarDto,
     },
+    /// Reviews the newest games.
+    Review,
 }
 
 /// What a sync did so far, without the list of its problems, which can be long.
@@ -152,6 +169,8 @@ pub(crate) struct BackgroundSettingsDto {
     pub(crate) offline: bool,
     /// The system tells when long work ends while the window is not in front.
     pub(crate) notifications: bool,
+    /// How many of the newest games are reviewed without being asked for. 0 for none.
+    pub(crate) automatic_reviews: u32,
     /// Every host that the app can contact.
     pub(crate) hosts: Vec<HostDto>,
 }
@@ -182,6 +201,7 @@ impl JobDto {
                 })
                 .into(),
             },
+            Work::Review => WorkDto::Review,
         };
         Some(Self {
             id: JobId(job.id),
@@ -219,14 +239,18 @@ pub(crate) async fn change_job(
     id: JobId,
     change: JobChangeDto,
 ) -> Result<(), AppError> {
-    let jobs = library.background.jobs.clone();
-    run_blocking(move || match change {
-        JobChangeDto::Pause => jobs.pause(id.0),
-        JobChangeDto::Resume => jobs.resume(id.0),
-        JobChangeDto::Cancel => jobs.cancel(id.0),
-        JobChangeDto::Remove => jobs.remove(id.0),
+    let background = Arc::clone(&library.background);
+    run_blocking(move || {
+        let Background { store, jobs, .. } = &*background;
+        match change {
+            JobChangeDto::Pause => jobs.pause(id.0),
+            JobChangeDto::Resume => jobs.resume(id.0),
+            JobChangeDto::Cancel => store.with(|store| chesson_jobs::cancel(store, jobs, id.0))?,
+            JobChangeDto::Remove => store.with(|store| chesson_jobs::remove(store, jobs, id.0))?,
+        }
+        Ok(())
     })
-    .await
+    .await?
 }
 
 /// The settings of the network and the notifications.
@@ -272,6 +296,23 @@ pub(crate) async fn set_notifications(
     .await?
 }
 
+/// Changes how many of the newest games are reviewed without being asked for, and starts with those that are missing.
+#[tauri::command]
+pub(crate) async fn set_automatic_reviews(
+    library: State<'_, Library>,
+    games: u32,
+) -> Result<(), AppError> {
+    let background = Arc::clone(&library.background);
+    run_blocking(move || {
+        background
+            .store
+            .with(|store| chesson_jobs::set_automatic_reviews(store, games))?;
+        background.games_changed.wake();
+        Ok(())
+    })
+    .await?
+}
+
 #[cfg(test)]
 mod tests {
     use std::{sync::mpsc, time::Duration};
@@ -292,11 +333,10 @@ mod tests {
         let start = || {
             let app = mock_app();
             let client = server.client(Site::ChessCom);
-            app.manage(Library::new(
+            app.manage(Library::for_test(
                 folder.path(),
                 client,
                 Keychain::in_memory(),
-                drop,
             ));
             app
         };
@@ -329,18 +369,13 @@ mod tests {
         let account = background.store.with(|store| store.account(id?.unwrap()));
         let sync = Work::sync(&account.unwrap().unwrap());
         let id = JobId(background.jobs.add(sync, WorkReport::Nothing).unwrap());
-        let failed = next("failed");
-        assert_eq!(failed["work"]["kind"], "sync");
-        assert_eq!(
-            failed["state"]["reason"],
-            "Chesson is set to stay offline. Turn that off in Settings to fetch games."
-        );
+        assert_eq!(next("queued")["work"]["kind"], "sync");
         block_on(change_job(app.state(), id, JobChangeDto::Cancel)).unwrap();
         next("cancelled");
         block_on(change_job(app.state(), id, JobChangeDto::Resume)).unwrap();
-        next("failed");
+        next("queued");
 
-        // It is still offline after a restart, where the failed job is taken up again by nobody.
+        // It is still offline after a restart, and the fetch still waits.
         let app = start();
         assert!(app.state::<Library>().background.client.is_offline());
         block_on(set_notifications(app.state(), false)).unwrap();
@@ -359,5 +394,60 @@ mod tests {
         assert_ne!(server.received().len(), 0);
         block_on(change_job(app.state(), id, JobChangeDto::Remove)).unwrap();
         assert_eq!(background.jobs.list().len(), 0);
+    }
+
+    // Verifies: FR-REV-01, FR-APP-07
+    #[test]
+    fn new_games_are_reviewed_after_an_import() {
+        let folder = tempfile::tempdir().unwrap();
+        let app = mock_app();
+        let (client, keychain) = (Client::new(), Keychain::in_memory());
+        app.manage(Library::for_test(folder.path(), client, keychain));
+        let settings = || block_on(background_settings(app.state())).unwrap();
+        assert_eq!(settings().automatic_reviews, 20);
+        let set = |games| block_on(set_automatic_reviews(app.state(), games)).unwrap();
+        set(1);
+        let (sender, events) = mpsc::channel::<Value>();
+        let page = Channel::new(move |event| {
+            if let InvokeResponseBody::Json(event) = event {
+                // The test may have ended.
+                let _ = sender.send(serde_json::from_str(&event).unwrap());
+            }
+            Ok(())
+        });
+        watch_jobs(app.state(), page);
+        let import = Work::Import {
+            sources: vec![chesson_import::Source::Text("1. e4 *\n\n1. d4 *".into())],
+            games: 2,
+        };
+        let jobs = &app.state::<Library>().background.jobs;
+        jobs.add(import, WorkReport::Nothing).unwrap();
+        let wait_for = |games: u32| loop {
+            let event = events.recv_timeout(Duration::from_secs(20)).unwrap();
+            let mut jobs = event.as_array().unwrap().iter();
+            let progress = json!({ "done": games, "of": games });
+            if jobs.any(|job| {
+                job["work"]["kind"] == "review"
+                    && job["state"]["kind"] == "done"
+                    && job["progress"] == progress
+            }) {
+                break;
+            }
+        };
+        wait_for(1);
+        let unreviewed = || {
+            let store = &app.state::<Library>().store;
+            store.with(|store| store.unreviewed(9)).unwrap().len()
+        };
+        assert_eq!(unreviewed(), 1);
+        // More games, and the one that is missing is reviewed at once.
+        set(5);
+        for _ in 0..4000 {
+            if unreviewed() == 0 {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("the other game is not reviewed");
     }
 }

@@ -1,4 +1,4 @@
-<!-- Text size and density, on the Settings screen. -->
+<!-- Colour theme, text size and density, on the Settings screen. -->
 <script module lang="ts">
 	import { defineMeta } from '@storybook/sveltekit';
 	import { expect, screen, userEvent, waitFor, within } from 'storybook/test';
@@ -6,6 +6,7 @@
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import { appearance } from '#lib/design/appearance.svelte.ts';
 	import DisplayCard from '#lib/design/DisplayCard.svelte';
+	import FollowsTheme from './FollowsTheme.svelte';
 	import { animationsSettled } from './helpers.ts';
 
 	const reset = () => {
@@ -29,6 +30,27 @@
 		await animationsSettled(document.body);
 	}
 </script>
+
+<!-- Verifies: FR-APP-09, FR-UI-09 -->
+<Story
+	name="Colour theme"
+	asChild
+	play={async ({ canvasElement }) => {
+		const root = document.documentElement;
+		await choose(canvasElement, /^Colour theme/, 'High contrast');
+		await waitFor(() => expect(root.dataset.contrast).toBe('more'));
+		await choose(canvasElement, /^Colour theme/, 'Dark');
+		await waitFor(() => expect(root).toHaveClass('dark'));
+		// More contrast is then up to the system.
+		await expect(root.dataset.contrast).toBe(
+			matchMedia('(prefers-contrast: more)').matches ? 'more' : 'normal'
+		);
+		await choose(canvasElement, /^Colour theme/, 'Light');
+		await waitFor(() => expect(root).not.toHaveClass('dark'));
+	}}
+>
+	<FollowsTheme><DisplayCard /></FollowsTheme>
+</Story>
 
 <!-- Verifies: FR-APP-09 -->
 <Story

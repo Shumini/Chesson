@@ -1,6 +1,6 @@
 //! Games from the Lichess database come out of the library as they went in.
 //!
-//! `.github/workflows/import-soak.yml` runs this on 1,000,000 games. To run it by hand, unpack a file from
+//! `.github/workflows/lichess-soak.yml` runs this on 1,000,000 games. To run it by hand, unpack a file from
 //! <https://database.lichess.org> and name it in `CHESSON_LICHESS_PGN`, with the
 //! number of games to read in `CHESSON_LICHESS_GAMES`. Without them, the test does nothing.
 

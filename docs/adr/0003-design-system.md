@@ -1,7 +1,7 @@
 # ADR 0003: shadcn-svelte on Bits UI, Tailwind tokens, class lint and Storybook
 
 Date: 2026-12-17. Status: accepted. Amended 2026-12-20: the token values follow the approved art direction. Amended
-2026-12-22: the board has no frame (see the amendments below).
+2026-12-22: the board has no frame. Amended 2026-12-23: another typeface, and flat shapes (see the amendments below).
 
 ## Context
 
@@ -20,8 +20,8 @@ it. The UI runs offline in Tauri's webview under a strict content security polic
   and full, four elevation levels, motion 80/120/150/200/300 ms ease-out with reduced motion respected. Colours are semantic
   OKLCH variables under shadcn's names plus chess tokens (`move-*`, `eval-*`, `board-*`), defined
   for light, dark (`.dark`) and high contrast (`[data-contrast='more']`, light and dark).
-- **Themes** follow the OS: mode-watcher sets `.dark`, a `prefers-contrast: more` hook sets
-  `data-contrast`. An in-app setting can come later.
+- **Themes** follow the OS, unless the player chooses one in Settings: mode-watcher sets `.dark`, a
+  `prefers-contrast: more` hook sets `data-contrast`.
 - **Enforcement:** the default palette and the spacing multiplier are removed, so off-scale
   classes are never generated. `eslint-plugin-better-tailwindcss` (ESLint runs only this plugin;
   oxlint stays the main linter) fails on unknown, conflicting, duplicate and deprecated classes,
@@ -51,7 +51,7 @@ it. The UI runs offline in Tauri's webview under a strict content security polic
   the `board-*` colour tokens and the type tokens as CSS variables.
 - Storybook tests need Chromium: CI installs Playwright's, locally `CHROME_PATH` can point at an
   installed Chrome.
-- New runtime libraries are MIT, ISC or Apache-2.0 and Inter is OFL-1.1, all in `THIRD_PARTY.md`.
+- New runtime libraries are MIT, ISC or Apache-2.0 and the typeface is OFL-1.1, all in `THIRD_PARTY.md`.
 
 ## Amendment, 2026-12-20: the approved art direction
 
@@ -87,5 +87,36 @@ corners didn't match, and the dark line drew more attention than the position. N
 - The squares go right to the edge. The board has 6 px corners (`rounded-sm`), a hairline in the border colour, and
   elevation 2, the same as the panel beside it. `--board-edge` is gone.
 - Screens share one margin: 24 px, or 16 px on phones. Board screens had 32 px from 1600 px wide, which made the board
-  smaller for no gain. The games list stands on a card inside the margin.
+  smaller for no gain.
 - The sidebar is 224 px wide instead of 256 px, so that more windows have room for it beside the largest board.
+
+## Amendment, 2026-12-23: games as cards in the colour of their result
+
+The games list was a table on one card, with a small sign for a win, a loss or a draw. Players found it hard to read and
+dull. Now every game is a card of its own, tinted green, red or grey as a whole. Each theme has three tokens per result:
+`--outcome-won`, its `-lip` and its `-ink`, and the same for `lost` and `drawn`. They are for results of games only. The
+word always stands with the colour. A tint covers much more area than a badge, so the tints are pale in the light theme
+and deep in the dark one, and the strong colours stay with the buttons and the board.
+
+## Amendment, 2026-12-23: Google Sans, big controls with an edge, flat shadows
+
+After testing the app the owner liked the buttons that sink like keys. Other parts looked flat to them, and they didn't
+like Inter. They compared fonts, icons and shadows on the app's own screens, chose, and approved the result.
+
+- **Type.** Google Sans Flex (OFL-1.1, through Fontsource) replaces Inter, with its `ROND` axis at 100 for round ends. It
+  has tabular figures. It has no Cyrillic, Greek or Arabic letters, so names in those scripts come in the system's font.
+  Headings are bold now, like buttons.
+- **Icons.** Lucide stays.
+- **Shape.** The green button is the model: a flat face, a 5 px darker edge under it and one flat shadow. Only things that
+  are big enough have it: buttons, the choices of boards and pieces, cards of games, and the current screen in the
+  navigation. The open tab has a thinner edge and no shadow. Fields, switches, badges, scores, lists and the smallest icon
+  buttons stay flat.
+- **Elevation.** The four levels are one flat shadow each, down and to the right like those of the pieces, and differ in
+  how far it reaches. There is no blur and no gradient. Its colour, `--cast`, is translucent, so a shadow is a deeper tint
+  of whatever lies under it. This replaces the layered shadows and the light rim in dark mode.
+- **Surfaces.** The page, the navigation and the fields are a step darker in light mode, so that white cards stand out. A
+  button on a white card has a face of its own (`--face-raised`), because a white one would not be seen there.
+- **High contrast.** Faces and panels have a line around them, because there a tint is not enough.
+- **Arrows.** All have one shape and size, and the pieces show through. The best move is blue, a threat red, and the rest
+  grey. They differ in lightness too, and the best line is the first and bold one in the panel, so nothing depends on
+  colour alone (FR-ACC-05).

@@ -40,6 +40,8 @@ pub struct Order {
     pub question: Question,
     /// How many lines to show, the best first.
     pub lines: u32,
+    /// How long to search at most. `None` goes on until told to stop.
+    pub time: Option<Duration>,
 }
 
 /// Why there is no analysis.
@@ -55,6 +57,20 @@ pub enum Failure {
     Silent,
 }
 
+impl Failure {
+    /// What this error means for whoever waits for an answer.
+    pub(crate) fn of(error: &EngineError) -> Self {
+        match error {
+            EngineError::Spawn(_) => Self::NotStarted,
+            EngineError::Timeout(_) => Self::Silent,
+            EngineError::IllegalPosition(_) => Self::Illegal,
+            EngineError::Io(_) | EngineError::Closed | EngineError::InvalidInput(_) => {
+                Self::Crashed
+            }
+        }
+    }
+}
+
 /// What the engine is doing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum State {
@@ -64,6 +80,8 @@ pub enum State {
     Thinking,
     /// It has nothing more to find out.
     Finished,
+    /// It has searched for as long as it was allowed to ([`Order::time`]).
+    TimeUp,
     /// There is nothing to search: the game is over in this position.
     GameOver(GameStatus),
     /// It was told to stop.
@@ -189,6 +207,15 @@ impl Live {
     }
 }
 
+/// Why a search has ended.
+enum End {
+    /// The engine has nothing more to find out.
+    Finished,
+    TimeUp,
+    /// Someone wants something else.
+    Wish(Wish),
+}
+
 /// An engine with the options it was given.
 struct Running {
     engine: Engine,
@@ -291,15 +318,24 @@ impl Desk {
         let mut has_failed = false;
         loop {
             let error = match self.search(order, &standing, &mut news).await {
-                Ok(wish) => {
-                    match &wish {
-                        None => news.state = State::Finished,
-                        Some(Wish::Stop) => {
+                Ok(end) => {
+                    let wish = match end {
+                        End::Finished => {
+                            news.state = State::Finished;
+                            None
+                        }
+                        End::TimeUp => {
+                            self.halt().await;
+                            news.state = State::TimeUp;
+                            None
+                        }
+                        End::Wish(Wish::Stop) => {
                             self.halt().await;
                             news.state = State::Stopped;
+                            Some(Wish::Stop)
                         }
-                        Some(Wish::Analyse(_) | Wish::Use(_)) => return wish,
-                    }
+                        End::Wish(wish) => return Some(wish),
+                    };
                     (self.tell)(news);
                     return wish;
                 }
@@ -317,11 +353,7 @@ impl Desk {
             // Once is bad luck (NFR-REL-02). A program that doesn't start won't start the second time either.
             if has_failed || matches!(error, EngineError::Spawn(_)) {
                 news.state = State::Failed {
-                    failure: match error {
-                        EngineError::Spawn(_) => Failure::NotStarted,
-                        EngineError::Timeout(_) => Failure::Silent,
-                        _ => Failure::Crashed,
-                    },
+                    failure: Failure::of(&error),
                     last_words,
                 };
                 (self.tell)(news);
@@ -331,13 +363,13 @@ impl Desk {
         }
     }
 
-    /// Searches until there is another wish. `None` when the engine has ended the search by itself.
+    /// Searches until there is another wish or the time is up, unless the engine ends the search by itself.
     async fn search(
         &mut self,
         order: &Order,
         standing: &Standing,
         news: &mut News,
-    ) -> Result<Option<Wish>, EngineError> {
+    ) -> Result<End, EngineError> {
         if self.engine.is_none() {
             news.state = State::Starting;
             (self.tell)(news.clone());
@@ -369,21 +401,25 @@ impl Desk {
                 bulletin.borrow_mut().add(info);
             });
         tokio::pin!(search);
-        let wish = loop {
+        let time_up = order.time.map(|time| Instant::now() + time);
+        let end = loop {
             let due = bulletin.borrow().due();
             tokio::select! {
                 result = &mut search => {
                     result?;
-                    break None;
+                    break End::Finished;
                 }
-                wish = self.wishes.recv() => break Some(wish.unwrap_or(Wish::Stop)),
+                wish = self.wishes.recv() => break End::Wish(wish.unwrap_or(Wish::Stop)),
+                () = sleep_until(time_up.unwrap_or_else(Instant::now)), if time_up.is_some() => {
+                    break End::TimeUp;
+                }
                 () = sleep_until(due.unwrap_or_else(Instant::now)), if due.is_some() => {
                     bulletin.borrow_mut().publish();
                 }
             }
         };
         bulletin.borrow_mut().settle();
-        Ok(wish)
+        Ok(end)
     }
 }
 

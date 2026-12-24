@@ -10,7 +10,8 @@ import {
 } from '#lib/bindings.ts';
 import { messageOf } from '#lib/errors.ts';
 import { gameList } from '#lib/library/games.svelte.ts';
-import { myNames } from '#lib/library/names.svelte.ts';
+import { gamesAdded } from '#lib/library/report.ts';
+import { profile } from '#lib/profile/profile.svelte.ts';
 import type { Account, SyncReport, Token } from './format.ts';
 
 /** The window that is open. The details are those of the moment it was opened, whatever the account does next. */
@@ -26,8 +27,16 @@ export function hasEnded(before: Account | undefined, now: Account): boolean {
 	return isOver && now.ended !== (before?.ended ?? null);
 }
 
-const imported = ({ sync }: Account): number =>
-	'report' in sync ? sync.report.totals.stored + sync.report.totals.continued : 0;
+const imported = (account: Account | undefined): number =>
+	account && 'report' in account.sync ? gamesAdded(account.sync.report.totals) : 0;
+
+/** What the sync of an account did to the library since then: brought some games, or all that there will be. */
+export function addedSince(before: Account | undefined, now: Account): 'some' | 'all' | 'none' {
+	if (now.sync.kind === 'running') return imported(now) > imported(before) ? 'some' : 'none';
+	if (hasEnded(before, now)) return imported(now) > 0 ? 'all' : 'none';
+	// Paused, cancelled or offline, it may have stored more than it told.
+	return before?.sync.kind === 'running' ? 'all' : 'none';
+}
 
 class Accounts {
 	/** `null` until they are read. */
@@ -97,7 +106,11 @@ class Accounts {
 		if ('report' in account.sync) this.window = { kind: 'details', account, report: account.sync.report };
 	};
 
-	remove = ({ id }: Account) => this.#run(() => commands.removeAccount(id));
+	remove = ({ id }: Account) =>
+		this.#run(async () => {
+			await commands.removeAccount(id);
+			this.#namesChanged();
+		});
 
 	sync = (account: Account) =>
 		this.#run(async () => {
@@ -129,15 +142,13 @@ class Accounts {
 		this.all = accounts;
 		this.syncEveryHours = syncEveryHours;
 		this.token = lichessToken;
-		// New games show up when a sync ends, and the first ones of an empty library at once.
-		const added = accounts.some(
-			(account) => imported(account) > 0 && (gameList.empty || hasEnded(before.get(account.id), account))
-		);
+		const added = new Set(accounts.map((account) => addedSince(before.get(account.id), account)));
 		// The games of a removed account stay.
 		const removed = [...before.values()].some(
 			(account) => imported(account) > 0 && accounts.every(({ id }) => id !== account.id)
 		);
-		if (added || removed) gameList.reload();
+		if (added.has('all') || removed) gameList.reload();
+		else if (added.has('some')) gameList.grow();
 		this.#tellEnded();
 	}
 
@@ -151,9 +162,9 @@ class Accounts {
 		}
 	}
 
-	/** An account's name is one of the player's. */
+	/** An account's name is one of the player's, and stays one when the account goes or gets another. */
 	#namesChanged(): void {
-		void myNames.load();
+		void profile.load();
 		gameList.reload();
 	}
 

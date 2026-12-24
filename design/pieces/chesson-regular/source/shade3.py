@@ -93,6 +93,9 @@ if __name__ == '__main__':
         import svgio
         P, DET, CARVE, SUB, BAND = svgio.load(sys.argv[sys.argv.index('--from-svg') + 1])
     syms = ''.join(build(t) for t in 'KQRBNP') + build('N', True) + build('Q', True)
+    import small
+    small.P, small.DET, small.CARVE = P, DET, CARVE
+    syms += ''.join(small.build(t) for t in 'KQRBNP')
     os.makedirs(HERE + '/out', exist_ok=True)
     open(HERE + '/out/symbols.svg', 'w').write(syms)
     print(len(syms))

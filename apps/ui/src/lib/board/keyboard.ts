@@ -5,14 +5,17 @@ export interface NavigationKey {
 	key: string;
 	ctrlKey?: boolean;
 	metaKey?: boolean;
+	shiftKey?: boolean;
 }
 
 /**
  * The square the keyboard cursor moves to for a key press, or null when the key is not a navigation key.
- * Arrows move one square, Home and End jump to the ends of the row, and with Ctrl (or Cmd) to the corners.
+ * Arrows move one square, Home and End jump to the ends of the row, and with Ctrl (or Cmd) to the corners. The other
+ * combinations are left to the player's own shortcuts.
  */
 export function navigateSquare(square: Square, event: NavigationKey, orientation: Color): Square | null {
 	const corner = event.ctrlKey || event.metaKey;
+	if (event.shiftKey || (corner && event.key.startsWith('Arrow'))) return null;
 	switch (event.key) {
 		case 'ArrowLeft':
 			return stepSquare(square, -1, 0, orientation);

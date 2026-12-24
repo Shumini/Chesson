@@ -15,7 +15,7 @@ use crate::{
 const LINE_WIDTH: usize = 80;
 
 /// A place in a tree: a move, or [`MoveId::START`]. It stays the same for as long as the move is there.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct MoveId(pub u32);
 
 impl MoveId {
@@ -252,6 +252,30 @@ impl GameTree {
         Ok(line)
     }
 
+    /// The move that these moves in UCI notation lead to from the start, as [`Self::line_to`] gives them. It ends where
+    /// the tree doesn't have the next one.
+    pub fn follow(&self, line: &[String]) -> MoveId {
+        line.iter()
+            .try_fold(MoveId::START, |at, uci| {
+                let children = self.get(at).map_err(|_| at)?.children.iter().copied();
+                let mut found = children.filter(|&id| self.get(id).is_ok_and(|mv| mv.uci == *uci));
+                found.next().ok_or(at)
+            })
+            .unwrap_or_else(|last| last)
+    }
+
+    /// The start position and the moves of the main line.
+    pub fn main_line(&self) -> Vec<MoveId> {
+        let mut line = vec![MoveId::START];
+        while let Some(&last) = line.last()
+            && let Ok(at) = self.get(last)
+            && let Some(&next) = at.children.first()
+        {
+            line.push(next);
+        }
+        line
+    }
+
     /// Moves the side line that `id` is in up by one place. The innermost one counts. Returns whether there was one.
     ///
     /// # Errors
@@ -312,15 +336,44 @@ impl GameTree {
         Ok(())
     }
 
+    /// Whether the game itself says its result, and [`Self::result`] doesn't follow from how the main line ends.
+    pub fn says_result(&self) -> bool {
+        self.result.is_some()
+    }
+
+    /// Forgets what the game says about its result. PGN always has one, also where it only follows from the moves.
+    pub fn forget_result(&mut self) {
+        self.result = None;
+    }
+
+    /// Judges a move by one of PGN's numeric codes, such as 4 for `??`, in the place of the judgement it had.
+    ///
+    /// # Errors
+    /// Fails if `id` isn't in the tree.
+    pub fn judge(&mut self, id: MoveId, glyph: u8) -> Result<(), CoreError> {
+        let glyphs = &mut self.get_mut(id)?.glyphs;
+        // The codes 1 to 6 judge the move. The others say something about the position.
+        glyphs.retain(|glyph| !(1..=6).contains(glyph));
+        glyphs.insert(0, glyph);
+        Ok(())
+    }
+
+    /// Notes a command for other programs, such as `eval` with `0.35`, in the place of the one there was.
+    ///
+    /// # Errors
+    /// Fails if `id` isn't in the tree.
+    pub fn note(&mut self, id: MoveId, name: &str, value: &str) -> Result<(), CoreError> {
+        let commands = &mut self.get_mut(id)?.commands;
+        let start = format!("[%{name} ");
+        commands.retain(|command| !command.starts_with(&start));
+        commands.push(format!("{start}{value}]"));
+        Ok(())
+    }
+
     /// The result: what the game says, or how the main line ends.
     pub fn result(&self) -> &'static str {
         self.result.unwrap_or_else(|| {
-            let mut last = MoveId::START;
-            while let Ok(at) = self.get(last)
-                && let Some(&next) = at.children.first()
-            {
-                last = next;
-            }
+            let last = self.main_line().last().copied().unwrap_or(MoveId::START);
             self.get(last)
                 .and_then(|last| parse_position(&last.fen))
                 .map_or("*", |pos| outcome_text(pos.outcome()))
@@ -883,6 +936,33 @@ mod tests {
         assert!(loaded.has_cut_lines);
     }
 
+    // Verifies: FR-APP-11
+    #[test]
+    fn a_place_is_found_again_by_the_moves_to_it() {
+        let tree = GameTree::from_pgn(ANNOTATED).unwrap().tree;
+        for (id, _) in tree.moves() {
+            assert_eq!(tree.follow(&tree.line_to(id).unwrap()), id);
+        }
+
+        // A line that the tree has only the beginning of ends there.
+        let line = ["e2e4", "c7c5", "a2a3", "d7d6"].map(str::to_owned);
+        let c5 = tree.follow(&line[..2]);
+        assert_eq!(tree.get(c5).unwrap().san, "c5");
+        assert_eq!(tree.follow(&line), c5);
+    }
+
+    // Verifies: FR-APP-11
+    #[test]
+    fn a_result_can_be_forgotten() {
+        let mut tree = GameTree::from_pgn("[Result \"1-0\"]\n\n1. e4")
+            .unwrap()
+            .tree;
+        assert!(tree.says_result());
+        tree.forget_result();
+        assert!(!tree.says_result());
+        assert_eq!(tree.result(), "*");
+    }
+
     #[test]
     fn the_result_is_what_the_game_says_or_how_it_ends() {
         let result = |text: &str| GameTree::from_pgn(text).unwrap().tree.result();
@@ -1071,5 +1151,32 @@ mod tests {
             prop_assert_eq!(content(&read), content(&tree));
             prop_assert_eq!(&read.tags.last(), &tree.tags.last());
         }
+    }
+
+    // Verifies: FR-REV-20
+    #[test]
+    fn a_judgement_replaces_the_one_before() {
+        let mut tree = GameTree::from_text("1. e4 $1 $14 e5 *").unwrap().tree;
+        let e4 = tree.main_line()[1];
+        tree.judge(e4, 4).unwrap();
+        assert_eq!(tree.get(e4).unwrap().glyphs, [4, 14]);
+        tree.judge(e4, 6).unwrap();
+        assert_eq!(tree.get(e4).unwrap().glyphs, [6, 14]);
+        let gone = tree.main_line()[2];
+        tree.delete(gone).unwrap();
+        assert!(tree.judge(gone, 4).is_err());
+    }
+
+    // Verifies: FR-REV-20
+    #[test]
+    fn a_command_replaces_the_one_of_its_name() {
+        let text = "1. e4 { [%clk 0:05:00] [%eval 0.10] } *";
+        let mut tree = GameTree::from_text(text).unwrap().tree;
+        let e4 = tree.main_line()[1];
+        tree.note(e4, "eval", "0.35").unwrap();
+        assert_eq!(
+            tree.get(e4).unwrap().commands,
+            ["[%clk 0:05:00]", "[%eval 0.35]"]
+        );
     }
 }

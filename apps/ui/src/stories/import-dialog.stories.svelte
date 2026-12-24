@@ -22,7 +22,8 @@
 		onmark: fn(),
 		onstart: fn(),
 		oncancel: fn(),
-		onclose: fn()
+		onclose: fn(),
+		ongames: fn()
 	};
 
 	const offer: Offer = {
@@ -193,6 +194,8 @@
 	play={async () => {
 		const view = await openDialog('Import finished');
 		await expect(view.queryByRole('button', { name: 'Copy report' })).toBeNull();
+		await userEvent.click(view.getByRole('button', { name: 'See your games' }));
+		await expect(actions.ongames).toHaveBeenCalledOnce();
 	}}
 />
 
@@ -205,5 +208,19 @@
 	play={async () => {
 		const view = await openDialog('Import stopped');
 		await expect(view.getByRole('alert')).toHaveTextContent('The disk is full.');
+	}}
+/>
+
+<!-- The library had every game already, so there is nothing new to look at. -->
+<Story
+	name="Finished with nothing new"
+	args={{
+		state: done({ totals: { ...totals, stored: 0, variants: 0, broken: 0 }, broken: [] })
+	} as Args}
+	template={dialog}
+	play={async () => {
+		const view = await openDialog('Import finished');
+		await userEvent.click(view.getByRole('button', { name: 'Done' }));
+		await expect(actions.onclose).toHaveBeenCalledOnce();
 	}}
 />

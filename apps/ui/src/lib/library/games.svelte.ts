@@ -15,8 +15,13 @@ export type { Game, GameSort };
 export type Filters = Omit<GameQuery, 'offset' | 'limit'>;
 
 const PAGE_SIZE = 100;
+/** How often the list is read again while games keep coming. */
+const GROWING_MS = 3000;
 
 const UNFILTERED: Filters = { player: '', speed: null, result: null, sort: 'date', ascending: false };
+
+/** Dates start at the newest and accuracy at the best, the rest at A or the fastest. */
+export const startsAscending = (sort: GameSort): boolean => sort !== 'date' && sort !== 'accuracy';
 
 export class GameList {
 	/** What is listed, and in which order. */
@@ -28,6 +33,9 @@ export class GameList {
 	/** Why the games could not be read. */
 	error = $state<string | null>(null);
 
+	/** How many games are above the first one in view. It outlasts the screen, like the filters. */
+	top = 0;
+
 	#read: (query: GameQuery) => Promise<GamePage>;
 	#pages = new SvelteMap<number, Game[]>();
 	/** The pages read since the last change. The others are shown until their turn comes. */
@@ -35,13 +43,25 @@ export class GameList {
 	/** The pages are of other filters or another order. */
 	#outdated = false;
 	/** Goes up when the pages read so far no longer hold. */
-	#revision = 0;
+	#revision = $state(0);
 	/** The first and last row in view. */
 	#wanted: [number, number] = [0, 0];
 	#reading = false;
+	#growing: ReturnType<typeof setTimeout> | undefined;
 
 	constructor(read: (query: GameQuery) => Promise<GamePage> = (query) => commands.listGames(query)) {
 		this.#read = read;
+	}
+
+	/** Changes when the library may hold other games. */
+	get revision(): number {
+		return this.#revision;
+	}
+
+	/** Games were added, and more are coming. The first ones of an empty library show at once, the rest every few seconds. */
+	grow(): void {
+		if (this.empty || this.total === null) this.reload();
+		else this.#growing ??= setTimeout(() => this.reload(), GROWING_MS);
 	}
 
 	get #filtered(): boolean {
@@ -63,16 +83,20 @@ export class GameList {
 	/** Lists from the top with other filters or another order. */
 	change(filters: Partial<Filters>): void {
 		this.filters = { ...this.filters, ...filters };
+		this.top = 0;
 		this.#wanted = [0, 0];
 		this.#outdated = true;
 		this.reload();
 	}
 
-	/** Lists in the order of this column, or turns the order round if it is that already. */
+	/** Sorts by this, starting at the end that players look for first. */
 	sortBy(sort: GameSort): void {
-		const { sort: before, ascending } = this.filters;
-		// Dates start at the newest, the rest at A or the fastest.
-		this.change({ sort, ascending: sort === before ? !ascending : sort !== 'date' });
+		this.change({ sort, ascending: startsAscending(sort) });
+	}
+
+	/** Lists every game, the newest first, such as after an import. */
+	showNewest(): void {
+		this.change(UNFILTERED);
 	}
 
 	clearFilters(): void {
@@ -82,6 +106,8 @@ export class GameList {
 
 	/** Reads the games in view again, such as after an import. They stay on screen meanwhile. */
 	reload(): void {
+		clearTimeout(this.#growing);
+		this.#growing = undefined;
 		this.#revision += 1;
 		this.#fresh.clear();
 		void this.#fill();
@@ -126,6 +152,35 @@ export class GameList {
 		return null;
 	}
 }
+
+/** The newest games, for the screens that lead to them. */
+export class LatestGames {
+	/** `null` until they are read. */
+	games = $state.raw<Game[] | null>(null);
+	/** Why they could not be read. */
+	error = $state<string | null>(null);
+
+	#read: (query: GameQuery) => Promise<GamePage>;
+	#turn = 0;
+
+	constructor(read: (query: GameQuery) => Promise<GamePage> = (query) => commands.listGames(query)) {
+		this.#read = read;
+	}
+
+	read = async (): Promise<void> => {
+		const turn = (this.#turn += 1);
+		try {
+			const { games } = await this.#read({ ...UNFILTERED, offset: 0, limit: 3 });
+			if (turn !== this.#turn) return;
+			this.games = games;
+			this.error = null;
+		} catch (e) {
+			if (turn === this.#turn) this.error = messageOf(e);
+		}
+	};
+}
+
+export const latestGames = new LatestGames();
 
 /** The list of the Review screen. It keeps its filters while the player is on another screen. */
 export const gameList = new GameList();

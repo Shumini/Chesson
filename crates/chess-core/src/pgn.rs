@@ -51,6 +51,34 @@ impl ParsedGame {
         }
         Some(to_fen(&pos))
     }
+
+    /// Every position of the main line as FEN, the start position first. Ends early if a move can't be played, which
+    /// never happens in a game that was read.
+    pub fn fens(&self) -> Vec<String> {
+        let Ok(mut pos) = parse_position(&self.start_fen) else {
+            return Vec::new();
+        };
+        let mut fens = Vec::with_capacity(self.moves.len() + 1);
+        fens.push(to_fen(&pos));
+        for played in &self.moves {
+            let Some(m) = played
+                .uci
+                .parse::<UciMove>()
+                .ok()
+                .and_then(|uci| uci.to_move(&pos).ok())
+            else {
+                break;
+            };
+            pos.play_unchecked(m);
+            fens.push(to_fen(&pos));
+        }
+        fens
+    }
+
+    /// The keys of its positions, the start position first, as [`theory`](crate::theory) reads them.
+    pub fn keys(&self) -> impl Iterator<Item = u64> {
+        std::iter::once(self.start_key).chain(self.moves.iter().map(|ply| ply.key_after))
+    }
 }
 
 /// Reads one game, cut out of a file by [`PgnGames`](crate::PgnGames).
@@ -332,6 +360,14 @@ mod tests {
         assert_eq!(g.result, "1-0");
         assert_eq!(g.moves[0].clock_ms, Some(300_000));
         assert_eq!(g.moves[1].clock_ms, Some(298_500));
+        let fens = g.fens();
+        assert_eq!(fens.len(), 8);
+        assert!(
+            fens.iter()
+                .enumerate()
+                .all(|(ply, fen)| g.fen_at(ply).as_ref() == Some(fen))
+        );
+        assert_eq!(g.keys().last(), crate::position_key(&fens[7]).ok());
 
         assert!(matches!(games[1], Err(CoreError::IllegalMove { .. })));
 
@@ -340,11 +376,28 @@ mod tests {
         assert_eq!(g.start_key, crate::position_key(&g.start_fen).unwrap());
     }
 
+    #[test]
+    fn a_missing_result_comes_from_the_tag_or_the_last_position() {
+        let result = |pgn: &str| parse_pgn(pgn)[0].as_ref().unwrap().result.clone();
+        let mate = "1. f3 e5 2. g4 Qh4#";
+        assert_eq!(result(mate), "0-1");
+        assert_eq!(result(&format!("[Result \"?\"]\n\n{mate}")), "0-1");
+        assert_eq!(result(&format!("[Result \"1-0\"]\n\n{mate}")), "1-0");
+        assert_eq!(result("1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7#"), "1-0");
+        let stalemate = "[FEN \"7k/8/5KQ1/8/8/8/8/8 w - - 0 1\"]\n\n1. Qf7";
+        assert_eq!(result(stalemate), "1/2-1/2");
+        assert_eq!(result("1. e4 e5"), "*");
+        assert_eq!(result("[Result \"0-1\"]\n\n1. e4 e5"), "0-1");
+    }
+
     // Verifies: FR-IMP-12
     #[test]
     fn clock_parser_handles_edge_cases() {
         assert_eq!(parse_clock("[%clk 1:00:00]"), Some(3_600_000));
         assert_eq!(parse_clock("text [%clk 0:00:09.9] more"), Some(9_900));
+        assert_eq!(parse_clock("[%clk 2:05]"), Some(125_000));
+        assert_eq!(parse_clock("[%clk 90:00]"), Some(5_400_000), "no hours");
+        assert_eq!(parse_clock("[%clk 7.5]"), Some(7_500));
         assert_eq!(parse_clock("[%clk 0:00:99]"), None);
         assert_eq!(parse_clock("no clock"), None);
     }

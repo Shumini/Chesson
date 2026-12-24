@@ -1,4 +1,4 @@
-/** Offline and the notifications, two settings that Rust keeps because it works by them. */
+/** The settings of the network and the background work. Rust keeps them, because it works by them. */
 
 import { commands, type BackgroundSettingsDto, type HostDto as Host } from '#lib/bindings.ts';
 import { messageOf } from '#lib/errors.ts';
@@ -14,6 +14,7 @@ class Network {
 	load = () => this.#run(async () => {});
 
 	setOffline = (offline: boolean) => this.#run(() => commands.setOffline(offline));
+	setAutomaticReviews = (games: number) => this.#run(() => commands.setAutomaticReviews(games));
 	setNotifications = (wanted: boolean) => this.#run(() => commands.setNotifications(wanted));
 
 	/** Reads the settings again after each change, so that the page never shows one that wasn't saved. */

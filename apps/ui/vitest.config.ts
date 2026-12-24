@@ -41,7 +41,12 @@ const storybookProject = ({
 			headless: true,
 			provider: playwright({
 				launchOptions: chromePath ? { executablePath: chromePath } : {},
-				contextOptions: { hasTouch: touch, isMobile: touch }
+				contextOptions: {
+					hasTouch: touch,
+					isMobile: touch,
+					// One of the runs is for players who asked their system for less motion (.storybook/motion.ts).
+					reducedMotion: theme === 'high-contrast' ? 'reduce' : 'no-preference'
+				}
 			}),
 			// WebKit as well (macOS, iOS and Linux render with it): https://github.com/Shumini/Chesson/issues/31
 			instances: [{ browser: 'chromium' }]

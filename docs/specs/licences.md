@@ -49,9 +49,8 @@ the web. `shadcn-svelte` moves to `dependencies`, because `app.css` imports its 
 
 ## Out of scope
 
-- Full licence texts and an in-app notices screen: [#27](https://github.com/Shumini/Chesson/issues/27). cargo-about,
-  which collects licence texts for Rust crates, fits there. This check needs only each crate's SPDX licence, which
-  `cargo metadata` gives, and cargo-deny already enforces the Rust licence policy.
+- Full licence texts and the screen that shows them: [about.md](about.md). This check needs only each crate's SPDX
+  licence, which `cargo metadata` gives, and cargo-deny already enforces the Rust licence policy.
 - The licence of Chesson's own art. The project owner decided on CC BY-SA 4.0
   ([#42](https://github.com/Shumini/Chesson/issues/42)), and [`design/LICENSE.md`](../../design/LICENSE.md) sets it.
 - Packages that a production dependency pulls in only for its stylesheet, if any, are covered by that dependency's

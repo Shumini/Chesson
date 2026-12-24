@@ -42,16 +42,19 @@ const CORE_COMMANDS: &[&str] = &[
 
 fn app() -> App<MockRuntime> {
     // No command opens it here: each call either fails on its missing arguments or only touches the memory.
-    let library = crate::library::Library::new(
+    let library = crate::library::Library::for_test(
         Path::new("not-used"),
         chesson_net::Client::new(),
         chesson_secrets::Keychain::in_memory(),
-        drop,
     );
+    let reviewer = chesson_review::Reviewer::new(chesson_review::testing::Scripted::default());
+    let store = library.store.clone();
     mock_builder()
+        .manage(crate::review::Reviews::new(store.clone(), reviewer.clone()))
         .manage(crate::analyze::Analyze::new(
-            library.store.clone(),
+            store,
             chesson_engine::Program::new("not-used"),
+            reviewer,
         ))
         .manage(library)
         .invoke_handler(crate::specta_builder().invoke_handler())
@@ -248,8 +251,10 @@ fn the_main_window_reaches_the_commands_it_is_granted() {
     for command in granted {
         let result = invoke(&main, APP_ORIGIN, command);
         assert!(!refused(&result), "{command} was refused: {result:?}");
+        // The whole sentence of Tauri. A command that is registered may not find something either, such as a program.
+        let unknown = format!("Command {command} not found");
         assert!(
-            !matches!(&result, Err(message) if message.contains("not found")),
+            !matches!(&result, Err(message) if message.contains(&unknown)),
             "{command} is granted but not registered: {result:?}"
         );
     }

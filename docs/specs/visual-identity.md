@@ -1,5 +1,5 @@
 ---
-requirements: [FR-UI-01, FR-UI-05, FR-UI-07, FR-UI-10, FR-ACC-02, FR-ACC-05, FR-ACC-06, NFR-USE-03, NFR-A11Y-01, NFR-A11Y-02, NFR-LEG-02, NFR-PERF-03]
+requirements: [FR-UI-01, FR-UI-05, FR-UI-06, FR-UI-07, FR-UI-10, FR-ACC-02, FR-ACC-05, FR-ACC-06, NFR-USE-03, NFR-A11Y-01, NFR-A11Y-02, NFR-LEG-02, NFR-PERF-03]
 ---
 
 # Visual identity: Chesson Regular pieces, boards and tokens
@@ -16,13 +16,14 @@ squares, cburnett pieces) and closes [#25](https://github.com/Shumini/Chesson/is
 | ID | Acceptance criteria this slice meets | Test that proves it |
 | --- | --- | --- |
 | FR-UI-01 | Six boards, Tournament by default; squares 2.3:1 to 3.2:1 apart (High contrast 4.5:1), chroma at most 0.11; coordinates 3:1 on plain and highlighted squares (4.5:1 in high contrast); ringed highlights in High contrast | `contrast.test.ts`, board stories |
-| FR-UI-05 | Chesson Regular by default in three palettes; cast shadow tinted per square; lifted pose while dragging; no filter or box-shadow on pieces; cburnett stays as an option | `pieces.test.ts`, board stories |
+| FR-UI-05 | Chesson Regular by default in three palettes; cast shadow tinted per square; lifted pose while dragging; two optical sizes; no filter or box-shadow on pieces; cburnett stays as an option | `pieces.test.ts`, board stories, `pieces.stories.svelte` |
+| FR-UI-06 | Google Sans Flex with rounded ends is the typeface; figures have one width wherever numbers update. Source Serif 4 is out of scope here | inspection, tokens story |
 | FR-UI-07 | Piece moves glide in 150 ms from the motion tokens; durations come from tokens only | lint, `Chessboard` story |
 | FR-UI-10 | Diagram is not a screen theme (export lands in Phase 2) | inspection |
 | FR-ACC-02, NFR-A11Y-02 | Keyboard focus stays visible at 3:1 on every board | `contrast.test.ts` |
 | FR-ACC-05 | High contrast highlights differ by a ring, not by colour alone | `contrast.test.ts`, story |
 | FR-ACC-06 | Reduced motion keeps every new transition at 0 | existing reduced-motion rule, story |
-| NFR-USE-03 | Radii 6, 10, 16 px and full, four shadows, weight 700 and the new durations are tokens; lint passes | `pnpm lint` |
+| NFR-USE-03 | Radii 6, 10, 16 px and full, four flat shadows, the edges of big controls, weight 700 and the durations are tokens; lint passes | `pnpm lint` |
 | NFR-A11Y-01 | Every text and UI pair passes in all four appearances; axe is clean in every story | `contrast.test.ts`, Storybook tests |
 | NFR-LEG-02 | Our art is listed with its licence; no NonCommercial set ships | `THIRD_PARTY.md`, `pieces.test.ts` |
 | NFR-PERF-03 | Pieces are static SVG backgrounds and masks with no filters, so dragging and animation cost no more than cburnett | inspection; measured in Phase 1 |
@@ -41,10 +42,16 @@ squares, cburnett pieces) and closes [#25](https://github.com/Shumini/Chesson/is
 - **Pieces.** Each piece is a baked SVG per palette. Its cast shadow is a mask of the piece's silhouette, filled with
   the board's light-square or dark-square shadow tint for the square the piece stands on. While dragged it crossfades
   in 90 ms to the lifted shadow, which sits further off. The ghost left on the origin square has no shadow.
+- **Small pieces.** Squares of 32 px and less take the small size of Chesson Regular: a heavier outline, no lines inside,
+  one highlight, no cast shadow, and a queen and king that can be told apart at 24 px. Each piece's file holds both sizes
+  and picks one by the width it is shown at, so every place that shows a piece gets the right one.
 - **Coordinates.** In the left corners: ranks at the top of the a-file squares, files at the bottom of the first rank,
   in the other square's tone. On dark squares a halo in the board's edge tone keeps them readable under a highlight.
-- **Surfaces.** Warm paper page, white cards on elevation 2 with no border, popovers and menus on 3, dialogs on 4.
-  Primary buttons are green with a darker lip that sinks 2 px when pressed. Dark mode uses the warm dark ramp.
+- **Surfaces.** Warm paper page, white cards without a border, dark mode on the warm dark ramp. Shadows are flat: one
+  each, down and to the right like those of the pieces, and further away for popovers and dialogs.
+- **Controls.** Buttons, the choices of boards and pieces, cards of games and the current screen in the navigation have a
+  flat face on a darker edge, and sink 2 px when pressed. Everything smaller stays flat.
+- **Empty screens.** Today and Train show three pieces on a strip of the board above their text.
 
 ## Edge cases
 
@@ -52,13 +59,11 @@ squares, cburnett pieces) and closes [#25](https://github.com/Shumini/Chesson/is
   smaller boards hide them.
 - A piece moving between squares takes its new square's shadow tint when the move starts.
 - cburnett has no cast shadow; it is shown as drawn.
-- Unsupported board or palette values fall back to the defaults at the type level (TypeScript unions).
 
 ## Out of scope
 
-- Settings to choose board, piece set and palette (FR-APP-09): the settings slice.
-- The small optical size for thumbnails (FR-UI-05): a later issue, before the paid 1.0.
-- Figurines (FR-UI-04), move-quality badges (FR-UI-03), Source Serif 4 (FR-UI-06), sounds (FR-UI-08):
+- Settings to choose board, piece set and palette (FR-APP-09): [settings.md](settings.md).
+- Figurines (FR-UI-04), move-quality badges (FR-UI-03), Source Serif 4 (FR-UI-06):
   their own slices. Their art decisions were settled on 22 December 2026.
 - Diagram export (FR-UI-10): Phase 2.
 - The colours of the arrows and circles that the player draws: they keep chessground's defaults. The engine's arrows
