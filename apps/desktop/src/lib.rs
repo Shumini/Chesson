@@ -91,6 +91,7 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         background::set_automatic_reviews,
         commands::take_over_text_scale::<R>,
         commands::set_window_theme::<R>,
+        commands::copy_text::<R>,
     ])
 }
 
@@ -116,6 +117,7 @@ pub mod entry {
     pub fn run() {
         let builder = super::specta_builder();
         let tauri_builder = tauri::Builder::default()
+            .plugin(tauri_plugin_clipboard_manager::init())
             .plugin(tauri_plugin_dialog::init())
             .on_window_event(super::library::on_window_event);
         #[cfg(desktop)]

@@ -9,8 +9,8 @@
 	import GlobeIcon from '@lucide/svelte/icons/globe';
 	import { untrack } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
-	import { toast } from 'svelte-sonner';
 	import type { ImportStateDto_Serialize as ImportState } from '#lib/bindings.ts';
+	import { copyText } from '#lib/clipboard.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
@@ -105,12 +105,8 @@
 
 	async function copyReport() {
 		if (current.kind !== 'done') return;
-		try {
-			await navigator.clipboard.writeText(reportText(current.report));
-			toast.success(m.common_report_copied());
-		} catch {
-			toast.error(m.common_report_not_copied());
-		}
+		const { report } = current;
+		await copyText(async () => reportText(report), m.common_report_copied(), m.common_report_not_copied());
 	}
 </script>
 

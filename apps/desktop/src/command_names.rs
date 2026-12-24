@@ -66,4 +66,5 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "set_automatic_reviews",
     "take_over_text_scale",
     "set_window_theme",
+    "copy_text",
 ];

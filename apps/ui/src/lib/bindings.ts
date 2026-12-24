@@ -137,6 +137,8 @@ export const commands = {
 	takeOverTextScale: (options?: InvokeOptions) => __TAURI_INVOKE<number | null>("take_over_text_scale", undefined, options),
 	/** Gives the frame of the window the colours of the page (FR-UI-09). Without a theme it follows the system again. */
 	setWindowTheme: (theme: WindowThemeDto | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_window_theme", { theme }, options),
+	/** Puts text on the system's clipboard. The page can't do it itself while an engine runs (ADR 0027). */
+	copyText: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("copy_text", { text }, options),
 };
 
 /** Built-in Tauri events */

@@ -33,6 +33,8 @@ specta-typescript = "0.0.16"
 time.workspace = true
 tracing.workspace = true
 tauri = { version = "2.13.1", features = [] }
+# Copies text, from Rust only: no page is granted its commands, and none can read what was copied (ADR 0027).
+tauri-plugin-clipboard-manager = "2.5.0"
 # The system's file dialog, opened from Rust only: no page is granted its commands.
 tauri-plugin-dialog = "2.9.0"
 tauri-specta = { version = "=2.0.0-rc.30", features = ["derive", "typescript"] }
