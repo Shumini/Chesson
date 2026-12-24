@@ -12,6 +12,7 @@ requirements:
   - FR-REV-19
   - FR-REV-20
   - FR-REV-23
+  - FR-REV-24
   - FR-UI-03
   - FR-UI-04
   - FR-ACC-03
@@ -49,6 +50,7 @@ have been better. The newest games are reviewed by themselves after an import. T
 | FR-REV-19 | A game can be played through with the keyboard alone | Stories of the screen |
 | FR-REV-20 | The PGN comes back unchanged; the picture has the theme on the screen | Desktop tests, story of the export |
 | FR-REV-23 | The best move goes on the board with its seal and its line, and the same button leads back | Story "Best move", unit tests of the review |
+| FR-REV-24 | The arrow of the answer and the marks on what it goes for match the explanation; a button and a key hide all arrows, and the app remembers it | Unit tests of the arrows, stories "Threat" and "Hidden arrows", end-to-end test |
 | FR-UI-03 | Every move has the seal of its kind, by `scoring.md`: [`move-seals.md`](move-seals.md) | Unit tests of the kinds, stories |
 | FR-UI-04 | No chess symbol of Unicode is drawn; the figurines follow the piece set | Unit test over the interface's texts, stories |
 | FR-ACC-03 | "Mistake, best was Bishop takes e5" | Unit tests of the spoken text, stories |
@@ -78,9 +80,12 @@ have been better. The newest games are reviewed by themselves after an import. T
    - **Graph:** White's chance to win after each move. Dots mark the Inaccuracies, Mistakes, Misses and Blunders, a
      worse move has a bigger one, and lines show where the middlegame and the endgame begin. A press or a key goes to a
      move.
-   - **The steps** through the game, the button that turns the board, and the menu.
-4. The board shows the seal of the last move. If it could have been better, there are two arrows as well: the better
-   move, and the one that was played.
+   - **The steps** through the game, the buttons that hide the arrows and turn the board, and the menu.
+4. The board marks the squares of the last move and shows its seal. If the move could have been better, arrows show what
+   the explanation says (FR-REV-24). A red one is the other side's best answer, with a red circle around each piece that
+   it goes for. A blue one is the better move. Where the player only missed a chance, there is no red one. The
+   explanation names both moves in words, so nobody has to tell the colours apart. A button under the graph and the key A
+   hide all arrows. The app remembers the choice, which is the same as the one in the engine's menu on Analyze.
 5. A move on the board that wasn't played begins a side line. The live engine thinks about it, and **Back to game**
    returns to the move where the player left. The live engine also shows what the opponent threatens (FR-REV-08).
 6. The menu copies the PGN with the marks and evaluations or the FEN, saves the board as PNG or SVG, and describes the
@@ -98,8 +103,9 @@ have been better. The newest games are reviewed by themselves after an import. T
 | Gone | A game that was deleted leads back to the list |
 
 **Keys.** Left and right for moves, up and down for side lines, Home and End for the start and the end, N for the next
-Mistake, Miss or Blunder, H for the best move, B for back to the game, X for the threat, D for the position in words.
-Enter on a moment opens it. Single letters work while the focus is on the board or in the panel beside it (WCAG 2.1.4).
+Mistake, Miss or Blunder, H for the best move, A for the arrows, B for back to the game, X for the threat, D for the
+position in words. Enter on a moment opens it. Single letters work while the focus is on the
+board or in the panel beside it (WCAG 2.1.4).
 
 | Light | Dark |
 | --- | --- |

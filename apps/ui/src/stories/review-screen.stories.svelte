@@ -67,6 +67,8 @@
 	const arrows = (root: HTMLElement) =>
 		[...root.querySelectorAll('[data-slot=board-arrow]')].map((arrow) => arrow.getAttribute('data-move'));
 
+	const circles = (root: HTMLElement) => root.querySelectorAll('[data-slot=board-circle]').length;
+
 	const sealsIn = (root: Element) =>
 		[...root.querySelectorAll('[data-slot=seal]')].map((seal) => seal.getAttribute('data-kind'));
 
@@ -135,7 +137,9 @@
 		await userEvent.click(moments[0]!);
 		await expect(moments[0]).toHaveAttribute('aria-current', 'step');
 		await expect(sealsIn(canvasElement.querySelector('[data-slot=board-mark]')!)).toEqual(['blunder']);
-		await waitFor(() => expect(arrows(canvasElement)).toEqual(['e2e3', 'c4b5']));
+		// The answer to it, the queen that this attacks, and what was better.
+		await waitFor(() => expect(arrows(canvasElement)).toEqual(['d5e3', 'c4b5']));
+		await expect(circles(canvasElement)).toBe(1);
 		await expect(canvas.getByText(/^Better was/)).toHaveTextContent(
 			'Better was Qb5. Allows Nxe3, a discovered attack'
 		);
@@ -369,7 +373,33 @@
 		await expect(threat).toHaveAttribute('aria-pressed', 'true');
 		await waitFor(() => expect(arrows(canvasElement)).toEqual(['d8d5']));
 		await userEvent.click(threat);
-		await waitFor(() => expect(arrows(canvasElement)).toEqual(['h2h4', 'a4c4']));
+		await waitFor(() => expect(arrows(canvasElement)).toEqual(['a4c4']));
+	}}
+/>
+
+<!-- Verifies: FR-REV-24 -->
+<Story
+	name="Hidden arrows"
+	globals={desktop}
+	template={app}
+	beforeEach={given()}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await canvas.findByRole('slider');
+		await userEvent.keyboard('nn');
+		await waitFor(() => expect(arrows(canvasElement)).toEqual(['d5e3', 'c4b5']));
+		const button = canvas.getByRole('button', { name: 'Arrows on the board' });
+		await expect(button).toHaveAttribute('aria-pressed', 'true');
+		await userEvent.click(button);
+		await expect(button).toHaveAttribute('aria-pressed', 'false');
+		await waitFor(() => expect(arrows(canvasElement)).toEqual([]));
+		await expect(circles(canvasElement)).toBe(0);
+		// The words stay, and the app remembers the choice.
+		await expect(canvas.getByText(/^Better was/)).toBeVisible();
+		await expect(JSON.parse(localStorage.getItem('chesson.engine')!)).toMatchObject({ arrows: false });
+		await userEvent.keyboard('a');
+		await expect(button).toHaveAttribute('aria-pressed', 'true');
+		await waitFor(() => expect(arrows(canvasElement)).toEqual(['d5e3', 'c4b5']));
 	}}
 />
 

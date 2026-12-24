@@ -8,7 +8,7 @@
 > [CHANGELOG.md](CHANGELOG.md). IDs never change, and a dropped requirement is marked Withdrawn. How code, tests, specs
 > and pull requests cite IDs: [README.md](README.md).
 
-Chesson is specified here as 177 functional and 82 non-functional requirements, each with a stable ID, a priority, a target phase, a verification method and testable acceptance criteria. Delivery follows a spec-driven, phase-gated iterative method (section 3), and 16 user flows cover every core journey with its error paths (section 7). Questions only Mush can answer are listed at the end.
+Chesson is specified here as 178 functional and 82 non-functional requirements, each with a stable ID, a priority, a target phase, a verification method and testable acceptance criteria. Delivery follows a spec-driven, phase-gated iterative method (section 3), and 16 user flows cover every core journey with its error paths (section 7). Questions only Mush can answer are listed at the end.
 
 ## 1. About this document
 
@@ -278,7 +278,7 @@ The functional requirements are grouped into 18 areas that follow the four tabs,
 | --- | --- | --- | --- |
 | APP | Shell, first run, navigation, settings | All | 18 |
 | IMP | Game import | Review (background) | 14 |
-| REV | Game review and bulk analysis | Review | 23 |
+| REV | Game review and bulk analysis | Review | 24 |
 | RPT | Player report | Review | 13 |
 | TOD | Daily plan | Today | 10 |
 | TAC | Tactics: rated, own mistakes, rush, Woodpecker | Train | 12 |
@@ -364,6 +364,7 @@ The functional requirements are grouped into 18 areas that follow the four tabs,
 | FR-REV-21 | The app shall detect forks, pins, skewers, hanging pieces, discovered attacks and mate threats on every move, and record whether the player found, missed or allowed each. | M | 1 | T | On TD-7, precision and recall are 90% or more per motif; each record stores type, pieces, squares, side and outcome, and feeds FR-REV-07, FR-RPT-05 and puzzle themes. | P-01, P-03 |
 | FR-REV-22 | Opening a game shall first show a recap in front of its review: the result, the accuracy and the estimated rating of both players, and how many moves of each kind they played. One action goes on to the review. | S | 1 | T | A button, Enter and Escape lead to the review; while the engine works, the recap shows the progress, fills in and never makes the player wait; a rating is called an estimate, and none is shown where `docs/spec/scoring.md` gives none; coming back to an open review doesn’t show it again; nothing in it flashes (NFR-SAFE-04). | P-01, FR-REV-03, FR-REV-04 |
 | FR-REV-23 | At a move that could have been better, a button of the review shall play the engine’s best move on the board instead, and lead back to the game. | S | 1 | T | The button and a key put the best move on the board, with its seal and its line; the same button leads back to the move of the game; it can’t be pressed where the game’s move was the best. | P-01, FR-REV-02, FR-REV-09 |
+| FR-REV-24 | After a move that was judged an Inaccuracy, Mistake, Miss or Blunder, the board shall show with arrows what the explanation says: the other side’s best answer, if that is what was wrong with the move, and the better move. The player may hide the arrows. | S | 1 | T | The answer’s arrow and a mark on each piece that it goes for match the explanation; a button and a key hide and show all arrows, and the choice is there after a restart. | P-01, FR-REV-07 |
 
 ### 4.4 RPT: player report
 
@@ -728,7 +729,7 @@ Scores are the plan’s usefulness scores (5 core, 4 strong, 3 merged option). P
 
 | ID | Plan feature | Score | Phase | Tab | Functional requirements | User flows | Personas |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| P-01 | Game review: accuracy, labels, eval graph, best lines, explanations | 5 | 1 | Review | REV-01 to 09, 13, 17 to 20, 22, 23; TOD-07; PLY-06 | UF-03 | Cl, Co, Cm |
+| P-01 | Game review: accuracy, labels, eval graph, best lines, explanations | 5 | 1 | Review | REV-01 to 09, 13, 17 to 20, 22 to 24; TOD-07; PLY-06 | UF-03 | Cl, Co, Cm |
 | P-02 | Automatic import from Chess.com and Lichess, plus PGN | 5 | 1 | Review | IMP-01 to 14; APP-03 | UF-01, UF-02 | Cl, Co, Cm |
 | P-03 | Player report: sub-ratings, leaks, tactics collection, this year | 5 | 2 | Review | RPT-01 to 11, 13; IMP-10; DB-06 | UF-12 | Cl, Co |
 | P-04 | Daily plan built from weaknesses | 5 | 1 and 2 | Today | TOD-01 to 07, 09, 10; RPT-04 | UF-04 | Cl, Cm |
@@ -754,7 +755,7 @@ Scores are the plan’s usefulness scores (5 core, 4 strong, 3 merged option). P
 
 ### 6.2 Coverage check
 
-- All 177 functional requirements trace to at least one plan feature, or for FR-UI to the art direction, which serves P-19 (the `Trace` column in section 4).
+- All 178 functional requirements trace to at least one plan feature, or for FR-UI to the art direction, which serves P-19 (the `Trace` column in section 4).
 - All 23 plan features have at least one Must or Should requirement, except the phase 4 items P-15 to P-17, which are Could by design.
 - Features cut in the plan (Elo calculator, chess clock, board setup guides, 10 brain games, leaderboards, advent calendar, Chrome extension, public API) have no requirement, on purpose.
 
@@ -763,13 +764,13 @@ Scores are the plan’s usefulness scores (5 core, 4 strong, 3 merged option). P
 | Phase | Must | Should | Could | Total |
 | --- | --- | --- | --- | --- |
 | 0 Foundations (non-functional only) | 7 | 0 | 0 | 7 |
-| 1 Desktop MVP and public beta | 129 | 34 | 2 | 165 |
+| 1 Desktop MVP and public beta | 129 | 35 | 2 | 166 |
 | 2 Desktop v1.0 and sale | 37 | 21 | 10 | 68 |
 | 3 Mobile and sync | 9 | 4 | 0 | 13 |
 | 4 Coach and extras | 0 | 0 | 6 | 6 |
-| **Total** | **182** | **59** | **18** | **259** |
+| **Total** | **182** | **60** | **18** | **260** |
 
-Functional and non-functional requirements are counted together (259 in total: 177 functional, 82 non-functional). Phase 1 is the heaviest because most non-functional requirements apply from the first public build.
+Functional and non-functional requirements are counted together (260 in total: 178 functional, 82 non-functional). Phase 1 is the heaviest because most non-functional requirements apply from the first public build.
 
 ## 7. User flows
 
@@ -855,7 +856,7 @@ Import, pack download and quick reviews run in the background, so the player is 
 | --- | --- | --- | --- |
 | 1 | Opens a game | Recap in front of the review: result, both accuracies and estimated ratings, moves of each kind; “Review” goes on (FR-REV-22). Then board (the largest square that fits), and on the right how good the move on the board was, the moves, the graph, and on a second tab the summary: result, both accuracies, performance rating, opening and departure move | Quick review loaded, or run now with a progress bar if missing |
 | 2 | Reads the critical moments | Up to 5 moments listed by swing size, each with its label icon and one-line explanation | `analysis` computed moments and explanations from engine lines and motifs |
-| 3 | Clicks a moment | Board jumps there; arrows show the move played and the best move; explanation expands; “Best move” plays the better move on the board (FR-REV-23) | None new |
+| 3 | Clicks a moment | Board jumps there; arrows show the best move and, if the other side has a strong answer, that one (FR-REV-24); explanation expands; “Best move” plays the better move on the board (FR-REV-23) | None new |
 | 4 | Explores a line | Moves on the board start a variation with a live engine; “Back to game” appears | `engine` analyses each new position |
 | 5 | Saves a lesson (optional) | “Train this” on a mistake | `training` creates a card (FR-REV-16) |
 | 6 | Asks for more depth (optional) | “Deep review” with depth or time choice | Background job; result replaces the view when done, quick pass kept |
@@ -868,7 +869,7 @@ Import, pack download and quick reviews run in the background, so the player is 
 - E1 Engine crashed: the review keeps what is done, retries once, then shows “Engine stopped; partial review shown” with Retry.
 - E2 Older engine version: a notice offers “Re-analyse with Stockfish 19” (FR-REV-17).
 
-**Postcondition.** Review stored with versions; optional card or deep job created. **Covers** FR-REV-01 to 10, 13, 16, 19, 20, 22, 23, NFR-A11Y-02, 03.
+**Postcondition.** Review stored with versions; optional card or deep job created. **Covers** FR-REV-01 to 10, 13, 16, 19, 20, 22 to 24, NFR-A11Y-02, 03.
 
 ### UF-04 Complete today’s plan
 

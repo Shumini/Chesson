@@ -51,7 +51,12 @@ async function worstMistake(app: App): Promise<string> {
 	});
 }
 
-// Verifies: FR-REV-01, FR-REV-04, FR-REV-06, FR-REV-07, FR-REV-22
+/** The moves that arrows on the board show. */
+async function arrows(app: App): Promise<number> {
+	return (await app.session.find('//*[@data-slot="board-arrow"]')).length;
+}
+
+// Verifies: FR-REV-01, FR-REV-04, FR-REV-06, FR-REV-07, FR-REV-22, FR-REV-24
 appTest('a pasted game is reviewed, and the review is there again after a restart', async (app) => {
 	await (await app.get('button', message('action_import_games'))).click();
 	await (await app.get('textbox', message('import_or_paste'))).type(PGN);
@@ -65,6 +70,9 @@ appTest('a pasted game is reviewed, and the review is there again after a restar
 	assert.ok(white! < black!, `White gave up a pawn: ${white}, ${black}`);
 	await app.see(message('review_moments'));
 	const mistake = await worstMistake(app);
+	await until('the arrows for the mistake', async () => (await arrows(app)) > 0);
+	await (await app.get('button', message('engine_arrows'))).click();
+	await until('the arrows to go', async () => (await arrows(app)) === 0);
 
 	await app.restart();
 	await (await app.get('link', message('screen_review'))).click();
@@ -73,4 +81,7 @@ appTest('a pasted game is reviewed, and the review is there again after a restar
 	await goOn(app, () => app.session.press(Key.enter));
 	assert.deepEqual(await accuracies(app), [white, black]);
 	assert.equal(await worstMistake(app), mistake);
+	assert.equal(await arrows(app), 0, 'the arrows stay hidden');
+	await (await app.get('button', message('engine_arrows'))).click();
+	await until('the arrows to come back', async () => (await arrows(app)) > 0);
 });

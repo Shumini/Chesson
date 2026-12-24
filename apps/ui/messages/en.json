@@ -650,6 +650,8 @@
 	"action_toggle_engine": "Turn the engine on or off",
 	"action_toggle_engine_keywords": "Stockfish analysis start stop",
 	"action_show_threat": "Show what the other side threatens",
+	"action_toggle_arrows": "Show or hide the arrows on the board",
+	"action_toggle_arrows_keywords": "engine best answer consequence",
 	"action_set_up": "Set up a position",
 	"action_set_up_keywords": "editor FEN pieces",
 	"action_save_analysis": "Save the analysis",

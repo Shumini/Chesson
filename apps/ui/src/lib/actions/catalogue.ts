@@ -44,6 +44,7 @@ export type ActionId =
 	| 'flip-board'
 	| 'toggle-engine'
 	| 'show-threat'
+	| 'toggle-arrows'
 	| 'set-up'
 	| 'reset-board'
 	| 'save-analysis'
@@ -167,6 +168,12 @@ export const catalogue: Readonly<Record<ActionId, ActionInfo>> = {
 		label: m.action_show_threat(),
 		group: 'board',
 		shortcut: 'X'
+	},
+	'toggle-arrows': {
+		label: m.action_toggle_arrows(),
+		group: 'board',
+		shortcut: 'A',
+		keywords: words(m.action_toggle_arrows_keywords())
 	},
 	'set-up': {
 		label: m.action_set_up(),

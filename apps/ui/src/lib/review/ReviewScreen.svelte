@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
+	import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
 	import ChevronsRightIcon from '@lucide/svelte/icons/chevrons-right';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import FlipVerticalIcon from '@lucide/svelte/icons/flip-vertical-2';
@@ -110,12 +111,12 @@
 	let boardBox = $state<HTMLElement>();
 	let heading = $state<HTMLElement>();
 
-	/** At a move that could have been better: that one, and the one that was played. */
+	/** At a move that could have been better: what it leads to, and on top of that the better one. */
 	const shapes: DrawShape[] = $derived.by(() => {
-		if (isLive) return view.on && view.arrows ? arrowsOf(board.news?.lines ?? [], board.threat) : [];
-		const { better } = review;
-		if (!better) return [];
-		return arrowsOf([{ first: better.uci }, { first: current.uci }], false);
+		if (!view.arrows) return [];
+		if (isLive) return view.on ? arrowsOf(board.news?.lines ?? [], board.threat) : [];
+		const { better, consequence } = review;
+		return better ? [...consequence, ...arrowsOf([{ first: better.uci }], false)] : [];
 	});
 
 	const announcer = new Announcer(
@@ -173,6 +174,8 @@
 		}
 	}
 
+	const toggleArrows = () => (remembered.engine = { ...view, arrows: !view.arrows });
+
 	function nextMistake() {
 		if (review.nextMistake !== null) review.goTo(review.nextMistake);
 	}
@@ -224,6 +227,7 @@
 		'flip-board': { run: flip },
 		'toggle-engine': { run: () => (remembered.engine = { ...view, on: !view.on }) },
 		'show-threat': { run: showThreat },
+		'toggle-arrows': { run: toggleArrows },
 		'copy-fen': { run: () => void copyFen() },
 		'copy-pgn': { run: () => void copyPgn() },
 		'save-board-png': { run: () => void savePicture('png') },
@@ -448,7 +452,19 @@
 			<div class="flex-1">
 				<StepButtons analyze={board} />
 			</div>
-			<div class="flex pointer-coarse:gap-2">
+			<div class="flex flex-wrap pointer-coarse:gap-2">
+				<Button
+					variant="ghost"
+					size="icon"
+					class={view.arrows ? 'bg-muted ring-1 ring-input' : 'text-muted-foreground'}
+					aria-pressed={view.arrows}
+					aria-label={m.engine_arrows()}
+					title={m.engine_arrows()}
+					aria-keyshortcuts={shortcuts.aria('toggle-arrows')}
+					onclick={toggleArrows}
+				>
+					<ArrowUpRightIcon />
+				</Button>
 				<Button
 					variant="ghost"
 					size="icon"

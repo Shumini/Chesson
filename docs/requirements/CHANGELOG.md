@@ -23,14 +23,17 @@ window in front of the review, and seals of wax.
   art direction. `docs/spec/scoring.md` says what a Book move is.
 
 A tester compared reviews with those of Chess.com on 24 December 2026 and asked for labels that agree with them, for a
-button that shows the best move, and for explanations in chess words. This still needs the project owner's approval,
-with the pull request that brings it:
+button that shows the best move, for explanations in chess words, and for arrows that show what a move leads to. This
+still needs the project owner's approval, with the pull request that brings it:
 
-- New Should requirement for phase 1, which now has 165 requirements: FR-REV-23, a button that shows the best move.
+- New Should requirements for phase 1, which now has 166 requirements: FR-REV-23, a button that shows the best move, and
+  FR-REV-24, arrows for what an explanation says, which the player can hide.
 - New label Miss, in FR-UI-03 and the glossary: the player let go what the other side had just given.
 - The rules of the labels in `docs/spec/scoring.md` (version 4) follow what Chess.com publishes about its own. FR-REV-03
   itself doesn't change.
-- UF-03, step 1: the moves come before the summary, which is on a second tab.
+- UF-03, step 1: the moves come before the summary, which is on a second tab. Step 3: the arrows
+  show the best move and the other side's answer. The arrow of the move that was played is gone, because the marked
+  squares and the seal show that move already.
 
 ## 1.5 (2026-12-23)
 

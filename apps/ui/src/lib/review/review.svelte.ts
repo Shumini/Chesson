@@ -14,6 +14,7 @@ import { sanToSpeech } from '#lib/chess/speech.ts';
 import { messageOf } from '#lib/errors.ts';
 import { gameList, type Game } from '#lib/library/games.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { consequenceOf } from './arrows.ts';
 import { explain, inShort } from './explain.ts';
 import { isGrave, isLapse, LABELS, type Label } from './labels.ts';
 
@@ -88,6 +89,12 @@ export class Review {
 
 	/** The better move, where the one that was played is an Inaccuracy or worse. */
 	readonly better = $derived(this.isInGame ? this.betterAt(this.ply) : null);
+
+	/** What the move on the board leads to, for the arrows. */
+	readonly consequence = $derived.by(() => {
+		const explanation = this.better && this.position?.played?.explanation;
+		return explanation ? consequenceOf(explanation, this.position?.lines[0]?.first) : [];
+	});
 
 	/** The best move instead of the last one of the game. `null` if that was the best. */
 	readonly bestInstead = $derived.by(() => {
