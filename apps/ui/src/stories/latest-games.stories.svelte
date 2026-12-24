@@ -32,6 +32,10 @@
 		mySide: 'white',
 		outcome: 'won',
 		excluded: false,
+		eco: 'C60',
+		opening: 'Ruy Lopez',
+		whiteAccuracy: null,
+		blackAccuracy: null,
 		...more
 	});
 	const games = [

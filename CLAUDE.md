@@ -80,6 +80,7 @@ While fixing failures, re-run only the failing crate or test file; run the full 
 
 ## Layout
 
+- `crates` holds the logic. Which crate may use which: `crate-rules` in `Cargo.toml`, checked by `tools/crate-rules`
 - `crates/chess-core` rules, FEN, SAN/UCI, PGN, position keys (pure, no I/O)
 - `crates/engine` UCI protocol and async engine driver
 - `crates/analysis` scoring model (win %, accuracy, labels)
@@ -87,15 +88,18 @@ While fixing failures, re-run only the failing crate or test file; run the full 
 - `crates/import` reads PGN files, folders and pasted text into the store
 - `crates/net` the only way out to the network: HTTPS to a fixed list of sites, one request at a time, and Offline
 - `crates/online` fetches games from Chess.com and Lichess into the store
+- `crates/review` reviews games: asks the engines, has the moves judged, keeps the result (ADR 0026)
 - `crates/secrets` keeps tokens in the system's keychain, and nowhere else
 - `crates/logs` writes the log files, without tokens or keys
-- `crates/jobs` runs imports and syncs in the background: pause, resume, cancel, retry, and going on after a restart
+- `crates/jobs` runs imports, syncs and reviews in the background: pause, resume, cancel, retry, and going on
+  after a restart
 - `crates/training` puzzle rating with Glicko-2 (pure, no I/O)
 - `crates/puzzle-pack` builds the puzzle packs from the Lichess database; a maintainer's tool, not part of the app
 - `apps/desktop` Tauri shell, commands, capabilities, bindings exporter
 - `apps/ui` SvelteKit SPA; `src/lib` components, `src/routes` screens, `messages` every text
 - `docs/requirements` the requirements baseline and its change log; `docs/specs` one spec per slice
 - `tools/e2e` the end-to-end tests of the desktop app and their WebDriver client (`pnpm e2e`)
+- `tools/engine` the download of Stockfish for the app and the tests (`pnpm engine:fetch`)
 - `tools/requirements` the requirement ID checker and traceability report (`pnpm req:*`)
 - `tools/supply-chain` the release-age check (`pnpm deps:age`), the dependency health check (`pnpm deps:health`), the
   licence check (`pnpm licences:check`), the list of licences in the app (`pnpm notices`) and the release version

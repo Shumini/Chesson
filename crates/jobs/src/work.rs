@@ -3,11 +3,21 @@
 use chesson_import::{Cancel, End, Source, import};
 use chesson_net::{Client, Site};
 use chesson_online::{OnlineError, Sync, SyncReport, SystemClock};
+use chesson_review::{NewestReport, ReviewError, Reviewer, review_newest};
 use chesson_store::{Account, Store};
 use serde::{Deserialize, Serialize};
 use tracing::warn;
 
 use crate::{Finish, Progress, Task};
+
+/// What the work needs, besides the library.
+#[derive(Debug, Clone)]
+pub struct Tools {
+    /// Fetches games.
+    pub client: Client,
+    /// Reviews them.
+    pub reviewer: Reviewer,
+}
 
 /// Something the app does in the background.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -27,6 +37,8 @@ pub enum Work {
         /// Its site, by [`Site::id`].
         site: String,
     },
+    /// Reviews the newest games that have no review yet.
+    Review,
 }
 
 /// What was done so far.
@@ -40,6 +52,8 @@ pub enum WorkReport {
     Import(chesson_import::Report),
     /// Of a sync.
     Sync(SyncReport),
+    /// Of the reviews.
+    Review(NewestReport),
 }
 
 impl Work {
@@ -52,16 +66,34 @@ impl Work {
     }
 }
 
+impl WorkReport {
+    /// Whether the library has games, or moves of games, that it didn't have before.
+    pub fn has_new_games(&self) -> bool {
+        let totals = match self {
+            Self::Import(report) => report.totals,
+            Self::Sync(report) => report.totals,
+            Self::Review(_) | Self::Nothing => return false,
+        };
+        totals.stored > 0 || totals.continued > 0
+    }
+}
+
 impl Task for Work {
     type Report = WorkReport;
-    type Tools = Client;
+    type Tools = Tools;
 
     fn lane(&self) -> &'static str {
         match self {
             Self::Import { .. } => "import",
             // A site gets one request at a time, so its accounts take turns.
             Self::Sync { site, .. } => Site::from_id(site).map_or("unknown site", Site::id),
+            Self::Review => "review",
         }
+    }
+
+    /// Nothing is fetched while the player has the app offline.
+    fn is_possible(&self, tools: &Tools) -> bool {
+        !matches!(self, Self::Sync { .. }) || !tools.client.is_offline()
     }
 
     fn progress(&self, report: &WorkReport) -> Option<Progress> {
@@ -71,7 +103,8 @@ impl Task for Work {
             }
             (Self::Import { games, .. }, _) => (0, *games),
             (Self::Sync { .. }, WorkReport::Sync(report)) => (report.done, report.of?),
-            (Self::Sync { .. }, _) => return None,
+            (Self::Review, WorkReport::Review(report)) => (report.done, report.of),
+            (Self::Sync { .. } | Self::Review, _) => return None,
         };
         // There can be more by now than were counted.
         (of > 0).then(|| Progress {
@@ -82,7 +115,7 @@ impl Task for Work {
 
     fn run(
         &self,
-        client: &Client,
+        tools: &Tools,
         store: &mut Store,
         report: &mut WorkReport,
         cancel: &Cancel,
@@ -113,7 +146,7 @@ impl Task for Work {
                     _ => SyncReport::default(),
                 };
                 let sync = Sync {
-                    client,
+                    client: &tools.client,
                     store,
                     cancel,
                     clock: &SystemClock,
@@ -124,7 +157,7 @@ impl Task for Work {
                 *report = WorkReport::Sync(sync_report);
                 match end {
                     Ok(()) | Err(OnlineError::NoAccount) => Finish::Done,
-                    Err(OnlineError::Cancelled) => Finish::Stopped,
+                    Err(OnlineError::Cancelled | OnlineError::Offline) => Finish::Stopped,
                     Err(e) => {
                         match &e {
                             OnlineError::NoSuchPlayer { site, .. } => {
@@ -132,6 +165,28 @@ impl Task for Work {
                             }
                             e => warn!("sync: {e}"),
                         }
+                        Finish::Failed(e.to_string())
+                    }
+                }
+            }
+            Self::Review => {
+                let mut newest = match report {
+                    WorkReport::Review(report) => *report,
+                    _ => NewestReport::default(),
+                };
+                let end = review_newest(
+                    &tools.reviewer,
+                    store,
+                    &mut newest,
+                    &|| cancel.is_cancelled(),
+                    &mut |so_far| on_progress(&WorkReport::Review(*so_far)),
+                );
+                *report = WorkReport::Review(newest);
+                match end {
+                    Ok(()) => Finish::Done,
+                    Err(ReviewError::Cancelled) => Finish::Stopped,
+                    Err(e) => {
+                        warn!("reviews: {e}");
                         Finish::Failed(e.to_string())
                     }
                 }

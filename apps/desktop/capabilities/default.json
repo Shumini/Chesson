@@ -23,9 +23,11 @@
 		"allow-legal-moves",
 		"allow-licences",
 		"allow-list-games",
+		"allow-look-at-move",
 		"allow-mark-my-name",
 		"allow-offer-import-text",
 		"allow-open-data-folder",
+		"allow-open-review",
 		"allow-open-web-page",
 		"allow-profile",
 		"allow-read-position",
@@ -33,7 +35,10 @@
 		"allow-remove-lichess-token",
 		"allow-restore-game",
 		"allow-retry-lichess-token",
+		"allow-review-pgn",
+		"allow-save-picture",
 		"allow-save-study",
+		"allow-set-automatic-reviews",
 		"allow-set-engine-settings",
 		"allow-set-lichess-token",
 		"allow-set-notifications",
@@ -53,6 +58,7 @@
 		"allow-watch-analysis",
 		"allow-watch-import",
 		"allow-watch-jobs",
+		"allow-watch-review",
 		"allow-which-are-mine"
 	]
 }

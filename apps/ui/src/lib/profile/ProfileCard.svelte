@@ -36,7 +36,7 @@
 
 <Card.Root>
 	<Card.Header>
-		<Card.Title><h2>{m.profile_title()}</h2></Card.Title>
+		<Card.Title class="text-xl"><h2>{m.profile_title()}</h2></Card.Title>
 		<Card.Description>{m.profile_about()}</Card.Description>
 	</Card.Header>
 	<Card.Content class="grid gap-4 compact:gap-3">
@@ -67,7 +67,7 @@
 		{@render children()}
 		<section class="grid gap-4 border-t pt-4 compact:gap-3 compact:pt-3" aria-labelledby="{id}-names">
 			<div>
-				<h3 id="{id}-names" class="font-medium">{m.names_title()}</h3>
+				<h3 id="{id}-names" class="text-base font-bold">{m.names_title()}</h3>
 				<p class="text-muted-foreground">{m.names_about()}</p>
 			</div>
 			{#if profile && profile.otherNames.length > 0}

@@ -16,6 +16,8 @@ export type { Game, GameSort };
 export type Filters = Omit<GameQuery, 'offset' | 'limit'>;
 
 const PAGE_SIZE = 100;
+/** How often the list is read again while games keep coming. */
+const GROWING_MS = 3000;
 
 const UNFILTERED: Filters = {
 	player: '',
@@ -25,6 +27,9 @@ const UNFILTERED: Filters = {
 	sort: 'date',
 	ascending: false
 };
+
+/** Dates start at the newest and accuracy at the best, the rest at A or the fastest. */
+const startsAscending = (sort: GameSort): boolean => sort !== 'date' && sort !== 'accuracy';
 
 export class GameList {
 	/** What is listed, and in which order. */
@@ -50,6 +55,7 @@ export class GameList {
 	/** The first and last row in view. */
 	#wanted: [number, number] = [0, 0];
 	#reading = false;
+	#growing: ReturnType<typeof setTimeout> | undefined;
 
 	constructor(read: (query: GameQuery) => Promise<GamePage> = (query) => commands.listGames(query)) {
 		this.#read = read;
@@ -60,9 +66,10 @@ export class GameList {
 		return this.#revision;
 	}
 
-	/** The library may have been empty when it was last read, or was not read yet. The first new games show at once. */
-	get mayBeEmpty(): boolean {
-		return this.empty || this.total === null;
+	/** Games were added, and more are coming. The first ones of an empty library show at once, the rest every few seconds. */
+	grow(): void {
+		if (this.empty || this.total === null) this.reload();
+		else this.#growing ??= setTimeout(() => this.reload(), GROWING_MS);
 	}
 
 	/** The library holds no games at all. */
@@ -99,8 +106,7 @@ export class GameList {
 
 	/** Sorts by this, starting at the end that players look for first. */
 	sortBy(sort: GameSort): void {
-		// Dates start at the newest, the rest at A or the fastest.
-		this.change({ sort, ascending: sort !== 'date' });
+		this.change({ sort, ascending: startsAscending(sort) });
 	}
 
 	/** Lists every game, the newest first, such as after an import. */
@@ -115,6 +121,8 @@ export class GameList {
 
 	/** Reads the games in view again, such as after an import. They stay on screen meanwhile. */
 	reload(): void {
+		clearTimeout(this.#growing);
+		this.#growing = undefined;
 		this.#revision += 1;
 		this.#fresh.clear();
 		void this.#fill();

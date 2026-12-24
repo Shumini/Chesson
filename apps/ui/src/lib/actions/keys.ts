@@ -34,7 +34,8 @@ function placeOf({ key, code, ctrlKey, metaKey }: KeyPress): string | undefined 
 
 /**
  * Where a shortcut works. `outsideText`: not where text is typed, which has its own use for the key. `board`: only while
- * the board has the focus, because a single letter is easily pressed or spoken by accident (WCAG 2.1.4).
+ * the board has the focus, or something beside it with `data-board-keys`, because a single letter is easily pressed or
+ * spoken by accident (WCAG 2.1.4).
  */
 export type Where = 'everywhere' | 'outsideText' | 'board';
 

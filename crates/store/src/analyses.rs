@@ -2,6 +2,7 @@
 
 use chesson_core::GameTree;
 use rusqlite::{OptionalExtension, TransactionBehavior};
+use serde::{Deserialize, Serialize};
 
 use crate::{NewGame, Store, StoreError, identity::Identity};
 
@@ -10,7 +11,7 @@ pub const ANALYSIS: &str = "analysis";
 
 /// Names a saved analysis, so that saving it again replaces it. Row ids don't, because a deleted game's id can be given
 /// to another one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AnalysisKey([u8; 16]);
 
 /// A game as it was stored.

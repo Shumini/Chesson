@@ -12,10 +12,18 @@
 #![deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+mod rating;
+mod review;
+
 use serde::Serialize;
 
+pub use rating::estimated_rating;
+pub use review::{
+    BothSides, Found, GameReview, Line, Moment, ReviewedMove, ReviewedPosition, review,
+};
+
 /// Bumped whenever any formula or threshold changes, and stored with every review.
-pub const SCORING_VERSION: u32 = 2;
+pub const SCORING_VERSION: u32 = 3;
 
 /// An engine score from White's point of view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -73,6 +81,10 @@ pub fn move_accuracy(win_before: f64, win_after: f64) -> f64 {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Label {
+    /// Gives up material and is still the best or nearly the best move.
+    Brilliant,
+    /// The only good move.
+    Great,
     /// The engine's best move, or a loss under 0.5 win-probability points.
     Best,
     /// Lost less than [`Thresholds::excellent`].
@@ -85,6 +97,52 @@ pub enum Label {
     Mistake,
     /// Lost [`Thresholds::blunder`] or more.
     Blunder,
+}
+
+impl Label {
+    /// Every label, best first.
+    pub const ALL: [Self; 8] = [
+        Self::Brilliant,
+        Self::Great,
+        Self::Best,
+        Self::Excellent,
+        Self::Good,
+        Self::Inaccuracy,
+        Self::Mistake,
+        Self::Blunder,
+    ];
+
+    /// The name it is stored under.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Brilliant => "brilliant",
+            Self::Great => "great",
+            Self::Best => "best",
+            Self::Excellent => "excellent",
+            Self::Good => "good",
+            Self::Inaccuracy => "inaccuracy",
+            Self::Mistake => "mistake",
+            Self::Blunder => "blunder",
+        }
+    }
+
+    /// The label with this name.
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|label| label.as_str() == name)
+    }
+
+    /// PGN's numeric code for the mark of this label (FR-UI-03): 3 is `!!`, 1 is `!`, 6 is `?!`, 2 is `?` and 4 is
+    /// `??`. The moves in between have none.
+    pub fn glyph(self) -> Option<u8> {
+        match self {
+            Self::Brilliant => Some(3),
+            Self::Great => Some(1),
+            Self::Best | Self::Excellent | Self::Good => None,
+            Self::Inaccuracy => Some(6),
+            Self::Mistake => Some(2),
+            Self::Blunder => Some(4),
+        }
+    }
 }
 
 /// Upper bounds, in win-probability points lost, for each label.
@@ -104,22 +162,22 @@ pub struct Thresholds {
 }
 
 impl Thresholds {
-    /// The thresholds of scoring version 1, as published in `docs/spec/scoring.md`.
-    pub const V1: Self = Self {
+    /// The thresholds of this scoring version, as published in `docs/spec/scoring.md`.
+    pub const CURRENT: Self = Self {
         excellent: 2.0,
         good: 5.0,
         inaccuracy: 10.0,
-        blunder: 30.0,
+        blunder: 20.0,
     };
 }
 
 impl Default for Thresholds {
     fn default() -> Self {
-        Self::V1
+        Self::CURRENT
     }
 }
 
-/// Label a move from the mover's win-probability loss.
+/// Label a move from the mover's win-probability loss. [`review`] adds Brilliant and Great, which need more than that.
 pub fn label_for(loss: f64, played_best: bool, t: Thresholds) -> Label {
     if played_best || loss < 0.5 {
         Label::Best
@@ -303,13 +361,13 @@ mod tests {
     // Verifies: FR-REV-03
     #[test]
     fn labels_follow_thresholds() {
-        let t = Thresholds::V1;
+        let t = Thresholds::CURRENT;
         assert_eq!(label_for(0.0, false, t), Label::Best);
         assert_eq!(label_for(1.0, false, t), Label::Excellent);
         assert_eq!(label_for(4.0, false, t), Label::Good);
         assert_eq!(label_for(7.0, false, t), Label::Inaccuracy);
         assert_eq!(label_for(15.0, false, t), Label::Mistake);
-        assert_eq!(label_for(25.0, false, t), Label::Mistake);
+        assert_eq!(label_for(20.0, false, t), Label::Blunder);
         assert_eq!(label_for(45.0, false, t), Label::Blunder);
         assert_eq!(label_for(45.0, true, t), Label::Best);
     }
@@ -317,7 +375,7 @@ mod tests {
     // Verifies: FR-REV-03
     #[test]
     fn a_loss_at_a_threshold_gets_the_worse_label() {
-        let t = Thresholds::V1;
+        let t = Thresholds::CURRENT;
         assert_eq!(label_for(0.5, false, t), Label::Excellent);
         assert_eq!(label_for(t.excellent, false, t), Label::Good);
         assert_eq!(label_for(t.good, false, t), Label::Inaccuracy);
@@ -325,9 +383,38 @@ mod tests {
         assert_eq!(label_for(t.blunder, false, t), Label::Blunder);
     }
 
+    // Verifies: FR-UI-03
+    #[test]
+    fn labels_have_their_names_and_marks() {
+        for label in Label::ALL {
+            assert_eq!(Label::from_name(label.as_str()), Some(label));
+        }
+        assert_eq!(Label::from_name("book"), None);
+        let marks: Vec<_> = Label::ALL.into_iter().map(Label::glyph).collect();
+        assert_eq!(
+            marks,
+            [
+                Some(3),
+                Some(1),
+                None,
+                None,
+                None,
+                Some(6),
+                Some(2),
+                Some(4)
+            ]
+        );
+    }
+
     #[test]
     fn hanging_a_queen_is_a_blunder_for_black_too() {
-        let v = judge_move(Eval::Cp(0), Eval::Cp(900), false, false, Thresholds::V1);
+        let v = judge_move(
+            Eval::Cp(0),
+            Eval::Cp(900),
+            false,
+            false,
+            Thresholds::CURRENT,
+        );
         assert_eq!(v.label, Label::Blunder);
         assert!(v.accuracy < 20.0);
     }
@@ -335,10 +422,22 @@ mod tests {
     #[test]
     fn delivering_mate_is_the_best_move() {
         // White mates in one and does it: Black is to move and mated.
-        let v = judge_move(Eval::Mate(1), Eval::Mate(0), true, false, Thresholds::V1);
+        let v = judge_move(
+            Eval::Mate(1),
+            Eval::Mate(0),
+            true,
+            false,
+            Thresholds::CURRENT,
+        );
         assert_eq!(v.label, Label::Best, "{v:?}");
         // Black mates in one and does it: White is to move and mated.
-        let v = judge_move(Eval::Mate(-1), Eval::Mate(0), false, false, Thresholds::V1);
+        let v = judge_move(
+            Eval::Mate(-1),
+            Eval::Mate(0),
+            false,
+            false,
+            Thresholds::CURRENT,
+        );
         assert_eq!(v.label, Label::Best, "{v:?}");
     }
 
@@ -434,7 +533,7 @@ mod tests {
             before in prop_oneof![any::<i32>().prop_map(Eval::Cp), any::<i32>().prop_map(Eval::Mate)],
             white_moved in any::<bool>(),
         ) {
-            let v = judge_move(before, Eval::Mate(0), white_moved, false, Thresholds::V1);
+            let v = judge_move(before, Eval::Mate(0), white_moved, false, Thresholds::CURRENT);
             prop_assert_eq!(v.label, Label::Best);
             prop_assert!(v.accuracy > 99.9);
         }

@@ -393,11 +393,13 @@ fn the_time_a_job_takes_counts_over_its_pauses() {
     setup.allow(13);
     setup.wait_for(id, |state, _| matches!(state, State::Failed(_)));
     assert!(took().unwrap() > first);
-    // A new try is work of its own.
+    // A new try is work of its own: it has no time from before it was asked for, however slow the computer is.
+    let asked = Instant::now();
     setup.jobs.resume(id);
     setup.wait(id, &State::Queued);
     setup.wait(id, &State::Done);
-    assert!(took().unwrap() < first);
+    let again = took().unwrap();
+    assert!(again <= asked.elapsed());
 }
 
 #[test]

@@ -42,16 +42,19 @@ const CORE_COMMANDS: &[&str] = &[
 
 fn app() -> App<MockRuntime> {
     // No command opens it here: each call either fails on its missing arguments or only touches the memory.
-    let library = crate::library::Library::new(
+    let library = crate::library::Library::for_test(
         Path::new("not-used"),
         chesson_net::Client::new(),
         chesson_secrets::Keychain::in_memory(),
-        drop,
     );
+    let reviewer = chesson_review::Reviewer::new(chesson_review::testing::Scripted::default());
+    let store = library.store.clone();
     mock_builder()
+        .manage(crate::review::Reviews::new(store.clone(), reviewer.clone()))
         .manage(crate::analyze::Analyze::new(
-            library.store.clone(),
+            store,
             chesson_engine::Program::new("not-used"),
+            reviewer,
         ))
         .manage(library)
         .invoke_handler(crate::specta_builder().invoke_handler())

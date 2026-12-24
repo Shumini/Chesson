@@ -9,12 +9,12 @@
 	import { accounts } from '#lib/accounts/accounts.svelte.ts';
 	import ActionCenter from '#lib/actions/ActionCenter.svelte';
 	import { offerActions } from '#lib/actions/registry.svelte.ts';
-	import { Toaster } from '#lib/components/ui/sonner/index.ts';
 	import { followContrastPreference } from '#lib/design/contrast.svelte.ts';
 	import { jobs } from '#lib/jobs/jobs.svelte.ts';
 	import JobsCenter from '#lib/jobs/JobsCenter.svelte';
 	import ImportCenter from '#lib/library/ImportCenter.svelte';
 	import { imports } from '#lib/library/import.svelte.ts';
+	import Messages from '#lib/layout/Messages.svelte';
 	import { remembered } from '#lib/layout/remembered.svelte.ts';
 	import { network } from '#lib/network/network.svelte.ts';
 	import { getTextDirection } from '#lib/paraglide/runtime.js';
@@ -49,7 +49,7 @@
 <ModeWatcher disableHeadScriptInjection />
 <!-- Menus and scroll bars don't read the page's direction. -->
 <BitsConfig dir={getTextDirection()}>
-	<Toaster />
+	<Messages />
 	<ImportCenter />
 	<AccountCenter />
 	<JobsCenter />

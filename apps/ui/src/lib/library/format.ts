@@ -1,6 +1,7 @@
 /** How the games list writes the values of a game. */
 
 import type {
+	GameDto_Serialize as Game,
 	GameSortDto as GameSort,
 	OutcomeDto as Outcome,
 	SideDto as Side,
@@ -46,7 +47,9 @@ export const SORTS: Record<GameSort, string> = {
 	white: m.games_white(),
 	black: m.games_black(),
 	result: m.games_result(),
-	speed: m.games_speed()
+	speed: m.games_speed(),
+	opening: m.review_opening(),
+	accuracy: m.review_accuracy()
 };
 
 /** What comes first in each order, for the two ways round. */
@@ -55,7 +58,9 @@ const ORDERS: Record<GameSort, { ascending: string; descending: string }> = {
 	white: { ascending: m.games_a_to_z(), descending: m.games_z_to_a() },
 	black: { ascending: m.games_a_to_z(), descending: m.games_z_to_a() },
 	result: { ascending: m.games_wins_first(), descending: m.games_losses_first() },
-	speed: { ascending: m.games_fastest_first(), descending: m.games_slowest_first() }
+	speed: { ascending: m.games_fastest_first(), descending: m.games_slowest_first() },
+	opening: { ascending: m.games_a_to_z(), descending: m.games_z_to_a() },
+	accuracy: { ascending: m.games_lowest_first(), descending: m.games_highest_first() }
 };
 
 /** Results in a library without a game of the player, where nobody won or lost for them. */
@@ -76,6 +81,21 @@ const SOURCES: Record<string, string> = {
 	chesscom: 'Chess.com',
 	analysis: m.games_source_analysis()
 };
+
+type Names = Pick<Game, 'white' | 'black' | 'source'>;
+
+/** A position or moves that the player saved from the Analyze screen, without names of players. */
+export const isSavedAnalysis = ({ white, black, source }: Names): boolean =>
+	source === 'analysis' && white === '?' && black === '?';
+
+/** The name of a player in a PGN, where `?` stands for one that nobody knows. */
+export const formatPlayer = (name: string): string => (name === '?' ? m.games_unknown_player() : name);
+
+/** `Ann – Bob`, or what the game is if it has no players. */
+export const formatPlayers = (game: Names): string =>
+	isSavedAnalysis(game)
+		? m.games_saved_analysis()
+		: m.games_players({ white: formatPlayer(game.white), black: formatPlayer(game.black) });
 
 /** Where the game came from. */
 export const formatSource = (source: string): string => SOURCES[source] ?? source;

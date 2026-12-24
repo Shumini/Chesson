@@ -6,7 +6,7 @@
 	import ActionCenter from '#lib/actions/ActionCenter.svelte';
 	import { Analyze } from '#lib/analyze/analyze.svelte.ts';
 	import AnalyzeScreen from '#lib/analyze/AnalyzeScreen.svelte';
-	import { Toaster } from '#lib/components/ui/sonner/index.ts';
+	import Messages from '#lib/layout/Messages.svelte';
 	import { sounds } from '#lib/sounds/sounds.svelte.ts';
 	import { START } from './chessboard-positions.ts';
 	import { animationsSettled } from './helpers.ts';
@@ -70,6 +70,9 @@
 
 	const GAME = '1. e4 e5 2. Nf3 *';
 	const TWO_KINGS = '4k3/8/8/8/8/8/8/K3K3 w - - 0 1';
+	const CHECK = study('4k3/8/8/8/8/8/8/3QK3 w - - 0 1', [
+		['Qe2+', 0, '4k3/8/8/8/8/8/4Q3/4K3 b - - 1 1', { uci: 'd1e2', isCheck: true }]
+	]);
 	const MATE = study(START.fen, [
 		['f3', 0, 'rnbqkbnr/pppppppp/8/8/8/5P2/PPPPP1PP/RNBQKBNR b KQkq - 0 1'],
 		['e5', 1, 'rnbqkbnr/pppp1ppp/8/4p3/8/5P2/PPPPP1PP/RNBQKBNR w KQkq - 0 2'],
@@ -85,7 +88,7 @@
 
 {#snippet app()}
 	<div class="h-screen bg-background">
-		<Toaster duration={Number.POSITIVE_INFINITY} />
+		<Messages duration={Number.POSITIVE_INFINITY} />
 		<ActionCenter navigate={() => {}} />
 		<AnalyzeScreen analyze={new Analyze()} />
 	</div>
@@ -180,18 +183,23 @@
 	}}
 />
 
-<!-- Verifies: FR-ANA-06, FR-ACC-05 -->
+<!-- Verifies: FR-ANA-01, FR-ANA-06, FR-ACC-05 -->
 <Story
 	name="Threat"
 	globals={desktop}
 	template={app}
 	beforeEach={given({
 		study: SIDE_LINES,
-		news: { lines: [{ ...LINES[0]!, score: { kind: 'mate', value: -1 }, first: 'd8h4', sans: ['Qh4#'] }] }
+		news: ({ at, isThreat }) => ({
+			lines: isThreat
+				? [{ ...LINES[0]!, score: { kind: 'mate', value: -1 }, first: 'd8h4', sans: ['Qh4#'] }]
+				: [{ ...LINES[0]!, score: { kind: 'cp', value: 34 + 100 * at }, whitePercent: 53 + 9 * at }]
+		})
 	})}
 	play={async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
-		await waitFor(() => expect(canvas.getByRole('meter')).toHaveAttribute('aria-valuetext', '-M1'));
+		const bar = canvas.getByRole('meter');
+		await waitFor(() => expect(bar).toHaveAttribute('aria-valuetext', '+0.34'));
 		const threat = canvas.getByRole('button', { name: 'Show the threat' });
 		await userEvent.click(threat);
 		await expect(threat).toHaveAttribute('aria-pressed', 'true');
@@ -207,26 +215,60 @@
 				'var(--board-arrow-threat)'
 			)
 		);
-		// A threat doesn't say who is better, so a new position has no evaluation.
-		const bar = canvas.getByRole('meter');
-		await expect(bar).toHaveAttribute('aria-valuetext', '-M1');
+		// A threat doesn't say who is better, so the bar keeps what the engine said about the position.
+		await expect(bar).toHaveAttribute('aria-valuetext', '+0.34');
+		// It evaluates a new position first, and then looks for the threat there.
+		const before = orders().length;
 		await userEvent.keyboard('{ArrowRight}');
-		await waitFor(() => expect(bar).toHaveAttribute('aria-valuetext', 'Not evaluated yet'));
+		await waitFor(() => expect(bar).toHaveAttribute('aria-valuetext', '+1.34'));
+		await waitFor(() => expect(lines).toHaveTextContent('-M1 Qh4#'));
+		await expect(orders().slice(before)).toMatchObject([
+			{ at: 1, isThreat: false },
+			{ at: 1, isThreat: true }
+		]);
 		await userEvent.keyboard('{ArrowLeft}');
-		await waitFor(() => expect(bar).toHaveAttribute('aria-valuetext', '-M1'));
+		await waitFor(() => expect(bar).toHaveAttribute('aria-valuetext', '+0.34'));
+		await animationsSettled(bar);
+		const white = bar.firstElementChild!.getBoundingClientRect().height;
+		await expect((100 * white) / bar.getBoundingClientRect().height).toBeCloseTo(53, 0);
 	}}
 />
 
-<!-- The side to move is in check, so there is nothing that the other side could threaten. -->
+<!-- The threat is asked for when the engine has only glanced at the position, so it looks deeper before that. -->
+<!-- Verifies: FR-ANA-01 -->
+<Story
+	name="Threat right after a move"
+	globals={desktop}
+	template={app}
+	beforeEach={given({
+		news: ({ isThreat }) => {
+			const isGlance = !isThreat && orders().length === 1;
+			const value = isGlance ? -500 : 34;
+			return { depth: isGlance ? 3 : 24, lines: [{ ...LINES[0]!, score: { kind: 'cp', value } }] };
+		}
+	})}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		const bar = canvas.getByRole('meter');
+		await waitFor(() => expect(bar).toHaveAttribute('aria-valuetext', '-5.00'));
+		await userEvent.click(canvas.getByRole('button', { name: 'Show the threat' }));
+		await waitFor(() => expect(bar).toHaveAttribute('aria-valuetext', '+0.34'));
+		await waitFor(() => expect(orders().map(({ isThreat }) => isThreat)).toEqual([false, false, true]));
+	}}
+/>
+
+<!-- The side to move is in check, so there is nothing that the other side could threaten. That is said at once, while
+     the engine still evaluates the position for the bar. -->
 <Story
 	name="No threat in check"
 	globals={small}
 	template={app}
-	beforeEach={given({ nothingToFind: true })}
+	beforeEach={given({ study: CHECK, left: { at: 1 }, nothingToFind: true, news: { depth: 3 } })}
 	play={async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
 		await userEvent.click(canvas.getByRole('button', { name: 'Show the threat' }));
 		await expect(await canvas.findByText(/^There is no threat/)).toBeVisible();
+		await waitFor(() => expect(canvas.getByRole('meter')).toHaveAttribute('aria-valuetext', '+0.34'));
 	}}
 />
 
@@ -348,7 +390,7 @@
 	}}
 />
 
-<!-- A position without moves is an analysis too. Verifies: FR-ANA-08, FR-APP-14 -->
+<!-- A position without moves is an analysis too. Verifies: FR-ANA-08, FR-APP-14, FR-ACC-04 -->
 <Story
 	name="Position without moves"
 	globals={small}
@@ -357,6 +399,16 @@
 	play={async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
 		await waitFor(() => expect(canvas.getByRole('button', { name: 'Save' })).toBeEnabled());
+		canvas.getByRole('gridcell', { name: 'e1, white king' }).focus();
+		await userEvent.keyboard('d');
+		const dialog = await screen.findByRole('dialog', { name: 'This position in words' });
+		await animationsSettled(document.body);
+		await expect(within(dialog).getByText('White: king on e1, pawn on e2.')).toBeVisible();
+		await userEvent.click(within(dialog).getByRole('tab', { name: 'By rank' }));
+		await expect(within(dialog).getByText('Black, rank 8: king on e8.')).toBeVisible();
+		await userEvent.keyboard('{Escape}');
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await animationsSettled(document.body);
 		paste(document.body, GAME);
 		await seen('Analysis replaced.');
 		await withoutMessages();
@@ -374,8 +426,40 @@
 		await expect(await canvas.findByRole('heading', { name: 'Anna Lindqvist – Marek Dvorak' })).toBeVisible();
 		await userEvent.click(canvas.getByRole('button', { name: 'Save' }));
 		await seen('Saved among your games.');
+		// The message lies on the moves, not on the controls that it came from, and not on the board.
+		await animationsSettled(document.body);
+		const message = screen.getByText('Saved among your games.').closest('li')!.getBoundingClientRect();
+		const field = canvas.getByRole('combobox', { name: 'Type a move' }).getBoundingClientRect();
+		const board = canvasElement.querySelector('[data-slot="chessboard"]')!.getBoundingClientRect();
+		await expect(message.bottom).toBeLessThanOrEqual(field.top);
+		await expect(message.left).toBeGreaterThanOrEqual(board.right);
 		await expect(canvas.getByRole('button', { name: 'Saved' })).toBeDisabled();
 		await withoutMessages();
+	}}
+/>
+
+<!-- After a start of the app the analysis is as the player left it: the move, and the side it is seen from. -->
+<!-- Verifies: FR-APP-11, FR-APP-05 -->
+<Story
+	name="Left open"
+	globals={desktop}
+	template={app}
+	beforeEach={given({ study: SIDE_LINES, left: { at: 6, fromBlack: true } })}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		const moves = await canvas.findByRole('list', { name: 'Moves' });
+		await waitFor(() =>
+			expect(moves.querySelector('[aria-current="step"]')).toHaveAttribute('data-move', '6')
+		);
+		await waitFor(() => expect(asked).toHaveBeenCalledWith('look_at_move', { at: 6, fromBlack: true }));
+
+		// The shortcuts of a single letter work once the board was clicked, and the arrow keys still go through the moves.
+		const board = canvasElement.querySelector('cg-board')!;
+		await userEvent.keyboard('f');
+		await expect(asked).not.toHaveBeenCalledWith('look_at_move', { at: 6, fromBlack: false });
+		await userEvent.pointer({ target: board, keys: '[MouseLeft]' });
+		await userEvent.keyboard('f{ArrowLeft}');
+		await waitFor(() => expect(asked).toHaveBeenLastCalledWith('look_at_move', { at: 5, fromBlack: false }));
 	}}
 />
 

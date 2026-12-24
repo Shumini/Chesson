@@ -1,8 +1,12 @@
-/** The analysis on the Analyze screen and the engine that thinks about it. Both live in Rust. */
+/**
+ * The boards where the player tries moves, on the Analyze screen and in the review, and the engine that thinks about
+ * them. They live in Rust.
+ */
 
 import { Channel } from '@tauri-apps/api/core';
 import {
 	commands,
+	type BoardDto as Board,
 	type AnalysisDto_Serialize as Analysis,
 	type EngineChoiceDto_Serialize as EngineChoice,
 	type EngineSettingsDto_Serialize as EngineSettings,
@@ -44,9 +48,20 @@ const EMPTY: Study = {
 	isSaved: false
 };
 
+/**
+ * How deep the engine looks at a new position before it looks for the threat there. Enough to tell who is better, and
+ * done in a moment.
+ */
+const FIRST_LOOK_DEPTH = 14;
+
 export type Step = 'first' | 'previous' | 'next' | 'last' | 'lineAbove' | 'lineBelow';
 
+/** Counts the wishes of all boards, because they share the engine. */
+let wishes = 0;
+
 export class Analyze {
+	/** Which board of Rust's this is. */
+	readonly board: Board;
 	study = $state.raw<Study>(EMPTY);
 	/** The move whose position is on the board. */
 	at = $state(0);
@@ -62,18 +77,27 @@ export class Analyze {
 	/** Goes up with each wish, so that late news about an earlier position is told apart. */
 	#wish = $state(0);
 	#nothingToFind = $state(false);
-	/** The last evaluation, and the position it is of. */
-	#evaluated = $state.raw<{ fen: string; evaluation: Evaluation } | null>(null);
-	/** The position that the engine was asked about last. */
+	/** The threat is asked for, but the engine evaluates the position first, because a threat doesn't say who is better. */
+	#isFirstLook = $state(false);
+	/** The last evaluation, the position it is of, and whether the engine looked deep enough to go on to the threat. */
+	#evaluated = $state.raw<{ fen: string; evaluation: Evaluation; isEnough: boolean } | null>(null);
+	/** The position that the engine was asked about last, and whether for the threat in it. */
 	#askedAbout = '';
+	#isAboutThreat = false;
 
 	readonly moves = $derived(movesById(this.study));
 	readonly current: StudyMove = $derived(this.moves.get(this.at) ?? this.study.moves[0]!);
 	/** What the engine says about the position on the board. `null` until it says something. */
-	readonly news = $derived(this.#news?.id === this.#wish ? this.#news : null);
+	readonly news = $derived.by(() => {
+		if (this.#news?.id !== this.#wish) return null;
+		// These lines are not the threats that the player waits for.
+		return this.#isFirstLook ? { ...this.#news, depth: 0, lines: [] } : this.#news;
+	});
 	/** In check there is no threat to look for. */
 	readonly nothingToFind = $derived(this.threat && this.#nothingToFind);
 
+	/** Rust has told what the analysis is. */
+	readonly isLoaded = $derived(this.study.revision > 0);
 	/** Nothing was played, written or set up yet. */
 	readonly isBlank = $derived(
 		this.study.moves.length === 1 && this.study.moves[0]!.fen === START && !this.study.moves[0]!.comment
@@ -81,65 +105,111 @@ export class Analyze {
 
 	/** Who is better. The last evaluation stays until the one of a new position is there, if it is on its way. */
 	get evaluation(): Evaluation | null {
-		const isComing = !this.threat && !this.engineError && this.news?.state.kind !== 'failed';
+		const isComing = !this.engineError && this.news?.state.kind !== 'failed';
 		const isShown = isComing || this.#evaluated?.fen === this.current.fen;
 		return outcomeOf(this.current) ?? (isShown ? (this.#evaluated?.evaluation ?? null) : null);
+	}
+
+	constructor(board: Board = 'analysis') {
+		this.board = board;
 	}
 
 	/** Reads the analysis, and listens to the engine from now on. */
 	watch = async (): Promise<void> => {
 		try {
 			await commands.watchAnalysis(new Channel<Analysis>((news) => this.#hear(news)));
-			this.#show(await commands.study());
+			await this.load();
 		} catch (e) {
 			this.engineError = messageOf(e);
 		}
 	};
 
-	#hear(news: Analysis): void {
-		this.#news = news;
-		// The side to move isn't the one that threatens, so a threat says nothing about who is better.
-		const evaluation = news.id === this.#wish && !this.threat ? evaluationOf(news.lines) : null;
-		if (evaluation) this.#evaluated = { fen: this.#askedAbout, evaluation };
+	/** Reads the board. The first time it is seen as the player left it, the analysis also before the app was closed. */
+	load = async (): Promise<void> => {
+		const isFirst = !this.isLoaded;
+		const { study, at, fromBlack } = await commands.study(this.board);
+		if (!this.#show(study) || !isFirst) return;
+		this.at = at;
+		this.orientation = fromBlack ? 'b' : 'w';
+	};
+
+	/** Notes where the player is in the analysis, for the next start of the app. */
+	keepPlace = (): void => {
+		if (this.isLoaded) void commands.lookAtMove(this.at, this.orientation === 'b').catch(() => {});
+	};
+
+	#nextWish(): number {
+		wishes += 1;
+		this.#wish = wishes;
+		return wishes;
 	}
 
-	/** Lets the engine think about the position on the board. */
-	think = async (): Promise<void> => {
-		const id = (this.#wish += 1);
+	#hear(news: Analysis): void {
+		this.#news = news;
+		if (news.id !== this.#wish || this.#isAboutThreat) return;
+		const evaluation = evaluationOf(news.lines);
+		if (!evaluation) return;
+		const isEnough = news.depth >= FIRST_LOOK_DEPTH || ['finished', 'timeUp'].includes(news.state.kind);
+		this.#evaluated = { fen: this.#askedAbout, evaluation, isEnough };
+		if (this.#isFirstLook && isEnough) void this.think();
+	}
+
+	/**
+	 * Lets the engine think about the position on the board. With the threat on, it evaluates the position first, unless
+	 * whoever asks knows already who is better.
+	 */
+	think = async (isJudged = false): Promise<void> => {
+		const id = this.#nextWish();
 		this.engineError = null;
 		this.#askedAbout = this.current.fen;
-		this.#nothingToFind = false;
+		this.#nothingToFind = this.threat && this.current.isCheck;
+		const isOver = this.current.status !== 'ongoing';
+		const isEvaluated = this.#evaluated?.fen === this.current.fen && this.#evaluated.isEnough;
+		this.#isFirstLook = this.threat && !isOver && !isEvaluated && !isJudged;
+		this.#isAboutThreat = this.threat && !this.#isFirstLook;
 		try {
-			const order = { id, at: this.at, lines: remembered.engine.lines, isThreat: this.threat };
+			const { board, at } = this;
+			const order = { id, board, at, lines: remembered.engine.lines, isThreat: this.#isAboutThreat };
 			const isAsked = await commands.startAnalysis(order);
-			if (id !== this.#wish) return;
-			this.#nothingToFind = !isAsked;
-			if (!isAsked) await commands.stopAnalysis((this.#wish += 1));
+			if (id !== this.#wish || isAsked) return;
+			this.#nothingToFind = true;
+			await commands.stopAnalysis(this.#nextWish());
 		} catch (e) {
 			if (id === this.#wish) this.engineError = messageOf(e);
 		}
 	};
 
 	stop = async (): Promise<void> => {
-		this.#wish += 1;
 		this.#evaluated = null;
-		await commands.stopAnalysis(this.#wish).catch(() => {});
+		await commands.stopAnalysis(this.#nextWish()).catch(() => {});
 	};
 
 	/** Changes the analysis. A text that can't be loaded is refused, and what else goes wrong is thrown. */
 	change = async (change: Change): Promise<Answer> => {
-		const answer = await commands.changeStudy(this.current.id, change);
+		const answer = await commands.changeStudy(this.board, this.current.id, change);
 		if (answer.kind === 'refused') return answer;
 		// The same number can mean another move now.
-		if (['load', 'open', 'clear', 'undo'].includes(change.kind)) this.commentOn = null;
+		if (['load', 'open', 'openReview', 'clear', 'undo'].includes(change.kind)) this.commentOn = null;
 		if (this.#show(answer.study)) this.at = answer.at;
 		return answer;
 	};
+
+	/** Plays a move from where the player is. A move that can't be played is thrown. */
+	play = (uciOrSan: string): Promise<Answer> => this.change({ kind: 'play', uciOrSan });
 
 	save = async (): Promise<void> => {
 		this.#show(await commands.saveStudy());
 		gameList.reload();
 	};
+
+	/**
+	 * Shows a game that was opened on this board, at this move. The answer that opened it may come after a newer one
+	 * about the same game, which stays.
+	 */
+	take(study: Study, at: number): void {
+		this.#show(study);
+		this.at = at;
+	}
 
 	/** Shows this answer, unless a newer one was faster. */
 	#show(study: Study): boolean {

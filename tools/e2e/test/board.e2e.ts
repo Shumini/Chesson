@@ -1,7 +1,8 @@
 // The Analyze screen in the real app: the page, the commands it calls over IPC, and the Rust and Stockfish behind them.
 // The move list and the squares change only after Rust has answered.
 import assert from 'node:assert/strict';
-import { appTest, message, occupied } from '../src/app.ts';
+import { setTimeout } from 'node:timers/promises';
+import { appTest, message, occupied, type App } from '../src/app.ts';
 import { Key, until } from '../src/webdriver.ts';
 
 // Verifies: FR-ANA-09, FR-APP-16
@@ -59,6 +60,27 @@ appTest('a pawn is promoted to the piece the player chooses', async (app) => {
 	await (await app.get('button', message('board_knight'))).click();
 	await app.moves(`${played.trim()} 5. hxg8=N`);
 	await app.square(occupied('g8', 'N'));
+});
+
+// Verifies: FR-APP-11, FR-APP-05
+appTest('the analysis is there again after a restart, from the same side', async (app) => {
+	await app.openBoard();
+	await app.typeMove('e4');
+	await app.moves('1. e4');
+	// The letter works once the board has the focus, which a click on it gives, as in play.
+	await app.clickMove('e7', 'e5');
+	await app.moves('1. e4 e5');
+	const corner = async () => (await app.session.find('//*[@role="gridcell"]'))[0]!.text();
+	assert.equal(await corner(), occupied('a8', 'r'));
+	await app.session.press('f');
+	await until('the board to flip', async () => (await corner()) === occupied('h1', 'R'));
+	// The test ends the app the hard way. Until then it has to be in the library, a moment after the last change.
+	await setTimeout(1000);
+	await app.restart();
+	await app.openBoard();
+	await app.moves('1. e4 e5');
+	await app.square(occupied('e5', 'p'));
+	assert.equal(await corner(), occupied('h1', 'R'));
 });
 
 appTest('undo takes back one move at a time', async (app) => {
@@ -142,6 +164,63 @@ appTest('Stockfish says what it thinks of the position', async (app) => {
 	}
 	await app.see(message('analysis_checkmate_black_wins'));
 	await app.see(message('analysis_game_over'));
+});
+
+/** Waits until the evaluation bar says that White's chance to win is in this range, and is drawn as big as it says. */
+const barShows = async (app: App, least: number, most: number): Promise<void> => {
+	let last = '';
+	await until(`the bar between ${least} and ${most}`, async () => {
+		const [bar] = await app.session.find('//*[@role="meter"]');
+		const [white] = await app.session.find('//*[@role="meter"]/div');
+		if (!bar || !white) return false;
+		const [value, text] = [
+			Number(await bar.attribute('aria-valuenow')),
+			await bar.attribute('aria-valuetext')
+		];
+		const drawn = (100 * (await white.height())) / (await bar.height());
+		last = `${text}, ${value}, drawn as ${drawn.toFixed(1)}`;
+		const isEvaluated = text !== message('engine_not_evaluated');
+		return isEvaluated && value >= least && value <= most && Math.abs(drawn - value) < 2;
+	}).catch((e: unknown) => {
+		throw new Error(`the bar is at ${last}`, { cause: e });
+	});
+};
+
+// Verifies: FR-ANA-01
+appTest('the evaluation bar follows the board, also while the threat is shown', async (app) => {
+	await app.openBoard();
+	await barShows(app, 45, 65);
+	for (const [move, moves] of [
+		['e4', '1. e4'],
+		['e5', '1. e4 e5'],
+		['Qh5', '1. e4 e5 2. Qh5'],
+		['Nc6', '1. e4 e5 2. Qh5 Nc6']
+	] as const) {
+		await app.typeMove(move);
+		await app.moves(moves);
+	}
+	await barShows(app, 35, 60);
+	// The queen is lost for a pawn.
+	await app.typeMove('Qxf7');
+	await barShows(app, 0, 10);
+	const previous = await app.get('button', message('analysis_previous'));
+	await previous.click();
+	await barShows(app, 35, 60);
+
+	await (await app.get('button', message('engine_threat'))).click();
+	const threats = `//ol[@aria-label=${JSON.stringify(message('engine_best_threats'))}]`;
+	await until('the threats', async () => (await app.session.find(threats)).length > 0);
+	await barShows(app, 35, 60);
+	await (await app.get('button', message('analysis_last'))).click();
+	await barShows(app, 0, 10);
+	await previous.click();
+	await barShows(app, 35, 60);
+
+	await (await app.get('button', message('analysis_last'))).click();
+	await setTimeout(1000);
+	await app.restart();
+	await (await app.get('link', message('screen_analyze'))).click();
+	await barShows(app, 0, 10);
 });
 
 // Verifies: FR-ANA-02

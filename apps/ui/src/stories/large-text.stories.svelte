@@ -7,7 +7,6 @@
 	import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
 	import type { GameDto_Serialize as Game } from '#lib/bindings.ts';
 	import ShortcutsCard from '#lib/actions/ShortcutsCard.svelte';
-	import ShortcutsEditor from '#lib/actions/ShortcutsEditor.svelte';
 	import BoardCard from '#lib/board/BoardCard.svelte';
 	import { Analyze } from '#lib/analyze/analyze.svelte.ts';
 	import AnalyzeScreen from '#lib/analyze/AnalyzeScreen.svelte';
@@ -24,6 +23,8 @@
 	import NetworkCard from '#lib/network/NetworkCard.svelte';
 	import { GameList } from '#lib/library/games.svelte.ts';
 	import DataCard from '#lib/library/DataCard.svelte';
+	import { Review } from '#lib/review/review.svelte.ts';
+	import ReviewScreen from '#lib/review/ReviewScreen.svelte';
 	import LatestGames from '#lib/library/LatestGames.svelte';
 	import GamesScreen from '#lib/library/GamesScreen.svelte';
 	import ImportDialog from '#lib/library/ImportDialog.svelte';
@@ -39,6 +40,7 @@
 	import { mockAnalysis } from './mock-analysis.ts';
 	import { mockLibrary } from './mock-library.ts';
 	import { mockSettings } from './mock-settings.ts';
+	import { GAME, GAME_STUDY, REVIEW } from './reviewed-game.ts';
 	import SettingsDemo from './SettingsDemo.svelte';
 	import { SIDE_LINES } from './studies.ts';
 
@@ -76,7 +78,11 @@
 		moves: 112,
 		mySide: 'black',
 		outcome: 'drawn',
-		excluded: i === 2
+		excluded: i === 2,
+		eco: 'C60',
+		opening: 'Ruy Lopez: Morphy Defense, Anderssen Variation',
+		whiteAccuracy: 81.6,
+		blackAccuracy: 74.2
 	}));
 	const read = mockLibrary(games);
 	const times = ['180', '180+1', '180+2', '300', '300+3'].map((timeControl, id): Game => ({
@@ -112,12 +118,20 @@
 
 	const inAnalysis = () => mockAnalysis({ study: SIDE_LINES });
 
+	const begun = () => {
+		const review = new Review();
+		void review.open(GAME);
+		return review;
+	};
+
 	/** Chessground fits its squares to the board a moment after the board has got its size. */
 	async function playAnalysis({ canvasElement }: { canvasElement: HTMLElement }) {
 		const width = (selector: string) =>
 			canvasElement.querySelector(selector)?.getBoundingClientRect().width ?? 0;
 		await waitFor(() => expect(width('cg-container')).toBeGreaterThan(0));
 		await waitFor(() => expect(width('cg-container')).toBe(width('[data-slot="chessboard"]')));
+		// The engine's lines, or the moves of the review.
+		await waitFor(() => expect(canvasElement.querySelector('[data-slot="figurine"]')).not.toBeNull());
 	}
 
 	/** The editor has more in its panel than any other state of the screen. */
@@ -192,6 +206,16 @@
 		await opened();
 	}
 
+	/** The first action goes on waiting for its keys, because it refuses Enter. */
+	async function playRefusedShortcut() {
+		// Not one of the index, which has no buttons.
+		const [change] = await within(screen.getByRole('main')).findAllByRole('button');
+		const row = change!.closest('li')!;
+		await userEvent.click(change!);
+		await userEvent.keyboard('{Enter}');
+		await expect(within(row).getByRole('alert')).toBeVisible();
+	}
+
 	/** Opens the one with the most texts. */
 	async function playLicences() {
 		const dialog = await opened();
@@ -245,6 +269,7 @@
 				list={new GameList(from)}
 				importState={{ kind: 'idle' }}
 				onimport={fn()}
+				onopen={fn()}
 				onanalyse={fn()}
 				onexclude={fn()}
 				ondelete={fn()}
@@ -256,6 +281,14 @@
 {#snippet analysis()}
 	<div class="h-screen bg-background">
 		<AppShell path="/analyze"><AnalyzePage /></AppShell>
+	</div>
+{/snippet}
+
+{#snippet reviewed()}
+	<div class="h-screen bg-background">
+		<AppShell path="/review">
+			<ReviewScreen review={begun()} onanalyse={fn()} />
+		</AppShell>
 	</div>
 {/snippet}
 
@@ -332,8 +365,16 @@
 {/snippet}
 
 {#snippet background()}
-	<div class="grid gap-6 bg-background p-6">
-		<BackgroundCard activity="failed" notifications onjobs={fn()} onnotifications={fn()} />
+	<!-- With the margin of the section on the smallest phone. -->
+	<div class="grid gap-6 bg-background p-4">
+		<BackgroundCard
+			activity="failed"
+			notifications
+			automaticReviews={20}
+			onjobs={fn()}
+			onautomaticreviews={fn()}
+			onnotifications={fn()}
+		/>
 		<NetworkCard
 			offline
 			hosts={[
@@ -458,10 +499,6 @@
 	<Toaster duration={Number.POSITIVE_INFINITY} />
 {/snippet}
 
-{#snippet keys()}
-	<ShortcutsEditor open />
-{/snippet}
-
 {#snippet commands()}
 	<ActionCenterDemo run={fn()} />
 {/snippet}
@@ -506,6 +543,20 @@
 	play={playAnalysis}
 />
 <Story
+	name="Review, phone"
+	globals={phone}
+	beforeEach={() => mockAnalysis({ opened: { game: GAME, study: GAME_STUDY }, report: REVIEW })}
+	template={reviewed}
+	play={playAnalysis}
+/>
+<Story
+	name="Review, desktop"
+	globals={desktop}
+	beforeEach={() => mockAnalysis({ opened: { game: GAME, study: GAME_STUDY }, report: REVIEW })}
+	template={reviewed}
+	play={playAnalysis}
+/>
+<Story
 	name="Analysis without a game, phone"
 	globals={phone}
 	beforeEach={() => mockAnalysis()}
@@ -546,19 +597,17 @@
 <Story name="Licences, desktop" globals={desktop} play={playLicences}>
 	<LicencesDialog open licences={LICENCES} />
 </Story>
+<Story name="Keyboard shortcuts, phone" globals={phone} beforeEach={mockSettings} play={playRefusedShortcut}>
+	<SettingsDemo start="/settings/shortcuts" />
+</Story>
 <Story
-	name="Change shortcuts, phone"
-	globals={phone}
-	template={keys}
-	play={async () => {
-		await opened();
-		// The first action, which goes on waiting. Enter is refused.
-		await userEvent.click(
-			within(screen.getByRole('dialog')).getAllByRole('listitem')[0]!.querySelector('button')!
-		);
-		await userEvent.keyboard('{Enter}');
-	}}
-/>
+	name="Keyboard shortcuts, desktop"
+	globals={desktop}
+	beforeEach={mockSettings}
+	play={playRefusedShortcut}
+>
+	<SettingsDemo start="/settings/shortcuts" />
+</Story>
 <Story name="Background and network, phone" globals={phone} template={background} />
 <Story name="Jobs, phone" globals={phone} template={jobs} play={async () => void (await opened())} />
 <Story name="Jobs, desktop" globals={desktop} template={jobs} play={async () => void (await opened())} />

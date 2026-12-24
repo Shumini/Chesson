@@ -56,10 +56,12 @@ export const commands = {
 	startAnalysis: (order: OrderDto, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("start_analysis", { order }, options),
 	/** Stops the engine. `id` counts up as in [`OrderDto::id`]. */
 	stopAnalysis: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<void>("stop_analysis", { id }, options),
-	/** The analysis as it is. */
-	study: (options?: InvokeOptions) => __TAURI_INVOKE<StudyDto_Serialize>("study", undefined, options),
-	/** Changes the analysis. `at` is the move the player is at, where an undo leads back to. */
-	changeStudy: (at: number, change: StudyChangeDto, options?: InvokeOptions) => __TAURI_INVOKE<StudyAnswerDto_Serialize>("change_study", { at, change }, options),
+	/** The moves on a board as they are. */
+	study: (board: BoardDto, options?: InvokeOptions) => __TAURI_INVOKE<OpenStudyDto_Serialize>("study", { board }, options),
+	/** Notes the move that the player looks at in the analysis, and from which side, for the next start of the app. */
+	lookAtMove: (at: number, fromBlack: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("look_at_move", { at, fromBlack }, options),
+	/** Changes the moves on a board. `at` is the move the player is at, where an undo leads back to. */
+	changeStudy: (board: BoardDto, at: number, change: StudyChangeDto, options?: InvokeOptions) => __TAURI_INVOKE<StudyAnswerDto_Serialize>("change_study", { board, at, change }, options),
 	/** Keeps the analysis as a game in the library. */
 	saveStudy: (options?: InvokeOptions) => __TAURI_INVOKE<StudyDto_Serialize>("save_study", undefined, options),
 	/** The analysis in PGN. */
@@ -76,6 +78,20 @@ export const commands = {
 	engineSettings: (options?: InvokeOptions) => __TAURI_INVOKE<EngineSettingsDto_Serialize>("engine_settings", undefined, options),
 	/** Changes what the engine may use (FR-APP-09): threads and memory at once, the time from the next position on. */
 	setEngineSettings: (choice: EngineChoiceDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_engine_settings", { choice }, options),
+	/** Sends the review of the game that is open to the page, now and whenever more is known. */
+	watchReview: (events: Channel<ReviewDto_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<void>("watch_review", { events }, options),
+	/** Opens a game to review. If it has no review yet, that starts. If the review stopped, it goes on. */
+	openReview: (id: GameId, options?: InvokeOptions) => __TAURI_INVOKE<OpenedGameDto_Serialize>("open_review", { id }, options),
+	/**
+	 * The game that is reviewed in PGN, with the marks, the evaluations and the better lines, and the moves that the player
+	 * tried.
+	 */
+	reviewPgn: (options?: InvokeOptions) => __TAURI_INVOKE<string>("review_pgn", undefined, options),
+	/**
+	 * Saves a picture of the board where the player wants it. Returns whether they chose a place. `name` is what the file
+	 * dialog suggests.
+	 */
+	savePicture: (kind: PictureKindDto, name: string, bytes: number[], options?: InvokeOptions) => __TAURI_INVOKE<boolean>("save_picture", { kind, name, bytes }, options),
 	/**
 	 * Sends the accounts to the page, now and whenever something about them changes. Replaces the page that listened
 	 * before.
@@ -112,6 +128,8 @@ export const commands = {
 	setOffline: (offline: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_offline", { offline }, options),
 	/** Turns the notifications on or off. */
 	setNotifications: (wanted: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_notifications", { wanted }, options),
+	/** Changes how many of the newest games are reviewed without being asked for, and starts with those that are missing. */
+	setAutomaticReviews: (games: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_automatic_reviews", { games }, options),
 	/**
 	 * How much bigger than normal the system draws text, or nothing where it doesn't say. From then on the page applies
 	 * it, not the webview. Sync, because GTK answers on the main thread only.
@@ -256,9 +274,18 @@ export type BackgroundSettingsDto = {
 	offline: boolean,
 	/**  The system tells when long work ends while the window is not in front. */
 	notifications: boolean,
+	/**  How many of the newest games are reviewed without being asked for. 0 for none. */
+	automaticReviews: number,
 	/**  Every host that the app can contact. */
 	hosts: HostDto[],
 };
+
+/**  Where the player tries moves. */
+export type BoardDto = 
+/**  The one of the Analyze screen. */
+"analysis" | 
+/**  The game that is reviewed. Its own moves stay as they are. */
+"review";
 
 export type BrokenGameDto = BrokenGameDto_Serialize | BrokenGameDto_Deserialize;
 
@@ -455,6 +482,12 @@ export type GameDto_Deserialize = {
 	speed?: SpeedDto | null,
 	playedOn?: string | null,
 	moves: number,
+	/**  The code and the name of the opening. */
+	eco?: string | null,
+	opening?: string | null,
+	/**  How accurate both players were, from 0 to 100, once the game is reviewed. */
+	whiteAccuracy?: number | null,
+	blackAccuracy?: number | null,
 	/**  The side the person using the app played, if they marked one of the names as theirs. */
 	mySide?: SideDto | null,
 	/**  How it ended for them, if it has a result and is their game. */
@@ -475,6 +508,12 @@ export type GameDto_Serialize = {
 	speed: SpeedDto | null,
 	playedOn: string | null,
 	moves: number,
+	/**  The code and the name of the opening. */
+	eco: string | null,
+	opening: string | null,
+	/**  How accurate both players were, from 0 to 100, once the game is reviewed. */
+	whiteAccuracy: number | null,
+	blackAccuracy: number | null,
 	/**  The side the person using the app played, if they marked one of the names as theirs. */
 	mySide: SideDto | null,
 	/**  How it ended for them, if it has a result and is their game. */
@@ -532,7 +571,9 @@ export type GameQueryDto_Serialize = {
 	limit: number,
 };
 
-export type GameSortDto = "date" | "white" | "black" | "result" | "speed";
+export type GameSortDto = "date" | "white" | "black" | "result" | "speed" | "opening" | 
+/**  The player's own, or in a game of others the better one. */
+"accuracy";
 
 export type HostDto = {
 	host: string,
@@ -608,6 +649,25 @@ export type JobId = number;
 
 export type JobStateDto = { kind: "queued" } | { kind: "running" } | { kind: "paused" } | { kind: "done" } | { kind: "failed"; reason: string } | { kind: "cancelled" };
 
+export type LabelCountDto = LabelCountDto_Serialize | LabelCountDto_Deserialize;
+
+export type LabelCountDto_Deserialize = {
+	label: LabelDto,
+	/**  The mark of such moves, as PGN's numeric code. */
+	glyph?: number | null,
+	moves: number,
+};
+
+export type LabelCountDto_Serialize = {
+	label: LabelDto,
+	/**  The mark of such moves, as PGN's numeric code. */
+	glyph: number | null,
+	moves: number,
+};
+
+/**  How good a move was. */
+export type LabelDto = "brilliant" | "great" | "best" | "excellent" | "good" | "inaccuracy" | "mistake" | "blunder";
+
 /**  Everything in the app with its licence. `tools/supply-chain/src/notices.ts` writes it when the app is built. */
 export type LicencesDto = LicencesDto_Serialize | LicencesDto_Deserialize;
 
@@ -640,6 +700,15 @@ export type LineDto = {
 	first: string,
 	/**  The moves in SAN. */
 	sans: string[],
+};
+
+export type MomentDto = {
+	/**  The half-move, counted from 1. */
+	ply: number,
+	/**  How many points of their chance to win the mover lost. */
+	loss: number,
+	/**  The mover could have won. */
+	isMissedWin: boolean,
 };
 
 export type MoveDto = MoveDto_Serialize | MoveDto_Deserialize;
@@ -703,11 +772,50 @@ export type OfferDto = {
 	unreadable: UnreadableDto[],
 };
 
+/**  A board as the player left it. The analysis is so also after the app was closed. */
+export type OpenStudyDto = OpenStudyDto_Serialize | OpenStudyDto_Deserialize;
+
+/**  A board as the player left it. The analysis is so also after the app was closed. */
+export type OpenStudyDto_Deserialize = {
+	study: StudyDto_Deserialize,
+	/**  The move whose position was on the board. */
+	at: number,
+	/**  Whether Black was at the bottom. */
+	fromBlack: boolean,
+};
+
+/**  A board as the player left it. The analysis is so also after the app was closed. */
+export type OpenStudyDto_Serialize = {
+	study: StudyDto_Serialize,
+	/**  The move whose position was on the board. */
+	at: number,
+	/**  Whether Black was at the bottom. */
+	fromBlack: boolean,
+};
+
+/**  A game to review, as it is opened. */
+export type OpenedGameDto = OpenedGameDto_Serialize | OpenedGameDto_Deserialize;
+
+/**  A game to review, as it is opened. */
+export type OpenedGameDto_Deserialize = {
+	game: GameDto_Deserialize,
+	/**  The game's moves, with those that the player tried in it before. */
+	study: StudyDto_Deserialize,
+};
+
+/**  A game to review, as it is opened. */
+export type OpenedGameDto_Serialize = {
+	game: GameDto_Serialize,
+	/**  The game's moves, with those that the player tried in it before. */
+	study: StudyDto_Serialize,
+};
+
 /**  What the engine is to think about. */
 export type OrderDto = {
 	/**  Counts up from 1 with each wish of the page, and is repeated in the news. */
 	id: number,
-	/**  The move of the analysis after which to think. */
+	board: BoardDto,
+	/**  The move on that board after which to think. */
 	at: number,
 	/**  How many lines to show, from 1 to 5. */
 	lines: number,
@@ -742,6 +850,50 @@ export type PgnGameDto = {
 export type PgnPreviewDto = {
 	games: PgnGameDto[],
 	errors: string[],
+};
+
+export type PictureKindDto = "png" | "svg";
+
+export type PlayedDto = PlayedDto_Serialize | PlayedDto_Deserialize;
+
+export type PlayedDto_Deserialize = {
+	label: LabelDto,
+	/**  Its mark, as PGN's numeric code. */
+	glyph?: number | null,
+	/**  From 0 to 100. */
+	accuracy: number,
+	/**  The best move instead of it, in UCI notation. The move itself if there was no better one. */
+	best: string,
+};
+
+export type PlayedDto_Serialize = {
+	label: LabelDto,
+	/**  Its mark, as PGN's numeric code. */
+	glyph: number | null,
+	/**  From 0 to 100. */
+	accuracy: number,
+	/**  The best move instead of it, in UCI notation. The move itself if there was no better one. */
+	best: string,
+};
+
+export type PlayerReviewDto = PlayerReviewDto_Serialize | PlayerReviewDto_Deserialize;
+
+export type PlayerReviewDto_Deserialize = {
+	/**  From 0 to 100. `null` for a player who made no move. */
+	accuracy?: number | null,
+	/**  The rating of players who are as accurate as this. `null` after too few moves. */
+	rating?: number | null,
+	/**  How many moves of each kind, the best kind first. */
+	counts: LabelCountDto_Deserialize[],
+};
+
+export type PlayerReviewDto_Serialize = {
+	/**  From 0 to 100. `null` for a player who made no move. */
+	accuracy: number | null,
+	/**  The rating of players who are as accurate as this. `null` after too few moves. */
+	rating: number | null,
+	/**  How many moves of each kind, the best kind first. */
+	counts: LabelCountDto_Serialize[],
 };
 
 /**  A rule that a position breaks. */
@@ -799,6 +951,85 @@ export type ReportDto_Serialize = {
 	unreadable: UnreadableDto[],
 };
 
+/**  What is known about the game that is open. */
+export type ReviewDto = ReviewDto_Serialize | ReviewDto_Deserialize;
+
+/**  What is known about the game that is open. */
+export type ReviewDto_Deserialize = {
+	game: GameId,
+	status: ReviewStatusDto,
+	/**  How many positions are known, and how many there are. */
+	done: number,
+	of: number,
+	/**  The first half-move that is in no known opening, counted from 1. */
+	leavesTheoryAt?: number | null,
+	white: PlayerReviewDto_Deserialize,
+	black: PlayerReviewDto_Deserialize,
+	/**  The half-moves with which these begin. */
+	middlegame?: number | null,
+	endgame?: number | null,
+	/**  The moves that decided the game, the largest swing first. */
+	moments: MomentDto[],
+	/**  The start position and the ones after each move, as far as they are known without a gap. */
+	positions: ReviewedPositionDto_Deserialize[],
+};
+
+/**  What is known about the game that is open. */
+export type ReviewDto_Serialize = {
+	game: GameId,
+	status: ReviewStatusDto,
+	/**  How many positions are known, and how many there are. */
+	done: number,
+	of: number,
+	/**  The first half-move that is in no known opening, counted from 1. */
+	leavesTheoryAt: number | null,
+	white: PlayerReviewDto_Serialize,
+	black: PlayerReviewDto_Serialize,
+	/**  The half-moves with which these begin. */
+	middlegame: number | null,
+	endgame: number | null,
+	/**  The moves that decided the game, the largest swing first. */
+	moments: MomentDto[],
+	/**  The start position and the ones after each move, as far as they are known without a gap. */
+	positions: ReviewedPositionDto_Serialize[],
+};
+
+export type ReviewLineDto = {
+	score: ScoreDto,
+	/**  The first move in UCI notation, for the arrow. */
+	first: string,
+	/**  The moves in SAN. */
+	sans: string[],
+};
+
+export type ReviewStatusDto = { kind: "reviewing" } | { kind: "done" } | 
+/**  The engine failed. Opening the game again goes on from here. */
+{ kind: "stopped"; reason: string; 
+/**  The last lines the engine wrote about itself. */
+lastWords: string[] };
+
+export type ReviewedPositionDto = ReviewedPositionDto_Serialize | ReviewedPositionDto_Deserialize;
+
+export type ReviewedPositionDto_Deserialize = {
+	/**  How likely White wins, from 0 to 100. */
+	whitePercent: number,
+	score: ScoreDto,
+	/**  The best lines from here, best first. None where the game is over. */
+	lines: ReviewLineDto[],
+	/**  The move that led here. `null` for the start position. */
+	played?: PlayedDto_Deserialize | null,
+};
+
+export type ReviewedPositionDto_Serialize = {
+	/**  How likely White wins, from 0 to 100. */
+	whitePercent: number,
+	score: ScoreDto,
+	/**  The best lines from here, best first. None where the game is over. */
+	lines: ReviewLineDto[],
+	/**  The move that led here. `null` for the start position. */
+	played: PlayedDto_Serialize | null,
+};
+
 /**  An evaluation, positive if it is good for White. */
 export type ScoreDto = 
 /**  In hundredths of a pawn. */
@@ -852,12 +1083,14 @@ export type StudyChangeDto =
 /**  Loads a position in FEN or a game in PGN. */
 { kind: "load"; text: string } | 
 /**  Opens a game of the library. */
-{ kind: "open"; game: GameId };
+{ kind: "open"; game: GameId } | 
+/**  Goes on in the analysis with the game that is reviewed, from this move of it. */
+{ kind: "openReview"; from: number };
 
-/**  The analysis as it is. */
+/**  The moves on a board as they are. */
 export type StudyDto = StudyDto_Serialize | StudyDto_Deserialize;
 
-/**  The analysis as it is. */
+/**  The moves on a board as they are. */
 export type StudyDto_Deserialize = {
 	/**  Higher in each newer answer. */
 	revision: number,
@@ -872,7 +1105,7 @@ export type StudyDto_Deserialize = {
 	isSaved: boolean,
 };
 
-/**  The analysis as it is. */
+/**  The moves on a board as they are. */
 export type StudyDto_Serialize = {
 	/**  Higher in each newer answer. */
 	revision: number,
@@ -1048,9 +1281,13 @@ export type WindowThemeDto = "light" | "dark";
 
 export type WorkDto = WorkDto_Serialize | WorkDto_Deserialize;
 
-export type WorkDto_Deserialize = { kind: "import"; offer: OfferDto; totals: TotalsDto } | { kind: "sync"; account: AccountId; site: SiteDto; report: SyncSoFarDto_Deserialize };
+export type WorkDto_Deserialize = { kind: "import"; offer: OfferDto; totals: TotalsDto } | { kind: "sync"; account: AccountId; site: SiteDto; report: SyncSoFarDto_Deserialize } | 
+/**  Reviews the newest games. */
+{ kind: "review" };
 
-export type WorkDto_Serialize = { kind: "import"; offer: OfferDto; totals: TotalsDto } | { kind: "sync"; account: AccountId; site: SiteDto; report: SyncSoFarDto_Serialize };
+export type WorkDto_Serialize = { kind: "import"; offer: OfferDto; totals: TotalsDto } | { kind: "sync"; account: AccountId; site: SiteDto; report: SyncSoFarDto_Serialize } | 
+/**  Reviews the newest games. */
+{ kind: "review" };
 
 /* Tauri Specta runtime */
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;

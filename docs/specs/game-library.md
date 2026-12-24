@@ -65,18 +65,20 @@ finds the owner of an export under all their names, and nobody in a collection o
 at once, whether the import follows or not. Settings has the same names in the player's profile, to add and remove
 (`your-profile.md`). In the list, the player's own name is "You". Names are compared as in "When two games are the same".
 
-Each game has a button, "Analyze", and a press anywhere on its card does the same: it opens the game in Analyze, seen
-from the player's side. When the player comes back, the list is where it was. Until games are reviewed (UF-03), this is
-the way to look at a game. Each game also has a menu: "Open in Analyze", "Leave out of statistics" (or "Count in
+Each game has a button, "Review", and a press anywhere on its card does the same: it opens the
+[review](game-review.md), seen from the player's side. An analysis that the player saved opens in Analyze instead. When
+the player comes back, the list is where it was. The card shows the opening, and how accurate both players were once
+the game is reviewed (FR-DB-01). Each game also has a menu: "Open in Analyze", "Leave out of statistics" (or "Count in
 statistics") and "Delete". A deleted game leaves the list at once, and a message offers Undo for 10 seconds. Deletions
 in quick succession share one message, which undoes all of them.
 
 The import window can be closed while an import runs. The button on Review then shows the progress and opens it again.
 When the import ends, the window shows the result if it is open, with "See your games" if there are new ones, which
-leads to the newest games on Review. Otherwise a message shows it on whatever screen the player is.
+leads to the newest games on Review. Otherwise a message shows it on whatever screen the player is. The list grows while
+games come in, from files and from accounts: the first ones show at once, and later ones at most every three seconds.
 
 The list has date, White, Black, ratings, result, time control, number of moves and source. A menu sorts by date,
-White, Black, result or time control, each named once. The arrow beside it turns the order round, and says what comes
+White, Black, result, time control, opening or accuracy, each named once. The arrow beside it turns the order round, and says what comes
 first now, such as "Newest first", on hover and to screen readers. Only the games in view are read from the library and
 drawn.
 
@@ -151,6 +153,9 @@ Statistics read the view `counted_games`, which has neither deleted nor excluded
 
 - Chess960 and other variants are skipped and counted ([#34](https://github.com/Shumini/Chesson/issues/34)).
 - Text that is not UTF-8 is read as Windows-1252, which older programs write.
+- Text without a tag, a move or a result, such as a letter, is no game. It isn't counted, and a file with nothing else
+  has no games. A text that has one of these but can't be played is a broken game, and is listed.
+- An analysis that was saved without names of players is called "Saved analysis" in the list.
 - One game may be at most 1 MB, so a damaged file cannot fill the memory. A larger one is reported as broken.
 - Cancelling keeps the games already stored. Importing the file again adds only the rest.
 - A full disk stops the import with a clear message and no half-written game.
@@ -158,7 +163,6 @@ Statistics read the view `counted_games`, which has neither deleted nor excluded
 ## Out of scope
 
 - Online import and resuming after a restart: the online import slice.
-- Openings by name and accuracy in the list: the review slice. Both columns stay hidden until then.
 - Watched folders (FR-IMP-09) and search by position (FR-DB-02): Phase 2.
 
 ## Plan

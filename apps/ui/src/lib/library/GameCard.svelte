@@ -8,7 +8,8 @@
 	import ChartLineIcon from '@lucide/svelte/icons/chart-line';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import EyeOffIcon from '@lucide/svelte/icons/eye-off';
-	import { DEFAULT_PALETTE, DEFAULT_PIECE_SET, pieceImage } from '#lib/board/theme.ts';
+	import { boardLook } from '#lib/board/look.svelte.ts';
+	import { pieceImage } from '#lib/board/theme.ts';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
@@ -16,8 +17,11 @@
 		RESULTS,
 		SPEEDS,
 		formatDate,
+		formatPlayer,
+		formatPlayers,
 		formatSource,
 		formatTimeControl,
+		isSavedAnalysis,
 		winnerOf
 	} from './format.ts';
 	import type { Game } from './games.svelte.ts';
@@ -34,12 +38,13 @@
 
 	let { game, menuOpen, onopen, onmenu }: Props = $props();
 
+	const look = $derived(boardLook.current);
 	const outcome = $derived(game.outcome);
 	const time = $derived(game.timeControl ? formatTimeControl(game.timeControl) : '');
-	const players = $derived(m.games_players({ white: game.white, black: game.black }));
+	const players = $derived(formatPlayers(game));
 	/** Shows on hover: the names in full, and what the pictures mean. */
 	const details = $derived(
-		[players, game.speed && SPEEDS[game.speed], game.excluded && m.games_excluded()]
+		[players, game.opening, game.speed && SPEEDS[game.speed], game.excluded && m.games_excluded()]
 			.filter(Boolean)
 			.join('\n')
 	);
@@ -49,10 +54,11 @@
 	{@const name = game[side]}
 	{@const elo = side === 'white' ? game.whiteElo : game.blackElo}
 	{@const me = game.mySide === side}
+	{@const accuracy = side === 'white' ? game.whiteAccuracy : game.blackAccuracy}
 	<div class="flex min-w-0 items-center gap-2">
 		<!-- On a square of the other colour each king stands out, in every theme. -->
 		<img
-			src={pieceImage(DEFAULT_PIECE_SET, DEFAULT_PALETTE, side === 'white' ? 'w' : 'b', 'k')}
+			src={pieceImage(look.pieceSet, look.palette, side === 'white' ? 'w' : 'b', 'k')}
 			alt={side === 'white' ? m.games_white() : m.games_black()}
 			class={[
 				'size-6 shrink-0 rounded-sm @3xl:size-7 compact:size-6',
@@ -69,10 +75,19 @@
 				(me || (game.mySide === null && winnerOf(game.result) === side)) && 'font-semibold'
 			]}
 		>
-			{me ? m.common_you() : name === '?' ? m.games_unknown_player() : name}
+			{me ? m.common_you() : formatPlayer(name)}
 		</span>
 		{#if elo !== null}
 			<span class="shrink-0 text-sm text-muted-foreground tabular-nums">{elo}</span>
+		{/if}
+		{#if accuracy !== null}
+			{@const percent = Math.round(accuracy)}
+			<span class="shrink-0 rounded-sm bg-card px-1 text-sm text-card-foreground tabular-nums">
+				<span aria-hidden="true" title={m.games_accuracy_of({ percent })}>
+					{m.review_accuracy_of({ percent })}
+				</span>
+				<span class="sr-only">{m.games_accuracy_of({ percent })}</span>
+			</span>
 		{/if}
 	</div>
 {/snippet}
@@ -90,7 +105,9 @@
 	<button
 		type="button"
 		class="absolute inset-0 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring"
-		aria-label={m.games_open({ game: players })}
+		aria-label={isSavedAnalysis(game)
+			? m.games_open_analysis({ game: players })
+			: m.games_open({ game: players })}
 		onclick={onopen}
 	></button>
 
@@ -111,8 +128,16 @@
 	</div>
 
 	<div class="col-start-2 flex min-w-0 flex-col gap-1 compact:gap-0">
-		{@render player('white')}
-		{@render player('black')}
+		{#if isSavedAnalysis(game)}
+			<span class="truncate font-semibold">{players}</span>
+		{:else}
+			{@render player('white')}
+			{@render player('black')}
+			{#if game.opening}
+				<!-- Where there is no room for it, it shows on hover. -->
+				<span class="hidden truncate text-sm text-muted-foreground @3xl:block">{game.opening}</span>
+			{/if}
+		{/if}
 	</div>
 
 	<div class="col-start-3 flex flex-col text-end @3xl:text-start">
@@ -158,7 +183,7 @@
 				class={[buttonVariants({ variant: 'outline' }), 'pointer-events-none text-foreground']}
 			>
 				<ChartLineIcon data-icon="inline-start" />
-				{m.games_open_short()}
+				{isSavedAnalysis(game) ? m.review_analyze() : m.games_open_short()}
 			</span>
 			<Button
 				variant="ghost"

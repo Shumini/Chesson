@@ -2,11 +2,12 @@
 
 use std::{cmp::Reverse, collections::HashMap};
 
+use chesson_analysis::BothSides;
 use chesson_core::{Pace, Speed};
-use rusqlite::{Connection, ToSql, functions::FunctionFlags, named_params};
+use rusqlite::{Connection, OptionalExtension, Row, ToSql, functions::FunctionFlags, named_params};
 use serde::Serialize;
 
-use crate::{Store, StoreError, identity::plain_name, names::MINE};
+use crate::{MyNames, Store, StoreError, names::MINE, plain_name};
 
 /// A player's side.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -68,7 +69,7 @@ impl Outcome {
 }
 
 /// One row of the games list.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GameSummary {
     /// The game's row id.
@@ -94,6 +95,12 @@ pub struct GameSummary {
     pub played_on: Option<String>,
     /// Half-moves in the main line.
     pub ply_count: i64,
+    /// The opening's code, such as `C65`, when it reached a known one.
+    pub eco: Option<String>,
+    /// The opening's name in English.
+    pub opening: Option<String>,
+    /// The accuracy of both players, 0 to 100. Neither is there until the game was reviewed.
+    pub accuracy: BothSides<Option<f64>>,
     /// The side the person using the app played, by the names they marked as theirs.
     pub my_side: Option<Side>,
     /// How the game ended for them. `None` for a game of other people, or without a result.
@@ -117,6 +124,10 @@ pub enum GameSort {
     Result,
     /// The kind of time control, from bullet to daily.
     Speed,
+    /// The opening's name.
+    Opening,
+    /// The accuracy of the person using the app, or of both players in a game of others.
+    Accuracy,
 }
 
 /// Which rows of the games list to read. The default is every game, newest first.
@@ -190,7 +201,7 @@ pub struct SpeedCount {
 pub const PACES: usize = 6;
 
 /// A window of the games list.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct GamePage {
     /// How many games match, in and outside the window.
     pub total: u32,
@@ -238,11 +249,12 @@ impl Store {
         if let Some(wanted) = query.outcome {
             filters.push(format!("{outcome} = {}", wanted as i64));
         }
-        if query.outcome.is_some() || query.sort == GameSort::Result {
+        if query.outcome.is_some() || matches!(query.sort, GameSort::Result | GameSort::Accuracy) {
             values.push((":own", &own));
         }
         let filter = filters.join(" AND ");
 
+        let mine = self.my_names_set()?;
         let direction = if query.ascending { "ASC" } else { "DESC" };
         let order = match query.sort {
             GameSort::Date => {
@@ -259,43 +271,18 @@ impl Store {
                 "CASE speed WHEN 'bullet' THEN 1 WHEN 'blitz' THEN 2 WHEN 'rapid' THEN 3
                  WHEN 'classical' THEN 4 WHEN 'daily' THEN 5 END {direction} NULLS LAST"
             ),
+            GameSort::Opening => format!("opening {direction} NULLS LAST"),
+            GameSort::Accuracy => format!(
+                "CASE WHEN plain_name(white) IN ({MINE}) THEN white_accuracy
+                      WHEN plain_name(black) IN ({MINE}) THEN black_accuracy
+                      ELSE (white_accuracy + black_accuracy) / 2 END {direction} NULLS LAST"
+            ),
         };
-        let mine = self.my_names_set()?;
         let mut rows = self.conn.prepare_cached(&format!(
-            "SELECT id, source, white, black, white_elo, black_elo, result, time_control, speed, played_on, ply_count, excluded
-             FROM games WHERE {filter} ORDER BY {order}, id DESC LIMIT :limit OFFSET :offset"
+            "SELECT {COLUMNS} WHERE {filter} ORDER BY {order}, games.id DESC LIMIT :limit OFFSET :offset"
         ))?;
         let games = rows
-            .query_map(values.as_slice(), |row| {
-                let white: String = row.get(2)?;
-                let black: String = row.get(3)?;
-                let result: String = row.get(6)?;
-                let my_side = if mine.contains(&white) {
-                    Some(Side::White)
-                } else if mine.contains(&black) {
-                    Some(Side::Black)
-                } else {
-                    None
-                };
-                Ok(GameSummary {
-                    id: row.get(0)?,
-                    source: row.get(1)?,
-                    my_side,
-                    outcome: Outcome::of(my_side, &result),
-                    white,
-                    black,
-                    white_elo: row.get(4)?,
-                    black_elo: row.get(5)?,
-                    result,
-                    time_control: row.get(7)?,
-                    speed: row
-                        .get::<_, Option<String>>(8)?
-                        .and_then(|speed| Speed::from_name(&speed)),
-                    played_on: row.get(9)?,
-                    ply_count: row.get(10)?,
-                    excluded: row.get(11)?,
-                })
-            })?
+            .query_map(values.as_slice(), |row| GameSummary::of(row, &mine))?
             .collect::<Result<_, _>>()?;
         Ok(GamePage {
             total,
@@ -398,6 +385,66 @@ impl Store {
             });
         }
         Ok(counts)
+    }
+
+    /// One game as the list shows it, or `None` if it isn't in the library.
+    ///
+    /// # Errors
+    /// Fails on database errors.
+    pub fn summary(&self, id: i64) -> Result<Option<GameSummary>, StoreError> {
+        let mine = self.my_names_set()?;
+        Ok(self
+            .conn
+            .prepare_cached(&format!(
+                "SELECT {COLUMNS} WHERE games.id = ?1 AND deleted_at IS NULL"
+            ))?
+            .query_row([id], |row| GameSummary::of(row, &mine))
+            .optional()?)
+    }
+}
+
+/// What [`GameSummary::of`] reads.
+const COLUMNS: &str =
+    "games.id, source, white, black, white_elo, black_elo, result, time_control, speed, played_on,
+     ply_count, excluded, eco, opening, white_accuracy, black_accuracy
+     FROM games LEFT JOIN reviews ON reviews.game_id = games.id";
+
+impl GameSummary {
+    fn of(row: &Row<'_>, mine: &MyNames) -> rusqlite::Result<Self> {
+        let white: String = row.get(2)?;
+        let black: String = row.get(3)?;
+        let result: String = row.get(6)?;
+        let my_side = if mine.contains(&white) {
+            Some(Side::White)
+        } else if mine.contains(&black) {
+            Some(Side::Black)
+        } else {
+            None
+        };
+        Ok(Self {
+            id: row.get(0)?,
+            source: row.get(1)?,
+            my_side,
+            outcome: Outcome::of(my_side, &result),
+            white,
+            black,
+            white_elo: row.get(4)?,
+            black_elo: row.get(5)?,
+            result,
+            time_control: row.get(7)?,
+            speed: row
+                .get::<_, Option<String>>(8)?
+                .and_then(|speed| Speed::from_name(&speed)),
+            played_on: row.get(9)?,
+            ply_count: row.get(10)?,
+            excluded: row.get(11)?,
+            eco: row.get(12)?,
+            opening: row.get(13)?,
+            accuracy: BothSides {
+                white: row.get(14)?,
+                black: row.get(15)?,
+            },
+        })
     }
 }
 

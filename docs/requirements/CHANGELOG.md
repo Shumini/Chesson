@@ -28,6 +28,12 @@ names" box for a Chess.com or Lichess name ([#96](https://github.com/Shumini/Che
 - Should change: FR-UI-06 names Google Sans Flex with rounded ends instead of Inter. The project owner found Inter hard to
   like after testing the app, and chose Google Sans as the most readable one on the same day (in the project thread).
 - Unchanged: several profiles stay a decision for phase 3 (Q-13), and there is no online Chesson account.
+- FR-APP-11, a Should, also names the open analysis. Closing the app lost it in the first test.
+- Q-15: a Blunder starts at 20 lost points of win% instead of 30, and so does the blunder check (FR-PLY-05), which uses
+  the same threshold. The project owner chose this on the same day (decision card in the project thread: "Yes, from
+  20%"), after 30 marked only the gravest mistakes in 50 reference games.
+- Tuning after the first test on a laptop: A-12 gives the engine all physical cores but one, instead of all logical ones
+  but one. On a processor with 8 cores and 16 threads that is 7 instead of 15. NFR-SAFE-01 is unchanged.
 
 ## 1.4 (2026-12-23)
 

@@ -11,6 +11,8 @@ mod identity;
 mod jobs;
 mod migrate;
 mod names;
+mod open_analysis;
+mod reviews;
 mod settings;
 
 use std::{
@@ -34,6 +36,8 @@ use identity::Identity;
 pub use identity::plain_name;
 pub use jobs::SavedJob;
 pub use names::MyNames;
+pub use open_analysis::OpenAnalysis;
+pub use reviews::{MadeWith, StoredReview};
 
 /// How long a connection waits for another one to finish writing.
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
@@ -250,11 +254,17 @@ impl Store {
         identity: &Identity,
     ) -> Result<i64, StoreError> {
         let p = game.parsed;
+        if let Some(id) = id {
+            // What an engine made of the game before it got more moves is out of date.
+            tx.prepare_cached("DELETE FROM reviews WHERE game_id = ?1")?
+                .execute([id])?;
+        }
         let elo = |name: &str| p.header(name).and_then(|v| v.parse::<i64>().ok());
+        let opening = chesson_core::theory(p.keys()).opening;
         let id: i64 = tx
             .prepare_cached(
-                "INSERT INTO games (id, source, site_id, content_key, white, black, white_elo, black_elo, result, time_control, speed, played_on, started_at, eco, start_fen, pgn, ply_count)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
+                "INSERT INTO games (id, source, site_id, content_key, white, black, white_elo, black_elo, result, time_control, speed, played_on, started_at, eco, opening, start_fen, pgn, ply_count)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)
                  ON CONFLICT (id) DO UPDATE SET
                     source = excluded.source, site_id = coalesce(excluded.site_id, site_id),
                     content_key = excluded.content_key,
@@ -265,7 +275,8 @@ impl Store {
                     time_control = coalesce(excluded.time_control, time_control),
                     speed = coalesce(excluded.speed, speed),
                     played_on = coalesce(excluded.played_on, played_on),
-                    started_at = coalesce(excluded.started_at, started_at), eco = coalesce(excluded.eco, eco),
+                    started_at = coalesce(excluded.started_at, started_at),
+                    eco = excluded.eco, opening = excluded.opening,
                     pgn = CASE WHEN excluded.ply_count > ply_count THEN excluded.pgn ELSE pgn END,
                     ply_count = excluded.ply_count
                  RETURNING id",
@@ -285,7 +296,8 @@ impl Store {
                     p.speed().map(Speed::as_str),
                     identity::played_on(p),
                     identity.started_at,
-                    p.header("ECO"),
+                    opening.map(|opening| opening.eco),
+                    opening.map(|opening| opening.name),
                     p.start_fen,
                     game.pgn,
                     i64::try_from(p.moves.len()).unwrap_or(i64::MAX),

@@ -21,13 +21,25 @@
 		error?: string | null;
 		/** The time now. */
 		now: number;
+		/** The player has the app offline. */
+		offline?: boolean;
 		onchange: (job: Job, change: JobChange) => Promise<void> | void;
 		/** Shows everything about a job that has ended. */
 		ondetails: (job: Job) => void;
 		onclose: () => void;
 	}
 
-	let { open, jobs, accounts, error = null, now, onchange, ondetails, onclose }: Props = $props();
+	let {
+		open,
+		jobs,
+		accounts,
+		error = null,
+		now,
+		offline = false,
+		onchange,
+		ondetails,
+		onclose
+	}: Props = $props();
 
 	let opener: Element | null = null;
 	$effect.pre(() => {
@@ -79,7 +91,12 @@
 					{#each jobs as job (job.id)}
 						{@const { work, state, progress } = job}
 						{@const name = title(job, work.kind === 'sync' ? accounts.get(work.account) : undefined)}
-						{@const kind = work.kind === 'sync' ? formatSource(work.site) : m.jobs_import()}
+						{@const kind =
+							work.kind === 'sync'
+								? formatSource(work.site)
+								: work.kind === 'review'
+									? m.screen_review()
+									: m.jobs_import()}
 						{@const first = FIRST[state.kind]}
 						{@const last = isOver(job) ? m.common_remove() : m.common_cancel()}
 						<li class="grid gap-2 p-4">
@@ -94,7 +111,7 @@
 										state.kind === 'failed' ? 'text-destructive' : 'text-muted-foreground'
 									]}
 								>
-									{status(job, now)}
+									{status(job, now, offline)}
 								</p>
 							</div>
 							{#if progress && (state.kind === 'running' || state.kind === 'paused')}
@@ -123,7 +140,7 @@
 								>
 									{last}
 								</Button>
-								{#if state.kind === 'done' || state.kind === 'failed'}
+								{#if work.kind !== 'review' && (state.kind === 'done' || state.kind === 'failed')}
 									<Button
 										variant="ghost"
 										size="xs"

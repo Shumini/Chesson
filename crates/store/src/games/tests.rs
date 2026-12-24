@@ -203,7 +203,7 @@ fn games_are_filtered_by_their_exact_time() {
     // With and without added time are not the same, but `180` and `180+0` are.
     assert_eq!(ids(&store, at("180")), [2, 1]);
     assert_eq!(ids(&store, at("180+2")), [5, 3]);
-    assert_eq!(ids(&store, at("60")), []);
+    assert_eq!(ids(&store, at("60")), [0_i64; 0]);
 
     let counts = |query: &GameQuery| store.games(query).unwrap().counts;
     let speeds = counts(&GameQuery::default()).times.speeds;

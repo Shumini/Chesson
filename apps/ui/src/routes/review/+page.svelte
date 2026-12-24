@@ -6,6 +6,7 @@
 	import { gameList } from '#lib/library/games.svelte.ts';
 	import GamesScreen from '#lib/library/GamesScreen.svelte';
 	import { imports } from '#lib/library/import.svelte.ts';
+	import { openFromList } from '#lib/review/open.ts';
 	import { m } from '#lib/paraglide/messages.js';
 </script>
 
@@ -17,6 +18,7 @@
 	list={gameList}
 	importState={imports.state}
 	onimport={imports.begin}
+	onopen={(game) => void openFromList(game)}
 	onanalyse={(game) => void openGame(analyze, game, () => goto('/analyze'))}
 	onexclude={excludeGame}
 	ondelete={deleteGame}

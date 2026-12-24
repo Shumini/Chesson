@@ -57,6 +57,20 @@ pub enum Failure {
     Silent,
 }
 
+impl Failure {
+    /// What this error means for whoever waits for an answer.
+    pub(crate) fn of(error: &EngineError) -> Self {
+        match error {
+            EngineError::Spawn(_) => Self::NotStarted,
+            EngineError::Timeout(_) => Self::Silent,
+            EngineError::IllegalPosition(_) => Self::Illegal,
+            EngineError::Io(_) | EngineError::Closed | EngineError::InvalidInput(_) => {
+                Self::Crashed
+            }
+        }
+    }
+}
+
 /// What the engine is doing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum State {
@@ -339,11 +353,7 @@ impl Desk {
             // Once is bad luck (NFR-REL-02). A program that doesn't start won't start the second time either.
             if has_failed || matches!(error, EngineError::Spawn(_)) {
                 news.state = State::Failed {
-                    failure: match error {
-                        EngineError::Spawn(_) => Failure::NotStarted,
-                        EngineError::Timeout(_) => Failure::Silent,
-                        _ => Failure::Crashed,
-                    },
+                    failure: Failure::of(&error),
                     last_words,
                 };
                 (self.tell)(news);
