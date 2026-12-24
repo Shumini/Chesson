@@ -144,7 +144,7 @@ export const catalogue: Readonly<Record<ActionId, ActionInfo>> = {
 	},
 	'best-move': {
 		label: m.action_best_move(),
-		group: 'board',
+		group: 'moves',
 		shortcut: 'H',
 		keywords: words(m.action_best_move_keywords())
 	},
