@@ -1,9 +1,9 @@
-/** A picture of the board as a file (FR-REV-20): its squares, coordinates, last move, arrows and pieces. */
+/** A picture of the board as a file (FR-REV-20): its squares, coordinates, last move, arrows, circles and pieces. */
 
 import type { DrawShape } from '@lichess-org/chessground/draw';
-import { isSquare, orderedSquares, piecesFromFen, type Color, type Square } from '#lib/chess/fen.ts';
+import { isSquare, orderedSquares, piecesFromFen, type Color } from '#lib/chess/fen.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { ARROW_EDGE, ARROW_WIDTH, arrowShape } from './arrow-shape.ts';
+import { ARROW_EDGE, ARROW_WIDTH, arrowShape, centreOf, CIRCLE_RADIUS, CIRCLE_WIDTH } from './arrow-shape.ts';
 import { boardLook } from './look.svelte.ts';
 import { brushOf, pieceImage, squareTone, type PieceRole } from './theme.ts';
 
@@ -70,10 +70,24 @@ export function drawBoard({ fen, orientation, lastMove, shapes }: Scene, look: L
 		parts.push(tag('svg', { ...at(i), width: 1, height: 1, viewBox }, content));
 	});
 	for (const { orig, dest, brush } of shapes) {
-		if (!dest || !brush || !isSquare(orig) || !isSquare(dest)) continue;
+		if (!brush || !isSquare(orig)) continue;
 		const { color, edge, opacity } = brushOf(brush);
-		const { shaft, head, rounding } = arrowShape(orig as Square, dest as Square, orientation, ARROW_WIDTH);
-		// As `BoardArrows.svelte` draws it: the edge first, and the arrow on top of it.
+		// Both as `BoardArrows.svelte` draws them: the edge first, and the colour on top of it.
+		if (!dest || dest === orig) {
+			const [cx, cy] = centreOf(orig, orientation);
+			const circle = (ink: string, wider: number) =>
+				tag('circle', { cx, cy, r: CIRCLE_RADIUS, stroke: ink, 'stroke-width': CIRCLE_WIDTH + wider });
+			parts.push(
+				tag(
+					'g',
+					{ fill: 'none', opacity: look.opacity(opacity) },
+					circle(look.color(edge), 2 * ARROW_EDGE) + circle(look.color(color), 0)
+				)
+			);
+			continue;
+		}
+		if (!isSquare(dest)) continue;
+		const { shaft, head, rounding } = arrowShape(orig, dest, orientation, ARROW_WIDTH);
 		const arrow = (ink: string, wider: number) =>
 			tag('path', { d: shaft, fill: 'none', stroke: ink, 'stroke-width': ARROW_WIDTH + wider }) +
 			tag('path', { d: head, fill: ink, stroke: ink, 'stroke-width': rounding + wider });

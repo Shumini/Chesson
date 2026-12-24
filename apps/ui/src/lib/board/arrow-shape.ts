@@ -15,6 +15,9 @@ export interface ArrowShape {
 /** How wide the line of every arrow is, and how far its dark edge shows around it, in squares. */
 export const ARROW_WIDTH = 0.14;
 export const ARROW_EDGE = 0.018;
+/** A circle around a square has the same edge. */
+export const CIRCLE_RADIUS = 0.45;
+export const CIRCLE_WIDTH = 0.06;
 
 /** How far from the middle of a square an arrow begins, so that the piece on it can be seen, and ends. */
 const START = 0.34;

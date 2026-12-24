@@ -523,4 +523,37 @@
 />
 
 <Story name="Small window" globals={small} template={app} beforeEach={given()} />
+
+<!-- The list of moves has no size while the summary is open. Verifies: FR-REV-05, FR-REV-06 -->
+<Story
+	name="Moves after the summary"
+	globals={desktop}
+	template={app}
+	beforeEach={given()}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		const inView = (name: RegExp) => {
+			const move = canvas.getByRole('button', { name, current: 'step' });
+			const list = move.closest('[data-slot=scroll-area-viewport]')!.getBoundingClientRect();
+			const { top, bottom } = move.getBoundingClientRect();
+			return list.height > 0 && top >= list.top - 1 && bottom <= list.bottom + 1;
+		};
+		await canvas.findByRole('slider');
+		await userEvent.click(canvas.getByRole('tab', { name: 'Summary' }));
+		await userEvent.keyboard('nnn');
+		await userEvent.click(canvas.getByRole('tab', { name: 'Moves' }));
+		await waitFor(() => expect(inView(/^a3\s*Mistake$/)).toBe(true));
+		// Also when the window gets smaller.
+		const screen = canvasElement.querySelector<HTMLElement>('.h-screen')!;
+		screen.style.height = '40rem';
+		await waitFor(() => expect(inView(/^a3\s*Mistake$/)).toBe(true));
+		screen.style.height = '';
+		// And back from the end of the list to a move near its start.
+		await userEvent.click(canvas.getByRole('button', { name: 'Last move' }));
+		await userEvent.click(canvas.getByRole('tab', { name: 'Summary' }));
+		await userEvent.click(canvas.getAllByRole('button', { name: /e6/ })[0]!);
+		await userEvent.click(canvas.getByRole('tab', { name: 'Moves' }));
+		await waitFor(() => expect(inView(/^Be6\s*Mistake$/)).toBe(true));
+	}}
+/>
 <Story name="Phone" globals={phone} template={app} beforeEach={given()} />

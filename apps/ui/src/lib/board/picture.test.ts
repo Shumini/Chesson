@@ -37,6 +37,18 @@ it('draws the board as the player sees it', () => {
 	expect(svg.match(/xmlns=/g)).toHaveLength(1);
 });
 
+// Verifies: FR-REV-20, FR-REV-24
+it('draws a circle around a square that is marked', () => {
+	const shapes = [{ orig: 'c4', brush: 'threat' } as const, ...scene.shapes];
+	const svg = drawBoard({ ...scene, shapes }, look);
+	expect(svg).toMatch(
+		/opacity="0.7"><circle cx="2.5" cy="4.5" [^>]*stroke="#009"[^>]*><\/circle><circle cx="2.5" cy="4.5" [^>]*stroke="#00f"/
+	);
+	expect(svg.match(/<circle/g)).toHaveLength(2);
+	expect(svg.match(/<path/g)).toHaveLength(4);
+	expect(drawBoard({ ...scene, orientation: 'b', shapes }, look)).toContain('<circle cx="5.5" cy="3.5"');
+});
+
 // Verifies: FR-REV-20
 it('turns with the board', () => {
 	const svg = drawBoard({ ...scene, orientation: 'b' }, look);

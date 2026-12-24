@@ -30,21 +30,45 @@
 
 	let viewport = $state<HTMLElement | null>(null);
 
-	// Keeps the move on the board in view. `scrollIntoView` would also scroll the screen around the list.
-	$effect(() => {
-		void study;
-		const move = viewport?.querySelector<HTMLElement>(`[data-move="${at}"]`);
-		if (!viewport) return;
+	/** Scrolls to the move on the board and returns it. `scrollIntoView` would also scroll the screen around the list. */
+	function showCurrent(viewport: HTMLElement): HTMLElement | null {
+		const move = viewport.querySelector<HTMLElement>(`[data-move="${at}"]`);
 		if (!move) {
 			viewport.scrollTop = 0;
-			return;
+			return null;
 		}
 		const [box, list] = [move.getBoundingClientRect(), viewport.getBoundingClientRect()];
 		if (box.top < list.top) viewport.scrollTop -= list.top - box.top;
 		else if (box.bottom > list.bottom) viewport.scrollTop += box.bottom - list.bottom;
+		return move;
+	}
+
+	$effect(() => {
+		void study;
+		if (!viewport) return;
+		const move = showCurrent(viewport);
 		// The focus goes along if it is on a move.
 		if (viewport.contains(document.activeElement) && document.activeElement !== viewport)
-			move.focus({ preventScroll: true });
+			move?.focus({ preventScroll: true });
+	});
+
+	// The list has no size until its tab is open, and nothing scrolls it before. When it gets smaller, the move stays in
+	// view, unless the player has scrolled away from it.
+	$effect(() => {
+		const list = viewport;
+		if (!list) return;
+		let height = list.clientHeight;
+		const observer = new ResizeObserver(() => {
+			const before = height;
+			height = list.clientHeight;
+			const move = list.querySelector(`[data-move="${at}"]`)?.getBoundingClientRect();
+			if (!move || height === 0) return;
+			const { top } = list.getBoundingClientRect();
+			const wasInView = move.top >= top - 1 && move.bottom <= top + before + 1;
+			if (before === 0 || wasInView) showCurrent(list);
+		});
+		observer.observe(list);
+		return () => observer.disconnect();
 	});
 </script>
 
