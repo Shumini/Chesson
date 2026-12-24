@@ -133,6 +133,9 @@ export function explain(
 	}
 }
 
+/** Whether the sentence is about the better move and names it. The others are about what the played one leads to. */
+export const isAboutBest = ({ kind }: Explanation): boolean => kind === 'misses' || kind === 'missesMate';
+
 /** The same in a few words. */
 export function inShort(explanation: Explanation): string {
 	switch (explanation.kind) {

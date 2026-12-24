@@ -52,6 +52,7 @@
 	import EmptyScreen from '#lib/shell/EmptyScreen.svelte';
 	import BoardMark from './BoardMark.svelte';
 	import EvaluationGraph from './EvaluationGraph.svelte';
+	import { isAboutBest } from './explain.ts';
 	import { LABELS } from './labels.ts';
 	import type { Review } from './review.svelte.ts';
 	import ReviewRecap from './ReviewRecap.svelte';
@@ -82,7 +83,8 @@
 		if (!review.isInGame) return m.review_side_line();
 		const why = review.explanationAt(review.ply, inSentence);
 		const better = review.better && inSentence(review.better.san);
-		if (better === null || why?.includes(better)) return why;
+		const reason = review.position?.played?.explanation;
+		if (better === null || (reason && isAboutBest(reason))) return why;
 		return [m.review_better_was({ move: better }), why].filter(Boolean).join(' ');
 	});
 

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import type { GainDto_Serialize as Gain, MotifDto, PlacedDto } from '#lib/bindings.ts';
 import { sanToSpeech } from '#lib/chess/speech.ts';
-import { explain, inShort, type Explanation, type Situation } from './explain.ts';
+import { explain, inShort, isAboutBest, type Explanation, type Situation } from './explain.ts';
 
 const HERE: Situation = { best: 'Bg5', answer: 'Ne7+' };
 const say = (explanation: Explanation, situation: Partial<Situation> = {}) =>
@@ -260,4 +260,17 @@ it('has moves that a screen reader can say', () => {
 	expect(explain(explanation, { ...HERE, answer: 'Bxg4+' }, sanToSpeech)).toBe(
 		'Leaves the knight on g4 without enough protection, so that it can be taken with bishop takes g4, check.'
 	);
+});
+
+// Verifies: FR-REV-07
+it.each<[string, Explanation, boolean]>([
+	['misses', plain('misses', KNIGHT), true],
+	['misses a mate', { kind: 'missesMate', moves: 2 }, true],
+	['allows', plain('allows', KNIGHT), false],
+	['allows a mate', { kind: 'allowsMate', moves: 2, wasThreatened: false }, false]
+])('names the better move itself: %s', (_, explanation, isNamed) => {
+	expect(isAboutBest(explanation)).toBe(isNamed);
+	// Both moves can be written the same.
+	const situation = { best: 'Qxd5', answer: 'Nf3' };
+	expect(say(explanation, situation).includes('Qxd5')).toBe(isNamed);
 });

@@ -39,6 +39,8 @@ export class Review {
 	#onBoard: number | null = null;
 	/** Ends when Rust has opened the last game that it was asked for. */
 	#opening: Promise<unknown> = Promise.resolve();
+	/** The best move that was played with the button, and the half-move that was on the board before. */
+	#tried: { id: number; from: number } | null = null;
 
 	/** What is known about the game that is open. */
 	readonly report = $derived(this.#report?.game === this.game?.id ? this.#report : null);
@@ -107,7 +109,8 @@ export class Review {
 	readonly insteadOf = $derived.by(() => {
 		const { id, parent } = this.board.current;
 		const isBest = !this.isInGame && this.kinds.get(id) === 'best' && parent === this.line[this.ply];
-		return isBest ? this.ply + 1 : null;
+		// After its last move, the game has nothing that the best move could stand for.
+		return isBest && this.ply + 1 < this.line.length ? this.ply + 1 : null;
 	});
 
 	/** The next Mistake, Miss or Blunder of either player. */
@@ -217,6 +220,7 @@ export class Review {
 			this.game = opened.game;
 			this.board.take(opened.study, isOther ? 0 : this.board.at);
 			this.#onBoard = game.id;
+			if (isOther) this.#tried = null;
 			this.isOpen = true;
 			if (!isOther) return;
 			this.board.orientation = opened.game.mySide === 'black' ? 'b' : 'w';
@@ -242,14 +246,29 @@ export class Review {
 	showBest = async (): Promise<void> => {
 		const best = this.bestInstead;
 		if (best === null) return;
-		const { at } = this.board;
-		this.goTo(this.ply - 1);
-		const answer = await this.board.play(best);
-		if (answer.kind === 'refused') this.board.at = at;
+		const { board, ply } = this;
+		const { at } = board;
+		this.goTo(ply - 1);
+		let isPlayed = false;
+		try {
+			const answer = await board.play(best);
+			isPlayed = answer.kind !== 'refused';
+			if (answer.kind !== 'refused') this.#tried = { id: answer.at, from: ply };
+		} finally {
+			if (!isPlayed) board.at = at;
+		}
 	};
 
-	/** Back to where the player left the game (FR-REV-09), or to the move that the best one stood for. */
-	backToGame = (): void => this.goTo(this.insteadOf ?? this.ply);
+	/** Back to where the player left the game (FR-REV-09), also from a line that goes on from the best move. */
+	backToGame = (): void => {
+		const { board } = this;
+		const tried = this.#tried;
+		const isAfterBest =
+			tried !== null &&
+			this.kinds.get(tried.id) === 'best' &&
+			pathTo(board.moves, board.current.id).includes(tried.id);
+		this.goTo(isAfterBest ? tried.from : (this.insteadOf ?? this.ply));
+	};
 }
 
 export const review = new Review();

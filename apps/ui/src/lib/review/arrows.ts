@@ -2,7 +2,7 @@
 
 import type { DrawShape } from '@lichess-org/chessground/draw';
 import { isSquare } from '#lib/chess/fen.ts';
-import type { Explanation } from './explain.ts';
+import { isAboutBest, type Explanation } from './explain.ts';
 
 /** In the colour of a threat. */
 const brush = 'threat';
@@ -12,7 +12,7 @@ const brush = 'threat';
  * square to square. Nothing where the explanation is about a better move, and not about what happens now.
  */
 export function consequenceOf(explanation: Explanation, answer: string | undefined): DrawShape[] {
-	if (explanation.kind === 'misses' || explanation.kind === 'missesMate' || answer === undefined) return [];
+	if (isAboutBest(explanation) || answer === undefined) return [];
 	const [orig, dest] = [answer.slice(0, 2), answer.slice(2, 4)];
 	if (!isSquare(orig) || !isSquare(dest)) return [];
 	const aims = new Set(explanation.kind === 'allows' ? aimsOf(explanation) : []);

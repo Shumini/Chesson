@@ -7,7 +7,7 @@
 -->
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
-	import { formatScore } from '#lib/analyze/score.ts';
+	import { formatPosition } from '#lib/analyze/score.ts';
 	import San from '#lib/chess/San.svelte';
 	import { isLapse, LABELS, LAPSE_FILLS, LAPSES } from './labels.ts';
 	import type { Report } from './review.svelte.ts';
@@ -69,7 +69,7 @@
 		return Math.min(Math.max(ply, 0), positions.length - 1);
 	}
 
-	const scoreAt = (ply: number) => formatScore(positions[ply]!.score);
+	const scoreAt = (ply: number) => formatPosition(positions[ply]!);
 
 	const text = $derived.by(() => {
 		const at = positions[ply];

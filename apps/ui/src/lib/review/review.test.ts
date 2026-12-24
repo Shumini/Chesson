@@ -1,8 +1,9 @@
+import type { Channel } from '@tauri-apps/api/core';
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
-import { afterEach, expect, it, vi } from 'vitest';
-import { GAME, GAME_STUDY } from '../../stories/reviewed-game.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { GAME, GAME_STUDY, REVIEW } from '../../stories/reviewed-game.ts';
 import { EMPTY } from '../../stories/studies.ts';
-import { Review } from './review.svelte.ts';
+import { Review, type Report } from './review.svelte.ts';
 
 // What these modules read when they are loaded.
 vi.hoisted(() => {
@@ -139,4 +140,83 @@ it('shows the recap when a game is opened, and not again while that game stays o
 	void review.open(second);
 	await answer(4);
 	expect(review.isRecapOpen).toBe(true);
+});
+
+describe('moves beside the game', () => {
+	/** A game with its review. Rust adds each move that is played, or fails. */
+	async function reviewed(report: Report = REVIEW) {
+		let study = { ...GAME_STUDY, revision: 1 };
+		const rust = { fails: false };
+		mockIPC((command, args) => {
+			if (command === 'watch_review') (args as { events: Channel<Report> }).events.onmessage(report);
+			if (command === 'open_review') return { game: GAME, study };
+			if (command !== 'change_study') return null;
+			if (rust.fails) throw { kind: 'study', message: 'That move is not legal here.' };
+			const { at, change } = args as { at: number; change: { uciOrSan: string } };
+			study = { ...study, revision: study.revision + 1 };
+			const known = study.moves.find(({ parent, uci }) => parent === at && uci === change.uciOrSan);
+			if (known) return { kind: 'changed', study, at: known.id, hasCutLines: false };
+			const id = study.moves.length;
+			const played = { ...study.moves[at]!, id, parent: at, children: [], uci: change.uciOrSan };
+			const before = study.moves.map((move) =>
+				move.id === at ? { ...move, children: [...move.children, id] } : move
+			);
+			study = { ...study, moves: [...before, played] };
+			return { kind: 'changed', study, at: id, hasCutLines: false };
+		});
+		const review = new Review();
+		await review.watch();
+		await review.open(GAME);
+		return { review, rust };
+	}
+
+	// Verifies: FR-REV-09, FR-REV-23
+	it('leads back to the move of the game from the best one, and from a line that goes on from it', async () => {
+		const { review } = await reviewed();
+		review.goTo(21);
+		await review.showBest();
+		expect([review.ply, review.isInGame, review.insteadOf]).toEqual([20, false, 21]);
+		review.backToGame();
+		expect([review.ply, review.isInGame]).toEqual([21, true]);
+
+		await review.showBest();
+		await review.board.play('f6f5');
+		expect(review.insteadOf).toBeNull();
+		review.backToGame();
+		expect([review.ply, review.isInGame]).toEqual([21, true]);
+	});
+
+	// Verifies: FR-REV-09
+	it('leads back to the move that another line began at', async () => {
+		const { review } = await reviewed();
+		review.goTo(21);
+		await review.board.play('g6g5');
+		review.backToGame();
+		expect([review.ply, review.isInGame]).toEqual([21, true]);
+	});
+
+	// Verifies: FR-REV-09
+	it('leads back from the best move after the last one of the game', async () => {
+		// As if White had resigned after 10... Qd7.
+		const last = 20;
+		const { review } = await reviewed({
+			...REVIEW,
+			of: last + 1,
+			positions: REVIEW.positions.slice(0, last + 1)
+		});
+		review.goTo(last);
+		await review.board.play(REVIEW.positions[last]!.lines[0]!.first);
+		expect([review.kinds.get(review.board.current.id), review.insteadOf]).toEqual(['best', null]);
+		review.backToGame();
+		expect([review.ply, review.isInGame]).toEqual([last, true]);
+	});
+
+	// Verifies: FR-REV-23
+	it('stays where it is when the best move could not be played', async () => {
+		const { review, rust } = await reviewed();
+		review.goTo(21);
+		rust.fails = true;
+		await expect(review.showBest()).rejects.toBeDefined();
+		expect([review.ply, review.isInGame]).toEqual([21, true]);
+	});
 });
