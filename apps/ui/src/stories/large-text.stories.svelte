@@ -5,7 +5,7 @@
 	import { defineMeta } from '@storybook/sveltekit';
 	import { toast } from 'svelte-sonner';
 	import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
-	import type { GamePageDto_Serialize as GamePage } from '#lib/bindings.ts';
+	import type { GameDto_Serialize as Game } from '#lib/bindings.ts';
 	import ShortcutsCard from '#lib/actions/ShortcutsCard.svelte';
 	import BoardCard from '#lib/board/BoardCard.svelte';
 	import { Analyze } from '#lib/analyze/analyze.svelte.ts';
@@ -38,6 +38,7 @@
 	import { animationsSettled } from './helpers.ts';
 	import { LICENCES } from './licences.ts';
 	import { mockAnalysis } from './mock-analysis.ts';
+	import { mockLibrary } from './mock-library.ts';
 	import { mockSettings } from './mock-settings.ts';
 	import { GAME, GAME_STUDY, REVIEW } from './reviewed-game.ts';
 	import SettingsDemo from './SettingsDemo.svelte';
@@ -63,7 +64,7 @@
 		}
 	});
 
-	const games = Array.from({ length: 30 }, (_, i): GamePage['games'][number] => ({
+	const games = Array.from({ length: 30 }, (_, i): Game => ({
 		id: i,
 		source: 'pgn',
 		white: 'van der Berg, Willem-Alexander Johannes',
@@ -76,14 +77,21 @@
 		playedOn: '2026-12-20',
 		moves: 112,
 		mySide: 'black',
+		outcome: 'drawn',
 		excluded: i === 2,
 		eco: 'C60',
 		opening: 'Ruy Lopez: Morphy Defense, Anderssen Variation',
 		whiteAccuracy: 81.6,
 		blackAccuracy: 74.2
 	}));
-	const read = ({ offset, limit }: { offset: number; limit: number }) =>
-		Promise.resolve({ total: games.length, games: games.slice(offset, offset + limit) });
+	const read = mockLibrary(games);
+	const times = ['180', '180+1', '180+2', '300', '300+3'].map((timeControl, id): Game => ({
+		...games[0]!,
+		id,
+		speed: 'blitz',
+		timeControl
+	}));
+	const readTimes = mockLibrary([...times, ...games]);
 
 	const sync = {
 		totals: { read: 0, stored: 0, continued: 0, alreadyPresent: 0, variants: 0, broken: 0 },
@@ -174,6 +182,23 @@
 		}
 	}
 
+	/** Every exact time is in the window, beside its kind or under it. */
+	async function playTimes({ canvasElement }: { canvasElement: HTMLElement }) {
+		await waitFor(() => expect(canvasElement.querySelector('[role="listitem"]')).not.toBeNull());
+		await userEvent.click(canvasElement.querySelector('header [aria-haspopup="menu"]')!);
+		const menu = await screen.findByRole('menu');
+		await animationsSettled(document.body);
+		await expect(menu.scrollWidth).toBe(menu.clientWidth);
+		const choices = within(menu).getAllByRole('menuitemradio', { name: /\d\+\d/ });
+		await expect(choices).toHaveLength(times.length);
+		const { left, right } = menu.getBoundingClientRect();
+		for (const choice of choices) {
+			const box = choice.getBoundingClientRect();
+			await expect(box.left).toBeGreaterThanOrEqual(left);
+			await expect(box.right).toBeLessThanOrEqual(right);
+		}
+	}
+
 	async function playPalette() {
 		await userEvent.keyboard('{Control>}k{/Control}');
 		const palette = await opened();
@@ -243,11 +268,11 @@
 	</div>
 {/snippet}
 
-{#snippet list()}
+{#snippet list({ from = read }: { from?: typeof read })}
 	<div class="h-screen bg-background">
 		<AppShell path="/review">
 			<GamesScreen
-				list={new GameList(read)}
+				list={new GameList(from)}
 				importState={{ kind: 'idle' }}
 				onimport={fn()}
 				onopen={fn()}
@@ -501,6 +526,14 @@
 />
 <Story name="Games, phone" globals={phone} template={list} play={playList} />
 <Story name="Games, desktop" globals={desktop} template={list} play={playList} />
+<Story name="Time menu, phone" globals={phone} args={{ from: readTimes }} template={list} play={playTimes} />
+<Story
+	name="Time menu, desktop"
+	globals={desktop}
+	args={{ from: readTimes }}
+	template={list}
+	play={playTimes}
+/>
 <Story
 	name="Analysis, phone"
 	globals={phone}

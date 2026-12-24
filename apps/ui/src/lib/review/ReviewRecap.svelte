@@ -13,7 +13,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import { Progress } from '#lib/components/ui/progress/index.ts';
-	import { formatDate, formatPlayers, outcomeFor, winnerOf } from '#lib/library/format.ts';
+	import { formatDate, formatPlayers, winnerOf } from '#lib/library/format.ts';
 	import type { Game } from '#lib/library/games.svelte.ts';
 	import { joined } from '#lib/locale.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -36,14 +36,13 @@
 	const look = $derived(boardLook.current);
 	const tenths = new Intl.NumberFormat(getLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
-	const outcome = $derived(outcomeFor(game.mySide, game.result));
 	const winner = $derived(winnerOf(game.result));
 	const name = (side: Side) => (game[side] === '?' ? m.games_unknown_player() : game[side]);
 	const shortName = (side: Side) => (game.mySide === side ? m.common_you() : name(side));
 
 	const title = $derived.by(() => {
-		if (outcome === 'won') return m.recap_you_won();
-		if (outcome === 'lost') return m.recap_you_lost();
+		if (game.outcome === 'won') return m.recap_you_won();
+		if (game.outcome === 'lost') return m.recap_you_lost();
 		if (winner) return m.recap_won({ name: name(winner) });
 		return game.result === '1/2-1/2' ? m.recap_drawn() : m.recap_no_result();
 	});

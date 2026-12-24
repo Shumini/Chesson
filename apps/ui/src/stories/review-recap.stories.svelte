@@ -29,7 +29,7 @@
 	});
 
 	const BRILLIANT = reviewedWith({ 20: 'great', 23: 'brilliant', 31: 'great', 39: 'miss' });
-	const won = { ...GAME, result: '1-0' };
+	const won: typeof GAME = { ...GAME, result: '1-0', outcome: 'won' };
 	const few = reviewedTo(18, { kind: 'done' });
 	const SHORT = {
 		...few,
@@ -146,7 +146,14 @@
 <Story
 	name="Too few moves"
 	template={app}
-	beforeEach={given(SHORT, { ...GAME, mySide: null, result: '1/2-1/2', whiteElo: null, playedOn: null })}
+	beforeEach={given(SHORT, {
+		...GAME,
+		mySide: null,
+		outcome: null,
+		result: '1/2-1/2',
+		whiteElo: null,
+		playedOn: null
+	})}
 	play={async () => {
 		const dialog = await recap('A draw');
 		await waitFor(() => expect(rows(dialog)[2]).toBe('Estimated Elo | Too few moves | Too few moves'));
@@ -159,7 +166,7 @@
 	template={app}
 	beforeEach={given(
 		reviewedTo(30, { kind: 'stopped', reason: 'The engine stopped by itself.', lastWords: [] }),
-		{ ...GAME, mySide: null }
+		{ ...GAME, mySide: null, outcome: null }
 	)}
 	play={async () => {
 		const dialog = await recap('Ben Okafor won');

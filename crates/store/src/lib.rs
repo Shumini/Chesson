@@ -28,7 +28,10 @@ use thiserror::Error;
 
 pub use accounts::Account;
 pub use analyses::{ANALYSIS, AnalysisKey, StoredGame};
-pub use games::{GamePage, GameQuery, GameSort, GameSummary, Side};
+pub use games::{
+    GameCounts, GamePage, GameQuery, GameSort, GameSummary, Outcome, OutcomeCounts, PACES, Side,
+    SpeedCount, TimeCounts,
+};
 use identity::Identity;
 pub use identity::plain_name;
 pub use jobs::SavedJob;

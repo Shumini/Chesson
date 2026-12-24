@@ -22,7 +22,6 @@
 		formatSource,
 		formatTimeControl,
 		isSavedAnalysis,
-		outcomeFor,
 		winnerOf
 	} from './format.ts';
 	import type { Game } from './games.svelte.ts';
@@ -40,7 +39,7 @@
 	let { game, menuOpen, onopen, onmenu }: Props = $props();
 
 	const look = $derived(boardLook.current);
-	const outcome = $derived(outcomeFor(game.mySide, game.result));
+	const outcome = $derived(game.outcome);
 	const time = $derived(game.timeControl ? formatTimeControl(game.timeControl) : '');
 	const players = $derived(formatPlayers(game));
 	/** Shows on hover: the names in full, and what the pictures mean. */

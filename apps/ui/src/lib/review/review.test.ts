@@ -24,7 +24,8 @@ function rust() {
 		if (command !== 'open_review') return null;
 		const { id } = args as { id: number };
 		return new Promise((resolve, reject) => {
-			const game = { ...GAME, id, mySide: id === 2 ? 'black' : 'white' };
+			const mine = id === 2 ? { mySide: 'black', outcome: 'won' } : { mySide: 'white', outcome: 'lost' };
+			const game = { ...GAME, id, ...mine };
 			asked.push({
 				id,
 				answer: (revision, study = GAME_STUDY) => resolve({ game, study: { ...study, revision } }),

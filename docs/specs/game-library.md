@@ -9,6 +9,7 @@ requirements:
   - FR-DB-06
   - FR-DAT-07
   - FR-DAT-09
+  - FR-APP-06
   - FR-APP-14
   - FR-ACC-05
   - NFR-FUNC-03
@@ -36,6 +37,9 @@ storage that online import, review and Today build on.
 | FR-IMP-10 | Games under a second name show the player's side | Two names marked "me", checked in the games list |
 | FR-IMP-12 | Clock comments give the time spent on each move | Stored clocks compared with the PGN |
 | FR-DB-01 | 50,000 rows scroll within the frame budget, sorted and filtered | `crates/store/tests/games_list.rs`: rows and order on every pull request, and 1.5 s at most for a page of 50,000 games in the `Import soak` workflow; frame timing in the real app |
+| FR-DB-01 | Every filter finds the right games, and its number of games is right | `crates/store/src/games/tests.rs`, with "Filter by your result" and "Filter by time control" in `games-screen.stories.svelte` |
+| FR-DB-01 | Each order can be turned round | `crates/store/src/games/tests.rs`, and "Sort" in `games-screen.stories.svelte` |
+| FR-APP-06 | A list without a game of the player says what to do | "Games of other people" in `games-screen.stories.svelte` |
 | FR-DB-06 | An excluded game still opens and is left out of statistics | Store test on the query that statistics use |
 | FR-DAT-07 | A forced migration failure leaves the database untouched | Failing migration on a copy of a version 1 file |
 | FR-DAT-09 | One SQLite file holds the profile | Files in the app-data folder after an import |
@@ -64,7 +68,7 @@ at once, whether the import follows or not. Settings has the same names in the p
 Each game has a button, "Review", and a press anywhere on its card does the same: it opens the
 [review](game-review.md), seen from the player's side. An analysis that the player saved opens in Analyze instead. When
 the player comes back, the list is where it was. The card shows the opening, and how accurate both players were once
-the game is reviewed (FR-DB-01). The list can be sorted by both. Each game also has a menu: "Open in Analyze", "Leave out of statistics" (or "Count in
+the game is reviewed (FR-DB-01). Each game also has a menu: "Open in Analyze", "Leave out of statistics" (or "Count in
 statistics") and "Delete". A deleted game leaves the list at once, and a message offers Undo for 10 seconds. Deletions
 in quick succession share one message, which undoes all of them.
 
@@ -73,9 +77,32 @@ When the import ends, the window shows the result if it is open, with "See your 
 leads to the newest games on Review. Otherwise a message shows it on whatever screen the player is. The list grows while
 games come in, from files and from accounts: the first ones show at once, and later ones at most every three seconds.
 
-The list has date, White, Black, ratings, result, time control, number of moves and source. The player's name, the
-kind of time control and the result filter. One menu sorts by date, White, Black, result or time control, and turns the
-order round. Only the games in view are read from the library and drawn.
+The list has date, White, Black, ratings, result, time control, number of moves and source. A menu sorts by date,
+White, Black, result, time control, opening or accuracy, each named once. The arrow beside it turns the order round, and says what comes
+first now, such as "Newest first", on hover and to screen readers. Only the games in view are read from the library and
+drawn.
+
+Three filters work together: the result, the time control, and a player's name.
+
+- **The result is the player's own:** won, drawn or lost, with either colour, as the word and the colour of the cards
+  say. Sorting by result puts their wins or their losses first. The rule for it is in `crates/store/src/games.rs` only,
+  and the cards and the filter both use it. A game of other people, or without a result, is neither won, drawn nor lost,
+  so it shows under "All" only. Sorted by result, games of other people come last, from White's wins to Black's or
+  the other way round. The results are buttons side by side, and one of them is always chosen, so a press on
+  "Lost" takes the place of "Won".
+- **The time control is a kind, or one exact time in it.** Seconds added for each move make another time: 3+0, 3+1 and
+  3+2 are three choices under Blitz, and the menu explains how to read them. It has the kinds that the library has, each
+  with its number of games and its times, at most the six that were played most. A time with several stages, such as
+  40 moves in 2 hours, has no choice of its own and is found under its kind.
+- **The numbers go by the other filters:** with "Lost" chosen, the menu counts the losses of each kind. A choice without
+  games can't be pressed, but "All" and "Any time" always can.
+- **The filters take no row of their own.** They stand beside the heading, with the order and "Import games", or in one
+  row under it where the list has less than 1152 px. Where there is not enough room for that either, such as on a phone
+  or with large text, they wrap.
+- With a filter, the line under the heading says how many of all games are left ("427 of 1,284 games"), with "Clear
+  filters" beside it. That lifts the filters and keeps the order.
+- If none of the games is the player's, there is nothing to win or lose. Then the list says so in place of the results,
+  with a link to the names in Settings (FR-APP-06), and the arrow says "White’s wins first" when they sort by result.
 
 Every game is a card of 96 px with 8 px between two cards (72 px in the compact density with a pointer). A list of cards
 reads as games, where a table read as data:
@@ -135,7 +162,7 @@ Statistics read the view `counted_games`, which has neither deleted nor excluded
 
 ## Out of scope
 
-- Online import, filters by time control and resuming after a restart: the online import slice.
+- Online import and resuming after a restart: the online import slice.
 - Watched folders (FR-IMP-09) and search by position (FR-DB-02): Phase 2.
 
 ## Plan
@@ -163,6 +190,7 @@ Building the index afterwards took 4 seconds. So positions are stored without an
 `cargo run --release -p chesson-import --example import_benchmark` measures a whole import. On the build container it
 imports 7,600 games a second and uses 19 MB. The reference machine for NFR-PERF-12 is still to be chosen (Q-11).
 
-A page of 100 rows from 50,000 annotated games takes 0.12 to 0.2 s on the same container. SQLite sorts all games for each
-page, because an index for every column that sorts would slow the import. The limit of 1.5 s in the test is an alarm
+A page of 100 rows from 50,000 annotated games takes 0.14 to 0.2 s on the same container. SQLite sorts all games for each
+page, because an index for every column that sorts would slow the import. The numbers in the filters take 0.05 s of
+it: one read of all games counts them for every choice. The limit of 1.5 s in the test is an alarm
 for a query that becomes much slower, on CI's noisy computers. It is not the frame budget of FR-DB-01.

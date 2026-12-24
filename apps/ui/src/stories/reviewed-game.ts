@@ -208,6 +208,7 @@ export const GAME: Game = {
 	playedOn: '2026-12-18',
 	moves: 40,
 	mySide: 'white',
+	outcome: 'lost',
 	excluded: false
 };
 

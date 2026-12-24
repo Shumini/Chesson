@@ -78,6 +78,10 @@
 	--grid-template-columns-game-narrow: auto minmax(5rem, 1fr) auto;
 	--grid-template-columns-game: auto minmax(0, 5fr) minmax(5rem, 2fr) minmax(7rem, 2fr) minmax(11rem, auto);
 	--grid-template-rows-game-narrow: 1fr auto;
+	/* A kind of time control, and the least room for the exact times beside it. */
+	--width-time-kind: 11rem;
+	--min-width-time-choices: min(100%, 11rem);
+	--width-search: 11rem; /* at least, beside the filters of the games list */
 	--min-width-game: 20rem; /* narrower lists scroll sideways, so that large text leaves room for the names */
 	--height-game: 7rem;
 	--height-game-narrow: 8rem;
