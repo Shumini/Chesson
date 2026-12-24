@@ -1,6 +1,7 @@
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import { afterEach, expect, it, vi } from 'vitest';
 import { GAME, GAME_STUDY } from '../../stories/reviewed-game.ts';
+import { EMPTY } from '../../stories/studies.ts';
 import { Review } from './review.svelte.ts';
 
 // What these modules read when they are loaded.
@@ -13,7 +14,11 @@ afterEach(clearMocks);
 
 /** Rust, which answers when it is told to. */
 function rust() {
-	const asked: { id: number; answer: (revision: number) => void; fail: () => void }[] = [];
+	const asked: {
+		id: number;
+		answer: (revision: number, study?: typeof GAME_STUDY) => void;
+		fail: () => void;
+	}[] = [];
 	mockIPC((command, args) => {
 		if (command !== 'open_review') return null;
 		const { id } = args as { id: number };
@@ -21,7 +26,7 @@ function rust() {
 			const game = { ...GAME, id, mySide: id === 2 ? 'black' : 'white' };
 			asked.push({
 				id,
-				answer: (revision) => resolve({ game, study: { ...GAME_STUDY, revision } }),
+				answer: (revision, study = GAME_STUDY) => resolve({ game, study: { ...study, revision } }),
 				fail: () => reject({ kind: 'library', message: 'The library is busy.' })
 			});
 		});
@@ -97,6 +102,17 @@ it('asks for one game after another, and only for the last of those that wait', 
 	asked[1]!.answer(1);
 	await settled();
 	expect([review.game?.id, review.isOpen, review.error]).toEqual([1, true, null]);
+});
+
+// Verifies: FR-REV-22
+it('shows no recap of a game without moves', async () => {
+	const asked = rust();
+	const review = new Review();
+	void review.open(first);
+	await settled();
+	asked[0]!.answer(1, EMPTY);
+	await settled();
+	expect([review.isOpen, review.isRecapOpen]).toEqual([true, false]);
 });
 
 // Verifies: FR-REV-22

@@ -199,7 +199,8 @@ export class Review {
 			if (!isOther) return;
 			this.board.orientation = opened.game.mySide === 'black' ? 'b' : 'w';
 			this.board.threat = false;
-			this.isRecapOpen = true;
+			// A game without moves has nothing to count.
+			this.isRecapOpen = opened.study.moves[0]!.children.length > 0;
 		} catch (e) {
 			if (turn === this.#turn) this.error = messageOf(e);
 		}

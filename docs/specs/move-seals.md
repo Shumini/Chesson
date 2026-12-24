@@ -73,6 +73,7 @@ ring. Best is a dark green and Good a light one. Like the pieces they don't chan
 - Coming back to a review that is open, for example from Analyze, stays at the move without a recap.
 - Leaving with All games before the review was seen: the recap is there the next time.
 - Side lines that the player tries have no seals, because the review doesn't judge them. The signs that a PGN brings stay.
+- A sign of the PGN on a reviewed move, such as `!?`, stands after the move, unless it says the same as the seal.
 - `!?` has no kind, so it has no seal.
 
 ## Out of scope

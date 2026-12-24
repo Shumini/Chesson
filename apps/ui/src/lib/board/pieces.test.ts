@@ -150,7 +150,8 @@ describe('motionDuration', () => {
 	it.each([
 		['150ms', 150],
 		[' 150ms ', 150],
-		['0.2s', 200]
+		['0.2s', 200],
+		['.15s', 150]
 	])('reads %j as %d ms', (value, ms) => {
 		withToken(value);
 		expect(motionDuration(element, '--duration-piece')).toBe(ms);

@@ -8,7 +8,7 @@
 	import San from '#lib/chess/San.svelte';
 	import { ScrollArea } from '#lib/components/ui/scroll-area/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { LABELS, type Label } from '#lib/review/labels.ts';
+	import { GLYPH_OF, LABELS, type Label } from '#lib/review/labels.ts';
 	import Seal from '#lib/review/Seal.svelte';
 	import { GLYPHS, movesById, numbered, toRows, type Study, type Token } from './move-rows.ts';
 
@@ -16,7 +16,7 @@
 		study: Study;
 		/** The move on the board. */
 		at: number;
-		/** The kinds that a review found, by the moves' ids. They go before the signs in the game's PGN. */
+		/** The kinds that a review found, by the moves' ids. A sign in the game's PGN stays beside them if it says more. */
 		kinds?: ReadonlyMap<number, Label>;
 		onselect: (id: number) => void;
 		/** Opens the actions for a move, at this element. */
@@ -51,7 +51,8 @@
 {#snippet button(id: number, label: string)}
 	{@const move = moves.get(id)!}
 	{@const kind = kinds?.get(id)}
-	{@const glyph = GLYPHS[move.glyphs.find((code) => code in GLYPHS) ?? 0]}
+	{@const code = move.glyphs.find((code) => code in GLYPHS)}
+	{@const glyph = kind && code === GLYPH_OF[kind] ? undefined : GLYPHS[code ?? 0]}
 	<button
 		type="button"
 		data-move={id}
@@ -72,7 +73,7 @@
 				<Seal {kind} class="me-1 size-seal align-text-bottom" />
 			</span>{/if}<San text={label} />{#if kind}<span class="sr-only">
 				&nbsp;{LABELS[kind]}
-			</span>{:else if glyph}<span aria-hidden="true">
+			</span>{/if}{#if glyph}<span aria-hidden="true">
 				{glyph.sign}
 			</span><span class="sr-only">
 				{glyph.name}

@@ -482,7 +482,7 @@
 	{/if}
 </DropdownMenu.Root>
 
-{#if game && report && report.of > 1}
+{#if game && report}
 	<ReviewRecap {game} {report} bind:open={review.isRecapOpen} onclosed={focusHeading} />
 {/if}
 

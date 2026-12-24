@@ -90,6 +90,15 @@
 			}
 		]
 	};
+
+	/** 6... dxc4!? and 11. e3?? in the PGN of the game. */
+	const withSigns = {
+		...GAME_STUDY,
+		moves: GAME_STUDY.moves.map((move) => ({
+			...move,
+			glyphs: { 12: [5], 21: [4] }[move.id] ?? []
+		}))
+	};
 </script>
 
 {#snippet app()}
@@ -228,7 +237,7 @@
 	name="Moves"
 	globals={desktop}
 	template={app}
-	beforeEach={given()}
+	beforeEach={given({ opened: { ...opened, study: withSigns }, report: REVIEW })}
 	play={async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
 		await userEvent.click(await canvas.findByRole('tab', { name: 'Moves' }));
@@ -241,6 +250,10 @@
 		await expect(seals.slice(0, 12)).toEqual([...Array(9).fill('book'), 'good', 'good', 'good']);
 		await expect(seals).not.toContain(undefined);
 		await expect(list.getByRole('button', { name: 'd4 Book' })).toBeVisible();
+		// A sign in the PGN that says something else than the seal stays.
+		await expect(list.getByRole('button', { name: /^dxc4\s*Good\s*interesting move$/ })).toHaveTextContent(
+			'!?'
+		);
 		await userEvent.click(list.getByRole('button', { name: /^Qxc4\s*Mistake$/ }));
 		const lines = within(canvas.getByRole('list', { name: 'Best lines' })).getAllByRole('listitem');
 		await expect(lines).toHaveLength(3);

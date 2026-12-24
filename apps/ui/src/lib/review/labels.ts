@@ -17,6 +17,15 @@ export const LABELS: Readonly<Record<Label, string>> = {
 	blunder: m.label_blunder()
 };
 
+/** The classical signs that say the same as these seals, as PGN's numeric codes. */
+export const GLYPH_OF: Readonly<Partial<Record<Label, number>>> = {
+	brilliant: 3,
+	great: 1,
+	inaccuracy: 6,
+	mistake: 2,
+	blunder: 4
+};
+
 /** The kinds of moves where something better is worth pointing out, the worst last. */
 export const LAPSES: readonly Label[] = ['inaccuracy', 'mistake', 'blunder'];
 

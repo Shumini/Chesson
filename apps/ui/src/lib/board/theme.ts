@@ -147,8 +147,9 @@ export function trackSquareTones(root: Element): () => void {
  * also logs a warning.
  */
 export function motionDuration(element: Element, token: '--duration-piece' | '--duration-slow'): number {
+	// The build writes 150ms as .15s.
 	const raw = getComputedStyle(element).getPropertyValue(token).trim();
-	const match = /^(\d+(?:\.\d+)?)(ms|s)$/.exec(raw);
+	const match = /^(\d*\.?\d+)(ms|s)$/.exec(raw);
 	if (!match) {
 		if (import.meta.env.DEV) console.warn(`${token} is "${raw}", so what it times will not animate.`);
 		return 0;
