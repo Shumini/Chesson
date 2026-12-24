@@ -85,6 +85,30 @@ pub fn material_won(fen: &str, moves: &[impl AsRef<str>]) -> Result<i32, CoreErr
     Ok(won)
 }
 
+/// What [`material_won`] comes to once both sides have gone on taking where the last move took something, for as long as
+/// that pays off.
+///
+/// # Errors
+/// Fails if the FEN is not a legal position.
+pub fn material_won_in_the_end(fen: &str, moves: &[impl AsRef<str>]) -> Result<i32, CoreError> {
+    let mut pos = parse_position(fen)?;
+    let first = pos.turn();
+    let mut left = 0;
+    for mv in moves {
+        let Ok(m) = resolve_move(&pos, mv.as_ref()) else {
+            break;
+        };
+        pos.play_unchecked(m);
+        left = if gain(m) > 0 {
+            recapture_worth(&pos, m.to())
+        } else {
+            0
+        };
+    }
+    let left = if pos.turn() == first { left } else { -left };
+    Ok(material_won(fen, moves)? + left)
+}
+
 /// The captures that win something, and what they win.
 fn captures(pos: &Chess) -> Vec<(Move, i32)> {
     let captures = pos.capture_moves().into_iter();
@@ -103,14 +127,18 @@ fn most_worth(captures: &[(Move, i32)]) -> Option<(Move, i32)> {
 fn worth(pos: &Chess, capture: Move) -> i32 {
     let mut after = pos.clone();
     after.play_unchecked(capture);
-    let to = capture.to();
+    gain(capture) - recapture_worth(&after, capture.to())
+}
+
+/// What the side to move wins by taking on this square, or 0 if it had better not.
+pub(crate) fn recapture_worth(pos: &Chess, on: Square) -> i32 {
     // With the least valuable piece first, as anyone would.
-    let reply = after
+    let reply = pos
         .capture_moves()
         .into_iter()
-        .filter(|m| m.to() == to)
+        .filter(|m| m.to() == on)
         .min_by_key(|m| value(m.role()));
-    gain(capture) - reply.map_or(0, |reply| worth(&after, reply).max(0))
+    reply.map_or(0, |reply| worth(pos, reply).max(0))
 }
 
 fn gain(m: Move) -> i32 {
@@ -119,7 +147,8 @@ fn gain(m: Move) -> i32 {
             .map_or(0, |role| value(role) - value(Role::Pawn))
 }
 
-fn value(role: Role) -> i32 {
+/// What a piece is worth in pawns.
+pub fn value(role: Role) -> i32 {
     match role {
         Role::Pawn => 1,
         Role::Knight | Role::Bishop => 3,
@@ -179,6 +208,16 @@ mod tests {
         let line = ["c3e4", "d7d5", "c4d3", "d5e4"];
         assert_eq!(material_won(fork, &line).unwrap(), 0);
         assert_eq!(material_won(fork, &["c3e4", "e1e8"]).unwrap(), 3);
+        // The line ends where the pawn can still take back, and where nobody can.
+        let in_the_end = |moves: &[&str]| material_won_in_the_end(fork, moves).unwrap();
+        assert_eq!(in_the_end(&line), 1);
+        assert_eq!(in_the_end(&["c3e4"]), 3);
+        assert_eq!(in_the_end(&["c4f7"]), -2);
+        assert_eq!(in_the_end(&["c4f7", "e8f7"]), -2);
+        assert_eq!(in_the_end(&["c4f7", "e8e7"]), 1);
+        // The pawn could take the knight, but nobody has begun to take.
+        let quiet = "4k3/8/p7/8/8/2N5/8/4K3 w - - 0 1";
+        assert_eq!(material_won_in_the_end(quiet, &["c3b5"]).unwrap(), 0);
     }
 
     #[test]

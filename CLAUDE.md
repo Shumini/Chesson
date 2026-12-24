@@ -24,7 +24,8 @@ record decisions.
   everywhere else (NFR-SEC-01, ADR 0010). The `add-ipc-command` skill has the steps.
 - **Every cross-boundary type is generated.** Change a command, then run `just bindings`; never hand-edit
   `apps/ui/src/lib/bindings.ts`.
-- **Scoring changes** (formula or threshold) bump `SCORING_VERSION` and update `docs/spec/scoring.md`.
+- **Scoring changes** (formula or threshold) bump `SCORING_VERSION` and update `docs/spec/scoring.md`. So do changes of
+  what counts as a tactic, in `docs/spec/tactics.md`.
 - **UI uses design tokens only.** No arbitrary Tailwind values (`p-[13px]`), no hard-coded colours.
   Spacing, type, colour, radius and motion come from `apps/ui/src/app.css` `@theme`.
 - **No text for the player in the code** (NFR-I18N-01). Labels, sentences, spoken text and toasts are messages in
@@ -83,7 +84,7 @@ While fixing failures, re-run only the failing crate or test file; run the full 
 - `crates` holds the logic. Which crate may use which: `crate-rules` in `Cargo.toml`, checked by `tools/crate-rules`
 - `crates/chess-core` rules, FEN, SAN/UCI, PGN, position keys (pure, no I/O)
 - `crates/engine` UCI protocol and async engine driver
-- `crates/analysis` scoring model (win %, accuracy, labels)
+- `crates/analysis` scoring model (win %, accuracy, labels), and what was wrong with a move
 - `crates/store` SQLite storage and migrations
 - `crates/import` reads PGN files, folders and pasted text into the store
 - `crates/net` the only way out to the network: HTTPS to a fixed list of sites, one request at a time, and Offline

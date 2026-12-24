@@ -13,6 +13,7 @@ mod command_grants;
 mod commands;
 #[cfg(all(feature = "devtools", debug_assertions))]
 mod devtools;
+mod explanation;
 mod library;
 mod log;
 #[cfg(desktop)]

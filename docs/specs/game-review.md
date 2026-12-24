@@ -125,7 +125,7 @@ reviews in the background keep to one process.
 
 ## Out of scope
 
-- Explanations in words (FR-REV-07, FR-REV-21): slice 6. The moments have room for them.
+- Explanations in words (FR-REV-07, FR-REV-21): slice 6, [`explanations.md`](explanations.md).
 - The deep pass and reviewing many games at once (FR-REV-10, FR-REV-11), and less work on a hot computer: slice 7.
 - The player's repertoire (FR-REV-13, second half) comes with repertoires (FR-OPN-01).
 - Marking reviews that an older version made (FR-REV-17): Phase 2. The versions are stored from the start.

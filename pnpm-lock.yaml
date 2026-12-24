@@ -181,6 +181,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  '@lichess-org/chessground': 3ce4cd687474af1ffc209f1e8239c9baf804f53b06d5b19f788f88394df6a123
+
 importers:
 
   .:
@@ -205,7 +208,7 @@ importers:
         version: 3.12.4
       '@lichess-org/chessground':
         specifier: 10.5.0
-        version: 10.5.0
+        version: 10.5.0(patch_hash=3ce4cd687474af1ffc209f1e8239c9baf804f53b06d5b19f788f88394df6a123)
       '@lucide/svelte':
         specifier: ^1.91.0
         version: 1.91.0(svelte@5.61.0(@typescript-eslint/types@8.76.0))
@@ -3031,7 +3034,7 @@ snapshots:
 
   '@keyv/serialize@1.1.1': {}
 
-  '@lichess-org/chessground@10.5.0': {}
+  '@lichess-org/chessground@10.5.0(patch_hash=3ce4cd687474af1ffc209f1e8239c9baf804f53b06d5b19f788f88394df6a123)': {}
 
   '@lix-js/sdk@0.20.1':
     dependencies:

@@ -427,6 +427,43 @@ export type EngineStateDto = { kind: "starting" } | { kind: "thinking" } |
 /**  The last lines the engine wrote about itself. */
 lastWords: string[] };
 
+/**  Why a move was an Inaccuracy, a Mistake or a Blunder. */
+export type ExplanationDto = ExplanationDto_Serialize | ExplanationDto_Deserialize;
+
+/**  Why a move was an Inaccuracy, a Mistake or a Blunder. */
+export type ExplanationDto_Deserialize = 
+/**  The other side mates in so many moves. */
+{ kind: "allowsMate"; moves: number; 
+/**  It threatened to before, and nothing was done about it. */
+wasThreatened: boolean } | 
+/**  The player could have mated in so many moves. */
+{ kind: "missesMate"; moves: number } | 
+/**  The game is drawn, because the other side has no move. */
+{ kind: "stalemates" } | 
+/**  The answer of the other side wins something. */
+{ kind: "allows"; tactic?: TacticDto | null; gain: GainDto_Deserialize } | 
+/**  The best move would have won something. */
+{ kind: "misses"; tactic?: TacticDto | null; gain: GainDto_Deserialize } | 
+/**  Nothing is easier to say than how much worse the player stands. */
+{ kind: "weakens"; swing: SwingDto };
+
+/**  Why a move was an Inaccuracy, a Mistake or a Blunder. */
+export type ExplanationDto_Serialize = 
+/**  The other side mates in so many moves. */
+{ kind: "allowsMate"; moves: number; 
+/**  It threatened to before, and nothing was done about it. */
+wasThreatened: boolean } | 
+/**  The player could have mated in so many moves. */
+{ kind: "missesMate"; moves: number } | 
+/**  The game is drawn, because the other side has no move. */
+{ kind: "stalemates" } | 
+/**  The answer of the other side wins something. */
+{ kind: "allows"; tactic: TacticDto | null; gain: GainDto_Serialize } | 
+/**  The best move would have won something. */
+{ kind: "misses"; tactic: TacticDto | null; gain: GainDto_Serialize } | 
+/**  Nothing is easier to say than how much worse the player stands. */
+{ kind: "weakens"; swing: SwingDto };
+
 export type FailureDto = 
 /**  The position is not legal. */
 "illegal" | "notStarted" | "crashed" | "silent";
@@ -455,6 +492,35 @@ export type FiltersDto_Serialize = {
 	/**  The last day. */
 	to: string | null,
 };
+
+/**  What a line of the engine wins. */
+export type GainDto = GainDto_Serialize | GainDto_Deserialize;
+
+/**  What a line of the engine wins. */
+export type GainDto_Deserialize = { kind: "piece"; role: RoleDto; 
+/**  Where it stands before the line begins, if that is worth saying. */
+square?: string | null } | 
+/**  A piece for another one that is worth less. */
+{ kind: "trade"; pieces: TradeDto } | { kind: "pawns"; count: number } | 
+/**  A pawn promotes. */
+{ kind: "promotion" } | 
+/**  Only what the other side has just won. */
+{ kind: "back" } | 
+/**  Something else, such as two rooks for a queen. */
+{ kind: "material" };
+
+/**  What a line of the engine wins. */
+export type GainDto_Serialize = { kind: "piece"; role: RoleDto; 
+/**  Where it stands before the line begins, if that is worth saying. */
+square: string | null } | 
+/**  A piece for another one that is worth less. */
+{ kind: "trade"; pieces: TradeDto } | { kind: "pawns"; count: number } | 
+/**  A pawn promotes. */
+{ kind: "promotion" } | 
+/**  Only what the other side has just won. */
+{ kind: "back" } | 
+/**  Something else, such as two rooks for a queen. */
+{ kind: "material" };
 
 /**  How many games each filter leaves. */
 export type GameCountsDto = {
@@ -711,6 +777,8 @@ export type MomentDto = {
 	isMissedWin: boolean,
 };
 
+export type MotifDto = "fork" | "pin" | "skewer" | "discoveredAttack" | "hangingPiece" | "mateThreat";
+
 export type MoveDto = MoveDto_Serialize | MoveDto_Deserialize;
 
 export type MoveDto_Deserialize = {
@@ -854,6 +922,11 @@ export type PgnPreviewDto = {
 
 export type PictureKindDto = "png" | "svg";
 
+export type PlacedDto = {
+	role: RoleDto,
+	square: string,
+};
+
 export type PlayedDto = PlayedDto_Serialize | PlayedDto_Deserialize;
 
 export type PlayedDto_Deserialize = {
@@ -864,6 +937,8 @@ export type PlayedDto_Deserialize = {
 	accuracy: number,
 	/**  The best move instead of it, in UCI notation. The move itself if there was no better one. */
 	best: string,
+	/**  What was wrong with it. `null` for a move that is no Inaccuracy, Mistake or Blunder. */
+	explanation?: ExplanationDto_Deserialize | null,
 };
 
 export type PlayedDto_Serialize = {
@@ -874,6 +949,8 @@ export type PlayedDto_Serialize = {
 	accuracy: number,
 	/**  The best move instead of it, in UCI notation. The move itself if there was no better one. */
 	best: string,
+	/**  What was wrong with it. `null` for a move that is no Inaccuracy, Mistake or Blunder. */
+	explanation: ExplanationDto_Serialize | null,
 };
 
 export type PlayerReviewDto = PlayerReviewDto_Serialize | PlayerReviewDto_Deserialize;
@@ -1030,6 +1107,9 @@ export type ReviewedPositionDto_Serialize = {
 	played: PlayedDto_Serialize | null,
 };
 
+/**  A piece, by its letter. */
+export type RoleDto = "p" | "n" | "b" | "r" | "q" | "k";
+
 /**  An evaluation, positive if it is good for White. */
 export type ScoreDto = 
 /**  In hundredths of a pawn. */
@@ -1159,6 +1239,12 @@ export type StudyMoveDto_Serialize = {
 	glyphs: number[],
 };
 
+export type SwingDto = 
+/**  The player was winning, and no longer is. */
+"noLongerWinning" | 
+/**  The player is losing now, and wasn't before. */
+"nowLosing" | "worse";
+
 /**  What the sync of an account does, or did since the app started. */
 export type SyncDto = SyncDto_Serialize | SyncDto_Deserialize;
 
@@ -1241,6 +1327,16 @@ export type SyncSoFarDto_Serialize = {
 	waitingUntil: number | null,
 };
 
+export type TacticDto = {
+	motif: MotifDto,
+	/**  The piece that does it, where it stands after the move. */
+	by: PlacedDto,
+	/**  What it is aimed at. A pin and a skewer name the piece in front before the one behind it. */
+	targets: PlacedDto[],
+	/**  `false` for a pin that was there before, and that the move makes use of. */
+	isNew: boolean,
+};
+
 export type TimeCountsDto = {
 	/**  Also those whose time control is not known. */
 	all: number,
@@ -1267,6 +1363,9 @@ export type TotalsDto = {
 	variants: number,
 	broken: number,
 };
+
+/**  What is won, and for what. */
+export type TradeDto = "queenForRook" | "queenForBishop" | "queenForKnight" | "rookForBishop" | "rookForKnight";
 
 export type UnreadableDto = {
 	path: string,

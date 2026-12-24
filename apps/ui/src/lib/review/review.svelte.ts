@@ -10,10 +10,12 @@ import {
 	type ReviewDto_Serialize as Report,
 	type ReviewedPositionDto_Serialize as Reviewed
 } from '#lib/bindings.ts';
+import { sideToMove } from '#lib/chess/fen.ts';
 import { sanToSpeech } from '#lib/chess/speech.ts';
 import { messageOf } from '#lib/errors.ts';
 import { gameList, type Game } from '#lib/library/games.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { explain, inShort } from './explain.ts';
 import { isLapse, LABELS, markOf, type Mark } from './labels.ts';
 
 export type { Report, Reviewed };
@@ -117,7 +119,30 @@ export class Review {
 		return { uci: best.first, san, line: best.sans };
 	}
 
-	/** `Black: a5. Blunder, best was knight to c6. Evaluation +2.10.` (FR-ACC-03) */
+	/** What was wrong with this half-move (FR-REV-07). `write` says how a move stands in the sentence. */
+	explanationAt(ply: number, write: (san: string) => string): string | null {
+		const explanation = this.report?.positions[ply]?.played?.explanation;
+		const better = this.betterAt(ply);
+		if (!explanation || !better) return null;
+		const isWhite = sideToMove(this.moveAt(ply)!.fen) === 'b';
+		const chance = (at: number) => {
+			const { whitePercent } = this.report!.positions[at]!;
+			return isWhite ? whitePercent : 100 - whitePercent;
+		};
+		const answer = this.report!.positions[ply]!.lines[0]?.sans[0] ?? null;
+		const situation = { best: better.san, answer, before: chance(ply - 1), after: chance(ply) };
+		return explain(explanation, situation, write);
+	}
+
+	/** The same in a few words, for a critical moment. */
+	momentAt({ ply, loss, isMissedWin }: Report['moments'][number]): string {
+		const explanation = this.report?.positions[ply]?.played?.explanation;
+		const short = explanation ? inShort(explanation) : null;
+		if (short !== null) return short;
+		return isMissedWin ? m.review_moment_missed() : m.review_moment_loss({ percent: Math.round(loss) });
+	}
+
+	/** `Black: a5. Blunder, best was knight to c6. Loses the knight. Evaluation +2.10.` (FR-ACC-03) */
 	readonly spoken = $derived.by(() => {
 		const move = spoken(this.board.moves, this.board.current);
 		if (!this.position) return move;
@@ -131,7 +156,8 @@ export class Review {
 				: m.review_judged({ label }));
 		const isOver = this.board.current.status !== 'ongoing';
 		const evaluation = isOver ? null : m.review_evaluation({ score: formatScore(score) });
-		return [move, judged, evaluation].filter(Boolean).join(' ');
+		const explained = this.explanationAt(this.ply, sanToSpeech);
+		return [move, judged, explained, evaluation].filter(Boolean).join(' ');
 	});
 
 	/** Listens to the reviews and to the engine from now on. */

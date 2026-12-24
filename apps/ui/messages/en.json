@@ -267,6 +267,160 @@
 	"review_no_moments": "No move turned this game around.",
 	"review_moment_loss": "Win chance down {percent}%",
 	"review_moment_missed": "Missed a win",
+	"explain_piece": [
+		{
+			"declarations": ["input role"],
+			"selectors": ["role"],
+			"match": {
+				"role=k": "the king",
+				"role=q": "the queen",
+				"role=r": "the rook",
+				"role=b": "the bishop",
+				"role=n": "the knight",
+				"role=p": "the pawn"
+			}
+		}
+	],
+	"explain_piece_on": [
+		{
+			"declarations": ["input role", "input square"],
+			"selectors": ["role"],
+			"match": {
+				"role=k": "the king on {square}",
+				"role=q": "the queen on {square}",
+				"role=r": "the rook on {square}",
+				"role=b": "the bishop on {square}",
+				"role=n": "the knight on {square}",
+				"role=p": "the pawn on {square}"
+			}
+		}
+	],
+	"explain_trade": [
+		{
+			"declarations": ["input pieces"],
+			"selectors": ["pieces"],
+			"match": {
+				"pieces=queenForRook": "the queen for a rook",
+				"pieces=queenForBishop": "the queen for a bishop",
+				"pieces=queenForKnight": "the queen for a knight",
+				"pieces=rookForBishop": "the rook for a bishop",
+				"pieces=rookForKnight": "the rook for a knight"
+			}
+		}
+	],
+	"explain_pawns": [
+		{
+			"declarations": ["input count", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "a pawn",
+				"form=*": "{n} pawns"
+			}
+		}
+	],
+	"explain_lost_material": "back the lost material",
+	"explain_material": "material",
+	"explain_allows_mate": [
+		{
+			"declarations": ["input count", "local form = count: plural", "local n = count: number", "input move"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "Allows mate with {move}.",
+				"form=*": "Allows mate in {n}, starting with {move}."
+			}
+		}
+	],
+	"explain_overlooks_mate": "Overlooks the threat of mate with {move}.",
+	"explain_misses_mate": [
+		{
+			"declarations": ["input count", "local form = count: plural", "local n = count: number", "input move"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "Misses mate with {move}.",
+				"form=*": "Misses mate in {n}, starting with {move}."
+			}
+		}
+	],
+	"explain_stalemate": "Leaves the other side without a legal move, so the game is a draw.",
+	"explain_allows_fork": "Allows {move}, which forks {targets} and wins {gain}.",
+	"explain_allows_pin": "Allows {move}, which pins {front} to {behind} and wins {gain}.",
+	"explain_allows_pin_by": "Allows {move}, which lets {by} pin {front} to {behind} and wins {gain}.",
+	"explain_allows_use_of_pin": "Allows {move}, which uses the pin of {front} to {behind} and wins {gain}.",
+	"explain_allows_skewer": "Allows {move}, which skewers {targets} and wins {gain}.",
+	"explain_allows_skewer_by": "Allows {move}, which lets {by} skewer {targets} and wins {gain}.",
+	"explain_allows_discovered_attack": "Allows {move}, a discovered attack on {targets} by {by} that wins {gain}.",
+	"explain_allows_mate_threat": "Allows {move}, which threatens mate and wins {gain}.",
+	"explain_allows_hanging": "Leaves {piece} without enough protection, so that it can be taken with {move}.",
+	"explain_allows_promotion": "Lets a pawn promote, beginning with {move}.",
+	"explain_allows_gain": "Allows {move}, which wins {gain}.",
+	"explain_misses_fork": "Misses {move}, which forks {targets} and wins {gain}.",
+	"explain_misses_pin": "Misses {move}, which pins {front} to {behind} and wins {gain}.",
+	"explain_misses_pin_by": "Misses {move}, which lets {by} pin {front} to {behind} and wins {gain}.",
+	"explain_misses_use_of_pin": "Misses {move}, which uses the pin of {front} to {behind} and wins {gain}.",
+	"explain_misses_skewer": "Misses {move}, which skewers {targets} and wins {gain}.",
+	"explain_misses_skewer_by": "Misses {move}, which lets {by} skewer {targets} and wins {gain}.",
+	"explain_misses_discovered_attack": "Misses {move}, a discovered attack on {targets} by {by} that wins {gain}.",
+	"explain_misses_mate_threat": "Misses {move}, which threatens mate and wins {gain}.",
+	"explain_misses_hanging": "Misses that {piece} has too little protection and can be taken with {move}.",
+	"explain_misses_promotion": "Misses the promotion of a pawn, beginning with {move}.",
+	"explain_misses_gain": "Misses {move}, which wins {gain}.",
+	"explain_no_longer_winning": "No longer winning: the chance falls from {before}% to {after}%.",
+	"explain_now_losing": "Now losing: the chance to win falls from {before}% to {after}%.",
+	"explain_worse": "The chance to win falls from {before}% to {after}%.",
+	"explain_best_answer": "The best answer is {move}.",
+	"explain_short_allows_mate": [
+		{
+			"declarations": ["input count", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "Allows mate",
+				"form=*": "Allows mate in {n}"
+			}
+		}
+	],
+	"explain_short_misses_mate": [
+		{
+			"declarations": ["input count", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "Misses mate",
+				"form=*": "Misses mate in {n}"
+			}
+		}
+	],
+	"explain_short_stalemate": "Stalemate",
+	"explain_short_allows": [
+		{
+			"declarations": ["input motif"],
+			"selectors": ["motif"],
+			"match": {
+				"motif=fork": "Allows a fork",
+				"motif=pin": "Allows a pin",
+				"motif=skewer": "Allows a skewer",
+				"motif=discoveredAttack": "Allows a discovered attack",
+				"motif=mateThreat": "Allows a mate threat"
+			}
+		}
+	],
+	"explain_short_misses": [
+		{
+			"declarations": ["input motif"],
+			"selectors": ["motif"],
+			"match": {
+				"motif=fork": "Misses a fork",
+				"motif=pin": "Misses a pin",
+				"motif=skewer": "Misses a skewer",
+				"motif=discoveredAttack": "Misses a discovered attack",
+				"motif=mateThreat": "Misses a mate threat"
+			}
+		}
+	],
+	"explain_short_loses": "Loses {gain}",
+	"explain_short_gives_back": "Gives the material back",
+	"explain_short_lets_promote": "Lets a pawn promote",
+	"explain_short_misses_promotion": "Misses a promotion",
+	"explain_short_misses_gain": "Could have won {gain}",
+	"explain_short_misses_back": "Could have won back material",
 	"review_opening": "Opening",
 	"review_opening_unknown": "No named opening",
 	"review_opening_name": "{eco} {name}",

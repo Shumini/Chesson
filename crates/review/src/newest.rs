@@ -75,8 +75,9 @@ pub fn review_newest(
             }
         };
         reviewer.fill(&mut sheet, Urgency::Later, is_cancelled, &mut |_| {})?;
+        let review = sheet.review()?;
         if let Some(made_with) = sheet.made_with()
-            && store.save_review(id, &made_with, &sheet.review()?)?
+            && store.save_review(id, &made_with, &review, &sheet.insights(&review)?)?
         {
             report.done += 1;
         } else if store.game(id)?.is_some_and(|now| now == game) {

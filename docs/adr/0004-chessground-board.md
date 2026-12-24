@@ -54,6 +54,9 @@ and announces moves to screen readers.
 
 - Chessground 10.2.0 and later declare `engines` of Node 24 and pnpm 12. The toolchain moved to both
   (ADR 0007), so chessground follows its releases again, subject to the 3-day `minimumReleaseAge`.
+- One line of chessground is patched (`patches/@lichess-org__chessground.patch`, added 2026-12-24): on a slow computer the
+  first picture of a slide showed the piece far off the board. The patch goes when chessground has the correction
+  ([#130](https://github.com/Shumini/Chesson/issues/130)).
 - Chessground's own `viewOnly` option cannot change after creation, so the `viewOnly` prop disables
   moves through `movable.color` instead; arrows can still be drawn.
 - Chessground's CSS is not in a cascade layer, so Tailwind utilities cannot override it. Board styles
