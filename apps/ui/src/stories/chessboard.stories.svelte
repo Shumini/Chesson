@@ -181,6 +181,50 @@
 />
 
 <!--
+	On a slow computer, the time of the browser's next picture can lie before the start of a slide. The piece then waits
+	at its start, and never leaves the board (https://github.com/Shumini/Chesson/issues/130).
+-->
+<!-- Verifies: FR-UI-07 -->
+<Story
+	name="Slide that starts late"
+	args={{
+		// The answer comes when all is still again.
+		onmove: fn(() => new Promise((answer) => setTimeout(answer, 1000)))
+	}}
+	beforeEach={() => {
+		const request = window.requestAnimationFrame;
+		window.requestAnimationFrame = (draw) => request((time) => draw(time - 300));
+		return () => (window.requestAnimationFrame = request);
+	}}
+	{template}
+	play={async ({ args, canvasElement }) => {
+		const isStill = matchMedia('(prefers-reduced-motion: reduce)').matches;
+		const board = canvasElement.querySelector('cg-board')!;
+		await waitFor(() => expect(board.querySelectorAll('piece')).toHaveLength(32));
+
+		let slides = 0;
+		let isAlwaysOnBoard = true;
+		const watcher = new MutationObserver(() => {
+			const edges = board.getBoundingClientRect();
+			for (const piece of board.querySelectorAll('piece.anim')) {
+				const { top, bottom } = piece.getBoundingClientRect();
+				slides += 1;
+				if (top < edges.top - 1 || bottom > edges.bottom + 1) isAlwaysOnBoard = false;
+			}
+		});
+		watcher.observe(board, { subtree: true, attributeFilter: ['class', 'style'] });
+
+		await focusGrid(canvasElement);
+		await userEvent.keyboard('{Enter}{ArrowUp}{ArrowUp}{Enter}');
+		await waitFor(() => expect(args.onmove).toHaveBeenCalledWith('e2', 'e4', undefined));
+		if (!isStill) await waitFor(() => expect(slides).toBeGreaterThan(0));
+		await waitFor(() => expect(board.querySelector('piece.anim')).toBeNull());
+		watcher.disconnect();
+		await expect(isAlwaysOnBoard).toBe(true);
+	}}
+/>
+
+<!--
 	The chooser opens on the promotion square and runs down the file, over four squares and no more. Left open, here
 	and below, so that the accessibility check scans it.
 -->

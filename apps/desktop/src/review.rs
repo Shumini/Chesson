@@ -17,6 +17,7 @@ use tauri_plugin_dialog::DialogExt;
 use crate::{
     analyze::{Analyze, ScoreDto, StudyDto},
     commands::{AppError, run_blocking},
+    explanation::ExplanationDto,
     library::{GameId, capitalized, count, no_such_game},
     store::SharedStore,
     watch::{Page, Waker, follow},
@@ -42,8 +43,8 @@ impl Reviews {
         let (library, new) = (store.clone(), changed.clone());
         let session = Session::new(
             reviewer,
-            move |game, made_with, review| {
-                library.with(|store| store.save_review(game, made_with, review))
+            move |game, made_with, review, insights| {
+                library.with(|store| store.save_review(game, made_with, review, insights))
             },
             move || new.wake(),
         );
@@ -182,6 +183,8 @@ pub(crate) struct PlayedDto {
     accuracy: f64,
     /// The best move instead of it, in UCI notation. The move itself if there was no better one.
     best: String,
+    /// What was wrong with it. `null` for a move that is no Inaccuracy, Mistake or Blunder.
+    explanation: Option<ExplanationDto>,
 }
 
 impl From<Label> for LabelDto {
@@ -233,7 +236,8 @@ impl ReviewLineDto {
 impl From<&Opened> for ReviewDto {
     fn from(opened: &Opened) -> Self {
         let review = &opened.review;
-        let positions = review.positions.iter().zip(opened.game.fens());
+        let known = review.positions.iter().zip(&opened.insights);
+        let positions = known.zip(opened.game.fens());
         Self {
             game: GameId(opened.id),
             status: match &opened.status {
@@ -261,7 +265,7 @@ impl From<&Opened> for ReviewDto {
                 })
                 .collect(),
             positions: positions
-                .map(|(position, fen)| ReviewedPositionDto {
+                .map(|((position, insight), fen)| ReviewedPositionDto {
                     white_percent: position.white_win,
                     score: position.found.score.into(),
                     lines: position
@@ -275,6 +279,7 @@ impl From<&Opened> for ReviewDto {
                         glyph: played.label.glyph(),
                         accuracy: played.accuracy,
                         best: played.best.clone(),
+                        explanation: insight.explanation.as_ref().map(Into::into),
                     }),
                 })
                 .collect(),

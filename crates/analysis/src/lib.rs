@@ -12,11 +12,13 @@
 #![deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+mod explain;
 mod rating;
 mod review;
 
 use serde::Serialize;
 
+pub use explain::{Explanation, Gain, Insight, MotifRecord, Outcome, Swing, insights};
 pub use rating::estimated_rating;
 pub use review::{
     BothSides, Found, GameReview, Line, Moment, ReviewedMove, ReviewedPosition, review,

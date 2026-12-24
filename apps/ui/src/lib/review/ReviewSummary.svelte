@@ -23,10 +23,12 @@
 		ply: number;
 		/** The moves by their half-move, as in `12... a5`. */
 		nameOf: (ply: number) => string;
+		/** What was wrong at a critical moment, in a few words. */
+		textOf: (moment: Report['moments'][number]) => string;
 		onselect: (ply: number) => void;
 	}
 
-	let { game, report, ply, nameOf, onselect }: Props = $props();
+	let { game, report, ply, nameOf, textOf, onselect }: Props = $props();
 
 	const uid = $props.id();
 	const look = $derived(boardLook.current);
@@ -98,9 +100,7 @@
 								<San text={nameOf(moment.ply)} />{#if mark}<MarkSign {mark} />{/if}
 							</span>
 							<span class={['ms-auto', moment.ply !== ply && 'text-muted-foreground']}>
-								{moment.isMissedWin
-									? m.review_moment_missed()
-									: m.review_moment_loss({ percent: Math.round(moment.loss) })}
+								{textOf(moment)}
 							</span>
 						</button>
 					</li>

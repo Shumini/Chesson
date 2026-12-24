@@ -9,15 +9,16 @@ use std::{
     thread,
 };
 
-use chesson_analysis::GameReview;
-use chesson_core::{Opening, ParsedGame, theory};
+use chesson_analysis::{GameReview, Insight};
+use chesson_core::{CoreError, Opening, ParsedGame, theory};
 use chesson_engine::Urgency;
 use chesson_store::{MadeWith, StoreError, StoredReview};
 use tracing::warn;
 
 use crate::{ReviewError, Reviewer, Sheet};
 
-type Save = dyn Fn(i64, &MadeWith, &GameReview) -> Result<bool, StoreError> + Send + Sync;
+type Save =
+    dyn Fn(i64, &MadeWith, &GameReview, &[Insight]) -> Result<bool, StoreError> + Send + Sync;
 
 /// One game at a time, reviewed as soon as it is opened. Clones are the same session.
 #[derive(Clone)]
@@ -50,6 +51,8 @@ pub struct Opened {
     pub leaves_theory_at: Option<usize>,
     /// What is known without a gap from the start.
     pub review: GameReview,
+    /// What there is to say about these moves, by their half-move.
+    pub insights: Vec<Insight>,
     /// How many positions are known.
     pub done: usize,
     /// How many there are.
@@ -87,7 +90,10 @@ impl Session {
     /// `save` keeps a finished review. `on_change` is called whenever [`Self::opened`] has something new.
     pub fn new(
         reviewer: Reviewer,
-        save: impl Fn(i64, &MadeWith, &GameReview) -> Result<bool, StoreError> + Send + Sync + 'static,
+        save: impl Fn(i64, &MadeWith, &GameReview, &[Insight]) -> Result<bool, StoreError>
+        + Send
+        + Sync
+        + 'static,
         on_change: impl Fn() + Send + Sync + 'static,
     ) -> Self {
         Self(Arc::new(Shared {
@@ -165,6 +171,7 @@ impl Open {
                     .then_some(theory.known_plies + 1),
                 opening: theory.opening,
                 game: Arc::new(game.clone()),
+                insights: sheet.insights(&review)?,
                 review,
                 done,
                 of,
@@ -204,9 +211,9 @@ impl Shared {
             }
         };
         if status == Status::Done
-            && let (Some(made_with), Ok(review)) = (sheet.made_with(), sheet.review())
+            && let (Some(made_with), Ok((review, insights))) = (sheet.made_with(), judged(&sheet))
             // The player can look at it all the same. The next time, it is made again.
-            && let Err(e) = (self.save)(id, &made_with, &review)
+            && let Err(e) = (self.save)(id, &made_with, &review, &insights)
         {
             warn!("the review of game {id} is not kept: {e}");
         }
@@ -214,7 +221,7 @@ impl Shared {
     }
 
     fn note(&self, sheet: &Sheet, is_unwanted: &AtomicBool, status: Status) {
-        let Ok(review) = sheet.review() else {
+        let Ok((review, insights)) = judged(sheet) else {
             return;
         };
         {
@@ -227,12 +234,19 @@ impl Shared {
                 return;
             };
             open.opened.review = review;
+            open.opened.insights = insights;
             open.opened.done = sheet.done();
             open.opened.status = status;
             open.sheet = sheet.clone();
         }
         (self.on_change)();
     }
+}
+
+fn judged(sheet: &Sheet) -> Result<(GameReview, Vec<Insight>), CoreError> {
+    let review = sheet.review()?;
+    let insights = sheet.insights(&review)?;
+    Ok((review, insights))
 }
 
 #[cfg(test)]
@@ -249,11 +263,22 @@ mod tests {
     /// A session, and what it kept.
     fn start(searcher: Scripted) -> (Session, mpsc::Receiver<(i64, GameReview)>) {
         let (sender, kept) = mpsc::channel();
-        let save = move |game, _: &MadeWith, review: &GameReview| {
+        let save = move |game, _: &MadeWith, review: &GameReview, _: &[Insight]| {
             sender.send((game, review.clone())).unwrap();
             Ok(true)
         };
         (Session::new(Reviewer::new(searcher), save, || {}), kept)
+    }
+
+    fn made_with() -> MadeWith {
+        let recipe = crate::QUICK;
+        MadeWith {
+            scoring_version: 1,
+            engine: String::new(),
+            nodes: recipe.nodes,
+            lines: recipe.lines,
+            hash_mb: recipe.hash_mb,
+        }
     }
 
     fn wait_for(session: &Session, is_so: impl Fn(&Opened) -> bool) -> Opened {
@@ -291,15 +316,8 @@ mod tests {
         assert_eq!(asked.lock().unwrap().len(), 6);
 
         // With a review from the library there is nothing to do, unless the game goes on by now.
-        let recipe = crate::QUICK;
         let stored = StoredReview {
-            made_with: MadeWith {
-                scoring_version: 1,
-                engine: String::new(),
-                nodes: recipe.nodes,
-                lines: recipe.lines,
-                hash_mb: recipe.hash_mb,
-            },
+            made_with: made_with(),
             review,
         };
         session.open(8, PGN, Some(stored.clone())).unwrap();
@@ -324,6 +342,28 @@ mod tests {
         assert_eq!((done.id, done.of), (2, 2));
         assert_eq!(kept.recv_timeout(Duration::from_secs(9)).unwrap().0, 2);
         assert!(session.open(3, "1. e5 *", None).is_err());
+    }
+
+    // Verifies: FR-REV-07
+    #[test]
+    fn what_there_is_to_say_grows_with_the_review() {
+        let gate = Arc::new(Gate::default());
+        let (session, _kept) = start(Scripted::behind(&gate));
+        session.open(1, PGN, None).unwrap();
+        gate.open(3);
+        let some = wait_for(&session, |opened| opened.done == 3);
+        assert_eq!(some.insights.len(), some.review.positions.len());
+        gate.open(99);
+        let done = wait_for(&session, |opened| opened.status == Status::Done);
+        assert_eq!(done.insights.len(), 6);
+        // The same comes out for a review from the library.
+        let stored = StoredReview {
+            made_with: made_with(),
+            review: done.review.clone(),
+        };
+        session.open(2, PGN, None).unwrap();
+        session.open(1, PGN, Some(stored)).unwrap();
+        assert_eq!(session.opened().unwrap().insights, done.insights);
     }
 
     // Verifies: NFR-REL-02, UF-03

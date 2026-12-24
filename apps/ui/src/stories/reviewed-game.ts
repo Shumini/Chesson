@@ -2,6 +2,7 @@
 
 import type {
 	GameDto_Serialize as Game,
+	ExplanationDto_Serialize as Explanation,
 	LabelDto as Label,
 	ReviewDto_Serialize as Report,
 	ScoreDto as Score,
@@ -97,6 +98,26 @@ Kc7 | c6c7 | 1r2k3/p1K1p3/8/4p3/4q1p1/P5P1/1P3R2/7r b - - 2 40 | #-1 | 2.5 | bes
 Qb7# | e4b7 | 1r2k3/pqK1p3/8/4p3/6p1/P5P1/1P3R2/7r w - - 3 41 | #0 | 2.5 | best 100 e4b7
 `;
 
+/** What Rust says was wrong with these half-moves (`crates/analysis/src/explain.rs`). */
+const EXPLANATIONS: Readonly<Record<number, Explanation>> = {
+	13: { kind: 'weakens', swing: 'worse' },
+	15: { kind: 'misses', tactic: null, gain: { kind: 'back' } },
+	16: { kind: 'weakens', swing: 'worse' },
+	17: { kind: 'weakens', swing: 'worse' },
+	18: { kind: 'misses', tactic: null, gain: { kind: 'back' } },
+	21: {
+		kind: 'allows',
+		tactic: {
+			motif: 'discoveredAttack',
+			by: { role: 'b', square: 'e6' },
+			targets: [{ role: 'q', square: 'c4' }],
+			isNew: true
+		},
+		gain: { kind: 'material' }
+	},
+	25: { kind: 'misses', tactic: null, gain: { kind: 'back' } }
+};
+
 /** The kinds of moves with their marks, the best kind first. */
 const GLYPHS: readonly [Label, number | null][] = [
 	['brilliant', 3],
@@ -115,7 +136,7 @@ const scoreOf = (text: string): Score =>
 
 const rows = POSITIONS.trim()
 	.split('\n')
-	.map((row) => {
+	.map((row, ply) => {
 		const [san, uci, fen, score, percent, played, ...lines] = row.split(' | ');
 		const [label, accuracy, best] = played!.split(' ') as [Label, string, string];
 		return {
@@ -125,7 +146,15 @@ const rows = POSITIONS.trim()
 			position: {
 				score: scoreOf(score!),
 				whitePercent: Number(percent),
-				played: best ? { label, glyph: glyphOf(label), accuracy: Number(accuracy), best } : null,
+				played: best
+					? {
+							label,
+							glyph: glyphOf(label),
+							accuracy: Number(accuracy),
+							best,
+							explanation: EXPLANATIONS[ply] ?? null
+						}
+					: null,
 				lines: lines.map((line) => {
 					const [first, score, ...sans] = line.split(' ');
 					return { first: first!, score: scoreOf(score!), sans };

@@ -8,9 +8,9 @@ use serde::Serialize;
 use crate::{Eval, Label, MoveVerdict, Thresholds, estimated_rating, game_accuracy, judge_move};
 
 /// Above this chance to win, the game counts as decided: a move that keeps it there is nothing special.
-const DECIDED: f64 = 80.0;
+pub(crate) const DECIDED: f64 = 80.0;
 /// Below this chance to win, no move saves the game.
-const LOST: f64 = 100.0 - DECIDED;
+pub(crate) const LOST: f64 = 100.0 - DECIDED;
 /// From this chance to win on, the mover is a little better.
 const BETTER: f64 = 52.0;
 /// How much worse the second-best move has to be for the best one to be Great: as much as a Mistake.
@@ -21,7 +21,7 @@ const SACRIFICE: i32 = 2;
 /// side.
 const FOLLOWED: usize = 5;
 /// A win is missed if the chance to win falls from [`DECIDED`] to this.
-const NO_LONGER_WINNING: f64 = 60.0;
+pub(crate) const NO_LONGER_WINNING: f64 = 60.0;
 /// A mate in more moves than this is not held against anyone.
 const VISIBLE_MATE: i32 = 5;
 /// How many critical moments a review lists at most (FR-REV-06).

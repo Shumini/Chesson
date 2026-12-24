@@ -112,7 +112,8 @@
 
 	const begun = () => {
 		const review = new Review();
-		void review.open(GAME);
+		// At a mistake, where the most is said.
+		void review.open(GAME).then(() => review.goTo(21));
 		return review;
 	};
 
