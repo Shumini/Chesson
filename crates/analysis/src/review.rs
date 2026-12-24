@@ -932,7 +932,8 @@ mod tests {
             all[3] = found(&[(0, "a1a1")]);
             let review = review(&game, &all).unwrap();
             [true, false].map(|is_white| {
-                [Label::Best, Label::Blunder].map(|label| review.count(is_white, label))
+                [Label::Best, Label::Blunder]
+                    .map(|label| review.count(is_white, Kind::Judged(label), 0))
             })
         };
         assert_eq!(counts("1. a3 a6 2. b3 b6 3. c3 *", 500), [[3, 0], [1, 1]]);
