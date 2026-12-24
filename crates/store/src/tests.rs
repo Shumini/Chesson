@@ -80,7 +80,8 @@ fn the_size_counts_what_is_not_yet_in_the_file_itself() {
         .unwrap()
         .map(|file| file.unwrap())
         .filter(|file| !file.file_name().to_string_lossy().ends_with("-shm"))
-        .map(|file| file.metadata().unwrap().len())
+        // Not the entry's own metadata: Windows updates that later, while the file is open.
+        .map(|file| std::fs::metadata(file.path()).unwrap().len())
         .sum();
     assert_eq!(crate::size_on_disk(&path).unwrap(), size);
 }
