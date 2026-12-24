@@ -41,4 +41,5 @@ Three facts shaped the choices:
   supply-chain job, which is the safe direction.
 - The UI SBOM lists the build tools SvelteKit depends on as well as the bundled code, so it is a superset of what
   ships. The licence check (#22) confirms that every bundled package is in it.
-- Release SBOMs for Android and iOS, and attaching them to releases, come with the release workflow (#6).
+- The release workflow attaches the desktop SBOMs to each release (ADR 0011). Those for Android and iOS come with
+  their first store releases (#57).

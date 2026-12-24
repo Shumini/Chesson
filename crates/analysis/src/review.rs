@@ -146,8 +146,7 @@ pub fn review(game: &ParsedGame, found: &[Found]) -> Result<GameReview, CoreErro
             Some(from) => {
                 let uci = &game.moves[from].uci;
                 let captures = exchange(&fens[from], uci)?;
-                let takes_back = captures.taken > 0
-                    && before.is_some_and(|b| b.taken > 0 && b.to == captures.to);
+                let takes_back = before.is_some_and(|b| b.taken > 0 && b.to == captures.to);
                 let played = Played {
                     uci,
                     is_white: is_white_to_move(from),
@@ -308,7 +307,7 @@ impl GameReview {
             };
             let mates = |position: &ReviewedPosition| match position.found.score {
                 Eval::Mate(0) => Some(0),
-                Eval::Mate(n) if (n > 0) == is_white => Some(n.abs()),
+                Eval::Mate(n) if n.is_positive() == is_white => Some(n.abs()),
                 _ => None,
             };
             let (before, after) = (win(&pair[0]), win(&pair[1]));
@@ -581,5 +580,90 @@ mod tests {
         let review = review(&game, &all).unwrap();
         assert_eq!(labels(&review), [Label::Best, Label::Best, Label::Best]);
         assert_eq!(review.moments(&game), []);
+    }
+
+    // Verifies: FR-REV-03
+    #[test]
+    fn only_taking_back_is_plain() {
+        // White takes a pawn that nobody took anything with, and can lose the pawn again.
+        let takes = "1. e4 d5 2. exd5 *";
+        let lines = [(30, "e4d5"), (-100, "b1c3")];
+        assert_eq!(last_label(takes, &lines, 30), Label::Great);
+        // Black answers the capture, but takes nothing back.
+        let develops = "1. e4 d5 2. exd5 Nf6 *";
+        let lines = [(20, "g8f6"), (200, "a7a6")];
+        assert_eq!(last_label(develops, &lines, 20), Label::Great);
+    }
+
+    // Verifies: FR-REV-03
+    #[test]
+    fn a_piece_left_to_be_taken_is_a_sacrifice() {
+        // The knight takes nothing itself, and no material comes back.
+        let game = game("1. e4 e5 2. Nf3 Nc6 3. Nd4 *");
+        let mut all = vec![found(&[(150, "f3d4"), (60, "f1c4")]); game.moves.len()];
+        all.push(Found {
+            score: Eval::Cp(150),
+            lines: vec![Line {
+                score: Eval::Cp(150),
+                moves: vec!["e5d4".to_owned(), "a2a3".to_owned()],
+            }],
+        });
+        let review = review(&game, &all).unwrap();
+        assert_eq!(labels(&review).last(), Some(&Label::Brilliant));
+    }
+
+    #[test]
+    fn moves_are_counted_for_each_player() {
+        // The first player plays the engine's move every time, and the second one gives away five pawns once.
+        let counts = |text: &str, gift: i32| {
+            let game = game(text);
+            let scores = [0, 0, 0, 0, gift, gift];
+            let best = game.moves.iter().map(|mv| mv.uci.as_str()).chain(["a1a1"]);
+            let mut all: Vec<Found> = scores
+                .iter()
+                .zip(best)
+                .map(|(&cp, mv)| found(&[(cp, mv)]))
+                .collect();
+            all[3] = found(&[(0, "a1a1")]);
+            let review = review(&game, &all).unwrap();
+            [true, false].map(|is_white| {
+                [Label::Best, Label::Blunder].map(|label| review.count(is_white, label))
+            })
+        };
+        assert_eq!(counts("1. a3 a6 2. b3 b6 3. c3 *", 500), [[3, 0], [1, 1]]);
+        let black_first = "[SetUp \"1\"]\n[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1\"]\n\n1... a6 2. a3 b6 3. b3 c6 *";
+        assert_eq!(counts(black_first, -500), [[1, 1], [3, 0]]);
+    }
+
+    // Verifies: FR-REV-04
+    #[test]
+    fn the_second_player_gets_a_rating_after_ten_moves_too() {
+        let game = game(
+            "1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6 8. c3 O-O 9. h3 Nb8 10. d4 Nbd7",
+        );
+        let all = vec![found(&[(20, "a1a1"), (10, "a1a1")]); 21];
+        let rating = review(&game, &all).unwrap().rating;
+        assert_eq!((rating.white, rating.black), (Some(3000), Some(3000)));
+    }
+
+    // Verifies: FR-REV-06
+    #[test]
+    fn only_a_mate_of_ones_own_can_be_missed() {
+        let mate = |n| {
+            Found::from_lines(vec![Line {
+                score: Eval::Mate(n),
+                moves: vec!["a1a1".to_owned()],
+            }])
+            .unwrap()
+        };
+        // White mates another way than the engine would have.
+        let mates = game("1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# *");
+        let mut all = vec![mate(2); mates.moves.len()];
+        all.push(Found::at_the_end(GameStatus::Checkmate).unwrap());
+        assert_eq!(review(&mates, &all).unwrap().moments(&mates), []);
+        // White was being mated, and no longer is.
+        let escapes = game("1. a3 *");
+        let all = [mate(-3), found(&[(-900, "a7a6")])];
+        assert_eq!(review(&escapes, &all).unwrap().moments(&escapes), []);
     }
 }

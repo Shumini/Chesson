@@ -20,8 +20,8 @@ it. The UI runs offline in Tauri's webview under a strict content security polic
   and full, four elevation levels, motion 80/120/150/200/300 ms ease-out with reduced motion respected. Colours are semantic
   OKLCH variables under shadcn's names plus chess tokens (`move-*`, `eval-*`, `board-*`), defined
   for light, dark (`.dark`) and high contrast (`[data-contrast='more']`, light and dark).
-- **Themes** follow the OS: mode-watcher sets `.dark`, a `prefers-contrast: more` hook sets
-  `data-contrast`. An in-app setting can come later.
+- **Themes** follow the OS, unless the player chooses one in Settings: mode-watcher sets `.dark`, a
+  `prefers-contrast: more` hook sets `data-contrast`.
 - **Enforcement:** the default palette and the spacing multiplier are removed, so off-scale
   classes are never generated. `eslint-plugin-better-tailwindcss` (ESLint runs only this plugin;
   oxlint stays the main linter) fails on unknown, conflicting, duplicate and deprecated classes,

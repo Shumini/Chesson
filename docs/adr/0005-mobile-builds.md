@@ -26,9 +26,9 @@ and generated files are never written by hand.
 - **iOS job.** Runs on `macos-latest`. `tauri ios build --debug --no-sign --target aarch64-sim` builds for the Apple
   silicon simulator. The CLI's `--no-sign` passes `CODE_SIGNING_ALLOWED=NO` to `xcodebuild`, so no signing team is
   needed and the workflow does not call `xcodebuild` itself.
-- **Whole workspace per device target.** The app does not depend on `chesson-store` or `chesson-engine` yet. Each
-  job therefore runs Clippy on the workspace for `aarch64-linux-android` or `aarch64-apple-ios`. On Android the NDK's
-  clang compiles the bundled SQLite.
+- **Whole workspace per device target.** The app may not depend on every crate yet. Each job therefore runs Clippy on
+  the workspace for `aarch64-linux-android` or `aarch64-apple-ios`. On Android the NDK's clang compiles the bundled
+  SQLite.
 - **Root `tauri` script.** The generated Gradle and Xcode projects call back into the CLI with `pnpm tauri ...` from
   `apps/desktop`. The root `package.json` forwards that script to `@chesson/ui`, where `@tauri-apps/cli` is installed.
 - **No `RUSTFLAGS` for the APK build.** Tauri passes its Android link flags in `CARGO_TARGET_<triple>_RUSTFLAGS`.

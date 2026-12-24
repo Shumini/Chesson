@@ -235,4 +235,36 @@ mod tests {
         acceptances.sort();
         assert_eq!(acceptances, ["c3e4", "d2e4"]);
     }
+
+    #[test]
+    fn the_balance_is_what_is_left_after_the_best_answer() {
+        let rook_for_bishop = exchange("4k3/2p5/3b4/8/8/8/8/3RK3 w - - 0 1", "Rxd6").unwrap();
+        assert_eq!(rook_for_bishop.balance(), -2);
+        let free_pawn = exchange("4k3/8/8/4p3/8/5N2/8/4K3 w - - 0 1", "Nxe5").unwrap();
+        assert_eq!(free_pawn.balance(), 1);
+    }
+
+    #[test]
+    fn only_what_wins_as_much_or_takes_the_same_piece_accepts() {
+        let accepts = |fen: &str| {
+            let Exchange {
+                offered,
+                mut acceptances,
+                ..
+            } = exchange(fen, "Kg2").unwrap();
+            acceptances.sort();
+            (offered, acceptances.join(" "))
+        };
+        // The pawn wins the rook. The knight would be lost for it, but takes it too. The pawn on a3 is something else.
+        let one_rook = "r3k3/8/2n5/2p5/3R4/P3P3/8/6K1 w - - 0 1";
+        assert_eq!(accepts(one_rook), (5, "c5d4 c6d4".to_owned()));
+        let two_rooks = "r3k2r/8/8/R7/7R/8/8/6K1 w - - 0 1";
+        assert_eq!(accepts(two_rooks), (5, "a8a5 h8h4".to_owned()));
+    }
+
+    #[test]
+    fn a_fair_trade_has_nothing_to_accept() {
+        let trade = exchange("4k3/8/2n5/8/8/4PN2/8/4K3 w - - 0 1", "Nd4").unwrap();
+        assert_eq!((trade.offered, trade.acceptances), (0, vec![]));
+    }
 }
