@@ -151,7 +151,9 @@ describe('standard texts', () => {
 		const texts = join(import.meta.dirname, '../licence-texts');
 		// clipboard-win, which only the Windows app has, comes without a file.
 		expect(standardTexts('BSL-1.0')).toEqual(['BSL-1.0']);
-		expect(readFileSync(join(texts, 'BSL-1.0.txt'), 'utf8')).toMatch(/^Boost Software License - Version 1\.0/);
+		expect(readFileSync(join(texts, 'BSL-1.0.txt'), 'utf8')).toMatch(
+			/^Boost Software License - Version 1\.0/
+		);
 	});
 
 	// Verifies: FR-APP-15
