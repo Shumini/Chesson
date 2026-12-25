@@ -130,7 +130,10 @@ FR-UI-07 fixes the durations of the app. They are those of Normal, which everyon
 - The sounds are recordings of chess pieces on a board, under CC0: `design/sounds/make_sounds.py` cuts single knocks out
   of them and gives them their loudness, and `design/sounds/README.md` says where each comes from. They are part of the
   code, because the page may fetch nothing, and the app reads them itself, so it needs no codec of the system.
-- After each sound the audio output rests, so the app doesn't keep a computer awake.
+- The audio output stays open while the player goes through a game, and rests 30 seconds after the last sound, so the
+  app doesn't keep a computer awake. Opening it for every move delays the sound on a busy computer by about 0.2 s.
+- If an output stops playing, the app notices within about two seconds and opens a new one for the next move. One that is
+  still opening gets ten seconds, because a headset can need a few.
 
 ### Keyboard shortcuts
 
