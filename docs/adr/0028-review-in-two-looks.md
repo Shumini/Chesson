@@ -21,9 +21,10 @@ label is the difference of two of them. Great needs a second line, and so does B
   are.
 - **Two rounds.** The first one goes from the end of the run to its start, the second one from the start to the end, and
   only that one counts. So each position is judged with what came before it and what came after.
-- **Closer looks** come after that, in runs of their own: two lines where the move could be the only good one, and three
-  before each mistake. `crates/analysis` says where, `crates/review` asks for them.
-- **After a crash, a run starts again,** because its answers depend on what the engine remembers.
+- **Closer looks** come after that, in runs of their own: two lines where the move could be the only good one
+  and around a sacrifice, and three before each mistake. `crates/analysis` says where, `crates/review` asks for them.
+- **After a crash, a run starts again,** because its answers depend on what the engine remembers. It fails if the next
+  crash comes before it got any further.
 - **The database stays as it is.** A review holds the nodes of the first look and the most lines of a position. The
   scoring version stands for the rest.
 
@@ -34,6 +35,8 @@ label is the difference of two of them. Great needs a second line, and so does B
 - **One line for each position on its own, with fewer nodes:** at 50,000 nodes the labels are clearly worse than before.
 - **More nodes only where the evaluation still moves:** no better than the same work spread evenly, and harder to
   explain.
+- **Moving the lines of a closer look by as much as the two searches differ on the best move:** finds fewer of the Great
+  moves that a much deeper search finds.
 - **A whole game as one run:** no better, and several engines could not share a game that the player waits for.
 - **Evaluations of known openings that come with the app,** or of positions from other games: saves at most a tenth, and
   the answers would depend on what was reviewed before.

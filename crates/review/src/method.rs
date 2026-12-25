@@ -9,7 +9,8 @@ pub struct Method {
     pub first: Recipe,
     /// Positions whose best move was played and could be Brilliant or Great: is there another good one?
     pub rivals: Recipe,
-    /// Those of them where it looks as if there isn't.
+    /// Those of them where it looks as if there isn't, and the positions before and after a
+    /// move that gives up material.
     pub only_moves: Recipe,
     /// Positions before an Inaccuracy, a Mistake, a Miss or a Blunder: what would have been good.
     pub lapses: Recipe,

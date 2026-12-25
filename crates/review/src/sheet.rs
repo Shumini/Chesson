@@ -160,13 +160,17 @@ impl Sheet {
         second_looks(&self.game, &known)
     }
 
-    /// Those of these positions that seem to have a single good move.
-    pub(crate) fn only_moves(&self, plies: &[usize]) -> Vec<usize> {
-        let mut plies = plies.to_vec();
+    /// The positions that need more than a glance: those that seem to have a single good move, and those around a move that
+    /// gives up material.
+    pub(crate) fn only_moves(&self, looks: &SecondLooks) -> Vec<usize> {
+        let mut plies = looks.rivals.clone();
         plies.retain(|&ply| {
             let found = self.found[ply].as_ref();
             found.is_some_and(|found| found.may_have_one_good_move(self.is_white_to_move(ply)))
         });
+        plies.extend(&looks.sacrifices);
+        plies.sort_unstable();
+        plies.dedup();
         plies
     }
 

@@ -72,7 +72,8 @@ impl Found {
     }
 
     /// Adds lines of another search behind the best one, which stays, because the search that found it went deeper. None
-    /// of them can be better than it.
+    /// of them can be better than it. They keep their own evaluations: to move them by what the two searches say about
+    /// the best move was tried, and finds fewer of the Great moves that a much deeper search finds.
     pub fn add_others(&mut self, lines: Vec<Line>, is_white_to_move: bool) {
         let Some(best) = self.lines.first() else {
             return;
@@ -266,6 +267,9 @@ pub struct SecondLooks {
     /// The positions where the engine's best move was played, and is Brilliant or Great if every other move is bad
     /// enough.
     pub rivals: Vec<usize>,
+    /// The positions before and after each move that could be Brilliant. Before it, a small distance to the other moves
+    /// is enough, and after it, the material may come back when the other side takes.
+    pub sacrifices: Vec<usize>,
     /// The positions before each Inaccuracy, Mistake, Miss and Blunder.
     pub lapses: Vec<usize>,
 }
@@ -276,29 +280,31 @@ pub struct SecondLooks {
 /// Fails if a move of the game is not legal, which never happens in a game that was read.
 pub fn second_looks(game: &ParsedGame, found: &[Found]) -> Result<SecondLooks, CoreError> {
     let plays = plays(game, &game.fens(), found)?;
-    let could_be_special = |(from, played): (usize, &Played<'_>)| {
+    let mut looks = SecondLooks::default();
+    for (from, played) in plays.iter().enumerate() {
         // As if every other move lost.
         let (verdict, is_best) = played.verdict(&found[from], &found[from + 1]);
-        (is_best && played.special(verdict, is_best, 0.0).is_some()).then_some(from)
-    };
+        let Some(label) = played.special(verdict, is_best, 0.0) else {
+            continue;
+        };
+        if is_best {
+            looks.rivals.push(from);
+        }
+        if label == Label::Brilliant {
+            looks.sacrifices.extend(is_best.then_some(from));
+            // Where the game is over nobody takes.
+            let is_on = !found[from + 1].lines.is_empty();
+            looks.sacrifices.extend(is_on.then_some(from + 1));
+        }
+    }
     let labels = review(game, found)?;
-    let lapse = |(from, pair): (usize, &[ReviewedPosition])| {
-        let played = pair[1].played.as_ref()?;
+    let played = labels.positions.iter().skip(1).enumerate();
+    let lapses = played.filter_map(|(from, position)| {
+        let played = position.played.as_ref()?;
         (played.label >= Label::Inaccuracy).then_some(from)
-    };
-    Ok(SecondLooks {
-        rivals: plays
-            .iter()
-            .enumerate()
-            .filter_map(could_be_special)
-            .collect(),
-        lapses: labels
-            .positions
-            .windows(2)
-            .enumerate()
-            .filter_map(lapse)
-            .collect(),
-    })
+    });
+    looks.lapses = lapses.collect();
+    Ok(looks)
 }
 
 /// The ratings that the game names. The other player's says more than nothing where only one is known.
@@ -734,6 +740,7 @@ mod tests {
         };
         let expected = |rivals: &[usize], lapses: &[usize]| SecondLooks {
             rivals: rivals.to_vec(),
+            sacrifices: Vec::new(),
             lapses: lapses.to_vec(),
         };
         // The first move was the best. The second one was not, but good enough. The third one was a mistake.
@@ -763,6 +770,26 @@ mod tests {
         let all = [(30, "e2e4"), (-900, "d8h4")];
         assert_eq!(looks("1. e4 *", &all), expected(&[], &[]));
         assert_eq!(looks(text, &[]), SecondLooks::default());
+    }
+
+    // Verifies: FR-REV-02, FR-REV-03
+    #[test]
+    fn a_second_look_goes_to_both_sides_of_a_sacrifice() {
+        let looks = |text: &str, found: &[Found]| {
+            let looks = second_looks(&game(text), found).unwrap();
+            (looks.rivals, looks.sacrifices)
+        };
+        let greek = "[SetUp \"1\"]\n[FEN \"rnbq1rk1/pppnbppp/4p3/3pP3/3P4/2NB1N2/PPP2PPP/R1BQK2R w KQ - 0 1\"]\n\n1. Bxh7+ *";
+        let best = [found(&[(250, "d3h7")]), found(&[(240, "g8h7")])];
+        assert_eq!(looks(greek, &best), (vec![0], vec![0, 1]));
+        // Where another move is a little better, only what follows can tell.
+        let nearly = [found(&[(150, "e1g1")]), found(&[(140, "g8h7")])];
+        assert_eq!(looks(greek, &nearly), (vec![], vec![1]));
+        // The bishop takes the last pawn. Nobody takes it, because the game is over: a draw.
+        let last = "[SetUp \"1\"]\n[FEN \"8/8/8/3k4/4p3/8/2B5/K7 w - - 0 1\"]\n\n1. Bxe4+ *";
+        let over = Found::at_the_end(GameStatus::InsufficientMaterial).unwrap();
+        let all = [found(&[(0, "c2e4")]), over];
+        assert_eq!(looks(last, &all), (vec![0], vec![0]));
     }
 
     // Verifies: FR-REV-03

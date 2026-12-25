@@ -75,7 +75,7 @@ pub enum PoolError {
     /// Whoever asked didn't want them any more.
     #[error("the search was cancelled")]
     Cancelled,
-    /// An engine failed twice at the same position.
+    /// An engine failed, and failed again before its run got any further.
     #[error("the engine failed: {failure:?}")]
     Failed {
         /// Why.
@@ -91,7 +91,7 @@ pub trait Searcher: Send + Sync {
     /// whatever order they come. Returns when all are there. Asks `is_cancelled` at least ten times a second.
     ///
     /// # Errors
-    /// Fails if it is cancelled, or an engine fails twice at the same position. The answers until then were passed on.
+    /// Fails if it is cancelled, or an engine fails twice before its run gets any further. The answers until then were passed on.
     fn search(
         &self,
         runs: Vec<Run>,
@@ -348,7 +348,7 @@ fn work_on(runtime: &Runtime, engine: &mut Option<Running>, program: &Program, t
         .map(|asked| (asked, warm_up, false))
         .chain(task.run.iter().map(|asked| (asked, nodes, true)))
         .collect();
-    let mut has_failed = false;
+    let mut crashed_at = None;
     let mut sent = 0;
     loop {
         let mut failed = None;
@@ -370,12 +370,12 @@ fn work_on(runtime: &Runtime, engine: &mut Option<Running>, program: &Program, t
                 }
                 Ok(_) => {}
                 Err(error) => {
-                    failed = Some((*index, error));
+                    failed = Some((step, *index, error));
                     break;
                 }
             }
         }
-        let Some((index, error)) = failed else {
+        let Some((step, index, error)) = failed else {
             return;
         };
         let last_words = runtime.block_on(async {
@@ -387,8 +387,9 @@ fn work_on(runtime: &Runtime, engine: &mut Option<Running>, program: &Program, t
             last_words
         });
         warn!("a review engine failed: {error}; it wrote: {last_words:?}");
-        // Once is bad luck (NFR-REL-02). Neither a missing program nor an illegal position gets better.
-        if has_failed
+        // Once is bad luck (NFR-REL-02), and a run that gets further than before may try again. Neither a missing program
+        // nor an illegal position gets better.
+        if crashed_at >= Some(step)
             || matches!(
                 error,
                 EngineError::Spawn(_) | EngineError::IllegalPosition(_)
@@ -404,7 +405,7 @@ fn work_on(runtime: &Runtime, engine: &mut Option<Running>, program: &Program, t
             ));
             return;
         }
-        has_failed = true;
+        crashed_at = Some(step);
     }
 }
 

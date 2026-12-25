@@ -103,6 +103,37 @@ fn a_crash_is_tried_once_more_and_then_told() {
     ));
 }
 
+const TWO_ROUNDS: Recipe = Recipe {
+    warm_up: 300,
+    ..RECIPE
+};
+
+/// A run with the start and the position after 1. e4.
+fn two_positions() -> Run {
+    let games = [vec![], vec!["e2e4".to_owned()]];
+    let questions = games.map(|moves| Question {
+        start_fen: START.to_owned(),
+        moves,
+    });
+    questions.into_iter().enumerate().collect()
+}
+
+// Verifies: NFR-REL-02
+#[test]
+fn a_run_goes_on_after_a_crash_as_long_as_it_gets_further() {
+    let folder = tempfile::tempdir().unwrap();
+    // The run has four searches. The second crash comes later in it than the first one, or sooner.
+    for (crashes, is_fine) in [("2,6", true), ("4,6", false)] {
+        let diary = folder.path().join(crashes);
+        let program = Program::new(FAKE)
+            .arg("--crash-at")
+            .arg(crashes)
+            .arg(&diary);
+        let (_, result) = ask_for(&Pool::new(program, 1), vec![two_positions()], TWO_ROUNDS);
+        assert_eq!(result.is_ok(), is_fine, "{crashes}");
+    }
+}
+
 // Verifies: NFR-FUNC-04, NFR-REL-02
 #[test]
 fn a_run_is_searched_from_its_end_and_then_from_its_start_and_again_after_a_crash() {
@@ -111,19 +142,7 @@ fn a_run_is_searched_from_its_end_and_then_from_its_start_and_again_after_a_cras
     // At the second answer.
     let program = Program::new(FAKE).arg("--crash-at").arg("4").arg(&diary);
     let pool = Pool::new(program, 1);
-    let run: Run = [vec![], vec!["e2e4".to_owned()]]
-        .into_iter()
-        .map(|moves| Question {
-            start_fen: START.to_owned(),
-            moves,
-        })
-        .enumerate()
-        .collect();
-    let recipe = Recipe {
-        warm_up: 300,
-        ..RECIPE
-    };
-    let (answers, result) = ask_for(&pool, vec![run], recipe);
+    let (answers, result) = ask_for(&pool, vec![two_positions()], TWO_ROUNDS);
     assert_eq!(result, Ok(()));
     assert!(answers.iter().all(Option::is_some));
 

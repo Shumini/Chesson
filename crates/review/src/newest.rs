@@ -176,10 +176,7 @@ mod tests {
         let reviewer = Reviewer::new(Scripted::stopping_after(3));
         let mut report = NewestReport::default();
         let run = review_newest(&reviewer, &mut store, &mut report, &|| false, &mut |_| {});
-        assert_eq!(
-            run.unwrap_err().to_string(),
-            "the engine stopped twice at the same position"
-        );
+        assert_eq!(run.unwrap_err().to_string(), "the engine stopped twice");
         assert_eq!(store.unreviewed(9).unwrap().len(), 1);
     }
 }

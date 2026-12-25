@@ -12,8 +12,8 @@
 //! - `--think-aloud <file>`: the same, and writes each `go` and `stop` to the file.
 //! - `--crash`: `go` writes to the error output and ends the process.
 //! - `--crash-once <file>`: the same, but only if the file isn't there yet. It is there afterwards.
-//! - `--crash-at <number> <file>`: writes each `ucinewgame`, `position` and `go` to the file, over all of its processes,
-//!   and crashes at the `go` with this number.
+//! - `--crash-at <numbers> <file>`: writes each `ucinewgame`, `position` and `go` to the file, over all of its processes,
+//!   and crashes at each `go` with one of these numbers, such as `2,6`.
 //! - `--odd-author`: the author's name is not UTF-8.
 //! - `--deaf <address>`: goes on when its input ends, as a badly written engine might, and keeps a connection to the
 //!   address open, so that a test can see when it is gone.
@@ -86,8 +86,8 @@ fn crash_if_asked(args: &[&str]) {
     }
 }
 
-/// Writes a command to the file, and ends the process at the search with this number.
-fn note_or_crash(cmd: &str, number: usize, file: &str) -> io::Result<()> {
+/// Writes a command to the file, and ends the process at the searches with these numbers.
+fn note_or_crash(cmd: &str, numbers: &[usize], file: &str) -> io::Result<()> {
     if !["ucinewgame", "position", "go"]
         .iter()
         .any(|&word| cmd.starts_with(word))
@@ -98,7 +98,7 @@ fn note_or_crash(cmd: &str, number: usize, file: &str) -> io::Result<()> {
     writeln!(diary, "{cmd}")?;
     let is_search = |line: &&str| line.starts_with("go");
     if cmd.starts_with("go")
-        && fs::read_to_string(file)?.lines().filter(is_search).count() == number
+        && numbers.contains(&fs::read_to_string(file)?.lines().filter(is_search).count())
     {
         eprintln!("out of ideas");
         process::exit(3);
@@ -117,7 +117,11 @@ fn engine(args: &[&str]) -> io::Result<()> {
         _ => (false, None),
     };
     let crash_at = match args {
-        ["--crash-at", number, file] => Some((number.parse().map_err(io::Error::other)?, *file)),
+        ["--crash-at", numbers, file] => {
+            let numbers = numbers.split(',').map(str::parse);
+            let numbers = numbers.collect::<Result<Vec<usize>, _>>();
+            Some((numbers.map_err(io::Error::other)?, *file))
+        }
         _ => None,
     };
     let mut ignore_stop = false;
@@ -130,8 +134,8 @@ fn engine(args: &[&str]) -> io::Result<()> {
         {
             writeln!(diary, "{cmd}")?;
         }
-        if let Some((number, file)) = crash_at {
-            note_or_crash(cmd, number, file)?;
+        if let Some((numbers, file)) = &crash_at {
+            note_or_crash(cmd, numbers, file)?;
         }
         if cmd == "uci" {
             writeln!(out, "id name FakeFish 1")?;

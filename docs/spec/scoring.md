@@ -232,7 +232,8 @@ not searched. Why it works like this: [ADR 0028](../adr/0028-review-in-two-looks
    gives every evaluation, every best move, the accuracy and most labels.
 2. **Is it the only good move?** Where the best move was played, and it would be Brilliant or Great if every other move
    were bad enough, the engine looks for two lines with 2,000 nodes. If the second one is at least 6 points worse, it
-   looks again with 40,000.
+   looks again with 40,000. Around a move that could be Brilliant it always does: before the move, because 2 points can
+   decide, and after it, because taking may be only the second choice and give the material back.
 3. **What would have been good?** Before an Inaccuracy, a Mistake, a Miss or a Blunder, it looks for three lines with
    15,000 nodes.
 

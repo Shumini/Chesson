@@ -39,8 +39,8 @@ pub enum ReviewError {
     /// The engine's program is missing or can't be started.
     #[error("the engine could not be started")]
     NoEngine,
-    /// The engine failed twice at the same position.
-    #[error("the engine stopped twice at the same position")]
+    /// The engine failed twice, the second time without getting any further.
+    #[error("the engine stopped twice")]
     EngineStopped {
         /// The last lines it wrote to its error output.
         last_words: Vec<String>,
@@ -150,7 +150,7 @@ impl Reviewer {
             Ok(())
         };
         look(sheet, &looks.rivals, rivals)?;
-        look(sheet, &sheet.only_moves(&looks.rivals), only_moves)?;
+        look(sheet, &sheet.only_moves(&looks), only_moves)?;
         look(sheet, &looks.lapses, lapses)?;
         sheet.complete();
         Ok(())

@@ -620,10 +620,7 @@ mod tests {
         let review = next("stopped");
         assert_eq!(review["positions"].as_array().unwrap().len(), 18);
         assert_eq!(review["status"]["lastWords"], json!(["out of ideas"]));
-        assert_eq!(
-            review["status"]["reason"],
-            "The engine stopped twice at the same position"
-        );
+        assert_eq!(review["status"]["reason"], "The engine stopped twice");
         open(&app, id).unwrap();
         assert_eq!(next("done")["done"], 20);
     }

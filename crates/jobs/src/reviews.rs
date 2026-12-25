@@ -245,7 +245,7 @@ mod tests {
         let (mut store, jobs) = start(&folder, Scripted::stopping_after(1));
         insert(&mut store, 1);
         review_new_games(&store, &jobs).unwrap();
-        let reason = "the engine stopped twice at the same position".to_owned();
+        let reason = "the engine stopped twice".to_owned();
         wait_for(&jobs, &State::Failed(reason));
     }
 }
