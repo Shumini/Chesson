@@ -117,7 +117,7 @@ board or in the panel beside it (WCAG 2.1.4).
 | --- | --- |
 | ![A reviewed game](../screenshots/review-light.png) | ![The same in the dark theme](../screenshots/review-dark.png) |
 | ![The moves with the engine's lines](../screenshots/review-moves-light.png) | ![In high contrast](../screenshots/review-high-contrast-dark.png) |
-| ![History, with the way back to the last review](../screenshots/history-light.png) | |
+| ![History, with the way back to the last review](../screenshots/history-light.png) | ![The same in the dark theme, in the smallest window](../screenshots/history-dark.png) |
 | ![The games list with openings and accuracy](../screenshots/games-reviewed-light.png) | ![The list in the dark theme](../screenshots/games-reviewed-dark.png) |
 
 ## The review
