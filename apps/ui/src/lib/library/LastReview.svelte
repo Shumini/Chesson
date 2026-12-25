@@ -10,7 +10,13 @@
 	import { RESULTS, formatDate, formatPlayers } from './format.ts';
 	import type { Game } from './games.svelte.ts';
 
-	let { game }: { game: Game } = $props();
+	interface Props {
+		game: Game;
+		/** Goes back to its review. */
+		onback: () => void;
+	}
+
+	let { game, onback }: Props = $props();
 
 	const players = $derived(formatPlayers(game));
 	const about = $derived(
@@ -31,5 +37,5 @@
 			<span class="text-muted-foreground tabular-nums">{about}</span>
 		</p>
 	</div>
-	<Button variant="outline" href="/review">{m.review_continue()}</Button>
+	<Button variant="outline" onclick={onback}>{m.review_continue()}</Button>
 </section>

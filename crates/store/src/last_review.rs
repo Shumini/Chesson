@@ -38,6 +38,15 @@ pub(crate) fn forget_removed(conn: &Connection) -> Result<(), StoreError> {
     Ok(())
 }
 
+/// A copy of the same game takes the place of this one.
+pub(crate) fn replace(conn: &Connection, game: i64, copy: i64) -> Result<(), StoreError> {
+    conn.execute(
+        "UPDATE kv SET value = ?3 WHERE key = ?1 AND value = ?2",
+        (SETTING, game.to_string(), copy.to_string()),
+    )?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use chesson_core::GameTree;
@@ -45,18 +54,25 @@ mod tests {
     use super::*;
     use crate::{Inserted, NewGame};
 
-    fn insert(store: &mut Store, white: &str) -> i64 {
-        let pgn = format!("[White \"{white}\"]\n\n1. e4 e5 *");
-        let (_, parsed) = GameTree::from_pgn(&pgn).unwrap().tree.to_game().unwrap();
+    fn import(store: &mut Store, pgn: &str) -> Inserted {
+        let (_, parsed) = GameTree::from_pgn(pgn).unwrap().tree.to_game().unwrap();
         let game = NewGame {
             source: "pgn",
-            pgn: &pgn,
+            pgn,
             parsed: &parsed,
         };
-        let Inserted::New(id) = store.insert_games(&[game]).unwrap()[0] else {
+        store.insert_games(&[game]).unwrap().remove(0)
+    }
+
+    fn insert_pgn(store: &mut Store, pgn: &str) -> i64 {
+        let Inserted::New(id) = import(store, pgn) else {
             panic!("the game is new");
         };
         id
+    }
+
+    fn insert(store: &mut Store, white: &str) -> i64 {
+        insert_pgn(store, &format!("[White \"{white}\"]\n\n1. e4 e5 *"))
     }
 
     fn last(store: &Store) -> Option<i64> {
@@ -114,5 +130,18 @@ mod tests {
         wait(&store);
         assert_eq!(insert(&mut store, "Ben"), game);
         assert_eq!(last(&store), None);
+    }
+    // Verifies: FR-REV-25
+    #[test]
+    fn the_copy_that_is_kept_becomes_the_last_review() {
+        let mut store = Store::open_in_memory().unwrap();
+        let site = "[White \"Ann\"]\n[Site \"https://lichess.org/abcdefgh\"]\n\n";
+        let whole = insert_pgn(&mut store, "[White \"Ann\"]\n\n1. e4 e5 2. Nf3 *");
+        let begun = insert_pgn(&mut store, &format!("{site}1. e4 e5 *"));
+        store.keep_last_review(begun).unwrap();
+        // It turns out to be the same game.
+        let same = import(&mut store, &format!("{site}1. e4 e5 2. Nf3 *"));
+        assert_eq!(same, Inserted::AlreadyPresent(whole));
+        assert_eq!(last(&store), Some(whole));
     }
 }

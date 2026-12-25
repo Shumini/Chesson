@@ -90,6 +90,7 @@
 
 	const onimport = fn();
 	const onopen = fn();
+	const onback = fn();
 	const onanalyse = fn();
 	const onexclude = fn();
 	const ondelete = fn();
@@ -150,6 +151,7 @@
 			list={new GameList(read)}
 			{importState}
 			{lastReview}
+			{onback}
 			{onimport}
 			{onopen}
 			{onanalyse}
@@ -216,10 +218,8 @@
 		await loadedCards(canvasElement);
 		const last = within(canvasElement).getByRole('region', { name: 'Last reviewed' });
 		await expect(last).toHaveTextContent(/Anna Lindqvist – Marek Dvorak.*1–0.*16 Dec 2026/);
-		await expect(within(last).getByRole('link', { name: 'Back to review' })).toHaveAttribute(
-			'href',
-			'/review'
-		);
+		await userEvent.click(within(last).getByRole('button', { name: 'Back to review' }));
+		await expect(onback).toHaveBeenCalledWith(game(4));
 	}}
 />
 

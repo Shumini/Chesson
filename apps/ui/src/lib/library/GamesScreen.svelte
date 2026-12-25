@@ -27,6 +27,7 @@
 		importState: ImportState;
 		/** The game that was reviewed last. The way back to it is above the list. */
 		lastReview?: Game | null;
+		onback?: (game: Game) => void;
 		/** Opens the import window. */
 		onimport: () => void;
 		/** Opens the review of a game, or a saved analysis. */
@@ -42,6 +43,7 @@
 		list,
 		importState,
 		lastReview = null,
+		onback,
 		onimport,
 		onopen,
 		onanalyse,
@@ -184,7 +186,7 @@
 			{@render importButton()}
 		</header>
 		{#if lastReview}
-			<div class="px-4 @xl:px-6"><LastReview game={lastReview} /></div>
+			<div class="px-4 @xl:px-6"><LastReview game={lastReview} onback={() => onback?.(lastReview)} /></div>
 		{/if}
 		{#if list.total === null}
 			<div class="grid gap-4 px-4 @xl:px-6" aria-hidden="true">

@@ -229,8 +229,7 @@ impl Store {
                          WHERE id = ?1 AND (SELECT excluded FROM games WHERE id = ?2)",
                     )?
                     .execute([finished, id])?;
-                    tx.prepare_cached("DELETE FROM games WHERE id = ?1")?
-                        .execute([id])?;
+                    Self::remove_copy(tx, id, finished)?;
                     Self::complete(tx, finished, p, &identity)?;
                     return Ok(if edit::restore(tx, finished)? {
                         Inserted::New(finished)
@@ -392,6 +391,13 @@ impl Store {
         Ok(())
     }
 
+    /// Removes one of two copies of a game. The one that is kept takes its place.
+    fn remove_copy(tx: &Transaction<'_>, id: i64, kept: i64) -> Result<(), StoreError> {
+        tx.prepare_cached("DELETE FROM games WHERE id = ?1")?
+            .execute([id])?;
+        last_review::replace(tx, id, kept)
+    }
+
     /// The stored game that is the same as this one, if any. A deleted one only if there is no other.
     fn find_same(tx: &Transaction<'_>, game: &Identity) -> Result<Option<i64>, StoreError> {
         if let Some(site_id) = &game.site_id {
@@ -405,8 +411,7 @@ impl Store {
                     && !edit::is_deleted(tx, kept)?
                 {
                     // The player deleted one of two copies. The one they kept takes over the id at the site.
-                    tx.prepare_cached("DELETE FROM games WHERE id = ?1")?
-                        .execute([id])?;
+                    Self::remove_copy(tx, id, kept)?;
                     return Ok(Some(kept));
                 }
                 return Ok(Some(id));

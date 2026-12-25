@@ -206,6 +206,53 @@ describe('the way back to the last review', () => {
 		expect([review.isEmpty, review.game?.id]).toEqual([false, 1]);
 	});
 
+	it('opens a game again that got more moves, at the same move', async () => {
+		const rust = library(first);
+		const review = new Review();
+		void review.open(first);
+		await settled();
+		rust.answer();
+		await settled();
+		review.goTo(30);
+		rust.last = { ...first, moves: first.moves + 1 };
+		void review.resume();
+		await settled();
+		rust.answer();
+		await settled();
+		expect([rust.asked, review.ply, review.isRecapOpen]).toEqual([[1, 1], 30, true]);
+	});
+
+	it('keeps the open game when the last one can’t be read', async () => {
+		const rust = library(first);
+		const review = new Review();
+		void review.open(first);
+		await settled();
+		rust.answer();
+		await settled();
+		mockIPC(() => Promise.reject({ kind: 'library', message: 'The library is busy.' }));
+		await review.resume();
+		expect([review.game?.id, review.error]).toEqual([1, null]);
+	});
+
+	it('comes back to the last game, not to one that could not be opened', async () => {
+		library(first);
+		mockIPC((command) => {
+			if (command === 'last_review') return first;
+			return Promise.reject({ kind: 'library', message: 'The library is busy.' });
+		});
+		const review = new Review();
+		await review.open(second);
+		await review.resume();
+		expect([review.game?.id, review.error]).toEqual([2, 'The library is busy.']);
+		review.leave();
+		const rust = library(first);
+		void review.resume();
+		await settled();
+		rust.answer();
+		await settled();
+		expect([review.game?.id, review.error]).toEqual([1, null]);
+	});
+
 	it('says why the last game can’t be read, and asks again the next time', async () => {
 		const review = new Review();
 		mockIPC(() => Promise.reject({ kind: 'library', message: 'The library is busy.' }));

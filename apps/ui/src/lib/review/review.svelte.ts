@@ -209,7 +209,7 @@ export class Review {
 
 	/**
 	 * Goes back to the game that was reviewed last, also before the app was closed (FR-REV-25). A game that is open stays
-	 * as it is, unless it was deleted.
+	 * at its move, unless it was deleted. One that got more moves is opened again.
 	 */
 	resume = async (): Promise<void> => {
 		// The game that the player chose comes first, also when it can't be opened.
@@ -220,12 +220,22 @@ export class Review {
 			if (turn !== this.#turn) return;
 			this.error = null;
 			this.isEmpty = last === null;
+			const { game } = this;
+			const isLonger = game?.id === last?.id && game?.moves !== last?.moves;
 			if (last === null) this.game = null;
 			// The player has seen its recap.
-			else if (!this.game) await this.open(last, { recap: false });
+			else if (!game || isLonger) await this.open(last, { recap: false });
 		} catch (e) {
-			if (turn === this.#turn) this.error = messageOf(e);
+			// A game that is open can still be looked at.
+			if (turn === this.#turn && !this.game) this.error = messageOf(e);
 		}
+	};
+
+	/** The player goes to another screen. A game that could not be opened is not what they come back to. */
+	leave = (): void => {
+		if (this.error === null) return;
+		this.error = null;
+		this.game = null;
 	};
 
 	/** Opens a game, seen from the player's side. It is reviewed if it isn't yet. */

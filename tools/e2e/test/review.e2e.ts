@@ -78,7 +78,7 @@ appTest('a pasted game is reviewed, and the review is there again after a restar
 	// The game that was open is on Review again, and History has the way back to it.
 	await app.get('tab', message('review_summary'));
 	await (await app.get('link', message('screen_history'))).click();
-	await (await app.get('link', message('review_continue'))).click();
+	await (await app.get('button', message('review_continue'))).click();
 	await (await app.get('tab', message('review_summary'))).click();
 	assert.deepEqual(await accuracies(app), [white, black]);
 	assert.equal(await worstMistake(app), mistake);

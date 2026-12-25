@@ -8,7 +8,7 @@
 	import { imports } from '#lib/library/import.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { lastReview } from '#lib/review/last.svelte.ts';
-	import { openFromList } from '#lib/review/open.ts';
+	import { backToReview, openFromList } from '#lib/review/open.ts';
 
 	$effect(() => {
 		// It may have been deleted, or brought back.
@@ -25,6 +25,7 @@
 	list={gameList}
 	importState={imports.state}
 	lastReview={lastReview.game}
+	onback={(game) => void backToReview(game)}
 	onimport={imports.begin}
 	onopen={(game) => void openFromList(game)}
 	onanalyse={(game) => void openGame(analyze, game, () => goto('/analyze'))}

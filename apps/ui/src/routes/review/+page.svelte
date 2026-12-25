@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { changeAnalysis } from '#lib/analyze/actions.ts';
 	import { analyze } from '#lib/analyze/analyze.svelte.ts';
@@ -10,6 +10,7 @@
 	import ReviewScreen from '#lib/review/ReviewScreen.svelte';
 	import EmptyScreen from '#lib/shell/EmptyScreen.svelte';
 
+	onMount(() => review.leave);
 	$effect(() => {
 		// The message about a deleted game can bring it back while this screen is open.
 		void gameList.revision;

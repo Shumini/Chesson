@@ -334,7 +334,10 @@ pub(crate) async fn open_review(
         let study = analyze.review(id, &game.pgn)?;
         let opened = desk.session.open(id.0, &game.pgn, review);
         opened.map_err(|e| AppError::InvalidInput(capitalized(&e.to_string())))?;
-        desk.store.with(|store| store.keep_last_review(id.0))?;
+        // The game can be reviewed all the same.
+        if let Err(e) = desk.store.with(|store| store.keep_last_review(id.0)) {
+            tracing::warn!("the last review was not kept: {e}");
+        }
         Ok(OpenedGameDto {
             game: summary.into(),
             study,
