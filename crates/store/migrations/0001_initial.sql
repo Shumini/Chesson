@@ -125,6 +125,33 @@ CREATE TABLE accounts (
     UNIQUE (site, plain)
 ) STRICT;
 
+-- One row per finished attempt at a puzzle. It holds all that is needed from the puzzle, because the pack that the
+-- puzzle came from can be deleted.
+CREATE TABLE puzzle_attempts (
+    number           INTEGER PRIMARY KEY,     -- in the order in which they were finished here
+    id               BLOB    NOT NULL UNIQUE DEFAULT (randomblob(16)), -- the same on every device of the player
+    puzzle           TEXT    NOT NULL,        -- its id at Lichess
+    puzzle_rating    REAL    NOT NULL,
+    puzzle_deviation REAL    NOT NULL,
+    mode             TEXT    NOT NULL,        -- 'rated'
+    solved           INTEGER NOT NULL,        -- 1: every move right at the first try, without help
+    finished_at      INTEGER NOT NULL,        -- Unix time in milliseconds
+    duration_ms      INTEGER NOT NULL,        -- how long the player thought
+    rating           REAL    NOT NULL,        -- the player's afterwards (docs/specs/rated-puzzles.md)
+    deviation        REAL    NOT NULL,
+    volatility       REAL    NOT NULL,
+    rating_change    REAL    NOT NULL
+) STRICT;
+
+CREATE INDEX puzzle_attempts_puzzle ON puzzle_attempts (puzzle);
+
+-- The themes of the puzzle of each attempt, as Lichess writes them: 'mateIn2'.
+CREATE TABLE puzzle_attempt_themes (
+    theme   TEXT    NOT NULL,
+    attempt INTEGER NOT NULL REFERENCES puzzle_attempts (number) ON DELETE CASCADE,
+    PRIMARY KEY (theme, attempt)
+) STRICT, WITHOUT ROWID;
+
 -- Work in the background that isn't finished, so that it goes on after a restart.
 CREATE TABLE jobs (
     id     INTEGER PRIMARY KEY AUTOINCREMENT,

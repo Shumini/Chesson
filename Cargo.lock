@@ -845,6 +845,7 @@ version = "0.1.0"
 dependencies = [
  "chesson-analysis",
  "chesson-core",
+ "chesson-training",
  "rusqlite",
  "serde",
  "serde_json",

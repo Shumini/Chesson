@@ -13,28 +13,25 @@ use rusqlite::{Connection, Transaction, TransactionBehavior};
 
 use crate::StoreError;
 
-mod version_1;
+/// The schema, one file of statements per version, from [`FIRST_VERSION`] on.
+///
+/// Until Chesson launches there is only the first. It is changed in place, and `FIRST_VERSION` goes up by one each time,
+/// so that a library of a test version starts again.
+// Tracked in #149: from the launch on, a step that is on `main` never changes.
+pub(crate) const STEPS: &[&str] = &[include_str!("../migrations/0001_initial.sql")];
 
-/// What brings a library from one version to the next.
-#[derive(Debug, Clone, Copy)]
-pub(crate) enum Step {
-    /// Statements, from a file in `migrations`.
-    Sql(&'static str),
-    /// For what SQL alone can't do.
-    Rust(fn(&Transaction<'_>) -> rusqlite::Result<()>),
-}
-
-/// The schema, one step per version. Steps are only ever added: one that is on `main` is never changed, because
-/// libraries went through it. A test compares the files with their checksums.
-pub(crate) const STEPS: &[Step] = &[
-    Step::Sql(version_1::SCHEMA),
-    Step::Rust(version_1::complete),
-];
+/// The version of a library that has been through the first step.
+pub(crate) const FIRST_VERSION: usize = 3;
 
 /// Marks a database as ours, in SQLite's `application_id`. Migration 1 sets it. The letters are `Chsn`.
 const APPLICATION_ID: i64 = 0x4368_736e;
 
-/// The number of steps the database has been through.
+/// The version of a library that has been through all these steps.
+fn latest(steps: &[&str]) -> usize {
+    FIRST_VERSION + steps.len() - 1
+}
+
+/// The version of the schema that the database has, 0 if there is nothing in it yet.
 ///
 /// # Errors
 /// Fails if the database holds something else than a Chesson library.
@@ -56,16 +53,16 @@ pub(crate) fn version(conn: &Connection) -> Result<usize, StoreError> {
     }
 }
 
-/// Applies the steps that are missing. `path` is the database's file, or `None` in memory. A file that holds data
+/// Applies the steps that are missing. A library from before [`FIRST_VERSION`] starts again, empty. `path` is the database's file, or `None` in memory. A file that holds data
 /// is copied to a `backups` folder beside it first.
 pub(crate) fn migrate(
     conn: &mut Connection,
     path: Option<&Path>,
-    steps: &[Step],
+    steps: &[&str],
 ) -> Result<(), StoreError> {
     // Most opens have nothing to do, and needn't wait for a connection that is writing. The transaction makes both
     // reads see the same state.
-    if version(&*conn.transaction()?)? == steps.len() {
+    if version(&*conn.transaction()?)? == latest(steps) {
         return Ok(());
     }
     // Rebuilding a table needs the references to it left alone meanwhile. They are checked before the commit.
@@ -78,33 +75,31 @@ pub(crate) fn migrate(
 fn apply_missing(
     conn: &mut Connection,
     path: Option<&Path>,
-    steps: &[Step],
+    steps: &[&str],
 ) -> Result<(), StoreError> {
     // The write lock comes first: another connection may be migrating the same file.
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let from = version(&tx)?;
-    if from > steps.len() {
+    let latest = latest(steps);
+    if from > latest {
         return Err(StoreError::TooNew {
             found: from,
-            supported: steps.len(),
+            supported: latest,
         });
     }
-    if from == steps.len() {
+    if from == latest {
         return Ok(());
-    }
-    if from == 1 {
-        version_1::check(&tx)?;
     }
     let backup = match path {
         Some(path) if from > 0 => Some(back_up(path, from)?),
         _ => None,
     };
     let apply = || {
-        for step in &steps[from..] {
-            match step {
-                Step::Sql(sql) => tx.execute_batch(sql)?,
-                Step::Rust(run) => run(&tx)?,
-            }
+        if from < FIRST_VERSION {
+            clear(&tx)?;
+        }
+        for step in &steps[(from + 1).saturating_sub(FIRST_VERSION)..] {
+            tx.execute_batch(step)?;
         }
         if tx.prepare("PRAGMA foreign_key_check")?.exists([])? {
             return Err(rusqlite::Error::SqliteFailure(
@@ -115,12 +110,27 @@ fn apply_missing(
         tx.pragma_update(
             None,
             "user_version",
-            i64::try_from(steps.len()).unwrap_or(i64::MAX),
+            i64::try_from(latest).unwrap_or(i64::MAX),
         )
     };
     apply()
         .and_then(|()| tx.commit())
         .map_err(|reason| StoreError::Migration { reason, backup })
+}
+
+/// Removes everything from a library that a test version of the app made, for the current schema to take its place. The
+/// player's games are in the backup, and can be imported again.
+fn clear(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    // Indexes go with their tables. The tables of SQLite itself stay.
+    let drop: Vec<String> = tx
+        .prepare(
+            "SELECT format('DROP %s \"%w\"', type, name) FROM sqlite_schema
+             WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'
+             ORDER BY type DESC",
+        )?
+        .query_map([], |row| row.get(0))?
+        .collect::<Result<_, _>>()?;
+    tx.execute_batch(&drop.join(";"))
 }
 
 /// Copies the database to `backups/<name>-v<version>.<extension>`. An older copy of the same version is replaced

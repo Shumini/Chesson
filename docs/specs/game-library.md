@@ -41,14 +41,14 @@ storage that online import, review and Today build on.
 | FR-DB-01 | Each order can be turned round | `crates/store/src/games/tests.rs`, and "Sort" in `games-screen.stories.svelte` |
 | FR-APP-06 | A list without a game of the player says what to do | "Games of other people" in `games-screen.stories.svelte` |
 | FR-DB-06 | An excluded game still opens and is left out of statistics | Store test on the query that statistics use |
-| FR-DAT-07 | A forced migration failure leaves the database untouched | Failing migration on a copy of every version 1 library, in `crates/store/src/migrate/version_1/tests.rs` |
+| FR-DAT-07 | A forced migration failure leaves the database untouched | Failing migrations, and a library of a test version, in `crates/store/src/tests.rs` |
 | FR-DAT-09 | One SQLite file holds the profile | Files in the app-data folder after an import |
 | FR-APP-14 | Undo restores a deleted game | Delete, undo and compare every row |
 | FR-ACC-05 | Wins, losses, draws and time controls differ by word and shape, not by colour alone | `games-screen.stories.svelte` |
 | NFR-FUNC-03 | 1,000,000 Lichess games round-trip | The `Lichess soak` workflow, monthly and when a change touches how games are read or stored; a file per program on every pull request |
 | NFR-COMP-02 | Lichess, Chess.com, ChessBase and SCID samples import without loss | One file per program, SCID's made by SCID itself |
 | NFR-REL-03 | No corruption after 1,000 forced kills | The `Import soak` workflow, monthly and when a change touches the store or the import; 10 kills on every pull request |
-| NFR-REL-04 | Every earlier schema version migrates | A library per schema in `crates/store/tests/libraries`, each written by the build it is named after |
+| NFR-REL-04 | Every released schema version migrates | None is released yet: [#149](https://github.com/Shumini/Chesson/issues/149) |
 | NFR-PERF-12 | 2,000 games a second | Benchmark on the reference machine |
 
 ## Flow, screens and states
@@ -167,27 +167,12 @@ Statistics read the view `counted_games`, which has neither deleted nor excluded
 
 ## Libraries from older versions
 
-The app updates an older library when it opens it, in one transaction and after copying it to `backups` beside it
-([ADR 0013](../adr/0013-all-or-nothing-migrations.md)).
+Until Chesson launches, the schema is changed in place, and nothing carries over from one test version to the next. A
+library of an earlier test version is copied to `backups` beside it and then starts again, empty, in one transaction.
+The player imports the games again or syncs the accounts. A backup opens in the version of the app that made it.
 
-Version 1 is a special case. Until 25 December 2026 migration 1 was changed in place, while builds of `main` were
-already in use ([#135](https://github.com/Shumini/Chesson/issues/135)). So a library of version 1 can have one of five
-older schemas or the complete one. Step 2 looks at what the library has, and adds what is missing:
-
-- `games` is made again with the columns `excluded`, `deleted_at` and `opening` in their places. All rows are kept.
-- Tables, indexes and the view that aren't there are added, empty.
-- If `deleted_games` was missing, the games that are marked as deleted are written to it, so that a later sync leaves
-  them out.
-- If `opening` was missing, the opening and its code are found from the stored positions, as for a new game. Before,
-  the code came from the PGN.
-- A complete library stays as it is.
-- A game whose review has another scoring version is reviewed again when it is opened.
-
-A library that lacks anything else is refused before it is touched, and the message says what to do. No build that could
-import games made one like that.
-
-On the build container the update of 100,000 games with 80 positions each took 4 seconds, with the backup. It needs room
-for a copy of the library and for the games once more.
+From the launch on, a library is updated instead and keeps everything
+([ADR 0013](../adr/0013-all-or-nothing-migrations.md), [#149](https://github.com/Shumini/Chesson/issues/149)).
 
 ## Plan
 
@@ -196,9 +181,8 @@ At most five pull requests, in this order:
 1. **`chess-core`:** split a reader into games one at a time, keeping each game's original text and first line. Store
    position keys per move instead of FEN text ([#30](https://github.com/Shumini/Chesson/issues/30)).
 2. **`store`:** site ID, content key, start time and clocks, the sameness rule, inserts in batches, a backup before
-   each migration (ADR 0013), and a busy timeout ([#37](https://github.com/Shumini/Chesson/issues/37)). Migrations
-   are only added, never changed ("Libraries from older versions"). The tables for import reports, "me" names, and
-   excluded and deleted games come with the pull requests that use them.
+   each migration (ADR 0013), and a busy timeout ([#37](https://github.com/Shumini/Chesson/issues/37)). The tables for
+   import reports, "me" names, and excluded and deleted games come with the pull requests that use them.
 3. **`import` (new crate, ADR 0014):** find the files, count the games, then check and store them in chunks, with
    progress, cancel and a report. Also the monthly tests with 1,000 kills and 1,000,000 Lichess games.
 4. **UI:** the import sheet and the games list, with the commands they call. The file dialog and dropped paths are

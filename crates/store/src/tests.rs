@@ -463,13 +463,13 @@ fn a_second_writer_waits_for_the_first() {
 
 mod migrations {
     use super::*;
-    use crate::migrate::Step;
+    use crate::migrate::{FIRST_VERSION, STEPS};
 
+    const CURRENT: usize = FIRST_VERSION + STEPS.len() - 1;
     const NEXT: &str = "ALTER TABLE games ADD COLUMN note TEXT;";
 
     fn open(path: &Path, more: &[&'static str]) -> Result<Store, StoreError> {
-        let more: Vec<_> = more.iter().copied().map(Step::Sql).collect();
-        let steps = [migrate::STEPS, &more].concat();
+        let steps = [STEPS, more].concat();
         Store::init(Connection::open(path).unwrap(), Some(path), &steps)
     }
 
@@ -484,7 +484,7 @@ mod migrations {
         let dir = TempDir::new("new");
         let path = library(&dir);
         let store = Store::open(&path).unwrap();
-        assert_eq!(store.schema_version().unwrap(), migrate::STEPS.len());
+        assert_eq!(store.schema_version().unwrap(), CURRENT);
         assert_eq!(store.games(&all(10)).unwrap().games.len(), 1);
         assert!(!dir.0.join("backups").exists());
     }
@@ -494,7 +494,7 @@ mod migrations {
     fn a_backup_is_made_before_a_migration() {
         let dir = TempDir::new("backup");
         let path = library(&dir);
-        let before = migrate::STEPS.len();
+        let before = CURRENT;
         let migrated = open(&path, &[NEXT]).unwrap();
         assert_eq!(migrated.schema_version().unwrap(), before + 1);
         assert_eq!(migrated.games(&all(10)).unwrap().games.len(), 1);
@@ -523,7 +523,7 @@ mod migrations {
                 scope.spawn(|| open(&path, &[NEXT]).unwrap());
             }
         });
-        let version = migrate::STEPS.len();
+        let version = CURRENT;
         let backup = dir.0.join(format!("backups/profile-v{version}.sqlite"));
         assert_eq!(
             Store::open(backup).unwrap().schema_version().unwrap(),
@@ -547,7 +547,7 @@ mod migrations {
             };
             assert!(backup.unwrap().exists());
             let store = Store::open(&path).unwrap();
-            assert_eq!(store.schema_version().unwrap(), migrate::STEPS.len());
+            assert_eq!(store.schema_version().unwrap(), CURRENT);
             assert_eq!(store.games(&all(10)).unwrap().games.len(), 1);
             assert!(store.conn.prepare("SELECT note FROM games").is_err());
         }
@@ -561,7 +561,58 @@ mod migrations {
         std::fs::write(dir.0.join("backups"), "a file in the way").unwrap();
         assert!(matches!(open(&path, &[NEXT]), Err(StoreError::Backup(_))));
         let version = Store::open(&path).unwrap().schema_version().unwrap();
-        assert_eq!(version, migrate::STEPS.len());
+        assert_eq!(version, CURRENT);
+    }
+
+    /// What a test version of the app left, with two tables, a view and an index.
+    fn old_library(dir: &TempDir) -> PathBuf {
+        let path = dir.0.join("old.sqlite");
+        Connection::open(&path)
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE games (id INTEGER PRIMARY KEY AUTOINCREMENT, pgn TEXT);
+                 CREATE TABLE \"odd \"\"name\" (game INTEGER REFERENCES games (id));
+                 CREATE INDEX games_players ON games (pgn);
+                 CREATE VIEW counted_games AS SELECT * FROM games;
+                 INSERT INTO games (pgn) VALUES ('1. e4 *');
+                 INSERT INTO \"odd \"\"name\" VALUES (1);
+                 PRAGMA application_id = 0x4368736e;
+                 PRAGMA user_version = 2;",
+            )
+            .unwrap();
+        path
+    }
+
+    // Verifies: FR-DAT-07
+    #[test]
+    fn a_library_of_a_test_version_starts_again_and_is_kept_as_a_backup() {
+        let dir = TempDir::new("test-version");
+        let path = old_library(&dir);
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| Store::open(&path).unwrap());
+            }
+        });
+        let mut store = Store::open(&path).unwrap();
+        assert_eq!(store.schema_version().unwrap(), CURRENT);
+        assert_eq!(store.games(&all(10)).unwrap().games.len(), 0);
+        assert_eq!(insert_new(&mut store, PGN), 1);
+        let schema = |conn: &Connection| {
+            conn.prepare("SELECT name, sql FROM sqlite_schema ORDER BY name")
+                .unwrap()
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+                .unwrap()
+                .collect::<Result<Vec<(String, Option<String>)>, _>>()
+                .unwrap()
+        };
+        let new = Store::open_in_memory().unwrap();
+        assert_eq!(schema(&store.conn), schema(&new.conn));
+
+        let backup = Connection::open(dir.0.join("backups/old-v2.sqlite")).unwrap();
+        let pgn: String = backup
+            .query_row("SELECT pgn FROM games", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(pgn, "1. e4 *");
     }
 
     #[test]
