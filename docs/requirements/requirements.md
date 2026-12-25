@@ -8,7 +8,7 @@
 > [CHANGELOG.md](CHANGELOG.md). IDs never change, and a dropped requirement is marked Withdrawn. How code, tests, specs
 > and pull requests cite IDs: [README.md](README.md).
 
-Chesson is specified here as 178 functional and 82 non-functional requirements, each with a stable ID, a priority, a target phase, a verification method and testable acceptance criteria. Delivery follows a spec-driven, phase-gated iterative method (section 3), and 16 user flows cover every core journey with its error paths (section 7). Questions only Mush can answer are listed at the end.
+Chesson is specified here as 179 functional and 82 non-functional requirements, each with a stable ID, a priority, a target phase, a verification method and testable acceptance criteria. Delivery follows a spec-driven, phase-gated iterative method (section 3), and 16 user flows cover every core journey with its error paths (section 7). Questions only Mush can answer are listed at the end.
 
 ## 1. About this document
 
@@ -18,7 +18,7 @@ Chesson is specified here as 178 functional and 82 non-functional requirements, 
 
 **Standards followed.** Requirement wording and quality rules follow ISO/IEC/IEEE 29148:2018. Non-functional requirements are grouped by the ISO/IEC 25010:2023 product quality model (nine characteristics, including Safety, added in 2023). Accessibility targets WCAG 2.2 AA.
 
-**Version.** 1.6, 23 December 2026 (1.0 approved 18 December 2026). Changes go through the change process in section 3.6 and are listed in [CHANGELOG.md](CHANGELOG.md).
+**Version.** 1.7, 25 December 2026 (1.0 approved 18 December 2026). Changes go through the change process in section 3.6 and are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ### 1.1 Scope
 
@@ -51,7 +51,8 @@ Every requirement has the fields below. IDs never change once published; a dropp
 
 | Term | Meaning |
 | --- | --- |
-| Review | Engine analysis of one game: per-move evaluation, labels, accuracy and explanations. |
+| History | The tab with all games in the library. The way to the game that was reviewed last is above them. |
+| Review | Engine analysis of one game: per-move evaluation, labels, accuracy and explanations. The tab of this name holds the game that is being reviewed. |
 | Quick pass / deep pass | A fast review with a fixed number of nodes per position, then an optional background review at a user-chosen depth or time. |
 | Label | Move grade: Brilliant, Great, Best, Excellent, Good, Inaccuracy, Mistake, Miss, Blunder. Defined by win-probability loss in `docs/spec/scoring.md`. A Miss is a Mistake or a Blunder by its size that only lets go what the other side had just given. |
 | Win% | White’s win probability from 0 to 100, converted from centipawns by the published scoring model. |
@@ -272,14 +273,14 @@ This document is the baseline. A change to a Must requirement, a new feature or 
 
 ## 4. Functional requirements
 
-The functional requirements are grouped into 18 areas that follow the four tabs, then the shared platform areas, then board accessibility (ACC) and the art direction rules (UI). Columns: **Pri** is MoSCoW priority, **Ph** the phase it ships in, **Ver** the verification method (T test, D demo, I inspection, A analysis), **Trace** the plan feature from section 6. “The app” means the Chesson application on every platform unless a row says desktop or phone.
+The functional requirements are grouped into 18 areas that follow the five tabs, then the shared platform areas, then board accessibility (ACC) and the art direction rules (UI). Columns: **Pri** is MoSCoW priority, **Ph** the phase it ships in, **Ver** the verification method (T test, D demo, I inspection, A analysis), **Trace** the plan feature from section 6. “The app” means the Chesson application on every platform unless a row says desktop or phone.
 
 | Code | Area | Tab | Requirements |
 | --- | --- | --- | --- |
 | APP | Shell, first run, navigation, settings | All | 18 |
-| IMP | Game import | Review (background) | 14 |
-| REV | Game review and bulk analysis | Review | 24 |
-| RPT | Player report | Review | 13 |
+| IMP | Game import | History (background) | 14 |
+| REV | Game review and bulk analysis | Review, History | 25 |
+| RPT | Player report | History | 13 |
 | TOD | Daily plan | Today | 10 |
 | TAC | Tactics: rated, own mistakes, rush, Woodpecker | Train | 12 |
 | OPN | Opening repertoire and drills | Train | 10 |
@@ -299,7 +300,7 @@ The functional requirements are grouped into 18 areas that follow the four tabs,
 
 | ID | Requirement | Pri | Ph | Ver | Acceptance criteria | Trace |
 | --- | --- | --- | --- | --- | --- | --- |
-| FR-APP-01 | The app shall offer exactly four primary destinations, Today, Review, Train and Analyze, plus Settings, in the same order everywhere: a bottom bar in windows under 600 px wide, otherwise a rail on the leading side, replaced by a labelled sidebar only when the board keeps its size and the panel keeps at least 320 px. | M | 1 | T | Navigation shows four primary items in that order on every platform and window size; the bar, rail or sidebar follows the window rule; Ctrl or Cmd+1 to 4 opens each. | P-19 |
+| FR-APP-01 | The app shall offer exactly five primary destinations, Today, History, Review, Train and Analyze, plus Settings, in the same order everywhere: a bottom bar in windows under 600 px wide, otherwise a rail on the leading side, replaced by a labelled sidebar only when the board keeps its size and the panel keeps at least 320 px. | M | 1 | T | Navigation shows five primary items in that order on every platform and window size; the bar, rail or sidebar follows the window rule; Ctrl or Cmd+1 to 5 opens each. | P-19 |
 | FR-APP-02 | First run shall ask only for optional online usernames, an approximate rating band, a daily time budget (15, 30 or 45 minutes) and, once there is more than one (phase 2, NFR-I18N-02), the language, and every question shall be skippable. | M | 1 | T | A user who skips all questions reaches Today in 3 screens or fewer; no rules, board-setup or piece tutorial appears anywhere. | P-19 |
 | FR-APP-03 | After first run the app shall start game import and the starter puzzle pack download in the background and open Today at once. | M | 1 | D | Today is interactive while import and download progress shows in the jobs panel. | P-02, P-20 |
 | FR-APP-04 | The app shall provide a command palette (Ctrl or Cmd+K) that lists every navigation target and registered action with fuzzy search. | S | 1 | T | A test enumerates the action registry and finds each entry in the palette; running an entry has the same effect as its button. | P-19 |
@@ -315,7 +316,7 @@ The functional requirements are grouped into 18 areas that follow the four tabs,
 | FR-APP-14 | Destructive actions shall be undoable for 10 s from a toast placed outside the board (FR-UI-02), or confirmed by a dialog that names what will be lost when they cannot be undone. | M | 1 | T | Deleting a game then pressing Undo restores it with its analyses; “Delete all data” requires typing a confirmation word. | P-20 |
 | FR-APP-15 | An About screen shall show app version, engine versions, scoring spec version, a link to the source code and all third-party licences. | M | 1 | I | The licence list is generated at build time from the crates and npm packages that ship, holds the full licence texts and covers every row of `THIRD_PARTY.md`. | P-19 |
 | FR-APP-16 | Every board in the app shall support drag and drop, click-click, touch and keyboard moves, legal-move hints, last-move and check highlights, a promotion chooser, board flipping, coordinates, and drawn arrows and circles. | M | 1 | T | An illegal drop returns the piece and changes nothing; promotion offers the queen first; right-drag (desktop) or long press (touch) draws arrows and circles and one command clears them. | P-19 |
-| FR-APP-17 | On macOS, the menu bar shall hold the standard Mac menus and every action of the app that is not tied to one item on screen. | M | 1 | T | Settings… (Cmd+,) is in the app menu, Import games… (Cmd+O) in File, the four tabs in View, and the keyboard shortcuts in Help; a test finds every action of the command palette (FR-APP-04) in the menu with the same name and shortcut; an action that cannot be used now is greyed out, not hidden; a shortcut runs its action once. | Apple guidelines check, P-19 |
+| FR-APP-17 | On macOS, the menu bar shall hold the standard Mac menus and every action of the app that is not tied to one item on screen. | M | 1 | T | Settings… (Cmd+,) is in the app menu, Import games… (Cmd+O) in File, the five tabs in View, and the keyboard shortcuts in Help; a test finds every action of the command palette (FR-APP-04) in the menu with the same name and shortcut; an action that cannot be used now is greyed out, not hidden; a shortcut runs its action once. | Apple guidelines check, P-19 |
 | FR-APP-18 | Settings shall have one “Your profile” section that holds the player’s name, their linked Chess.com and Lichess accounts and the names they play under at clubs and tournaments. An account is linked by its name only, without a login, and a profile can hold several. | M | 1 | T | Each account shows its site beside its name; the club and tournament names say that they are for games from files, and need no site; the player’s name, an account’s name and a club name each show the player’s side in games (FR-IMP-10); all of them survive a restart. | P-19, P-02 |
 
 ### 4.2 IMP: game import
@@ -365,6 +366,7 @@ The functional requirements are grouped into 18 areas that follow the four tabs,
 | FR-REV-22 | Opening a game shall first show a recap in front of its review: the result, the accuracy and the estimated rating of both players, and how many moves of each kind they played. One action goes on to the review. | S | 1 | T | A button, Enter and Escape lead to the review; while the engine works, the recap shows the progress, fills in and never makes the player wait; a rating is called an estimate, and none is shown where `docs/spec/scoring.md` gives none; coming back to an open review doesn’t show it again; nothing in it flashes (NFR-SAFE-04). | P-01, FR-REV-03, FR-REV-04 |
 | FR-REV-23 | At a move that could have been better, a button of the review shall play the engine’s best move on the board instead, and lead back to the game. | S | 1 | T | The button and a key put the best move on the board, with its seal and its line; the same button leads back to the move of the game; it can’t be pressed where the game’s move was the best. | P-01, FR-REV-02, FR-REV-09 |
 | FR-REV-24 | After a move that was judged an Inaccuracy, Mistake, Miss or Blunder, the board shall show with arrows what the explanation says: the other side’s best answer, if that is what was wrong with the move, and the better move. The player may hide the arrows. | S | 1 | T | The answer’s arrow and a mark on each piece that it goes for match the explanation; a button and a key hide and show all arrows, and the choice is there after a restart. | P-01, FR-REV-07 |
+| FR-REV-25 | The Review tab shall hold the game that was reviewed last, and History shall show the way back to it above the list of games. | S | 1 | T | The game stays at its move while the player looks at other tabs, and is there after a restart, without its recap; History names its players, result and date and leads to it with one press; before the first review, and after the game was deleted, Review says how to get one and History shows no way back. | P-01, FR-APP-11 |
 
 ### 4.4 RPT: player report
 
@@ -450,7 +452,7 @@ The functional requirements are grouped into 18 areas that follow the four tabs,
 | FR-PLY-03 | Games may be untimed or timed (with increment), with a clock shown for both sides. | M | 2 | T | Flag fall ends a timed game with the correct result. | P-08 |
 | FR-PLY-04 | “Win this position” shall start a bot game from a position in the user’s own games where they reached win% 80 or more and did not win. | M | 2 | T | Positions offered come only from such games; a win is recorded against that weakness. | P-08, P-03 |
 | FR-PLY-05 | The user may turn on a blunder check that warns before a move that loses at least the Blunder threshold in win% (engine search of at most 300 ms per move), off by default and recorded separately. | S | 2 | T | On fixtures, the warning appears for hanging moves and not for sound sacrifices that the engine rates as best. | P-08 |
-| FR-PLY-06 | Takebacks shall be configurable; every finished bot game shall be saved and reviewed automatically, and left out of the report by default (A-13, Q-22). | M | 2 | T | A finished game appears in Review with a quick review. | P-08, P-01 |
+| FR-PLY-06 | Takebacks shall be configurable; every finished bot game shall be saved and reviewed automatically, and left out of the report by default (A-13, Q-22). | M | 2 | T | A finished game appears in History with a quick review. | P-08, P-01 |
 | FR-PLY-07 | An interrupted bot game shall resume where it stopped after restart. | S | 2 | T | Quit mid-game, restart: same position, clocks paused. | P-08 |
 | FR-PLY-08 | The user may start a bot game from any position in Analyze. | S | 2 | T | “Play from here” opens Play with that FEN. | P-08, P-09 |
 
@@ -729,9 +731,9 @@ Scores are the plan’s usefulness scores (5 core, 4 strong, 3 merged option). P
 
 | ID | Plan feature | Score | Phase | Tab | Functional requirements | User flows | Personas |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| P-01 | Game review: accuracy, labels, eval graph, best lines, explanations | 5 | 1 | Review | REV-01 to 09, 13, 17 to 20, 22 to 24; TOD-07; PLY-06 | UF-03 | Cl, Co, Cm |
-| P-02 | Automatic import from Chess.com and Lichess, plus PGN | 5 | 1 | Review | IMP-01 to 14; APP-03 | UF-01, UF-02 | Cl, Co, Cm |
-| P-03 | Player report: sub-ratings, leaks, tactics collection, this year | 5 | 2 | Review | RPT-01 to 11, 13; IMP-10; DB-06 | UF-12 | Cl, Co |
+| P-01 | Game review: accuracy, labels, eval graph, best lines, explanations | 5 | 1 | Review | REV-01 to 09, 13, 17 to 20, 22 to 25; TOD-07; PLY-06 | UF-03 | Cl, Co, Cm |
+| P-02 | Automatic import from Chess.com and Lichess, plus PGN | 5 | 1 | History | IMP-01 to 14; APP-03 | UF-01, UF-02 | Cl, Co, Cm |
+| P-03 | Player report: sub-ratings, leaks, tactics collection, this year | 5 | 2 | History | RPT-01 to 11, 13; IMP-10; DB-06 | UF-12 | Cl, Co |
 | P-04 | Daily plan built from weaknesses | 5 | 1 and 2 | Today | TOD-01 to 07, 09, 10; RPT-04 | UF-04 | Cl, Cm |
 | P-05 | Rated puzzles with themes, rush mode | 5 | 1 | Train | TAC-01 to 04, 07, 09, 10; TOD-08 | UF-05 | Cl, Cm |
 | P-06 | Puzzles from your own mistakes | 5 | 1 and 2 | Train | TAC-05, 06; REV-16; END-04 | UF-06 | Cl, Co, Cm |
@@ -742,10 +744,10 @@ Scores are the plan’s usefulness scores (5 core, 4 strong, 3 merged option). P
 | P-11 | Endgame trainer with tablebases | 4 | 2 | Train | END-01 to 05 | UF-08 | Cl, Co |
 | P-12 | Vision: blindfold and coordinates | 4 | 2 | Train | VIS-01 to 03; TAC-11 | UF-05 (variant) | Cl |
 | P-13 | Games database, position search, opening explorer | 4 | 1 and 2 | Analyze | DB-01 to 06; ANA-05 | UF-10 | Co |
-| P-14 | Bulk analysis queue and deep pass | 5 | 1 | Review | REV-10 to 12; APP-07; SYN-07 | UF-11 | Co, Cl |
+| P-14 | Bulk analysis queue and deep pass | 5 | 1 | History | REV-10 to 12; APP-07; SYN-07 | UF-11 | Co, Cl |
 | P-15 | Coach chat grounded in engine facts | 3 | 4 | Review | COA-01 to 03 | (phase 4) | Cl |
 | P-16 | Guess the move on master games | new | 4 | Train | COA-04 | (phase 4) | Co |
-| P-17 | Printable report | new | 4 | Review | RPT-12 | (phase 4) | Co |
+| P-17 | Printable report | new | 4 | History | RPT-12 | (phase 4) | Co |
 | P-18 | PGN annotation saved to file | new | 2 | Analyze | REV-15; ANA-03 | UF-10 | Co |
 | P-19 | Platform: navigation, settings, palette, updates, accessibility | core | 0 to 1 | All | APP-01 to 15; LIC-05, 06; ANA-09; REV-19 | UF-01, UF-15 | All |
 | P-20 | Data: packs, backup, export, privacy controls | core | 1 | Settings | DAT-01 to 08; APP-14 | UF-16 | All |
@@ -755,7 +757,7 @@ Scores are the plan’s usefulness scores (5 core, 4 strong, 3 merged option). P
 
 ### 6.2 Coverage check
 
-- All 178 functional requirements trace to at least one plan feature, or for FR-UI to the art direction, which serves P-19 (the `Trace` column in section 4).
+- All 179 functional requirements trace to at least one plan feature, or for FR-UI to the art direction, which serves P-19 (the `Trace` column in section 4).
 - All 23 plan features have at least one Must or Should requirement, except the phase 4 items P-15 to P-17, which are Could by design.
 - Features cut in the plan (Elo calculator, chess clock, board setup guides, 10 brain games, leaderboards, advent calendar, Chrome extension, public API) have no requirement, on purpose.
 
@@ -764,13 +766,13 @@ Scores are the plan’s usefulness scores (5 core, 4 strong, 3 merged option). P
 | Phase | Must | Should | Could | Total |
 | --- | --- | --- | --- | --- |
 | 0 Foundations (non-functional only) | 7 | 0 | 0 | 7 |
-| 1 Desktop MVP and public beta | 129 | 35 | 2 | 166 |
+| 1 Desktop MVP and public beta | 129 | 36 | 2 | 167 |
 | 2 Desktop v1.0 and sale | 37 | 21 | 10 | 68 |
 | 3 Mobile and sync | 9 | 4 | 0 | 13 |
 | 4 Coach and extras | 0 | 0 | 6 | 6 |
-| **Total** | **182** | **60** | **18** | **260** |
+| **Total** | **182** | **61** | **18** | **261** |
 
-Functional and non-functional requirements are counted together (260 in total: 178 functional, 82 non-functional). Phase 1 is the heaviest because most non-functional requirements apply from the first public build.
+Functional and non-functional requirements are counted together (261 in total: 179 functional, 82 non-functional). Phase 1 is the heaviest because most non-functional requirements apply from the first public build.
 
 ## 7. User flows
 
@@ -797,9 +799,9 @@ Sixteen flows cover every journey a player takes through Chesson, each with its 
 | UF-15 | Update the app | All | 1 | No |
 | UF-16 | Back up, restore and recover | All | 1 | No |
 
-_Figure: information architecture · 4 tabs and Settings. The drawing is in the [reviewed document](https://claude.ai/artifact/YbY3Aw9YFiopPTNtu2DGfQ)._
+_Figure: information architecture · tabs and Settings. The drawing is in the [reviewed document](https://claude.ai/artifact/YbY3Aw9YFiopPTNtu2DGfQ) and still shows four tabs, from before History and Review were two._
 
-Every flow below starts from one of these four tabs or Settings; nothing lives outside them.
+Every flow below starts from one of the five tabs or Settings; nothing lives outside them.
 
 ### UF-01 First run to a useful Today
 
@@ -850,7 +852,7 @@ Import, pack download and quick reviews run in the background, so the player is 
 
 ### UF-03 Review a game
 
-**Goal.** The user understands where the game turned and why. **Trigger.** Opening a game from Today’s latest-game card, Review’s game list, or a report link.
+**Goal.** The user understands where the game turned and why. **Trigger.** Opening a game from Today’s latest-game card, the list in History, or a report link. The Review tab goes back to the last one.
 
 | Step | User | Screen | System |
 | --- | --- | --- | --- |
@@ -869,7 +871,7 @@ Import, pack download and quick reviews run in the background, so the player is 
 - E1 Engine crashed: the review keeps what is done, retries once, then shows “Engine stopped; partial review shown” with Retry.
 - E2 Older engine version: a notice offers “Re-analyse with Stockfish 19” (FR-REV-17).
 
-**Postcondition.** Review stored with versions; optional card or deep job created. **Covers** FR-REV-01 to 10, 13, 16, 19, 20, 22 to 24, NFR-A11Y-02, 03.
+**Postcondition.** Review stored with versions; optional card or deep job created. **Covers** FR-REV-01 to 10, 13, 16, 19, 20, 22 to 25, NFR-A11Y-02, 03.
 
 ### UF-04 Complete today’s plan
 
@@ -969,7 +971,7 @@ Import, pack download and quick reviews run in the background, so the player is 
 
 ### UF-11 Analyse years of games in bulk
 
-**Goal.** Every game has a review, so the report is complete. **Trigger.** Review > Select all (or a filter) > Analyse, or the prompt after a large import.
+**Goal.** Every game has a review, so the report is complete. **Trigger.** History > Select all (or a filter) > Analyse, or the prompt after a large import.
 
 1. The app shows the number of games, the estimated time at the chosen depth, and “Only when idle” and “Prevent sleep” options.
 2. The queue runs newest first; the jobs panel shows progress and ETA; the tray icon shows a badge.
@@ -980,7 +982,7 @@ Import, pack download and quick reviews run in the background, so the player is 
 
 ### UF-12 Read the report and act on a weakness
 
-**Goal.** The user knows their top 3 weaknesses and starts fixing one. **Trigger.** Review > Report (unlocked at 20 analysed games), or a Today reason line.
+**Goal.** The user knows their top 3 weaknesses and starts fixing one. **Trigger.** History > Report (unlocked at 20 analysed games), or a Today reason line.
 
 1. The report opens on a summary: estimated level, sub-ratings, top 3 weaknesses with points lost per 100 games.
 2. The user opens a weakness: the evidence list shows the games and moves behind it.

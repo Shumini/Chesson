@@ -29,12 +29,16 @@ export class Review {
 	isOpen = $state(false);
 	/** The recap stands in front of the game, until the player goes on to the review (FR-REV-22). */
 	isRecapOpen = $state(false);
+	/** There is no game to go back to: none was reviewed yet, or the last one isn't in the library any more. */
+	isEmpty = $state(false);
 	/** Why it can't be opened. */
 	error = $state<string | null>(null);
 
 	#report = $state.raw<Report | null>(null);
 	/** Goes up with each game that is opened, because an answer can come late. */
 	#turn = 0;
+	/** The last turn whose game is open, or could not be opened. */
+	#ended = 0;
 	/** The game whose moves are on the board. */
 	#onBoard: number | null = null;
 	/** Ends when Rust has opened the last game that it was asked for. */
@@ -203,8 +207,39 @@ export class Review {
 		if (isNews) gameList.reload();
 	}
 
+	/**
+	 * Goes back to the game that was reviewed last, also before the app was closed (FR-REV-25). A game that is open stays
+	 * at its move, unless it was deleted. One that got more moves is opened again.
+	 */
+	resume = async (): Promise<void> => {
+		// The game that the player chose comes first, also when it can't be opened.
+		if (this.#turn !== this.#ended || (this.game && this.error !== null)) return;
+		const turn = this.#turn;
+		try {
+			const last = await commands.lastReview();
+			if (turn !== this.#turn) return;
+			this.error = null;
+			this.isEmpty = last === null;
+			const { game } = this;
+			const isLonger = game?.id === last?.id && game?.moves !== last?.moves;
+			if (last === null) this.game = null;
+			// The player has seen its recap.
+			else if (!game || isLonger) await this.open(last, { recap: false });
+		} catch (e) {
+			// A game that is open can still be looked at.
+			if (turn === this.#turn && !this.game) this.error = messageOf(e);
+		}
+	};
+
+	/** The player goes to another screen. A game that could not be opened is not what they come back to. */
+	leave = (): void => {
+		if (this.error === null) return;
+		this.error = null;
+		this.game = null;
+	};
+
 	/** Opens a game, seen from the player's side. It is reviewed if it isn't yet. */
-	open = async (game: Game): Promise<void> => {
+	open = async (game: Game, { recap = true } = {}): Promise<void> => {
 		const turn = (this.#turn += 1);
 		this.error = null;
 		if (this.#onBoard !== game.id) this.isOpen = false;
@@ -226,9 +261,11 @@ export class Review {
 			this.board.orientation = opened.game.mySide === 'black' ? 'b' : 'w';
 			this.board.threat = false;
 			// A game without moves has nothing to count.
-			this.isRecapOpen = opened.study.moves[0]!.children.length > 0;
+			this.isRecapOpen = recap && opened.study.moves[0]!.children.length > 0;
 		} catch (e) {
 			if (turn === this.#turn) this.error = messageOf(e);
+		} finally {
+			if (turn === this.#turn) this.#ended = turn;
 		}
 	};
 

@@ -21,6 +21,7 @@
 		"allow-engine-settings",
 		"allow-exclude-game",
 		"allow-import-report",
+		"allow-last-review",
 		"allow-legal-moves",
 		"allow-licences",
 		"allow-list-games",

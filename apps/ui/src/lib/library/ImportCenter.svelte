@@ -61,6 +61,6 @@
 	ongames={() => {
 		imports.close();
 		gameList.showNewest();
-		void goto('/review');
+		void goto('/history');
 	}}
 />

@@ -176,6 +176,7 @@
 	--color-*: initial;
 	/* One colour per part of the app, for its icon and marks, never for text. The same in every appearance. */
 	--color-tab-today: oklch(0.781 0.15 75);
+	--color-tab-history: oklch(0.58 0.13 310);
 	--color-tab-review: oklch(0.625 0.108 190);
 	--color-tab-train: oklch(0.64 0.171 35);
 	--color-tab-analyze: oklch(0.58 0.14 255.1);

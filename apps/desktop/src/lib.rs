@@ -71,6 +71,7 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         analyze::set_engine_settings,
         review::watch_review,
         review::open_review,
+        review::last_review,
         review::review_pgn,
         review::save_picture::<R>,
         accounts::watch_accounts,

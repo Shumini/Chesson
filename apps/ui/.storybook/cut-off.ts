@@ -5,6 +5,8 @@ import { expect } from 'storybook/test';
  * (NFR-A11Y-05). An ellipsis is meant, and what a scrolling box hides can be scrolled to.
  */
 export async function expectNothingCutOff() {
+	// Until the app's font is there, the first story of a file has the system's, which can be wider.
+	await document.fonts.ready;
 	const problems = new Set<string>();
 	for (const element of document.querySelectorAll<HTMLElement>('body *')) {
 		if (!(element instanceof HTMLElement) || !element.checkVisibility({ visibilityProperty: true })) continue;

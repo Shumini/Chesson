@@ -33,7 +33,7 @@
 		{#snippet actions()}
 			<div class="flex flex-wrap justify-center gap-2">
 				{#if hasGames}
-					<Button size="lg" href="/review">{m.screen_today_see_games()}</Button>
+					<Button size="lg" href="/history">{m.screen_today_see_games()}</Button>
 				{:else}
 					<Button size="lg" onclick={imports.begin}>{m.games_import()}</Button>
 				{/if}

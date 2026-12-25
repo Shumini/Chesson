@@ -121,7 +121,7 @@
 	beforeEach={given(REVIEW, GAME)}
 	play={async () => {
 		const dialog = await recap('You lost');
-		await expect(dialog.getByRole('link', { name: 'All games' })).toHaveAttribute('href', '/review');
+		await expect(dialog.getByRole('link', { name: 'All games' })).toHaveAttribute('href', '/history');
 	}}
 />
 

@@ -6,7 +6,7 @@ import { until } from '../src/webdriver.ts';
 appTest(
 	'the games of a library from before reviews are listed, and can be reviewed',
 	async (app) => {
-		await (await app.get('link', message('screen_review'))).click();
+		await (await app.get('link', message('screen_history'))).click();
 		// The older build didn't know the opening.
 		await app.see('Ruy Lopez: Berlin Defense');
 		const game = message('games_players', { white: 'Ann', black: 'Ben' });
@@ -23,7 +23,7 @@ appTest(
 
 		// It was kept: the card says how accurate both players were.
 		await app.restart();
-		await (await app.get('link', message('screen_review'))).click();
+		await (await app.get('link', message('screen_history'))).click();
 		await until('the accuracy on the card', async () => {
 			const body = await app.session.find('//main');
 			return (await Promise.all(body.map((element) => element.text()))).join(' ').includes('%');

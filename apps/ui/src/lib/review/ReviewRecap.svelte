@@ -159,7 +159,7 @@
 		<Dialog.Footer
 			class="sticky bottom-0 flex-row flex-wrap justify-center gap-3 bg-card px-4 pt-3 pb-4 sm:justify-center @md:px-6"
 		>
-			<Button variant="outline" size="lg" class="min-w-32" href="/review">{m.review_all_games()}</Button>
+			<Button variant="outline" size="lg" class="min-w-32" href="/history">{m.review_all_games()}</Button>
 			<Button size="lg" class="min-w-32" onclick={() => (open = false)} autofocus>
 				{m.recap_start()}
 				<ArrowRightIcon data-icon="inline-end" class="rtl:-scale-x-100" />

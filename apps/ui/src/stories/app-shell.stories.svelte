@@ -39,6 +39,7 @@
 		const links = within(nav).getAllByRole('link');
 		await expect(links.map((link) => link.textContent.trim())).toEqual([
 			'Today',
+			'History',
 			'Review',
 			'Train',
 			'Analyze',
@@ -135,8 +136,8 @@
 		try {
 			const nav = within(canvasElement).getByRole('navigation', { name: 'Main' });
 			const links = within(nav).getAllByRole('link');
-			await expect(links).toHaveLength(5);
-			// All five fit, and their labels are 1.3 times as big as normal.
+			await expect(links).toHaveLength(6);
+			// All six fit, and their labels are 1.3 times as big as normal.
 			for (const link of links) {
 				await expect(getComputedStyle(link).fontSize).toBe('15.6px');
 				await expect(link.scrollWidth).toBeLessThanOrEqual(link.clientWidth);
@@ -196,8 +197,8 @@
 <Story name="Screen without content">
 	{#snippet template()}
 		<div class="h-screen bg-background">
-			<AppShell path="/review">
-				<EmptyScreen title="Review" text="Your games will be here once you import them." />
+			<AppShell path="/history">
+				<EmptyScreen title="History" text="Your games will be here once you import them." />
 			</AppShell>
 		</div>
 	{/snippet}
