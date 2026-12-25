@@ -299,3 +299,34 @@ fn an_interrupted_import_goes_on_without_reading_a_game_twice() {
     let json = serde_json::to_string(&changed).unwrap();
     assert_eq!(serde_json::from_str::<Report>(&json).unwrap(), changed);
 }
+
+#[test]
+fn games_are_checked_in_order_by_the_same_threads() {
+    let mut checkers = Checkers::default();
+    let raw = |number| RawGame {
+        number,
+        line: 1,
+        text: Ok(if number % 7 == 0 {
+            "1. e5 *"
+        } else {
+            "1. e4 *"
+        }
+        .to_owned()),
+    };
+    let mut threads = Vec::new();
+    for games in [1, 0, 500, 3, 500] {
+        let checked = checkers.check((1..=games).map(raw).collect());
+        let numbers: Vec<_> = checked.iter().map(|(game, _)| game.number).collect();
+        assert_eq!(numbers, (1..=games).collect::<Vec<_>>());
+        assert!(
+            checked
+                .iter()
+                .all(|(game, parsed)| parsed.is_err() == (game.number % 7 == 0))
+        );
+        let now: Vec<_> = checkers.0.iter().map(|c| c.thread.thread().id()).collect();
+        assert!(now.starts_with(&threads), "an earlier thread is gone");
+        threads = now;
+    }
+    let cores = thread::available_parallelism().map_or(1, NonZero::get);
+    assert!(threads.len() <= cores.saturating_sub(1).max(1));
+}
