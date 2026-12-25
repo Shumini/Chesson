@@ -51,7 +51,10 @@ function bufferOf(name: SoundName): AudioBuffer {
 	return buffer;
 }
 
-/** Lets go of an output that plays nothing any more. The next sound opens a new one. */
+/**
+ * Lets go of an output that plays nothing any more. The next sound opens a new one. This can't help when PipeWire
+ * restarts on Linux, because WebKit then blocks the whole page. Tracked in #146.
+ */
 function drop(dead: AudioContext, why: unknown): void {
 	if (context !== dead) return;
 	console.warn('The next sound opens the sound output again.', why);
