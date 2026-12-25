@@ -11,15 +11,19 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { PACKS, packsOf, type PackName, type PackOffer } from '#lib/puzzles/format.ts';
 	import EmptyScreen from '#lib/shell/EmptyScreen.svelte';
+	import { MODES, type Mode } from './mode.svelte.ts';
+	import ModeHeading from './ModeHeading.svelte';
 
 	interface Props {
+		/** What needs the pack. */
+		now: Mode;
 		/** `null` until GitHub has answered. */
 		offers: PackOffer[] | null;
 		jobs: Job[];
 		/** Why something didn't work. */
 		error?: string | null;
 		/** The time now. */
-		now: number;
+		time: number;
 		/** The player has the app offline. */
 		offline?: boolean;
 		ondownload: (pack: PackName) => void;
@@ -28,7 +32,7 @@
 		onjob: (job: Job, change: JobChange) => void;
 	}
 
-	let { offers, jobs, error = null, now, offline = false, ondownload, onlook, onjob }: Props = $props();
+	let { now, offers, jobs, error = null, time, offline = false, ondownload, onlook, onjob }: Props = $props();
 
 	/** The one that is on its way, or else the small one. The other can be had in Settings. */
 	const pack = $derived.by(() => {
@@ -37,7 +41,8 @@
 	});
 </script>
 
-<EmptyScreen title={m.screen_train()} text={m.training_no_puzzles()} pieces>
+<EmptyScreen title={MODES[now]} text={m.training_no_puzzles()} pieces>
+	{#snippet heading()}<ModeHeading {now} />{/snippet}
 	{#snippet actions()}
 		<div class="grid w-full max-w-md justify-items-center gap-3">
 			{#if pack?.job}
@@ -54,7 +59,7 @@
 					class={['wrap-anywhere tabular-nums', isFailed ? 'text-destructive' : 'text-muted-foreground']}
 					role={isFailed ? 'alert' : undefined}
 				>
-					{status(job, now, offline)}
+					{status(job, time, offline)}
 				</p>
 				<div class="flex flex-wrap justify-center gap-2 pointer-coarse:gap-3">
 					{#if isFailed || job.state.kind === 'paused'}

@@ -82,7 +82,8 @@ mode while it is open.
 
 ## Out of scope
 
-- Puzzles from the player's own mistakes: the second half of [#95](https://github.com/Shumini/Chesson/issues/95).
+- Puzzles from the player's own mistakes: the second half of [#95](https://github.com/Shumini/Chesson/issues/95), in
+  [own-mistakes.md](own-mistakes.md).
 
 ## Plan
 

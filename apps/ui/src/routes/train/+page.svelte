@@ -6,11 +6,17 @@
 	import type { FinishedPuzzleDto as FinishedPuzzle } from '#lib/bindings.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { jobs } from '#lib/jobs/jobs.svelte.ts';
+	import { gameList } from '#lib/library/games.svelte.ts';
 	import { network } from '#lib/network/network.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { packs } from '#lib/puzzles/packs.svelte.ts';
+	import { openAt } from '#lib/review/open.ts';
 	import EmptyScreen from '#lib/shell/EmptyScreen.svelte';
-	import { mode } from '#lib/training/mode.svelte.ts';
+	import { mode, MODES } from '#lib/training/mode.svelte.ts';
+	import ModeHeading from '#lib/training/ModeHeading.svelte';
+	import MistakeScreen from '#lib/training/MistakeScreen.svelte';
+	import { mistakes } from '#lib/training/mistakes.svelte.ts';
+	import NoMistakes from '#lib/training/NoMistakes.svelte';
 	import NoPuzzles from '#lib/training/NoPuzzles.svelte';
 	import PuzzleScreen from '#lib/training/PuzzleScreen.svelte';
 	import { rush } from '#lib/training/rush.svelte.ts';
@@ -24,10 +30,12 @@
 		return () => clearInterval(clock);
 	});
 
-	const screens = { rated: training, rush };
+	const screens = { rated: training, rush, mistakes };
 	/** What the player trains with. */
 	const chosen = $derived(screens[mode.now]);
-	const hasPuzzles = $derived(mode.now === 'rated' ? training.state?.puzzle : rush.state?.hasPuzzles);
+	const hasPuzzles = $derived(mode.now === 'rush' ? rush.state?.hasPuzzles : chosen.board.puzzle !== null);
+	/** Only the player's own mistakes need no pack. */
+	const needsPack = $derived(mode.now !== 'mistakes');
 
 	$effect(() => {
 		const { leave } = chosen;
@@ -37,14 +45,22 @@
 
 	async function open() {
 		await chosen.open();
-		if (chosen.state && !hasPuzzles) await packs.load();
+		if (needsPack && chosen.state && !hasPuzzles) await packs.load();
 	}
 
 	$effect(() => {
 		// The download that was started here, or in Settings, is done.
 		if (!packs.installed?.length) return;
 		untrack(() => {
-			if (chosen.state && !hasPuzzles) void chosen.open();
+			if (needsPack && chosen.state && !hasPuzzles) void chosen.open();
+		});
+	});
+
+	$effect(() => {
+		// A review that ended in the meantime may have found the first mistake.
+		if (gameList.revision === 0) return;
+		untrack(() => {
+			if (!needsPack && chosen.state && !hasPuzzles) void chosen.open();
 		});
 	});
 
@@ -64,6 +80,12 @@
 
 {#if hasPuzzles && mode.now === 'rated'}
 	<PuzzleScreen {training} onanalyse={() => analyse({ kind: 'rated' })} offline={network.settings?.offline} />
+{:else if hasPuzzles && mode.now === 'mistakes'}
+	<MistakeScreen
+		{mistakes}
+		onanalyse={() => analyse({ kind: 'mistake' })}
+		onreview={(game, ply) => void openAt(game, ply)}
+	/>
 {:else if hasPuzzles}
 	<RushScreen
 		{rush}
@@ -71,17 +93,23 @@
 		offline={network.settings?.offline}
 	/>
 {:else if chosen.error}
-	<EmptyScreen title={m.training_not_opened()} text={chosen.error}>
+	<EmptyScreen title={MODES[mode.now]} text={m.training_not_opened()}>
+		<!-- The other modes may work. -->
+		{#snippet heading()}<ModeHeading now={mode.now} />{/snippet}
 		{#snippet actions()}
+			<p class="text-destructive" role="alert">{chosen.error}</p>
 			<Button size="lg" onclick={() => void open()}>{m.common_retry()}</Button>
 		{/snippet}
 	</EmptyScreen>
+{:else if mode.now === 'mistakes' && mistakes.state}
+	<NoMistakes counts={mistakes.state} />
 {:else if chosen.state}
 	<NoPuzzles
+		now={mode.now}
 		offers={packs.offers}
 		jobs={jobs.all}
 		error={packs.error ?? jobs.error ?? packs.lookError}
-		{now}
+		time={now}
 		offline={network.settings?.offline}
 		ondownload={(pack) => void packs.download(pack)}
 		onlook={look}

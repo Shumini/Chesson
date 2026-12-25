@@ -12,6 +12,16 @@ export async function backToReview(game: Game): Promise<void> {
 	await goto('/review');
 }
 
+/** Shows the position after this half-move in the review of its game. */
+export async function openAt(game: Game, ply: number): Promise<void> {
+	const opened = review.open(game, { recap: false });
+	// It may still be open from before.
+	review.isRecapOpen = false;
+	await goto('/review');
+	await opened;
+	review.goTo(ply);
+}
+
 /** Opens the review of a game, or an analysis that the player saved where it was made. */
 export async function openFromList(game: Game): Promise<void> {
 	if (game.source === 'analysis') {

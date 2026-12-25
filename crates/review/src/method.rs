@@ -14,6 +14,8 @@ pub struct Method {
     pub only_moves: Recipe,
     /// Positions before an Inaccuracy, a Mistake, a Miss or a Blunder: what would have been good.
     pub lapses: Recipe,
+    /// Those of them that make a puzzle if no other move is as good: is that so?
+    pub puzzles: Recipe,
 }
 
 /// How a quick review is made. The same on every computer, so that a game has the same review everywhere (FR-REV-01).
@@ -27,6 +29,7 @@ pub const QUICK: Method = Method {
     rivals: closer(2_000, 2),
     only_moves: closer(40_000, 2),
     lapses: closer(15_000, 3),
+    puzzles: closer(100_000, 3),
 };
 
 const HASH_MB: u32 = 16;
@@ -55,6 +58,7 @@ impl Method {
             rivals: part(self.rivals),
             only_moves: part(self.only_moves),
             lapses: part(self.lapses),
+            puzzles: part(self.puzzles),
         }
     }
 
@@ -70,5 +74,6 @@ impl Method {
             .max(self.rivals.lines)
             .max(self.only_moves.lines)
             .max(self.lapses.lines)
+            .max(self.puzzles.lines)
     }
 }

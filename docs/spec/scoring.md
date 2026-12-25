@@ -1,4 +1,4 @@
-# Scoring model, version 5
+# Scoring model, version 6
 
 Implemented in `crates/analysis`. Any change to a formula or a threshold bumps `SCORING_VERSION`. Wording and the
 symbols below do not, because they change no result.
@@ -221,6 +221,24 @@ move that the engine would have played is never one, even if a second look at th
 largest loss are listed, the largest first. A moment is a missed win if a mate was let go, or if the chance to win fell
 from 80% or more to 60% or less.
 
+## Puzzles from mistakes
+
+A Mistake or a Blunder makes a puzzle for the player if there was one clearly better move (FR-TAC-05). All of this
+holds:
+
+- The best move is at least 15 points better than the second best, in the review and by the scores of its closest look
+  alone (step 4 below). These are chances to win on the curve of the graph, whatever the player's rating.
+- The player didn't play the best move, and the other side has moved before, because its move begins the puzzle.
+
+A mistake in a known opening counts too, because traps are there. A Miss makes none. Two positions are the same puzzle
+if the pieces, the side to move, the castling rights and the en passant square are the same.
+
+**Is it really the only one?** We took every puzzle that the reviews of the 50 reference games gave, 28 in all, and
+searched each position again with 1,500,000 nodes for two lines. The best move was the same in all of them. The second
+best was at least 13.1 points worse, and in 25 of them more than 15. With step 3 below alone, one puzzle had a second
+move that was only 8.4 points worse. `crates/review/tests/own_mistakes.rs` checks this for 15 of the games, together with
+mistakes that make no puzzle.
+
 ## What the engine is asked
 
 Stockfish 19 with one thread and a hash table of 16 MB searches the positions of a game in runs of 16. Before each run
@@ -236,6 +254,9 @@ not searched. Why it works like this: [ADR 0028](../adr/0028-review-in-two-looks
    decide, and after it, because taking may be only the second choice and give the material back.
 3. **What would have been good?** Before an Inaccuracy, a Mistake, a Miss or a Blunder, it looks for three lines with
    15,000 nodes.
+4. **Is it a puzzle?** Before a Mistake or a Blunder where the best move is at least 12 points better than the second
+   best, it looks for three lines with 100,000 nodes. The gap has to be 15 points there too. This happens about
+   once in a game and adds about 2.5% to the nodes of a review.
 
 What the closer looks find stands behind the best line of the first look, which keeps its evaluation. None of it can be
 better than that. With every review, the app stores 48,000 nodes, the two rounds of the first look, and 3 lines, the
@@ -306,6 +327,7 @@ still to be measured ([#91](https://github.com/Shumini/Chesson/issues/91)).
 
 | Version | Change |
 | --- | --- |
+| 6 | Labels, accuracy and critical moments are the same. Mistakes with one clearly better move make a puzzle, after a closest look that finds other second and third lines there. |
 | 5 | The rules are the same. The engine searches in another way, with about a quarter of the work: see "What the engine is asked". |
 | 4 | The labels follow the published rules of chess.com: Best is the engine's choice, a Blunder has to lose material or a piece's worth or allow a mate, Miss is new, the only good answer to a check can be Great, and the loss depends on the player's rating. |
 | 3 | Brilliant, Great, the estimated rating, phases and critical moments are new. A Blunder starts at 20 points instead of 30: losing a fifth of all chances is what players and other sites call one. |

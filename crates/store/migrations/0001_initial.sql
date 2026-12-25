@@ -102,6 +102,16 @@ CREATE TABLE motifs (
 
 CREATE INDEX motifs_review_id ON motifs (review_id);
 
+-- The mistakes in a reviewed game that make a puzzle, because one other move was clearly the best
+-- (docs/specs/own-mistakes.md).
+CREATE TABLE mistakes (
+    review_id INTEGER NOT NULL REFERENCES reviews (id) ON DELETE CASCADE,
+    ply       INTEGER NOT NULL,               -- the move that was wrong
+    side      TEXT    NOT NULL,               -- who played it: 'white' or 'black'
+    position  TEXT    NOT NULL,               -- the one before it: the first four fields of its FEN
+    PRIMARY KEY (review_id, ply)
+) STRICT, WITHOUT ROWID;
+
 -- Games the player deleted, so that the next sync of an account doesn't bring them back.
 -- Same columns as in `games`, because a copy from a file may not say where the game was played.
 CREATE TABLE deleted_games (
@@ -137,10 +147,10 @@ CREATE TABLE puzzle_runs (
 CREATE TABLE puzzle_attempts (
     number           INTEGER PRIMARY KEY,     -- in the order in which they were finished here
     id               BLOB    NOT NULL UNIQUE DEFAULT (randomblob(16)), -- the same on every device of the player
-    puzzle           TEXT    NOT NULL,        -- its id at Lichess
-    puzzle_rating    REAL    NOT NULL,
-    puzzle_deviation REAL    NOT NULL,
-    mode             TEXT    NOT NULL,        -- 'rated' or 'rush'
+    puzzle           TEXT    NOT NULL,        -- its id at Lichess, or the position of a mistake
+    puzzle_rating    REAL,
+    puzzle_deviation REAL,
+    mode             TEXT    NOT NULL,        -- 'rated', 'rush' or 'mistake', one of the player's own
     run              INTEGER REFERENCES puzzle_runs (number), -- the run that it was part of, in a rush
     solved           INTEGER NOT NULL,        -- 1: every move right at the first try, without help
     finished_at      INTEGER NOT NULL,        -- Unix time in milliseconds
@@ -149,6 +159,8 @@ CREATE TABLE puzzle_attempts (
     deviation        REAL,
     volatility       REAL,
     rating_change    REAL,
+    CHECK ((mode = 'mistake') = (puzzle_rating IS NULL)),
+    CHECK ((mode = 'mistake') = (puzzle_deviation IS NULL)),
     CHECK ((mode = 'rush') = (run IS NOT NULL)),
     -- Only rated puzzles change the rating.
     CHECK ((mode = 'rated') = (rating IS NOT NULL AND deviation IS NOT NULL AND volatility IS NOT NULL

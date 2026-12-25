@@ -11,6 +11,7 @@ mod identity;
 mod jobs;
 mod last_review;
 mod migrate;
+mod mistakes;
 mod names;
 mod open_analysis;
 mod puzzles;
@@ -38,6 +39,7 @@ pub use games::{
 use identity::Identity;
 pub use identity::plain_name;
 pub use jobs::SavedJob;
+pub use mistakes::{OwnMistake, OwnMistakes};
 pub use names::MyNames;
 pub use open_analysis::OpenAnalysis;
 pub use puzzles::{PuzzleAttempt, PuzzleHistory, RatedAttempt, RatedPuzzle, ThemeResults};

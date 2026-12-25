@@ -9,6 +9,8 @@
 	interface Props {
 		/** The screen's name, its heading. */
 		title: string;
+		/** Stands in the place of the name, if it does more than naming the screen. It has the `h1`. */
+		heading?: Snippet;
 		/** What will be here and what unlocks it. */
 		text: string;
 		/** Shows a few pieces above the text, on the screens that greet the player. */
@@ -17,7 +19,7 @@
 		actions?: Snippet;
 	}
 
-	let { title, text, pieces = false, actions }: Props = $props();
+	let { title, heading, text, pieces = false, actions }: Props = $props();
 </script>
 
 <main
@@ -42,7 +44,7 @@
 		</div>
 	{/if}
 	<div class="grid justify-items-center gap-2">
-		<h1 class="text-2xl font-bold">{title}</h1>
+		{#if heading}{@render heading()}{:else}<h1 class="text-2xl font-bold">{title}</h1>{/if}
 		<p class="max-w-md text-balance text-muted-foreground">{text}</p>
 	</div>
 	{@render actions?.()}

@@ -16,8 +16,13 @@ async function accuracies(app: App): Promise<number[]> {
 	});
 }
 
-/** Presses the card of the game in the list, in its middle, where its score is. */
-async function openGame(app: App): Promise<void> {
+/** Imports the pasted game and presses its card in the list, in the middle, where its score is. */
+async function importAndOpen(app: App, pgn: string): Promise<void> {
+	await (await app.get('button', message('action_import_games'))).click();
+	await (await app.get('textbox', message('import_or_paste'))).type(pgn);
+	await (await app.get('button', message('import_use_text'))).click();
+	await (await app.get('button', 'Import 1 game')).click();
+	await (await app.get('button', message('import_see_games'))).click();
 	const card = await app.get('button', message('games_open', { game: GAME }));
 	await until(
 		'the import to close',
@@ -58,13 +63,7 @@ async function arrows(app: App): Promise<number> {
 
 // Verifies: FR-REV-01, FR-REV-04, FR-REV-06, FR-REV-07, FR-REV-22, FR-REV-24, FR-REV-25
 appTest('a pasted game is reviewed, and the review is there again after a restart', async (app) => {
-	await (await app.get('button', message('action_import_games'))).click();
-	await (await app.get('textbox', message('import_or_paste'))).type(PGN);
-	await (await app.get('button', message('import_use_text'))).click();
-	await (await app.get('button', 'Import 1 game')).click();
-	await (await app.get('button', message('import_see_games'))).click();
-	await openGame(app);
-
+	await importAndOpen(app, PGN);
 	await goOn(app);
 	const [white, black] = await accuracies(app);
 	assert.ok(white! < black!, `White gave up a pawn: ${white}, ${black}`);
@@ -86,3 +85,51 @@ appTest('a pasted game is reviewed, and the review is there again after a restar
 	await (await app.get('button', message('engine_arrows'))).click();
 	await until('the arrows to come back', async () => (await arrows(app)) > 0);
 });
+
+/** White doesn't take the knight back, which only the queen can do. */
+const MISTAKE =
+	'[White "Ann"] [Black "Ben"] [Result "0-1"] 1. e4 e5 2. Nf3 Nc6 3. d4 exd4 4. Nxd4 Nxd4 5. Bc4 Ne6 0-1';
+
+/** Opens the player's own mistakes on the Train screen. */
+async function openMistakes(app: App): Promise<void> {
+	await (await app.get('link', message('screen_train'))).click();
+	await (await app.get('button', message('training_mode_rated'))).click();
+	await (await app.get('menuitemradio', message('training_mode_mistakes'))).click();
+}
+
+// Verifies: FR-TAC-05, FR-TAC-12, UF-06
+appTest(
+	'a mistake in a reviewed game becomes a puzzle, once the app knows who the player is',
+	async (app) => {
+		await importAndOpen(app, MISTAKE);
+		await goOn(app);
+
+		await openMistakes(app);
+		await (await app.get('link', message('mistakes_open_profile'))).click();
+		await (await app.get('textbox', message('profile_name'))).type('Ann');
+		await (await app.get('button', message('profile_save'))).click();
+		await app.see(message('profile_name_saved'));
+		await until('the message to go', async () => {
+			const saved = `//*[normalize-space()=${JSON.stringify(message('profile_name_saved'))}]`;
+			return (await app.session.find(saved)).length === 0;
+		});
+
+		await (await app.get('link', message('screen_train'))).click();
+		await app.see(message('mistakes_game', { opponent: 'Ben' }));
+		await app.see(message('mistakes_solved_of', { solved: '0', count: '1' }));
+		await app.typeMove('Qxd4');
+		await app.see(message('training_solved'));
+		await app.see(message('mistakes_solved_of', { solved: '1', count: '1' }));
+		const lesson = await until('what was played in the game', async () => {
+			const [found] = await app.session.find('//*[@data-slot="lesson"]');
+			return (await found?.text())?.trim();
+		});
+		assert.match(lesson, /^In the game you played .*c4, a blunder\./);
+		await (await app.get('button', message('mistakes_show_in_review'))).click();
+		await app.get('tab', message('review_summary'));
+
+		await app.restart();
+		await openMistakes(app);
+		await app.see(message('mistakes_solved_of', { solved: '1', count: '1' }));
+	}
+);

@@ -45,6 +45,9 @@
 	import { FULL_OFFER, STARTER, STARTER_OFFER } from './puzzle-packs.ts';
 	import PuzzleScreen from '#lib/training/PuzzleScreen.svelte';
 	import { Training, training as sharedTraining } from '#lib/training/training.svelte.ts';
+	import { Mistakes, mistakes as sharedMistakes } from '#lib/training/mistakes.svelte.ts';
+	import MistakeScreen from '#lib/training/MistakeScreen.svelte';
+	import { mode } from '#lib/training/mode.svelte.ts';
 	import { Rush } from '#lib/training/rush.svelte.ts';
 	import RushScreen from '#lib/training/RushScreen.svelte';
 	import TrainPage from '../routes/train/+page.svelte';
@@ -85,6 +88,24 @@
 		sharedTraining.board.lay(null);
 		return mockTraining({ empty: true });
 	};
+	let mistakes = $state.raw(new Mistakes());
+	/** All of them were solved before, so every text is there. */
+	const withMistake = async () => {
+		const cleanUp = mockTraining({ mistakes: { puzzles: 14, solved: 14 } });
+		mistakes = new Mistakes();
+		await mistakes.open();
+		return cleanUp;
+	};
+	const withoutMistakes = () => {
+		sharedMistakes.state = null;
+		sharedMistakes.board.lay(null);
+		mode.now = 'mistakes';
+		const cleanUp = mockTraining({ mistakes: { mine: 2, puzzles: 0, solved: 0 } });
+		return () => {
+			cleanUp();
+			mode.now = 'rated';
+		};
+	};
 	let rush = $state.raw(new Rush());
 	const withRush = (run: RushMock['run']) => async () => {
 		const cleanUp = mockTraining({ rush: { run } });
@@ -111,6 +132,13 @@
 		await waitFor(() => expect(canvasElement.querySelector('ol li')).toBeVisible());
 		await userEvent.click(within(canvasElement).getAllByRole('button')[1]!);
 		await waitFor(() => expect(verdict.querySelector('[data-slot=rating-change]')).toBeVisible());
+	};
+
+	/** With the solution, after the menu and the hint. */
+	const playMistake = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+		await waitFor(() => expect(canvasElement.querySelector('ol li')).toBeVisible());
+		await userEvent.click(within(canvasElement).getAllByRole('button')[2]!);
+		await waitFor(() => expect(canvasElement.querySelector('[data-slot=lesson]')).toBeVisible());
 	};
 
 	const games = Array.from({ length: 30 }, (_, i): Game => ({
@@ -500,10 +528,15 @@
 	<div class="h-screen bg-background"><PuzzleScreen {training} onanalyse={fn()} /></div>
 {/snippet}
 
+{#snippet mistake()}
+	<div class="h-screen bg-background"><MistakeScreen {mistakes} onanalyse={fn()} onreview={fn()} /></div>
+{/snippet}
+
 {#snippet rushing()}
 	<div class="h-screen bg-background"><RushScreen {rush} onanalyse={fn()} /></div>
 {/snippet}
 
+<!-- Of the kind that is chosen. -->
 {#snippet noPuzzles()}
 	<div class="h-screen overflow-y-auto bg-background"><TrainPage /></div>
 {/snippet}
@@ -701,6 +734,27 @@
 	play={playTab(2, '[data-slot=rating-chart]')}
 />
 <Story name="No puzzles yet, desktop" globals={desktop} beforeEach={withoutPuzzles} template={noPuzzles} />
+<Story
+	name="Own mistake, phone"
+	globals={phone}
+	beforeEach={withMistake}
+	template={mistake}
+	play={playMistake}
+/>
+<Story
+	name="Own mistake, desktop"
+	globals={desktop}
+	beforeEach={withMistake}
+	template={mistake}
+	play={playMistake}
+/>
+<Story name="No own mistakes yet, phone" globals={phone} beforeEach={withoutMistakes} template={noPuzzles} />
+<Story
+	name="No own mistakes yet, desktop"
+	globals={desktop}
+	beforeEach={withoutMistakes}
+	template={noPuzzles}
+/>
 <Story name="Choice of a rush, phone" globals={phone} beforeEach={withRush(undefined)} template={rushing} />
 <Story name="Rush, phone" globals={phone} beforeEach={withRush(RUNNING)} template={rushing} />
 <Story name="Rush, over, phone" globals={phone} beforeEach={withRush(OVER)} template={rushing} />

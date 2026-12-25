@@ -1,5 +1,7 @@
-//! The commands of the puzzle screen in Train (FR-TAC-01 to 04, 10 and 12). `rush` has those of a rush.
+//! The commands of the puzzle screen in Train (FR-TAC-01 to 04, 10 and 12). `rush` has those of a rush, and `mistakes`
+//! those of the player's own mistakes.
 
+pub(crate) mod mistakes;
 pub(crate) mod rush;
 
 use std::{
@@ -45,6 +47,7 @@ struct Desk {
     packs: Packs,
     current: Mutex<Current>,
     rush: Mutex<rush::Rush>,
+    mistakes: Mutex<mistakes::Mistakes>,
     /// How many puzzles were opened since the start of the app.
     opened: AtomicU32,
 }
@@ -108,6 +111,7 @@ impl Training {
             packs,
             current: Mutex::default(),
             rush: Mutex::default(),
+            mistakes: Mutex::default(),
             opened: AtomicU32::new(0),
         }))
     }
@@ -117,12 +121,12 @@ impl Training {
         &self,
         which: FinishedPuzzleDto,
     ) -> Result<(GameTree, MoveId), AppError> {
-        let solving = self.0.finished(which)?.1;
-        let mut tree = GameTree::from_fen(solving.start())?;
+        let puzzle = self.0.finished(which)?;
+        let mut tree = GameTree::from_fen(&puzzle.start)?;
         let mut at = MoveId::START;
         let mut first = MoveId::START;
-        for mv in solving.line() {
-            at = tree.play(at, &mv.uci)?;
+        for mv in &puzzle.moves {
+            at = tree.play(at, mv)?;
             if first == MoveId::START {
                 first = at;
             }
@@ -135,20 +139,61 @@ impl Current {
     /// The puzzle, if the attempt counts already. Before that, nothing about the solution may get out.
     fn finished(&self) -> Result<&Open, AppError> {
         let open = self.open.as_ref().filter(|open| open.rated.is_some());
-        open.ok_or_else(|| AppError::InvalidInput("Solve the puzzle first.".to_owned()))
+        open.ok_or_else(not_finished)
     }
+}
+
+/// A puzzle that is over, to look at.
+struct Finished {
+    /// The position before the opponent's first move.
+    start: String,
+    /// That move and the solution, in UCI notation.
+    moves: Vec<String>,
+    /// The game at Lichess that it comes from.
+    game: Option<String>,
+}
+
+impl Finished {
+    fn new(solving: &Solving, game: Option<&str>) -> Self {
+        Self {
+            start: solving.start().to_owned(),
+            moves: solving.line().iter().map(|mv| mv.uci.clone()).collect(),
+            game: game.map(str::to_owned),
+        }
+    }
+}
+
+fn not_finished() -> AppError {
+    AppError::InvalidInput("Solve the puzzle first.".to_owned())
+}
+
+fn no_puzzle() -> AppError {
+    AppError::InvalidInput("There is no puzzle.".to_owned())
+}
+
+/// Does what the player wants with a puzzle. The next one comes from elsewhere.
+fn apply(solving: &mut Solving, action: &PuzzleActionDto) -> Result<(), SolvingError> {
+    match action {
+        PuzzleActionDto::Play { uci_or_san } => solving.play(uci_or_san)?,
+        PuzzleActionDto::Hint => solving.show_hint(),
+        PuzzleActionDto::Retry => solving.retry(),
+        PuzzleActionDto::ShowSolution => solving.show_solution(),
+        PuzzleActionDto::Next => {}
+    }
+    Ok(())
 }
 
 impl Desk {
     /// A puzzle whose attempt counts already.
-    fn finished(&self, which: FinishedPuzzleDto) -> Result<(Puzzle, Solving), AppError> {
+    fn finished(&self, which: FinishedPuzzleDto) -> Result<Finished, AppError> {
         match which {
             FinishedPuzzleDto::Rated => {
                 let current = lock(&self.current);
                 let open = current.finished()?;
-                Ok((open.puzzle.clone(), open.solving.clone()))
+                Ok(Finished::new(&open.solving, Some(&open.puzzle.game)))
             }
             FinishedPuzzleDto::Rush { number } => lock(&self.rush).finished(number),
+            FinishedPuzzleDto::Mistake => lock(&self.mistakes).finished(),
         }
     }
 
@@ -210,7 +255,7 @@ impl Desk {
         self.answer(&current)
     }
 
-    fn act(&self, action: PuzzleActionDto) -> Result<TrainingDto, AppError> {
+    fn act(&self, action: &PuzzleActionDto) -> Result<TrainingDto, AppError> {
         let mut current = lock(&self.current);
         if let PuzzleActionDto::Next = action {
             // Nobody can skip the ones that are hard.
@@ -219,17 +264,11 @@ impl Desk {
             return self.answer(&current);
         }
         let Some(open) = &mut current.open else {
-            return Err(AppError::InvalidInput("There is no puzzle.".to_owned()));
+            return Err(no_puzzle());
         };
         // Only a copy is changed until the library has the attempt. If that fails, the player can do the same again.
         let mut solving = open.solving.clone();
-        match action {
-            PuzzleActionDto::Play { uci_or_san } => solving.play(&uci_or_san)?,
-            PuzzleActionDto::Hint => solving.show_hint(),
-            PuzzleActionDto::Retry => solving.retry(),
-            PuzzleActionDto::ShowSolution => solving.show_solution(),
-            PuzzleActionDto::Next => {}
-        }
+        apply(&mut solving, action)?;
         if let (None, Some(solved)) = (&open.rated, solving.result()) {
             let duration = open.clock.time();
             let attempt = attempt(&open.puzzle, solved, duration);
@@ -330,7 +369,7 @@ fn chosen_themes(store: &Store) -> Result<Vec<String>, StoreError> {
 }
 
 /// An attempt that has just ended.
-fn attempt(puzzle: &Puzzle, solved: bool, duration: Duration) -> PuzzleAttempt<'_> {
+fn attempt(puzzle: &Puzzle, solved: bool, duration: Duration) -> PuzzleAttempt<RatedPuzzle<'_>> {
     PuzzleAttempt {
         puzzle: RatedPuzzle {
             id: &puzzle.id,
@@ -348,6 +387,11 @@ fn attempt(puzzle: &Puzzle, solved: bool, duration: Duration) -> PuzzleAttempt<'
 fn now() -> i64 {
     let now = OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000;
     i64::try_from(now).unwrap_or(i64::MAX)
+}
+
+/// How long the player thought, as they see it.
+fn seconds(duration: Duration) -> u32 {
+    u32::try_from(duration.as_secs()).unwrap_or(u32::MAX)
 }
 
 /// A rating as the player sees it.
@@ -467,8 +511,8 @@ pub(crate) struct PuzzleResultDto {
     change: Option<i32>,
     /// How long the player thought.
     seconds: u32,
-    /// The puzzle's own rating.
-    puzzle_rating: u32,
+    /// The puzzle's own rating. `null` for a mistake of the player, which has none.
+    puzzle_rating: Option<u32>,
     themes: Vec<String>,
 }
 
@@ -513,8 +557,8 @@ impl PuzzleResultDto {
         Self {
             solved,
             change: None,
-            seconds: u32::try_from(duration.as_secs()).unwrap_or(u32::MAX),
-            puzzle_rating: puzzle.rating,
+            seconds: seconds(duration),
+            puzzle_rating: Some(puzzle.rating),
             themes: puzzle.themes.clone(),
         }
     }
@@ -532,6 +576,8 @@ pub(crate) enum FinishedPuzzleDto {
     Rated,
     /// The one with this number, of the last run of a rush.
     Rush { number: u32 },
+    /// The own mistake on the board.
+    Mistake,
 }
 
 /// What the player does with the puzzle.
@@ -612,7 +658,7 @@ pub(crate) async fn act_on_puzzle(
     action: PuzzleActionDto,
 ) -> Result<TrainingDto, AppError> {
     let desk = Arc::clone(&library.training.0);
-    run_blocking(move || desk.act(action)).await?
+    run_blocking(move || desk.act(&action)).await?
 }
 
 /// Chooses the themes of the puzzles to come. None of them is for puzzles of every kind.
@@ -642,7 +688,9 @@ pub(crate) async fn open_puzzle_game(
 ) -> Result<(), AppError> {
     let desk = Arc::clone(&library.training.0);
     run_blocking(move || {
-        let address = game_address(&desk.finished(puzzle)?.0.game)
+        let game = desk.finished(puzzle)?.game;
+        let address = game
+            .and_then(|game| game_address(&game))
             .ok_or_else(|| AppError::InvalidInput("This puzzle names no game.".to_owned()))?;
         open_outside(address.as_ref()).map_err(|e| {
             AppError::Internal(format!(

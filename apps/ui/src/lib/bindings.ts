@@ -152,6 +152,12 @@ export const commands = {
 	puzzleProgress: (options?: InvokeOptions) => __TAURI_INVOKE<PuzzleProgressDto>("puzzle_progress", undefined, options),
 	/** Opens the game that a finished puzzle comes from in the player's browser (FR-TAC-10). */
 	openPuzzleGame: (puzzle: FinishedPuzzleDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_puzzle_game", { puzzle }, options),
+	/** The player's mistake as they left it, or a first one. Their time runs from now on. */
+	openMistakes: (options?: InvokeOptions) => __TAURI_INVOKE<MistakesDto_Serialize>("open_mistakes", undefined, options),
+	/** The player goes to another screen, so their time stands still. */
+	leaveMistakes: (options?: InvokeOptions) => __TAURI_INVOKE<null>("leave_mistakes", undefined, options),
+	/** Plays a move, helps, or goes on to the next mistake. */
+	actOnMistake: (action: PuzzleActionDto, options?: InvokeOptions) => __TAURI_INVOKE<MistakesDto_Serialize>("act_on_mistake", { action }, options),
 	/** The best scores, and the run as it is now. It is over if its time ran out meanwhile. */
 	openRush: (options?: InvokeOptions) => __TAURI_INVOKE<RushDto_Serialize>("open_rush", undefined, options),
 	/** The time that the player thinks about the puzzle stands still until the next `open_rush`. That of the run goes on. */
@@ -532,7 +538,9 @@ export type FinishedPuzzleDto =
 /**  The rated puzzle on the board. */
 { kind: "rated" } | 
 /**  The one with this number, of the last run of a rush. */
-{ kind: "rush"; number: number };
+{ kind: "rush"; number: number } | 
+/**  The own mistake on the board. */
+{ kind: "mistake" };
 
 /**  What a line of the engine wins. */
 export type GainDto = GainDto_Serialize | GainDto_Deserialize;
@@ -775,6 +783,33 @@ export type LabelCountDto = {
 /**  How good a move was, or that it is known theory. */
 export type LabelDto = "brilliant" | "great" | "best" | "excellent" | "good" | "book" | "inaccuracy" | "mistake" | "miss" | "blunder";
 
+/**  What the review says about the mistake. The moves are in SAN. */
+export type LessonDto = LessonDto_Serialize | LessonDto_Deserialize;
+
+/**  What the review says about the mistake. The moves are in SAN. */
+export type LessonDto_Deserialize = {
+	/**  What the player played in the game, and what that was. */
+	played: string,
+	label: LabelDto,
+	/**  The move that was the best instead. */
+	best: string,
+	/**  The other side's best answer to the mistake. `null` if the game was over then. */
+	answer?: string | null,
+	explanation?: ExplanationDto_Deserialize | null,
+};
+
+/**  What the review says about the mistake. The moves are in SAN. */
+export type LessonDto_Serialize = {
+	/**  What the player played in the game, and what that was. */
+	played: string,
+	label: LabelDto,
+	/**  The move that was the best instead. */
+	best: string,
+	/**  The other side's best answer to the mistake. `null` if the game was over then. */
+	answer: string | null,
+	explanation: ExplanationDto_Serialize | null,
+};
+
 /**  Everything in the app with its licence. `tools/supply-chain/src/notices.ts` writes it when the app is built. */
 export type LicencesDto = LicencesDto_Serialize | LicencesDto_Deserialize;
 
@@ -807,6 +842,58 @@ export type LineDto = {
 	first: string,
 	/**  The moves in SAN. */
 	sans: string[],
+};
+
+/**  A mistake of the player as a puzzle, with the game that it comes from. */
+export type MistakeDto = MistakeDto_Serialize | MistakeDto_Deserialize;
+
+/**  A mistake of the player as a puzzle, with the game that it comes from. */
+export type MistakeDto_Deserialize = {
+	puzzle: PuzzleDto_Deserialize,
+	game: GameDto_Deserialize,
+	/**  The half-move of the game that was wrong. */
+	ply: number,
+	/**  What happened in the game. `null` until the puzzle is over, because it gives the solution away. */
+	lesson?: LessonDto_Deserialize | null,
+};
+
+/**  A mistake of the player as a puzzle, with the game that it comes from. */
+export type MistakeDto_Serialize = {
+	puzzle: PuzzleDto_Serialize,
+	game: GameDto_Serialize,
+	/**  The half-move of the game that was wrong. */
+	ply: number,
+	/**  What happened in the game. `null` until the puzzle is over, because it gives the solution away. */
+	lesson: LessonDto_Serialize | null,
+};
+
+/**  The screen with the player's own mistakes. */
+export type MistakesDto = MistakesDto_Serialize | MistakesDto_Deserialize;
+
+/**  The screen with the player's own mistakes. */
+export type MistakesDto_Deserialize = {
+	/**  How many games are reviewed, those of others included. */
+	reviewed: number,
+	/**  How many of them are the player's. */
+	mine: number,
+	/**  How many puzzles there are in these, and how many of them the player solved the last time. */
+	puzzles: number,
+	solved: number,
+	/**  The one on the board. `null` if there is none. */
+	mistake?: MistakeDto_Deserialize | null,
+};
+
+/**  The screen with the player's own mistakes. */
+export type MistakesDto_Serialize = {
+	/**  How many games are reviewed, those of others included. */
+	reviewed: number,
+	/**  How many of them are the player's. */
+	mine: number,
+	/**  How many puzzles there are in these, and how many of them the player solved the last time. */
+	puzzles: number,
+	solved: number,
+	/**  The one on the board. `null` if there is none. */
+	mistake: MistakeDto_Serialize | null,
 };
 
 export type MomentDto = {
@@ -1128,8 +1215,8 @@ export type PuzzleResultDto_Deserialize = {
 	change?: number | null,
 	/**  How long the player thought. */
 	seconds: number,
-	/**  The puzzle's own rating. */
-	puzzleRating: number,
+	/**  The puzzle's own rating. `null` for a mistake of the player, which has none. */
+	puzzleRating?: number | null,
 	themes: string[],
 };
 
@@ -1140,8 +1227,8 @@ export type PuzzleResultDto_Serialize = {
 	change: number | null,
 	/**  How long the player thought. */
 	seconds: number,
-	/**  The puzzle's own rating. */
-	puzzleRating: number,
+	/**  The puzzle's own rating. `null` for a mistake of the player, which has none. */
+	puzzleRating: number | null,
 	themes: string[],
 };
 

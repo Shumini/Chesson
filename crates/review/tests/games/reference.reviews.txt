@@ -14,7 +14,7 @@ accuracy 77.42 72.47, rating 1350 850, phases 17 70, moments 98 40 71! 104 87
 11 55.95 g8f6=65 c8g4=68 | excellent 96.40 d2d4
 12 55.86 d2d4=64 e2b5=31 | best 100.00 g8f6
 13 55.86 e5d4=64 | best 100.00 d2d4
-14 57.76 f3d4=85 e2c4=-88 c1g5=-120 | excellent 91.82 e5d4
+14 57.76 f3d4=85 a2a4=-138 h2h3=-151 | excellent 91.82 e5d4
 15 35.35 d4e6=-164 | blunder 35.71 f3d4
 16 34.76 d1e2=-171 | best 100.00 d4e6
 17 34.26 c7c6=-177 | best 97.78 d1e2
@@ -39,7 +39,7 @@ accuracy 77.42 72.47, rating 1350 850, phases 17 70, moments 98 40 71! 104 87
 36 48.80 f1d1=-13 b2b4=-13 | excellent 95.56 d7e6
 37 48.34 d7e6=-18 | best 97.95 f1d1
 38 50.64 d2b3=7 | good 90.17 d7e6
-39 48.53 f8e7=-16 f5f4=239 f5e4=385 | good 90.92 d2b3
+39 48.53 f8e7=-16 f5e4=458 g7g6=597 | good 90.92 d2b3
 40 92.18 e7d5=670 | blunder 12.25 f8e7
 41 89.64 d6d5=586 | good 89.19 e7d5
 42 92.54 d2f3=684 | good 87.74 d6d5
@@ -86,7 +86,7 @@ accuracy 77.42 72.47, rating 1350 850, phases 17 70, moments 98 40 71! 104 87
 83 45.96 f7e6=-44 d6e6=-5 d6c5=802 | mistake 61.01 f6f5
 84 55.14 f2e2=56 a4a1=56 a4a3=56 | inaccuracy 66.01 f7e6
 85 44.86 e6d6=-56 | mistake 62.79 f2e2
-86 49.82 f1d2=-2 f1g3=-252 f2e1=-270 | best 79.99 e6d6
+86 49.82 f1d2=-2 f3f4=-196 f1g3=-250 | best 79.99 e6d6
 87 24.27 c7c4=-309 f7c4=-309 | blunder 30.76 f1d2
 88 21.92 a1a2=-345 | best 100.00 c7c4
 89 18.04 c4c2=-411 c4a4=-348 f7e6=-312 | good 83.98 a1a2
@@ -103,7 +103,7 @@ accuracy 77.42 72.47, rating 1350 850, phases 17 70, moments 98 40 71! 104 87
 100 65.74 h2g2=177 h2c2=48 h2b2=-87 | best 100.00 f4g3
 101 51.66 c5b4=18 | mistake 52.71 h2g2
 102 55.05 c2g2=55 | best 85.84 c5b4
-103 52.30 b4c3=25 d4d3=218 e6g4=219 | best 88.37 c2g2
+103 52.30 b4c3=25 e6c4=294 b4b5=302 | best 88.37 c2g2
 104 77.95 g2g3=343 e1d2=343 | blunder 30.59 b4c3
 105 80.84 c4b5=391 | best 100.00 g2g3
 106 81.79 e1d2=408 g3g7=325 e4e5=316 | best 95.82 c4b5
@@ -187,7 +187,7 @@ accuracy 77.74 87.43, rating 1350 2350, phases 22 59, moments 37 42 43! 39 90!
 38 24.27 d3e4=-309 d3h3=-309 g2h3=-367 | inaccuracy 63.83 h3g4
 39 10.12 e4f2=-593 d6d5=-590 | mistake 52.55 d3e4
 40 7.43 g1f2=-685 | best 100.00 e4f2
-41 6.78 d6d5=-712 h3g4=-294 g6f5=-228 | best 97.10 g1f2
+41 6.78 d6d5=-712 h3g4=-391 c8c7=-390 | best 97.10 g1f2
 42 37.91 c4b6=-134 a4b5=-308 c4d2=-458 | blunder 23.43 d6d5
 43 8.01 h3g4=-663 | miss 24.89 c4b6
 44 10.36 d3h3=-586 | good 89.95 h3g4
@@ -363,7 +363,7 @@ accuracy 82.52 83.94, rating 1850 2000, phases 39 55, moments 25 125 126! 117 26
 113 82.17 c6c5=415 | excellent 93.43 b6b7
 114 84.37 c7e5=458 f3f4=305 | good 90.56 c6c5
 115 84.47 h5h4=460 | best 100.00 c7e5
-116 88.83 f3g4=563 h3g4=281 d3c5=276 | good 82.18 h5h4
+116 88.83 f3g4=563 h3g4=534 b4b5=282 | good 82.18 h5h4
 117 69.13 c6b5=219 a2c3=219 | mistake 40.60 f3g4
 118 68.34 h3g4=209 | best 100.00 c6b5
 119 69.29 a2c3=221 | best 100.00 h3g4
@@ -614,7 +614,7 @@ accuracy 85.98 90.70, rating 2200 2650, phases 23 58, moments 35! 39 26 42 112!
 38 32.06 g3g4=-204 e2f4=-204 d1d6=-302 | best 82.32 a8a7
 39 16.52 b6d6=-440 e6f7=652 | mistake 49.28 g3g4
 40 15.19 f5d6=-467 | great 100.00 b6d6
-41 11.93 d6f4=-543 e6d7=-273 e6e5=211 | good 86.32 f5d6
+41 11.93 d6f4=-543 e6e5=-245 e6d7=-243 | good 86.32 f5d6
 42 24.96 f5d6=-299 | mistake 55.33 d6f4
 43 25.51 d7d6=-291 | best 100.00 f5d6
 44 22.82 g3g4=-331 | best 100.00 d7d6
@@ -738,7 +738,7 @@ accuracy 79.37 88.74, rating 1550 2450, phases 20 42, moments 21 18! 17 25 68!
 21 18.93 d5e3=-395 | blunder 19.11 c4b5
 22 17.88 c1e3=-414 | best 100.00 d5e3
 23 18.26 e6c4=-407 | best 100.00 c1e3
-24 21.30 f1c4=-355 c3a4=-636 h4h5=-741 | best 87.24 e6c4
+24 21.30 f1c4=-355 f3e5=-687 c3a4=-740 | best 87.24 e6c4
 25 4.31 c4f1=-842 | mistake 46.07 f1c4
 26 6.57 h4h5=-721 | good 90.33 c4f1
 27 6.68 b5c4=-716 | best 100.00 h4h5
@@ -852,7 +852,7 @@ accuracy 85.22 79.27, rating 2100 1550, phases 27 87, moments 34! 56 53! 54! 52
 52 82.44 e4e5=420 d6a3=301 f3f1=231 | mistake 53.45 g8g6
 53 61.05 d7e5=122 e6g5=272 g8g6=296 | miss 37.47 e4e5
 54 76.66 c4e6=323 d6b4=247 f3f2=237 | miss 49.10 d7e5
-55 67.70 e6g5=201 e8d8=467 e6c5=486 | inaccuracy 66.67 c4e6
+55 67.70 e6g5=201 e8d8=272 e6c5=558 | inaccuracy 66.67 c4e6
 56 90.14 f5d6=601 f5h4=486 f5d4=211 | blunder 35.67 e6g5
 57 84.57 f6e7=462 | inaccuracy 77.77 f5d6
 58 89.01 f3f6=568 | good 81.87 f6e7
@@ -939,7 +939,7 @@ accuracy 80.63 85.64, rating 1650 2150, phases 23 74, moments 43 56 59 54! 52
 39 42.24 b7b5=-85 a5a4=-85 | best 99.60 c3e2
 40 43.32 d2a5=-73 b3b4=-73 | best 95.25 b7b5
 41 43.23 b8a8=-74 | best 99.59 d2a5
-42 44.59 g3f3=-59 g3h2=-454 g3g4=-620 | excellent 94.07 b8a8
+42 44.59 g3f3=-59 g3h2=-453 g3g4=-695 | excellent 94.07 b8a8
 43 17.03 b5c4=-430 d8g5=-279 b8a8=-200 | blunder 27.91 g3f3
 44 29.62 b3b4=-235 a5d2=-235 | miss 56.46 b5c4
 45 32.54 c5b6=-198 | best 100.00 b3b4
@@ -1240,7 +1240,7 @@ accuracy 85.63 81.81, rating 2150 1800, phases 25 103, moments 64 92! 91 19 51
 60 58.66 b3d1=95 c7g3=95 | mistake 55.48 e1e7
 61 58.30 e2e7=91 e2f2=91 | best 98.41 b3d1
 62 58.57 c7d8=94 | best 98.80 e2e7
-63 53.95 a6b5=43 e7e8=191 a8d8=287 | best 81.21 c7d8
+63 53.95 a6b5=43 e7e6=85 a8d8=213 | best 81.21 c7d8
 64 81.79 b5c3=408 b5c7=330 | blunder 27.53 a6b5
 65 79.97 b7b5=376 | best 92.14 b5c3
 66 80.26 d8a5=381 d8c7=318 | best 98.69 b7b5
@@ -1316,7 +1316,7 @@ accuracy 74.34 81.37, rating 1050 1750, phases 36 57, moments 53 10 11! 55 12!
 6 55.95 c2c3=65 | excellent 94.05 g8e7
 7 52.48 c6d4=27 | good 85.53 c2c3
 8 54.77 f3d4=52 | best 90.21 c6d4
-9 52.94 e5d4=32 a7a6=190 d8h4=491 | best 92.10 f3d4
+9 52.94 e5d4=32 a7a6=235 d8h4=518 | best 92.10 f3d4
 10 88.86 c2c3=564 e1f1=165 c1d2=137 | blunder 18.42 e5d4
 11 57.22 e5d4=79 a7a6=79 c7c6=163 | miss 22.85 c2c3
 12 81.01 a2a3=394 | miss 33.45 e5d4
@@ -1361,7 +1361,7 @@ accuracy 74.34 81.37, rating 1050 1750, phases 36 57, moments 53 10 11! 55 12!
 51 72.99 c4f1=270 | best 94.68 a5b6
 52 74.91 g1f1=297 a1f1=297 c3a4=-171 | best 91.75 c4f1
 53 27.30 e8e4=-266 f1g2=-266 c5c4=-177 | blunder 9.81 g1f1
-54 32.78 g1g2=-195 e4f6=-567 e4d6=-598 | inaccuracy 78.09 e8e4
+54 32.78 g1g2=-195 e4d6=-611 e4c5=-653 | inaccuracy 78.09 e8e4
 55 6.33 g2h3=-732 | blunder 29.43 g1g2
 56 8.14 f6e8=-658 | best 92.14 g2h3
 57 7.74 f8e8=-673 | best 98.20 f6e8
@@ -1811,12 +1811,12 @@ accuracy 86.80 68.54, rating 2300 450, phases 33 56, moments 34 29 33 25
 25 51.47 e7f5=16 | mistake 62.30 h7e4
 26 55.95 e4h4=65 f3g5=38 | good 81.71 e7f5
 27 55.50 e7f5=60 | best 97.98 e4h4
-28 60.17 h4h3=112 h4f4=-128 h4d8=-158 | best 81.03 e7f5
+28 60.17 h4h3=112 h4g4=-48 h4d8=-238 | best 81.03 e7f5
 29 36.96 h8h7=-145 | blunder 34.39 h4h3
 30 38.34 e3e4=-129 f3g5=-129 | best 93.97 h8h7
 31 39.31 f5g7=-118 e6e5=-42 f5e7=-1 | best 100.00 e3e4
 32 46.60 e4f5=-37 g4h3=-37 f3g5=-93 | inaccuracy 71.93 f5g7
-33 35.94 f7f6=-157 d8d6=48 d8e8=182 | mistake 61.68 e4f5
+33 35.94 f7f6=-157 d8d6=160 d8d7=209 | mistake 61.68 e4f5
 34 94.68 g4h4=782 g4g3=-308 | blunder 4.82 f7f6
 35 95.02 h7g8=801 | great 100.00 g4h4
 36 93.95 g5d8=745 | best 100.00 h7g8
@@ -1885,7 +1885,7 @@ accuracy 74.82 69.27, rating 1100 550, phases 25 0, moments 48 43! 30 33 34!
 29 60.69 f6f5=118 f8g8=252 c6e7=269 | good 87.93 f1g2
 30 83.83 h5h6=447 | blunder 34.50 f6f5
 31 80.78 c5b5=390 c5c7=390 | good 87.17 h5h6
-32 79.55 a4c3=369 d2d4=157 b2b3=151 | best 100.00 c5b5
+32 79.55 a4c3=369 b2b3=335 h5h6=224 | best 100.00 c5b5
 33 56.77 a8c8=74 a5c4=127 f6f5=149 | mistake 35.09 a4c3
 34 78.14 e2e3=346 e2e4=137 a4c3=39 | miss 37.51 a8c8
 35 62.35 a5c6=137 b5f1=139 b5e8=194 | miss 48.70 e2e3
@@ -1900,7 +1900,7 @@ accuracy 74.82 69.27, rating 1100 550, phases 25 0, moments 48 43! 30 33 34!
 44 52.30 c3d1=25 g1g3=25 f1b5=-58 | best 84.37 a8c8
 45 31.98 c8c3=-205 | mistake 39.41 c3d1
 46 37.56 h6g7=-138 | best 77.72 c8c3
-47 34.84 f8g8=-170 f8g7=134 f8e7=262 | best 88.48 h6g7
+47 34.84 f8g8=-170 f8g7=279 f8e7=360 | best 88.48 h6g7
 48 74.42 e5e6=290 g1g5=161 | blunder 15.25 f8g8
 49 77.89 g7f8=342 g7g8=342 f7f6=662 | great 100.00 e5e6
 50 86.57 g1g5=506 d4c3=506 | inaccuracy 67.54 g7f8
@@ -1973,7 +1973,7 @@ accuracy 78.75 84.54, rating 1450 2050, phases 26 62, moments 57 53 77 48 21
 49 73.14 d8d7=272 | best 100.00 b5d7
 50 74.97 h5h2=298 | best 92.06 d8d7
 51 71.36 h7h6=248 d7b5=248 g7g6=248 | best 84.99 h5h2
-52 77.64 f4e5=338 f2f3=155 d1c1=121 | inaccuracy 75.35 h7h6
+52 77.64 f4e5=338 f2f3=250 d1c1=133 | inaccuracy 75.35 h7h6
 53 55.14 d7b5=56 g4g6=56 d7c8=94 | mistake 35.56 f4e5
 54 65.16 f4c7=170 d3h3=170 f4e5=170 | miss 63.52 d7b5
 55 55.32 f6h4=58 g4g6=58 d8e7=58 | inaccuracy 64.05 f4c7
@@ -2165,7 +2165,7 @@ accuracy 74.84 74.19, rating 1100 1000, phases 27 58, moments 49! 50! 51! 52! 47
 58 23.21 f3e4=-325 | best 100.00 e8e4
 59 25.37 e8e4=-293 | best 100.00 f3e4
 60 25.65 f1f2=-289 f1e1=-289 f1c1=-289 | best 98.75 e8e4
-61 17.03 e4g4=-430 e2g4=-170 g6g5=-71 | inaccuracy 67.72 f1f2
+61 17.03 e4g4=-430 e2g4=-289 g6g5=-108 | inaccuracy 67.72 f1f2
 62 35.09 g1f2=-167 | mistake 43.82 e4g4
 63 23.94 g6g5=-314 e4e7=-292 g8f7=-260 | best 60.30 g1f2
 64 32.14 h4g2=-203 h4f3=-203 | inaccuracy 69.02 g6g5
@@ -2319,7 +2319,7 @@ accuracy 80.89 82.97, rating 1700 1900, phases 20 60, moments 53 62! 45 61 42!
 49 59.81 d5f4=108 | best 75.67 g1f1
 50 63.98 a3a6=156 d4d5=73 | best 82.89 d5f4
 51 64.23 h4h3=159 b7a6=159 e1d3=159 | brilliant 100.00 a3a6
-52 71.44 d1a4=249 d1e1=24 a2a3=20 | inaccuracy 72.21 h4h3
+52 71.44 d1a4=249 e5c6=-11 b6c5=-77 | inaccuracy 72.21 h4h3
 53 44.77 b8a8=-57 | blunder 29.14 d1a4
 54 49.36 c6a5=-7 c6e5=-65 d1a4=-79 | good 81.33 b8a8
 55 38.69 b7b8=-125 b7a8=-125 | mistake 61.68 c6a5
@@ -2375,7 +2375,7 @@ accuracy 70.34 92.24, rating 650 2800, phases 16 0, moments 19 13
 9 51.56 c6e7=17 | best 92.45 d4d5
 10 53.31 d5c6=36 | excellent 92.45 c6e7
 11 59.28 c5f2=102 | best 100.00 d5c6
-12 59.01 d1d5=99 d1e2=-118 c1g5=-150 | best 100.00 c5f2
+12 59.01 d1d5=99 c1g5=-62 d1b3=-126 | best 100.00 c5f2
 13 44.68 f7f6=-58 | mistake 52.10 d1d5
 14 47.52 f3g5=-27 c6d7=-27 d1d7=-270 | good 88.02 f7f6
 15 41.43 c8d7=-94 | inaccuracy 75.99 f3g5
@@ -3149,7 +3149,7 @@ accuracy 87.40 83.18, rating 2350 1900, phases 33 79, moments 36 47! 48! 51 60
 32 59.01 f1f2=99 | inaccuracy 66.23 g4f6
 33 54.41 d7a4=48 | good 81.25 f1f2
 34 56.41 f2g1=70 | good 91.39 d7a4
-35 54.41 e4g3=48 d8e7=203 e6e5=227 | best 91.39 f2g1
+35 54.41 e4g3=48 d8c7=239 b7b6=274 | best 91.39 f2g1
 36 75.79 g1h2=310 | blunder 37.49 e4g3
 37 71.14 d7a4=245 f7f5=282 e4d6=298 | best 81.07 g1h2
 38 78.95 d2e3=359 b3c1=276 f3g1=205 | inaccuracy 70.26 d7a4
@@ -3340,7 +3340,7 @@ accuracy 79.30 80.62, rating 1550 1650, phases 20 52, moments 58! 50! 81 49 53
 17 49.91 g4d7=-1 | best 96.74 f3d4
 18 51.93 d4c6=21 h2h3=-29 | good 91.30 g4d7
 19 51.10 d8d7=12 d8c8=50 | best 96.35 d4c6
-20 51.38 c6e7=15 c2a4=-156 h2h3=-159 | best 98.77 d8d7
+20 51.38 c6e7=15 c6a5=-119 h2h3=-150 | best 98.77 d8d7
 21 34.01 g4h3=-180 | mistake 45.26 c6e7
 22 37.56 h3g4=-138 | good 85.22 g4h3
 23 37.65 f6g4=-137 | best 100.00 h3g4
@@ -3368,16 +3368,16 @@ accuracy 79.30 80.62, rating 1550 1650, phases 20 52, moments 58! 50! 81 49 53
 45 27.08 g7g6=-269 | mistake 63.18 b1c3
 46 28.56 d2c3=-249 d2g5=-298 | excellent 93.57 g7g6
 47 28.26 g7g6=-253 | best 98.66 d2c3
-48 31.74 b1c3=-208 b2c3=-577 b1d2=-693 | good 85.51 g7g6
+48 31.74 b1c3=-208 b2c3=-593 e1e2=-715 | good 85.51 g7g6
 49 9.19 b6b2=-622 b6f6=-285 g7g6=-253 | blunder 35.49 b1c3
 50 46.51 e1e8=-38 | miss 17.15 b6b2
 51 43.77 d8e8=-68 | best 88.42 e1e8
-52 45.32 f5d7=-51 b1d2=-328 a1a2=-615 | best 93.28 d8e8
+52 45.32 f5d7=-51 b1d2=-196 a3a4=-501 | best 93.28 d8e8
 53 22.95 b6b2=-329 b6d6=-276 | mistake 35.78 f5d7
 54 22.95 a1f1=-329 a1d1=-329 | best 100.00 b6b2
 55 22.75 b2d2=-332 | best 99.13 a1f1
 56 24.75 f1f2=-302 f5d7=-302 f1d1=-450 | excellent 91.40 b2d2
-57 2.46 e2g2=#-3 d7f6=-88 d7f8=-75 | blunder 35.91 f1f2
+57 2.46 e2g2=#-3 a7a5=-70 g7g6=-66 | blunder 35.91 f1f2
 58 50.00 f5g5=0 f5g4=-188 | blunder 9.85 e2g2
 59 50.00 f8h7=0 f8g6=0 | great 100.00 f5g5
 60 49.63 g5d8=-4 | best 100.00 f8h7
@@ -3496,12 +3496,12 @@ accuracy 64.65 71.57, rating 100 750, phases 15 0, moments 65 58 52! 49 15!
 10 61.66 h2h3=129 | good 86.67 f8g7
 11 61.39 h6c1=126 | excellent 98.83 h2h3
 12 62.35 d4c5=137 | excellent 95.80 h6c1
-13 64.49 g8h6=162 b6c4=407 d6d5=624 | best 100.00 d4c5
+13 64.49 g8h6=162 b6c4=514 c5d4=648 | best 100.00 d4c5
 14 87.36 h6g7=525 a3c4=184 h6f4=68 | blunder 34.94 g8h6
 15 63.30 c8d7=148 | miss 33.01 h6g7
 16 68.82 a4c4=215 a4d1=-147 | best 77.95 c8d7
 17 67.14 g8h6=194 | great 92.71 a4c4
-18 67.46 d4c5=198 h2h3=56 e1g1=54 | best 98.55 g8h6
+18 67.46 d4c5=198 a3c2=50 e1g1=41 | best 98.55 g8h6
 19 52.21 c5d4=24 d8b6=53 | mistake 49.94 d4c5
 20 52.67 f3d4=29 | best 97.96 c5d4
 21 52.58 a8c8=28 | best 99.59 f3d4
@@ -3984,7 +3984,7 @@ accuracy 77.48 79.91, rating 1350 1600, phases 23 71, moments 101! 135 130 121! 
 63 63.81 a7a5=154 d8f6=154 d8g5=218 | inaccuracy 69.40 d1d3
 64 74.70 d1d3=294 g2f1=265 | mistake 61.04 a7a5
 65 72.77 d8f6=267 | best 91.71 d1d3
-66 76.60 g6e5=322 g2h3=153 d3e3=131 | good 84.18 d8f6
+66 76.60 g6e5=322 d3b3=211 d3e3=168 | good 84.18 d8f6
 67 60.96 c4c1=121 e8e4=130 | mistake 49.05 g6e5
 68 61.48 g2f1=127 g1h2=73 e3e1=-662 | best 97.67 c4c1
 69 55.77 e8e3=63 c8d7=335 | inaccuracy 77.29 g2f1
@@ -4025,7 +4025,7 @@ accuracy 77.48 79.91, rating 1350 1600, phases 23 71, moments 101! 135 130 121! 
 104 25.16 e2f3=-296 | good 81.28 g6f7
 105 21.05 g6f7=-359 d7c8=-148 d7e8=-129 | good 83.08 e2f3
 106 29.32 e1d2=-239 e2d3=-239 | inaccuracy 68.81 g6f7
-107 30.32 g6f7=-226 c8d7=-43 h6h5=2 | best 100.00 e1d2
+107 30.32 g6f7=-226 c8d7=-157 h6h5=-41 | best 100.00 e1d2
 108 43.59 d2c3=-70 e2d3=-144 d2d3=-148 | mistake 54.71 g6f7
 109 28.79 g6f7=-246 g6g5=-142 | miss 50.98 d2c3
 110 26.22 d2c3=-281 d2d3=-281 | best 100.00 g6f7
@@ -4036,7 +4036,7 @@ accuracy 77.48 79.91, rating 1350 1600, phases 23 71, moments 101! 135 130 121! 
 115 33.85 f7e6=-182 d7c8=-110 f7e7=-75 | best 100.00 e2f3
 116 48.44 c3b4=-17 f3g2=-139 f3e2=-184 | mistake 51.49 f7e6
 117 38.08 f7e6=-132 g6g5=-79 e8d7=-57 | miss 62.56 c3b4
-118 46.60 c3b4=-37 g2f1=-175 g2f3=-182 | inaccuracy 68.03 f7e6
+118 46.60 c3b4=-37 g2f1=-206 g2f3=-208 | inaccuracy 68.03 f7e6
 119 32.30 e7e6=-201 g6g5=-182 e7d7=-125 | mistake 52.18 c3b4
 120 45.05 c3b4=-54 f3e2=-125 f3d1=-139 | miss 56.05 e7e6
 121 28.86 e7e6=-245 g6g5=-145 d7c8=-138 | miss 47.82 c3b4
@@ -4052,7 +4052,7 @@ accuracy 77.48 79.91, rating 1350 1600, phases 23 71, moments 101! 135 130 121! 
 131 50.00 g5g4=0 f5f4=138 | best 100.00 b6c6
 132 50.00 c6c7=0 | great 100.00 g5g4
 133 47.88 g4g3=-23 g6g5=-23 | good 90.92 c6c7
-134 49.08 c6c7=-10 c6d6=-174 c6b6=-175 | best 94.77 g4g3
+134 49.08 c6c7=-10 c6d6=-166 c6b6=-166 | best 94.77 g4g3
 135 25.86 h5h4=-286 f5f4=-227 g6g5=-112 | mistake 34.37 c6c7
 136 37.13 c6c7=-143 f7g6=-279 c6b6=-300 | miss 59.99 h5h4
 137 22.56 h5h4=-335 f2e3=-281 | miss 51.52 c6c7
@@ -4117,7 +4117,7 @@ accuracy 82.67 85.77, rating 1850 2200, phases 21 44, moments 69 70! 81 24 37
 33 53.22 g7c3=35 c6a5=53 | best 82.48 a2d2
 34 51.84 d2d5=20 g3g4=-247 | best 100.00 g7c3
 35 52.12 c6e7=23 f5e6=124 | great 100.00 d2d5
-36 52.58 d6f5=28 d6b7=-210 d6b5=-325 | best 97.96 c6e7
+36 52.58 d6f5=28 d6b7=-131 d6b5=-296 | best 97.96 c6e7
 37 39.04 e7d5=-121 | mistake 54.06 d6f5
 38 44.68 g2d5=-58 c4d5=-157 b7d8=-455 | best 77.54 e7d5
 39 39.22 d8b8=-119 d8e8=-119 | inaccuracy 78.16 g2d5
@@ -4472,7 +4472,7 @@ accuracy 81.81 90.26, rating 1800 2650, phases 24 48, moments 33 12 15 37 31
 11 49.36 d5e4=-7 f7f5=-7 h7h5=-7 | best 97.95 c4d3
 12 64.91 e4c3=167 | mistake 49.25 d5e4
 13 61.39 h7h5=126 | good 85.37 e4c3
-14 65.32 g3e4=172 d3e4=-4 d3b5=-7 | good 83.78 h7h5
+14 65.32 g3e4=172 d3b5=-8 d3e2=-71 | good 83.78 h7h5
 15 51.75 d5e4=19 | mistake 53.96 g3e4
 16 47.79 g3e4=-24 | best 100.00 d5e4
 17 46.97 d8d7=-33 | best 96.35 g3e4
@@ -4564,7 +4564,7 @@ accuracy 81.92 91.90, rating 1800 2800, phases 17 58, moments 53! 35 52 42 55
 38 25.58 d3d2=-290 d3c2=-290 | great 96.63 d7b5
 39 27.81 d5e4=-259 f8e8=-190 | best 100.00 d3d2
 40 24.96 d2d8=-299 | best 100.00 d5e4
-41 22.88 f8d8=-330 c8d8=-149 g7c3=309 | best 91.08 d2d8
+41 22.88 f8d8=-330 c8d8=-225 g7c3=203 | best 91.08 d2d8
 42 34.09 f3d2=-179 | mistake 60.14 f8d8
 43 29.70 f7f5=-234 | best 82.03 f3d2
 44 31.90 b1a1=-206 h3h4=-279 | best 90.59 f7f5
@@ -4954,7 +4954,7 @@ accuracy 82.64 72.77, rating 1850 900, phases 30 73, moments 44 28! 27! 43! 42
 40 63.30 h5f6=148 a1c1=107 h5f4=59 | best 89.66 d5f6
 41 57.76 d7b5=85 e5h5=85 e5b5=202 | inaccuracy 77.90 h5f6
 42 70.68 g7f6=239 d1h5=41 e4e5=-531 | mistake 55.61 d7b5
-43 49.54 f6h5=-5 d7b5=586 f6d5=782 | miss 37.92 g7f6
+43 49.54 f6h5=-5 f6d5=890 e6e5=893 | miss 37.92 g7f6
 44 97.54 g7f6=1041 h5f3=876 | blunder 9.59 f6h5
 45 97.54 f3e5=1056 | best 100.00 g7f6
 46 97.54 g2f3=1569 h5g4=1133 | excellent 100.00 f3e5
@@ -5037,7 +5037,7 @@ accuracy 67.09 74.38, rating 300 1050, phases 33 0, moments 67 29 60! 30! 23
 25 27.74 d8c7=-260 a5a7=-190 e7a3=-94 | good 85.95 h2h3
 26 41.70 c1g5=-91 | mistake 53.01 d8c7
 27 41.61 a3c5=-92 e5e4=-92 d8e7=-92 | excellent 99.60 c1g5
-28 46.69 e3b6=-36 c3e4=-202 d3d4=-217 | inaccuracy 79.53 a3c5
+28 46.69 e3b6=-36 d3d4=-224 c2d2=-263 | inaccuracy 79.53 a3c5
 29 14.22 f6e4=-488 e8e4=-198 f5e4=-95 | blunder 21.93 e3b6
 30 41.88 c3e4=-89 | miss 27.77 f6e4
 31 45.32 f6e4=-51 | best 100.00 c3e4
@@ -5130,7 +5130,7 @@ accuracy 91.29 87.28, rating 2750 2350, phases 26 46, moments 38 41 30 24
 37 70.22 f7e6=233 d7e7=361 h7h5=364 | best 86.86 e5e6
 38 87.28 e6f7=523 e1e5=487 h2h4=206 | mistake 45.93 f7e6
 39 81.68 f7e6=406 c7c6=466 a5c6=539 | inaccuracy 77.69 e6f7
-40 90.40 e5f5=609 g4f4=209 e6e7=201 | inaccuracy 67.41 f7e6
+40 90.40 e5f5=609 g4f3=327 g4g5=304 | inaccuracy 67.41 f7e6
 41 73.50 c7c6=277 a5c6=277 f8e7=289 | mistake 46.25 e5f5
 42 81.35 e5d5=400 f3d5=400 | inaccuracy 70.12 c7c6
 43 83.58 d6e6=442 | best 100.00 e5d5

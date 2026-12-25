@@ -14,12 +14,14 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod explain;
+mod puzzle;
 mod rating;
 mod review;
 
 use serde::Serialize;
 
 pub use explain::{Explanation, Gain, Insight, MotifRecord, Outcome, Standing, insights};
+pub use puzzle::{has_one_answer, possible_puzzles};
 pub use rating::estimated_rating;
 pub use review::{
     BothSides, Found, GameReview, Line, Moment, ReviewedMove, ReviewedPosition, SecondLooks,
@@ -27,7 +29,7 @@ pub use review::{
 };
 
 /// Bumped whenever any formula or threshold changes, and stored with every review.
-pub const SCORING_VERSION: u32 = 5;
+pub const SCORING_VERSION: u32 = 6;
 
 /// An engine score from White's point of view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

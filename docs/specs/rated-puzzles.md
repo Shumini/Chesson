@@ -265,7 +265,7 @@ The board is seen from the player's side. Nothing covers it but the seal of a wr
 ## Out of scope
 
 - Puzzle rush: [its own spec](puzzle-rush.md).
-- Puzzles from the player's own mistakes: [#95](https://github.com/Shumini/Chesson/issues/95).
+- Puzzles from the player's own mistakes: [own-mistakes.md](own-mistakes.md).
 
 ## Plan
 

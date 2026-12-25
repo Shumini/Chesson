@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::State;
 
-use super::{Clock, Desk, PuzzleDto, PuzzleResultDto, attempt};
+use super::{Clock, Desk, Finished, PuzzleDto, PuzzleResultDto, attempt};
 use crate::{
     commands::{AppError, run_blocking},
     library::Library,
@@ -57,12 +57,12 @@ struct Done {
 }
 
 impl Rush {
-    pub(super) fn finished(&self, number: u32) -> Result<(Puzzle, Solving), AppError> {
+    pub(super) fn finished(&self, number: u32) -> Result<Finished, AppError> {
         // Nobody looks a solution up while the time runs.
         let over = self.0.as_ref().filter(|going| going.run.end().is_some());
         let mut done = over.iter().flat_map(|going| &going.done);
         let done = done.find(|done| done.number == number);
-        done.map(|done| (done.puzzle.clone(), done.solving.clone()))
+        done.map(|done| Finished::new(&done.solving, Some(&done.puzzle.game)))
             .ok_or_else(|| AppError::InvalidInput("This puzzle is not in the last run.".to_owned()))
     }
 }
