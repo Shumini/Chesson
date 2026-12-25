@@ -21,6 +21,7 @@ ADR 0022 records the choice of tools.
 | FR-APP-11, FR-APP-05 | After a restart the analysis is there again, from the side that a shortcut turned it to, in the real app | `tools/e2e/test/board.e2e.ts` |
 | FR-REV-01, FR-REV-04, FR-REV-06, FR-REV-07 | A pasted game is reviewed by Stockfish with the worst mistake in words, and the review is there again after a restart, in the real app | `tools/e2e/test/review.e2e.ts` |
 | FR-TAC-01, FR-TAC-02, FR-TAC-04, FR-TAC-10, FR-TAC-12 | A puzzle is solved, failed and done with a hint, the rating changes with each and is there again after a restart, in the real app | `tools/e2e/test/puzzles.e2e.ts` |
+| FR-TAC-07, FR-TAC-12 | A rush ends with the third mistake, and its best score is there after a restart, in the real app | `tools/e2e/test/puzzles.e2e.ts` |
 | FR-ANA-02 | A piece dragged in the position editor moves no other piece, in the real app | `tools/e2e/test/board.e2e.ts` |
 | FR-ACC-02, NFR-A11Y-02 | A move is played with the keyboard alone, in the real app | `tools/e2e/test/board.e2e.ts` |
 

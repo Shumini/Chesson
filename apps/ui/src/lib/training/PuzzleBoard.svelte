@@ -11,41 +11,43 @@
 	import { isSquare, type Square } from '#lib/chess/fen.ts';
 	import { messageOf } from '#lib/errors.ts';
 	import BoardMark from '#lib/review/BoardMark.svelte';
-	import type { Training } from './training.svelte.ts';
+	import type { PuzzleOnBoard } from './puzzle-board.svelte.ts';
 
 	interface Props {
-		training: Training;
+		board: PuzzleOnBoard;
+		/** Plays a move, in UCI. What goes wrong is thrown. */
+		play: (uci: string) => Promise<void>;
+		onerror: (message: string) => void;
 	}
 
-	let { training }: Props = $props();
+	let { board, play, onerror }: Props = $props();
 
-	const { fen, last, side, hint } = $derived(training);
+	const { fen, last, side, hint, isMyTurn } = $derived(board);
 
 	// Legal moves are kept with their position, so that a late answer is never shown.
 	let legal = $state.raw<{ fen: string; moves: Move[] } | null>(null);
 	$effect(() => {
-		if (!training.isMyTurn) return;
+		if (!isMyTurn) return;
 		const asked = fen;
 		commands
 			.legalMoves(asked)
 			.then((moves) => {
-				if (asked === training.fen) legal = { fen: asked, moves };
+				if (asked === board.fen) legal = { fen: asked, moves };
 			})
-			.catch((e: unknown) => (training.error = messageOf(e)));
+			.catch((e: unknown) => onerror(messageOf(e)));
 	});
-	const dests = $derived(training.isMyTurn && legal && legal.fen === fen ? legal.moves : []);
+	const dests = $derived(isMyTurn && legal && legal.fen === fen ? legal.moves : []);
 
 	const square = $derived(last?.uci.slice(2, 4) ?? '');
-	const isLastOfAll = $derived(training.isOver && training.at === training.puzzle?.moves.length);
 	const shapes: DrawShape[] = $derived(
 		hint && isSquare(hint) ? [{ orig: hint as Square, brush: 'green' }] : []
 	);
 
-	async function play(orig: Square, dest: Square, promotion?: PromotionRole) {
+	async function move(orig: Square, dest: Square, promotion?: PromotionRole) {
 		try {
-			await training.play(toUci(orig, dest, promotion));
+			await play(toUci(orig, dest, promotion));
 		} catch (e) {
-			training.error = messageOf(e);
+			onerror(messageOf(e));
 		}
 	}
 </script>
@@ -58,11 +60,11 @@
 		lastMove={last ? { from: last.uci.slice(0, 2), to: last.uci.slice(2, 4) } : null}
 		{shapes}
 		check={last?.isCheck}
-		viewOnly={!training.isMyTurn}
-		onmove={play}
+		viewOnly={!isMyTurn}
+		onmove={move}
 	/>
-	{#if isSquare(square) && (training.wrong || (isLastOfAll && training.puzzle?.stage.kind === 'solved'))}
+	{#if isSquare(square) && (board.wrong || board.isJustSolved)}
 		<!-- The seals with the cross and the tick. Their words are in the panel. -->
-		<BoardMark kind={training.wrong ? 'miss' : 'good'} {square} orientation={side} />
+		<BoardMark kind={board.wrong ? 'miss' : 'good'} {square} orientation={side} />
 	{/if}
 </div>

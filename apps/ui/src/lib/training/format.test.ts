@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { changeText, movesOf, spokenChange, timeText } from './format.ts';
+import { aboutPuzzle, changeText, clockText, movesOf, spokenChange, timeText } from './format.ts';
 
 const move = (san: string, fen: string) => ({
 	san,
@@ -30,4 +30,15 @@ it('says how the rating changed', () => {
 it('says how long it took, from a minute on in minutes', () => {
 	expect(timeText(38)).toBe('38 seconds');
 	expect(timeText(134)).toBe('2 minutes');
+});
+
+// Verifies: FR-TAC-07
+it('writes the time as a chess clock does', () => {
+	expect([300, 65, 9, 0].map(clockText)).toEqual(['5:00', '1:05', '0:09', '0:00']);
+});
+
+it('says what a puzzle was about, also without themes', () => {
+	const result = { solved: true, change: null, seconds: 9, puzzleRating: 1913 };
+	expect(aboutPuzzle({ ...result, themes: ['fork', 'pin'] })).toContain('1913');
+	expect(aboutPuzzle({ ...result, themes: [] })).not.toContain('Themes');
 });

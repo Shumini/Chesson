@@ -2,12 +2,15 @@
 
 use std::time::Duration;
 
-use chesson_training::rating::{Attempt, Rating};
-use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
+use chesson_training::{
+    rating::{Attempt, Rating},
+    rush::Kind,
+};
+use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
 
 use crate::{Store, StoreError};
 
-/// Puzzles near the player's strength, which change their puzzle rating.
+/// The mode of puzzles near the player's strength, which change their puzzle rating.
 const RATED: &str = "rated";
 
 /// A finished attempt at a puzzle. It is a solved one if every move was right at the first try, without help.
@@ -85,38 +88,54 @@ impl Store {
         let before = rating(&tx)?;
         let after = before.after(&[result]);
         let change = after.points() - before.points();
-        let number: i64 = tx.query_row(
-            "INSERT INTO puzzle_attempts (puzzle, puzzle_rating, puzzle_deviation, mode, solved, finished_at, duration_ms,
-                                          rating, deviation, volatility, rating_change)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
-             RETURNING number",
-            params![
-                puzzle.id,
-                puzzle.rating,
-                puzzle.deviation,
-                RATED,
-                attempt.solved,
-                attempt.finished_at,
-                i64::try_from(attempt.duration.as_millis()).unwrap_or(i64::MAX),
-                after.points(),
-                after.deviation(),
-                after.volatility(),
-                change,
-            ],
-            |row| row.get(0),
-        )?;
-        for theme in puzzle.themes {
-            tx.execute(
-                "INSERT OR IGNORE INTO puzzle_attempt_themes (theme, attempt) VALUES (?1, ?2)",
-                params![theme, number],
-            )?;
-        }
+        keep(&tx, attempt, As::Rated { after, change })?;
         tx.commit()?;
         Ok(RatedAttempt {
             finished_at: attempt.finished_at,
             rating: after,
             change,
         })
+    }
+
+    /// Stores a finished attempt at a puzzle in a rush. The first one of a run has no `run` yet: the answer is the number
+    /// of the run, for those that follow.
+    ///
+    /// # Errors
+    /// Fails if there is no such run, and on database errors. Then nothing is stored.
+    pub fn keep_rush_attempt(
+        &mut self,
+        kind: Kind,
+        run: Option<i64>,
+        attempt: &PuzzleAttempt<'_>,
+    ) -> Result<i64, StoreError> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let run = match run {
+            Some(run) => run,
+            None => tx.query_row(
+                "INSERT INTO puzzle_runs (kind) VALUES (?1) RETURNING number",
+                [kind.as_str()],
+                |row| row.get(0),
+            )?,
+        };
+        keep(&tx, attempt, As::Rush { run })?;
+        tx.commit()?;
+        Ok(run)
+    }
+
+    /// The most puzzles that the player has solved in one run of this kind. `None` before the first one.
+    ///
+    /// # Errors
+    /// Fails on database errors.
+    pub fn best_rush(&self, kind: Kind) -> Result<Option<u32>, StoreError> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT max(solved) FROM (
+                 SELECT sum(solved) AS solved FROM puzzle_runs
+                 JOIN puzzle_attempts ON run = puzzle_runs.number WHERE kind = ?1 GROUP BY run
+             )",
+        )?;
+        Ok(stmt.query_row([kind.as_str()], |row| row.get(0))?)
     }
 
     /// The player's puzzle rating. Before the first attempt it is where every player starts.
@@ -165,7 +184,7 @@ impl Store {
         })
     }
 
-    /// The results for each theme that the player has met, by its name.
+    /// The results for each theme that the player has met, by its name, in rated puzzles and in a rush.
     ///
     /// # Errors
     /// Fails on database errors.
@@ -198,6 +217,51 @@ impl Store {
             .prepare_cached("SELECT 1 FROM puzzle_attempts WHERE puzzle = ?1")?;
         Ok(stmt.exists([puzzle])?)
     }
+}
+
+/// What an attempt was part of.
+#[derive(Clone, Copy)]
+enum As {
+    /// A puzzle that changes the player's rating.
+    Rated { after: Rating, change: f64 },
+    /// A puzzle in this run of a rush.
+    Rush { run: i64 },
+}
+
+fn keep(tx: &Transaction<'_>, attempt: &PuzzleAttempt<'_>, part: As) -> Result<(), StoreError> {
+    let puzzle = &attempt.puzzle;
+    let (mode, run, rated) = match part {
+        As::Rated { after, change } => (RATED, None, Some((after, change))),
+        As::Rush { run } => ("rush", Some(run), None),
+    };
+    let number: i64 = tx.query_row(
+        "INSERT INTO puzzle_attempts (puzzle, puzzle_rating, puzzle_deviation, mode, run, solved, finished_at,
+                                      duration_ms, rating, deviation, volatility, rating_change)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+         RETURNING number",
+        params![
+            puzzle.id,
+            puzzle.rating,
+            puzzle.deviation,
+            mode,
+            run,
+            attempt.solved,
+            attempt.finished_at,
+            i64::try_from(attempt.duration.as_millis()).unwrap_or(i64::MAX),
+            rated.map(|(after, _)| after.points()),
+            rated.map(|(after, _)| after.deviation()),
+            rated.map(|(after, _)| after.volatility()),
+            rated.map(|(_, change)| change),
+        ],
+        |row| row.get(0),
+    )?;
+    for theme in puzzle.themes {
+        tx.execute(
+            "INSERT OR IGNORE INTO puzzle_attempt_themes (theme, attempt) VALUES (?1, ?2)",
+            params![theme, number],
+        )?;
+    }
+    Ok(())
 }
 
 /// The rating after the last rated attempt.
@@ -320,6 +384,47 @@ mod tests {
             let shown: Vec<i64> = history.ratings.iter().map(|r| r.finished_at).collect();
             assert_eq!(shown, places, "{attempts}");
         }
+    }
+
+    // Verifies: FR-TAC-07, FR-TAC-12
+    #[test]
+    fn a_rush_keeps_each_attempt_and_the_best_score() {
+        let mut store = Store::open_in_memory().unwrap();
+        let fork = themes(&["fork"]);
+        let rated = store.rate_puzzle(&attempt("a", &fork, true)).unwrap();
+        let bests = |store: &Store| Kind::ALL.map(|kind| store.best_rush(kind).unwrap());
+        assert_eq!(bests(&store), [None; 3]);
+        let mut play = |kind, results: &[bool]| {
+            let mut run = None;
+            for &solved in results {
+                let attempt = attempt("b", &fork, solved);
+                run = Some(store.keep_rush_attempt(kind, run, &attempt).unwrap());
+            }
+            bests(&store)
+        };
+        assert_eq!(play(Kind::ThreeMinutes, &[false]), [Some(0), None, None]);
+        let two = play(Kind::ThreeMinutes, &[true, false, true]);
+        assert_eq!(two, [Some(2), None, None]);
+        // A worse run changes nothing, and each kind has its own.
+        assert_eq!(play(Kind::ThreeMinutes, &[true]), two);
+        let five = play(Kind::Survival, &[true, true, true]);
+        assert_eq!(five, [Some(2), None, Some(3)]);
+
+        let one = |sql| -> i64 { store.conn.query_row(sql, [], |row| row.get(0)).unwrap() };
+        assert_eq!(one("SELECT count(*) FROM puzzle_attempts"), 9);
+        assert_eq!(one("SELECT count(DISTINCT id) FROM puzzle_runs"), 4);
+        let kept = "SELECT count(*) FROM puzzle_attempts WHERE mode = 'rush' AND puzzle = 'b' AND duration_ms = 12345
+                    AND rating_change IS NULL";
+        assert_eq!(one(kept), 8);
+        // The rating is that of the rated ones, and themes are met in both.
+        assert_eq!(store.puzzle_rating().unwrap(), rated.rating);
+        assert_eq!(store.puzzle_history(9).unwrap().attempts, 1);
+        let fork = &store.puzzle_themes().unwrap()[0];
+        assert_eq!((fork.attempts, fork.solved), (9, 7));
+        assert!(store.has_tried("b").unwrap());
+        // A run that doesn't exist gets nothing.
+        let lost = store.keep_rush_attempt(Kind::Survival, Some(99), &attempt("c", &[], true));
+        assert!(lost.is_err() && !store.has_tried("c").unwrap());
     }
 
     // Verifies: FR-TAC-03

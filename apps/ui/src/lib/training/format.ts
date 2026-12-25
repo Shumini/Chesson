@@ -1,9 +1,11 @@
 /** The words and numbers of a puzzle. */
 
+import type { PuzzleResultDto as Result } from '#lib/bindings.ts';
 import { sideToMove } from '#lib/chess/fen.ts';
-import { formatTime } from '#lib/locale.ts';
+import { formatTime, listed } from '#lib/locale.ts';
 import { m } from '#lib/paraglide/messages.js';
-import type { PuzzleMove } from './training.svelte.ts';
+import type { PuzzleMove } from './puzzle-board.svelte.ts';
+import { themeName } from './themes.ts';
 
 /** `+12` or `−12`. */
 export const changeText = (change: number): string =>
@@ -28,3 +30,14 @@ export function movesOf(start: string, moves: readonly PuzzleMove[]): string[] {
 		return i === 0 ? `${number}... ${san}` : san;
 	});
 }
+
+/** What a finished puzzle was about: its rating and themes. */
+export function aboutPuzzle({ puzzleRating: rating, themes }: Result): string {
+	return themes.length > 0
+		? m.training_about({ rating, themes: listed(themes.map(themeName)) })
+		: m.training_about_without_themes({ rating });
+}
+
+/** `3:05`, as on a chess clock. */
+export const clockText = (seconds: number): string =>
+	`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;

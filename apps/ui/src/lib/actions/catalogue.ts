@@ -46,6 +46,9 @@ export type ActionId =
 	| 'best-move'
 	| 'back-to-game'
 	| 'undo-move'
+	| 'train-rated'
+	| 'train-rush'
+	| 'end-run'
 	| 'puzzle-hint'
 	| 'puzzle-retry'
 	| 'puzzle-solution'
@@ -165,6 +168,21 @@ export const catalogue: Readonly<Record<ActionId, ActionInfo>> = {
 		shortcut: 'Mod+Z',
 		repeats: true,
 		keywords: words(m.action_undo_move_keywords())
+	},
+	'train-rated': {
+		label: m.action_train_rated(),
+		group: 'training',
+		keywords: words(m.action_train_rated_keywords())
+	},
+	'train-rush': {
+		label: m.action_train_rush(),
+		group: 'training',
+		keywords: words(m.action_train_rush_keywords())
+	},
+	'end-run': {
+		label: m.action_end_run(),
+		group: 'training',
+		keywords: words(m.action_end_run_keywords())
 	},
 	'puzzle-hint': {
 		label: m.action_puzzle_hint(),

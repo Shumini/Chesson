@@ -45,7 +45,10 @@
 	import { FULL_OFFER, STARTER, STARTER_OFFER } from './puzzle-packs.ts';
 	import PuzzleScreen from '#lib/training/PuzzleScreen.svelte';
 	import { Training, training as sharedTraining } from '#lib/training/training.svelte.ts';
+	import { Rush } from '#lib/training/rush.svelte.ts';
+	import RushScreen from '#lib/training/RushScreen.svelte';
 	import TrainPage from '../routes/train/+page.svelte';
+	import type { RushMock } from './mock-rush.ts';
 	import { mockTraining } from './mock-training.ts';
 	import SettingsDemo from './SettingsDemo.svelte';
 	import { SIDE_LINES } from './studies.ts';
@@ -79,8 +82,21 @@
 	};
 	const withoutPuzzles = () => {
 		sharedTraining.state = null;
+		sharedTraining.board.lay(null);
 		return mockTraining({ empty: true });
 	};
+	let rush = $state.raw(new Rush());
+	const withRush = (run: RushMock['run']) => async () => {
+		const cleanUp = mockTraining({ rush: { run } });
+		rush = new Rush();
+		await rush.open();
+		return () => {
+			rush.leave();
+			cleanUp();
+		};
+	};
+	const RUNNING = { kind: 'fiveMinutes', went: [true, false, true] } as const;
+	const OVER = { kind: 'survival', went: [true, false, true, false, true, false], end: 'missed' } as const;
 	/** Opens a tab by its place, and waits for what is on it. */
 	const playTab =
 		(place: number, shows: string) =>
@@ -484,6 +500,10 @@
 	<div class="h-screen bg-background"><PuzzleScreen {training} onanalyse={fn()} /></div>
 {/snippet}
 
+{#snippet rushing()}
+	<div class="h-screen bg-background"><RushScreen {rush} onanalyse={fn()} /></div>
+{/snippet}
+
 {#snippet noPuzzles()}
 	<div class="h-screen overflow-y-auto bg-background"><TrainPage /></div>
 {/snippet}
@@ -681,6 +701,17 @@
 	play={playTab(2, '[data-slot=rating-chart]')}
 />
 <Story name="No puzzles yet, desktop" globals={desktop} beforeEach={withoutPuzzles} template={noPuzzles} />
+<Story name="Choice of a rush, phone" globals={phone} beforeEach={withRush(undefined)} template={rushing} />
+<Story name="Rush, phone" globals={phone} beforeEach={withRush(RUNNING)} template={rushing} />
+<Story name="Rush, over, phone" globals={phone} beforeEach={withRush(OVER)} template={rushing} />
+<Story
+	name="Choice of a rush, desktop"
+	globals={desktop}
+	beforeEach={withRush(undefined)}
+	template={rushing}
+/>
+<Story name="Rush, desktop" globals={desktop} beforeEach={withRush(RUNNING)} template={rushing} />
+<Story name="Rush, over, desktop" globals={desktop} beforeEach={withRush(OVER)} template={rushing} />
 <Story name="Settings, phone" globals={phone} template={settings} />
 <Story name="Settings, desktop" globals={desktop} template={settings} />
 <Story name="Index of Settings, phone" globals={phone} beforeEach={mockSettings}>

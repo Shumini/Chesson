@@ -1,4 +1,4 @@
-/** Stands in for Rust behind the Train screen: one real puzzle, 00008 of Lichess, which knows its solution and one wrong move. */
+/** Stands in for Rust behind the Train screen, with one real puzzle, its solution and one wrong move. */
 
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import { fn } from 'storybook/test';
@@ -6,35 +6,17 @@ import type {
 	JobDto_Serialize as Job,
 	MoveDto_Serialize as Move,
 	PuzzleActionDto as Action,
-	PuzzleResultDto as Result
+	PuzzleResultDto_Serialize as Result
 } from '#lib/bindings.ts';
 import { jobs } from '#lib/jobs/jobs.svelte.ts';
 import { network } from '#lib/network/network.svelte.ts';
 import type { InstalledPack, PackOffer } from '#lib/puzzles/format.ts';
 import { packs } from '#lib/puzzles/packs.svelte.ts';
-import type { Progress, Puzzle, PuzzleMove, State } from '#lib/training/training.svelte.ts';
+import type { Puzzle } from '#lib/training/puzzle-board.svelte.ts';
+import type { Progress, State } from '#lib/training/training.svelte.ts';
+import { mockRush, type RushMock } from './mock-rush.ts';
 import { STARTER_OFFER } from './puzzle-packs.ts';
-
-const START = 'r6k/pp2r2p/4Rp1Q/3p4/8/1N1P2R1/PqP2bPP/7K b - - 0 24';
-
-const move = (uci: string, san: string, fen: string): PuzzleMove => ({
-	uci,
-	san,
-	fen,
-	isCheck: san.endsWith('+'),
-	status: 'ongoing'
-});
-
-/** The opponent, Black, begins. */
-const LINE = [
-	move('f2g3', 'Bxg3', 'r6k/pp2r2p/4Rp1Q/3p4/8/1N1P2b1/PqP3PP/7K w - - 0 25'),
-	move('e6e7', 'Rxe7', 'r6k/pp2R2p/5p1Q/3p4/8/1N1P2b1/PqP3PP/7K b - - 0 25'),
-	move('b2b1', 'Qb1+', 'r6k/pp2R2p/5p1Q/3p4/8/1N1P2b1/P1P3PP/1q5K w - - 1 26'),
-	move('b3c1', 'Nc1', 'r6k/pp2R2p/5p1Q/3p4/8/3P2b1/P1P3PP/1qN4K b - - 2 26'),
-	move('b1c1', 'Qxc1+', 'r6k/pp2R2p/5p1Q/3p4/8/3P2b1/P1P3PP/2q4K w - - 0 27'),
-	move('h6c1', 'Qxc1', 'r6k/pp2R2p/5p2/3p4/8/3P2b1/P1P3PP/2Q4K b - - 0 27')
-];
-export const WRONG = move('h2g3', 'hxg3', 'r6k/pp2r2p/4Rp1Q/3p4/8/1N1P2P1/PqP3P1/7K b - - 0 25');
+import { LINE, START, WRONG } from './puzzle.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
 const NEW_YEAR = Date.UTC(2027, 0, 1, 12);
@@ -71,6 +53,8 @@ interface Mock {
 	offline?: boolean;
 	/** Why the puzzles can't be opened. */
 	notOpened?: string;
+	/** The runs of a puzzle rush. */
+	rush?: RushMock;
 }
 
 /** What the page asked for, one call each: the command and its arguments. */
@@ -96,6 +80,7 @@ export function mockTraining(mock: Mock = {}): () => void {
 		};
 	};
 	next(1);
+	const rush = mockRush(mock.rush);
 
 	const count = (solved: boolean): Result => {
 		if (puzzle.result) return puzzle.result;
@@ -161,6 +146,8 @@ export function mockTraining(mock: Mock = {}): () => void {
 
 	const installed = (): InstalledPack[] => (isEmpty ? [] : [STARTER_OFFER]);
 	function answer(command: string, args: Record<string, unknown>): unknown {
+		if (command === 'leave_rush') return null;
+		if (command.endsWith('_rush')) return { ...rush(command, args), hasPuzzles: !isEmpty };
 		switch (command) {
 			case 'open_training':
 				if (mock.notOpened !== undefined) throw { code: 'library', message: mock.notOpened };

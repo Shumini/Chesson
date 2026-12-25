@@ -30,7 +30,7 @@ use crate::{
     commands::{AppError, MoveDto, StatusDto, run_blocking},
     library::GameId,
     store::SharedStore,
-    training::Training,
+    training::{FinishedPuzzleDto, Training},
     watch::{Page, Waker, follow, lock},
 };
 
@@ -353,7 +353,7 @@ impl Desk {
                 // The same move has the same number in the copy.
                 Some((tree, MoveId(*from)))
             }
-            StudyChangeDto::OpenPuzzle => Some(self.training.solution()?),
+            StudyChangeDto::OpenPuzzle { puzzle } => Some(self.training.solution(*puzzle)?),
             _ => None,
         };
         let mut work = self.work(board);
@@ -412,7 +412,7 @@ impl Desk {
                 }
                 MoveId::START
             }
-            StudyChangeDto::OpenReview { .. } | StudyChangeDto::OpenPuzzle => {
+            StudyChangeDto::OpenReview { .. } | StudyChangeDto::OpenPuzzle { .. } => {
                 copied.map_or(at, |(tree, begin)| {
                     study.load(at, tree);
                     begin
@@ -666,8 +666,10 @@ pub(crate) enum StudyChangeDto {
     OpenReview {
         from: u32,
     },
-    /// Opens the puzzle in Train with its solution, once the attempt counts (FR-TAC-10).
-    OpenPuzzle,
+    /// Opens a finished puzzle of Train with its solution (FR-TAC-10).
+    OpenPuzzle {
+        puzzle: FinishedPuzzleDto,
+    },
 }
 
 impl StudyChangeDto {
@@ -679,7 +681,7 @@ impl StudyChangeDto {
                 | Self::Load { .. }
                 | Self::Open { .. }
                 | Self::OpenReview { .. }
-                | Self::OpenPuzzle
+                | Self::OpenPuzzle { .. }
         )
     }
 }
@@ -1279,7 +1281,8 @@ mod tests {
         block_on(open_training(app.state())).unwrap();
         // Before the attempt counts, the solution stays hidden, and the analysis as it was.
         let open = || {
-            let puzzle = StudyChangeDto::OpenPuzzle;
+            let rated = FinishedPuzzleDto::Rated;
+            let puzzle = StudyChangeDto::OpenPuzzle { puzzle: rated };
             block_on(change_study(app.state(), BoardDto::Analysis, 0, puzzle))
         };
         assert!(open().is_err());

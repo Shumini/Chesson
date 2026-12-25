@@ -125,6 +125,13 @@ CREATE TABLE accounts (
     UNIQUE (site, plain)
 ) STRICT;
 
+-- The runs of puzzle rush. A run is there from its first finished puzzle on. How it went is in its attempts.
+CREATE TABLE puzzle_runs (
+    number INTEGER PRIMARY KEY,
+    id     BLOB    NOT NULL UNIQUE DEFAULT (randomblob(16)), -- the same on every device of the player
+    kind   TEXT    NOT NULL                   -- 'three_minutes', 'five_minutes' or 'survival'
+) STRICT;
+
 -- One row per finished attempt at a puzzle. It holds all that is needed from the puzzle, because the pack that the
 -- puzzle came from can be deleted.
 CREATE TABLE puzzle_attempts (
@@ -133,17 +140,23 @@ CREATE TABLE puzzle_attempts (
     puzzle           TEXT    NOT NULL,        -- its id at Lichess
     puzzle_rating    REAL    NOT NULL,
     puzzle_deviation REAL    NOT NULL,
-    mode             TEXT    NOT NULL,        -- 'rated'
+    mode             TEXT    NOT NULL,        -- 'rated' or 'rush'
+    run              INTEGER REFERENCES puzzle_runs (number), -- the run that it was part of, in a rush
     solved           INTEGER NOT NULL,        -- 1: every move right at the first try, without help
     finished_at      INTEGER NOT NULL,        -- Unix time in milliseconds
     duration_ms      INTEGER NOT NULL,        -- how long the player thought
-    rating           REAL    NOT NULL,        -- the player's afterwards (docs/specs/rated-puzzles.md)
-    deviation        REAL    NOT NULL,
-    volatility       REAL    NOT NULL,
-    rating_change    REAL    NOT NULL
+    rating           REAL,                    -- the player's afterwards (docs/specs/rated-puzzles.md)
+    deviation        REAL,
+    volatility       REAL,
+    rating_change    REAL,
+    CHECK ((mode = 'rush') = (run IS NOT NULL)),
+    -- Only rated puzzles change the rating.
+    CHECK ((mode = 'rated') = (rating IS NOT NULL AND deviation IS NOT NULL AND volatility IS NOT NULL
+                               AND rating_change IS NOT NULL))
 ) STRICT;
 
 CREATE INDEX puzzle_attempts_puzzle ON puzzle_attempts (puzzle);
+CREATE INDEX puzzle_attempts_run ON puzzle_attempts (run) WHERE run IS NOT NULL;
 
 -- The themes of the puzzle of each attempt, as Lichess writes them: 'mateIn2'.
 CREATE TABLE puzzle_attempt_themes (
