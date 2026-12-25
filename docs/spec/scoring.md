@@ -1,4 +1,4 @@
-# Scoring model, version 4
+# Scoring model, version 5
 
 Implemented in `crates/analysis`. Any change to a formula or a threshold bumps `SCORING_VERSION`. Wording and the
 symbols below do not, because they change no result.
@@ -223,18 +223,87 @@ from 80% or more to 60% or less.
 
 ## What the engine is asked
 
-Each position is searched on its own by Stockfish with one thread, an empty hash table of 16 MB, three lines and 200,000
-nodes. So the same game gets the same review on every computer. A position in which the game is over is not searched.
+Stockfish 19 with one thread and a hash table of 16 MB searches the positions of a game in runs of 16. Before each run
+it forgets everything. So the same game gets the same review on every computer. A position in which the game is over is
+not searched. Why it works like this: [ADR 0028](../adr/0028-review-in-two-looks.md).
 
-Measured on 4 cores with 3 engines, a game of 40 moves (81 positions): 4.9 to 6.3 seconds. With 100,000 nodes it takes
-2.7 to 3.3. On an Apple M5 with 10 cores and 8 engines, the 50 reference games take 1.4 to 3.4 seconds for each 40
-moves, half of them less than 1.8. The budget is 10 seconds on a computer with 4 cores and 4 seconds on one with 8
-(NFR-PERF-02). The reference machines are still to be measured ([#91](https://github.com/Shumini/Chesson/issues/91)).
+1. **First look, for the best line of every position.** The engine goes through a run from its last position to its
+   first with 16,000 nodes each, and then from the first to the last with 32,000 nodes. The second time counts. This
+   gives every evaluation, every best move, the accuracy and most labels.
+2. **Is it the only good move?** Where the best move was played, and it would be Brilliant or Great if every other move
+   were bad enough, the engine looks for two lines with 2,000 nodes. If the second one is at least 6 points worse, it
+   looks again with 40,000.
+3. **What would have been good?** Before an Inaccuracy, a Mistake, a Miss or a Blunder, it looks for three lines with
+   15,000 nodes.
+
+What the closer looks find stands behind the best line of the first look, which keeps its evaluation. None of it can be
+better than that. With every review, the app stores 48,000 nodes, the two rounds of the first look, and 3 lines, the
+most that a position has.
+
+### How the numbers were found
+
+Until version 4 each position was searched on its own, with three lines and 200,000 nodes. The new way had to be as good
+at a much smaller cost. 44 games were judged by both and by a much deeper search: 22 games between people rated 800 to
+2300, from the Lichess database, and 22 of the reference games, 3,646 moves in all. The deeper search has three lines
+and 1,500,000 nodes. A second one, with one line and 800,000 nodes, doesn't favour either way. It knows neither
+Brilliant nor Great, so there they count as Best. The numbers of nodes were chosen with 28 of the games.
+
+| Compared with the deeper search | Version 4 | Version 5 |
+| --- | --- | --- |
+| Same label | 69.0% | 70.7% |
+| Same label, by the second one | 70.8% | 73.4% |
+| At most one step beside it | 95.9% | 96.3% |
+| Agree whether the move was an error | 94.2% | 94.3% |
+| Same best move | 71.7% | 72.2% |
+| Chance to win, mean difference | 1.42 points | 1.27 points |
+| Accuracy of a player, mean difference | 2.1 points | 2.2 points |
+| Critical moments that both have | 81% | 85% |
+
+For each label, how well the two agree with the deeper search (F1, 100 is always):
+
+| | Brilliant | Great | Best | Excellent | Good | Inaccuracy | Mistake | Miss | Blunder |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| In the deeper search | 2 | 98 | 1,411 | 961 | 509 | 298 | 136 | 130 | 101 |
+| Version 4 | 100 | 77 | 82 | 63 | 53 | 54 | 55 | 76 | 83 |
+| Version 5 | 100 | 75 | 82 | 65 | 53 | 56 | 63 | 78 | 86 |
+
+In the games between people alone, the two are equal within what 22 games can tell: the share of equal labels is 1.0
+points lower by one deeper search (between 3.4 lower and 1.6 higher), and 1.9 higher by the other. The accuracy of a
+player is half a point higher than before, because the evaluations before and after a move fit together better.
+
+Two deeper searches agree with each other on 77% of the labels. So no way to search can get much above that.
+
+**Fewer nodes cost quality.** The same measurement with the numbers above divided:
+
+| Nodes for each position, closer looks included | Work saved | Same label | Agree on errors | Same label between people |
+| --- | --- | --- | --- | --- |
+| 200,000 (version 4) | | 69.0% | 94.2% | 75.5% |
+| 53,000 (version 5) | 3.8 times | 70.7% | 94.3% | 74.5% |
+| 41,000 | 4.9 times | 69.5% | 94.5% | 72.3% |
+| 18,000 | 11 times | 65.3% | 93.0% | 68.8% |
+| 4,000 | 50 times | 57.8% | 90.3% | 58.6% |
+
+What was tried and left out: more nodes only where the evaluation still moves (no better at the same cost), one round
+instead of two (needs half as much again), runs of 32 positions or a whole game (no better), and a smaller hash table
+(no faster).
+
+### How long it takes
+
+Measured with ten of the reference games, 1,277 moves, on a cloud computer with 4 cores and 3 engines:
+
+| | Version 4 | Version 5 |
+| --- | --- | --- |
+| Seconds for a game of 40 moves | 4.8 to 6.2 | 1.4 to 1.9 |
+| Processor time for all ten games | 265 s | 77 s |
+
+The budget is 10 seconds on a computer with 4 cores and 4 seconds on one with 8 (NFR-PERF-02). The reference machines
+are still to be measured ([#91](https://github.com/Shumini/Chesson/issues/91)).
 
 ## Changes
 
 | Version | Change |
 | --- | --- |
+| 5 | The rules are the same. The engine searches in another way, with about a quarter of the work: see "What the engine is asked". |
 | 4 | The labels follow the published rules of chess.com: Best is the engine's choice, a Blunder has to lose material or a piece's worth or allow a mate, Miss is new, the only good answer to a check can be Great, and the loss depends on the player's rating. |
 | 3 | Brilliant, Great, the estimated rating, phases and critical moments are new. A Blunder starts at 20 points instead of 30: losing a fifth of all chances is what players and other sites call one. |
 | 2 | Mate in 0 (side to move is checkmated) scores as a win for the side that delivered mate. Version 1 scored it as 0 centipawns, so a mating move could be labelled a blunder. |

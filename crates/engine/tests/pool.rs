@@ -10,34 +10,39 @@ use std::{
 };
 
 use chesson_engine::{
-    Answer, Failure, Pool, PoolError, Program, Question, Recipe, Score, Searcher, Urgency,
+    Answer, Failure, Pool, PoolError, Program, Question, Recipe, Run, Score, Searcher, Urgency,
 };
 
 const FAKE: &str = env!("CARGO_BIN_EXE_fake-uci");
 const START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const RECIPE: Recipe = Recipe {
+    warm_up: 0,
     nodes: 1000,
     lines: 3,
     hash_mb: 16,
 };
 
-fn starts(count: usize) -> Vec<(usize, Question)> {
-    (0..count).map(|i| (i, Question::about(START))).collect()
+/// So many runs of one position.
+fn starts(count: usize) -> Vec<Run> {
+    (0..count)
+        .map(|i| vec![(i, Question::about(START))])
+        .collect()
 }
 
-/// Asks for `questions` and returns the answers by their numbers.
-fn ask(
+/// Asks for `runs` and returns the answers by their numbers.
+fn ask(pool: &Pool, runs: Vec<Run>) -> (Vec<Option<Answer>>, Result<(), PoolError>) {
+    ask_for(pool, runs, RECIPE)
+}
+
+fn ask_for(
     pool: &Pool,
-    questions: Vec<(usize, Question)>,
+    runs: Vec<Run>,
+    recipe: Recipe,
 ) -> (Vec<Option<Answer>>, Result<(), PoolError>) {
-    let mut answers = vec![None; questions.len()];
-    let result = pool.search(
-        questions,
-        RECIPE,
-        Urgency::Now,
-        &|| false,
-        &mut |i, answer| assert!(answers[i].replace(answer).is_none()),
-    );
+    let mut answers = vec![None; runs.iter().map(Vec::len).sum()];
+    let result = pool.search(runs, recipe, Urgency::Now, &|| false, &mut |i, answer| {
+        assert!(answers[i].replace(answer).is_none());
+    });
     (answers, result)
 }
 
@@ -88,7 +93,7 @@ fn a_crash_is_tried_once_more_and_then_told() {
             ..
         })
     ));
-    let illegal = vec![(0, Question::about("8/8/8/8/8/8/8/8 w - - 0 1"))];
+    let illegal = vec![vec![(0, Question::about("8/8/8/8/8/8/8/8 w - - 0 1"))]];
     assert!(matches!(
         ask(&once, illegal).1,
         Err(PoolError::Failed {
@@ -96,6 +101,54 @@ fn a_crash_is_tried_once_more_and_then_told() {
             ..
         })
     ));
+}
+
+// Verifies: NFR-FUNC-04, NFR-REL-02
+#[test]
+fn a_run_is_searched_from_its_end_and_then_from_its_start_and_again_after_a_crash() {
+    let folder = tempfile::tempdir().unwrap();
+    let diary = folder.path().join("diary");
+    // At the second answer.
+    let program = Program::new(FAKE).arg("--crash-at").arg("4").arg(&diary);
+    let pool = Pool::new(program, 1);
+    let run: Run = [vec![], vec!["e2e4".to_owned()]]
+        .into_iter()
+        .map(|moves| Question {
+            start_fen: START.to_owned(),
+            moves,
+        })
+        .enumerate()
+        .collect();
+    let recipe = Recipe {
+        warm_up: 300,
+        ..RECIPE
+    };
+    let (answers, result) = ask_for(&pool, vec![run], recipe);
+    assert_eq!(result, Ok(()));
+    assert!(answers.iter().all(Option::is_some));
+
+    let whole_run = [
+        "new game",
+        "after e2e4, 300 nodes",
+        "start, 300 nodes",
+        "start, 1000 nodes",
+        "after e2e4, 1000 nodes",
+    ];
+    let diary = std::fs::read_to_string(diary).unwrap();
+    let mut asked = Vec::new();
+    let mut position = "";
+    for line in diary.lines() {
+        if line == "ucinewgame" {
+            asked.push("new game".to_owned());
+        } else if let Some(nodes) = line.strip_prefix("go nodes ") {
+            asked.push(format!("{position}, {nodes} nodes"));
+        } else if line.ends_with(" moves e2e4") {
+            position = "after e2e4";
+        } else {
+            position = "start";
+        }
+    }
+    assert_eq!(asked, [whole_run, whole_run].concat());
 }
 
 #[test]
@@ -164,20 +217,24 @@ fn stockfish_gives_the_same_answers_whoever_searches_and_in_whatever_order() {
     };
     let game = "e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f8e7 f1e1 b7b5 a4b3 d7d6";
     let moves: Vec<String> = game.split(' ').map(str::to_owned).collect();
-    let questions: Vec<(usize, Question)> = (0..=moves.len())
+    let questions: Run = (0..=moves.len())
         .map(|ply| {
             let moves = moves[..ply].to_vec();
             let start_fen = START.to_owned();
             (ply, Question { start_fen, moves })
         })
         .collect();
+    let recipe = Recipe {
+        warm_up: 500,
+        ..RECIPE
+    };
     let answers = |size, reverse: bool| {
         let pool = Pool::new(Program::new(&engine).guarded_by(FAKE), size);
-        let mut questions = questions.clone();
+        let mut runs: Vec<Run> = questions.chunks(4).map(<[_]>::to_vec).collect();
         if reverse {
-            questions.reverse();
+            runs.reverse();
         }
-        let (answers, result) = ask(&pool, questions);
+        let (answers, result) = ask_for(&pool, runs, recipe);
         assert_eq!(result, Ok(()));
         answers
     };

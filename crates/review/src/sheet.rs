@@ -1,12 +1,20 @@
 //! A game and what the engines found in it so far.
 
-use chesson_analysis::{Eval, Found, GameReview, Insight, Line, SCORING_VERSION, insights, review};
+use chesson_analysis::{
+    Eval, Found, GameReview, Insight, Line, SCORING_VERSION, SecondLooks, insights, review,
+    second_looks,
+};
 use chesson_core::{CoreError, GameTree, ParsedGame, standing};
-use chesson_engine::{Answer, Question, Recipe, Score};
+use chesson_engine::{Answer, Question, Run, Score};
 use chesson_store::MadeWith;
+
+use crate::Method;
 
 /// How many half-moves of a line are kept. More than anyone follows in a review, and it adds up in a big library.
 const LINE_MOVES: usize = 10;
+/// How many positions an engine searches one after another without forgetting. More of them are not judged better, and
+/// fewer engines could share a game.
+const RUN: usize = 16;
 
 /// A game with a place for every position.
 #[derive(Debug, Clone)]
@@ -14,7 +22,9 @@ pub struct Sheet {
     game: ParsedGame,
     fens: Vec<String>,
     found: Vec<Option<Found>>,
-    recipe: Option<Recipe>,
+    method: Option<Method>,
+    /// Whether the closer looks are over as well.
+    is_complete: bool,
     engine: String,
 }
 
@@ -35,7 +45,8 @@ impl Sheet {
             game,
             fens,
             found,
-            recipe: None,
+            method: None,
+            is_complete: false,
             engine: String::new(),
         })
     }
@@ -72,49 +83,115 @@ impl Sheet {
         insights(&self.game, review)
     }
 
-    /// What the review was made with. `None` until every position is known.
+    /// What the review was made with. `None` until nothing is left to find out.
     pub fn made_with(&self) -> Option<MadeWith> {
-        let recipe = self.recipe?;
-        (self.done() == self.positions()).then(|| MadeWith {
+        let method = self.method?;
+        self.is_complete.then(|| MadeWith {
             scoring_version: SCORING_VERSION,
             engine: self.engine.clone(),
-            nodes: recipe.nodes,
-            lines: recipe.lines,
-            hash_mb: recipe.hash_mb,
+            nodes: method.nodes(),
+            lines: method.lines(),
+            hash_mb: method.first.hash_mb,
         })
     }
 
-    /// Answers to another recipe don't go together with those there are.
-    pub(crate) fn use_recipe(&mut self, recipe: Recipe) {
-        if self.recipe.is_some_and(|before| before != recipe) {
+    pub(crate) fn is_complete(&self) -> bool {
+        self.is_complete
+    }
+
+    /// Nothing is left to find out.
+    pub(crate) fn complete(&mut self) {
+        self.is_complete = true;
+    }
+
+    /// Answers to another method don't go together with those there are.
+    pub(crate) fn use_method(&mut self, method: Method) {
+        if self.method.is_some_and(|before| before != method) {
             for found in &mut self.found {
                 // What is known without an engine stays.
                 found.take_if(|found| !found.lines.is_empty());
             }
+            self.is_complete = false;
         }
-        self.recipe = Some(recipe);
+        self.method = Some(method);
     }
 
-    /// The positions that are still open, by their half-move.
-    pub(crate) fn questions(&self) -> Vec<(usize, Question)> {
-        let open = self.found.iter().enumerate().filter(|(_, f)| f.is_none());
-        open.map(|(ply, _)| {
-            // With the moves before it, so that the engine sees a repetition.
-            let moves = &self.game.moves[..ply];
-            let question = Question {
-                start_fen: self.game.start_fen.clone(),
-                moves: moves.iter().map(|played| played.uci.clone()).collect(),
-            };
-            (ply, question)
-        })
-        .collect()
+    /// The runs in which a position is still open. All of a run is searched again, because what the engine finds in a
+    /// position depends on the others.
+    pub(crate) fn open_runs(&self) -> Vec<Run> {
+        let plies: Vec<usize> = (0..self.found.len()).collect();
+        plies
+            .chunks(RUN)
+            .filter(|run| run.iter().any(|&ply| self.found[ply].is_none()))
+            .map(|run| {
+                let is_over = |ply: usize| {
+                    let found = self.found[ply].as_ref();
+                    found.is_some_and(|found| found.lines.is_empty())
+                };
+                let plies = run.iter().filter(|&&ply| !is_over(ply));
+                plies.map(|&ply| (ply, self.question(ply))).collect()
+            })
+            .collect()
     }
 
+    /// Runs with only these positions, each from its end to its start. `plies` are in order.
+    pub(crate) fn runs_of(&self, plies: &[usize]) -> Vec<Run> {
+        plies
+            .chunk_by(|a, b| a / RUN == b / RUN)
+            .map(|run| {
+                let plies = run.iter().rev();
+                plies.map(|&ply| (ply, self.question(ply))).collect()
+            })
+            .collect()
+    }
+
+    /// The position after so many half-moves, with the moves before it, so that the engine sees a repetition.
+    fn question(&self, ply: usize) -> Question {
+        let moves = &self.game.moves[..ply];
+        Question {
+            start_fen: self.game.start_fen.clone(),
+            moves: moves.iter().map(|played| played.uci.clone()).collect(),
+        }
+    }
+
+    /// Where the best line alone is not enough.
+    pub(crate) fn second_looks(&self) -> Result<SecondLooks, CoreError> {
+        let known: Vec<Found> = self.found.iter().map_while(Clone::clone).collect();
+        second_looks(&self.game, &known)
+    }
+
+    /// Those of these positions that seem to have a single good move.
+    pub(crate) fn only_moves(&self, plies: &[usize]) -> Vec<usize> {
+        let mut plies = plies.to_vec();
+        plies.retain(|&ply| {
+            let found = self.found[ply].as_ref();
+            found.is_some_and(|found| found.may_have_one_good_move(self.is_white_to_move(ply)))
+        });
+        plies
+    }
+
+    fn is_white_to_move(&self, ply: usize) -> bool {
+        self.fens[ply].contains(" w ")
+    }
+
+    /// What the first look found in a position.
     pub(crate) fn fill(&mut self, ply: usize, answer: Answer) {
-        let (Some(fen), Some(found)) = (self.fens.get(ply), self.found.get_mut(ply)) else {
-            return;
-        };
-        let is_white_to_move = fen.contains(" w ");
+        self.engine.clone_from(&answer.engine);
+        self.found[ply] = Found::from_lines(self.lines(ply, answer));
+    }
+
+    /// What a closer look found beside the best line.
+    pub(crate) fn add_others(&mut self, ply: usize, answer: Answer) {
+        let lines = self.lines(ply, answer);
+        let is_white_to_move = self.is_white_to_move(ply);
+        if let Some(found) = &mut self.found[ply] {
+            found.add_others(lines, is_white_to_move);
+        }
+    }
+
+    fn lines(&self, ply: usize, answer: Answer) -> Vec<Line> {
+        let fen = &self.fens[ply];
+        let is_white_to_move = self.is_white_to_move(ply);
         let lines = answer.lines.into_iter().filter_map(|line| {
             let mut moves = line.moves;
             moves.truncate(LINE_MOVES);
@@ -128,7 +205,6 @@ impl Sheet {
                 moves,
             })
         });
-        *found = Found::from_lines(lines.collect());
-        self.engine = answer.engine;
+        lines.collect()
     }
 }

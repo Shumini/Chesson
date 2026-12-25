@@ -1,7 +1,8 @@
 //! Several engines that search many positions side by side, for the review of whole games.
 //!
-//! Each engine has one thread, forgets everything before each position, and stops after a fixed number of nodes. So a
-//! position gets the same answer on every computer, whichever engine takes it and whatever came before (NFR-FUNC-04).
+//! Positions come in runs. Each engine has one thread, forgets everything before each run, and stops after a fixed number
+//! of nodes in each position. So a run gets the same answers on every computer, whichever engine takes it and whatever
+//! came before (NFR-FUNC-04), and within it the engine gains from what it has just seen (ADR 0028).
 
 use std::{
     collections::VecDeque,
@@ -35,7 +36,10 @@ const SILENCE: Duration = Duration::from_secs(10);
 /// How each position is searched.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Recipe {
-    /// How many nodes.
+    /// How many nodes in a first round, which goes through the run from its end to its start and gives no answers. The
+    /// engine then knows what comes after each position when it searches for the answer. 0: no such round.
+    pub warm_up: u64,
+    /// How many nodes for the answer.
     pub nodes: u64,
     /// How many of the best lines are wanted.
     pub lines: u32,
@@ -51,6 +55,10 @@ pub enum Urgency {
     /// It can wait for everything that can't.
     Later,
 }
+
+/// Positions that one engine searches one after another, each with the number that its answer gets. It remembers what it
+/// saw in those before, so the answers depend on the whole run and its order.
+pub type Run = Vec<(usize, Question)>;
 
 /// What an engine found in a position.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,14 +87,14 @@ pub enum PoolError {
 
 /// Something that searches positions: a [`Pool`], or what stands for one in a test.
 pub trait Searcher: Send + Sync {
-    /// Searches all of these positions and passes each answer on with the number it was asked with, in whatever order
-    /// they come. Returns when all are there. Asks `is_cancelled` at least ten times a second.
+    /// Searches the positions of all of these runs and passes each answer on with the number it was asked with, in
+    /// whatever order they come. Returns when all are there. Asks `is_cancelled` at least ten times a second.
     ///
     /// # Errors
     /// Fails if it is cancelled, or an engine fails twice at the same position. The answers until then were passed on.
     fn search(
         &self,
-        questions: Vec<(usize, Question)>,
+        runs: Vec<Run>,
         recipe: Recipe,
         urgency: Urgency,
         is_cancelled: &dyn Fn() -> bool,
@@ -127,11 +135,10 @@ struct Queue {
     is_closed: bool,
 }
 
-/// One position to search.
+/// One run to search.
 #[derive(Debug)]
 struct Task {
-    index: usize,
-    question: Question,
+    run: Run,
     recipe: Recipe,
     reply: Sender<(usize, Result<Answer, PoolError>)>,
     is_unwanted: Arc<AtomicBool>,
@@ -158,7 +165,7 @@ impl Searcher for Pool {
 
     fn search(
         &self,
-        questions: Vec<(usize, Question)>,
+        runs: Vec<Run>,
         recipe: Recipe,
         urgency: Urgency,
         is_cancelled: &dyn Fn() -> bool,
@@ -166,18 +173,17 @@ impl Searcher for Pool {
     ) -> Result<(), PoolError> {
         let (reply, answers) = channel();
         let is_unwanted = Arc::new(AtomicBool::new(false));
-        let tasks: VecDeque<Task> = questions
+        let mut open = runs.iter().map(Vec::len).sum::<usize>();
+        let tasks: VecDeque<Task> = runs
             .into_iter()
-            .map(|(index, question)| Task {
-                index,
-                question,
+            .map(|run| Task {
+                run,
                 recipe,
                 reply: reply.clone(),
                 is_unwanted: Arc::clone(&is_unwanted),
             })
             .collect();
         drop(reply);
-        let mut open = tasks.len();
         self.0.add(tasks, urgency);
         let result = loop {
             if open == 0 {
@@ -274,13 +280,11 @@ impl Shared {
             }
         };
         while let Some((task, urgency)) = self.next() {
-            let answer = answer(&runtime, &mut engine, &self.program, &task);
+            work_on(&runtime, &mut engine, &self.program, &task);
             if urgency == Urgency::Later {
                 self.queue().busy_later -= 1;
                 self.changed.notify_all();
             }
-            // Whoever asked may have gone.
-            let _ = task.reply.send((task.index, answer));
         }
         if let Some(Running { engine, .. }) = engine {
             let _ = runtime.block_on(engine.shutdown());
@@ -332,20 +336,47 @@ impl Queue {
 /// An engine with the options it was given.
 struct Running {
     engine: Engine,
-    recipe: Option<Recipe>,
+    /// The number of lines and the size of the hash table.
+    options: Option<(u32, u32)>,
 }
 
-fn answer(
-    runtime: &Runtime,
-    engine: &mut Option<Running>,
-    program: &Program,
-    task: &Task,
-) -> Result<Answer, PoolError> {
+/// Searches a run and sends each answer. Ends early if nobody wants them any more, or after an error, which it sends too.
+fn work_on(runtime: &Runtime, engine: &mut Option<Running>, program: &Program, task: &Task) {
+    let Recipe { warm_up, nodes, .. } = task.recipe;
+    let warm_ups = task.run.iter().rev().filter(|_| warm_up > 0);
+    let steps: Vec<_> = warm_ups
+        .map(|asked| (asked, warm_up, false))
+        .chain(task.run.iter().map(|asked| (asked, nodes, true)))
+        .collect();
     let mut has_failed = false;
+    let mut sent = 0;
     loop {
-        let error = match runtime.block_on(search(engine, program, task)) {
-            Ok(answer) => return Ok(answer),
-            Err(error) => error,
+        let mut failed = None;
+        for (step, &((index, question), nodes, is_answer)) in steps.iter().enumerate() {
+            if task.is_unwanted.load(Ordering::Relaxed) {
+                return;
+            }
+            let recipe = Recipe {
+                nodes,
+                ..task.recipe
+            };
+            match runtime.block_on(search(engine, program, question, recipe, step == 0)) {
+                // After a crash the run starts again, because the answers depend on what the engine remembers. Those that
+                // were sent before are not sent again.
+                Ok(answer) if is_answer && step >= sent => {
+                    sent = step + 1;
+                    // Whoever asked may have gone.
+                    let _ = task.reply.send((*index, Ok(answer)));
+                }
+                Ok(_) => {}
+                Err(error) => {
+                    failed = Some((*index, error));
+                    break;
+                }
+            }
+        }
+        let Some((index, error)) = failed else {
+            return;
         };
         let last_words = runtime.block_on(async {
             let Some(mut running) = engine.take() else {
@@ -363,19 +394,27 @@ fn answer(
                 EngineError::Spawn(_) | EngineError::IllegalPosition(_)
             )
         {
-            return Err(PoolError::Failed {
-                failure: Failure::of(&error),
-                last_words,
-            });
+            let failure = Failure::of(&error);
+            let _ = task.reply.send((
+                index,
+                Err(PoolError::Failed {
+                    failure,
+                    last_words,
+                }),
+            ));
+            return;
         }
         has_failed = true;
     }
 }
 
+/// Searches one position. The engine forgets everything first if it `is_first` in its run.
 async fn search(
     engine: &mut Option<Running>,
     program: &Program,
-    task: &Task,
+    question: &Question,
+    recipe: Recipe,
+    is_first: bool,
 ) -> Result<Answer, EngineError> {
     let running = match engine {
         Some(running) => running,
@@ -385,25 +424,27 @@ async fn search(
             info!("started {} for reviews", engine.info().name);
             none.insert(Running {
                 engine,
-                recipe: None,
+                options: None,
             })
         }
     };
-    let Running { engine, recipe } = running;
-    if *recipe != Some(task.recipe) {
-        let Recipe { lines, hash_mb, .. } = task.recipe;
+    let Running { engine, options } = running;
+    let Recipe { lines, hash_mb, .. } = recipe;
+    if *options != Some((lines, hash_mb)) {
         for (name, value) in [("Threads", 1), ("Hash", hash_mb), ("MultiPV", lines)] {
             if engine.info().options.iter().any(|option| option == name) {
                 engine.set_option(name, &value.to_string()).await?;
             }
         }
-        *recipe = Some(task.recipe);
+        *options = Some((lines, hash_mb));
     }
-    engine.new_game().await?;
-    let mut block = Block::expecting(task.recipe.lines, &task.question)?;
-    let limit = Limit::Nodes(task.recipe.nodes);
+    if is_first {
+        engine.new_game().await?;
+    }
+    let mut block = Block::expecting(recipe.lines, question)?;
+    let limit = Limit::Nodes(recipe.nodes);
     let result = engine
-        .search(&task.question, limit, |info| block.add(info))
+        .search(question, limit, |info| block.add(info))
         .await?;
     let lines = block.complete.unwrap_or(result.lines);
     let lines = lines.into_iter().filter_map(|info| {
@@ -504,9 +545,9 @@ mod tests {
     fn a_thread_ends_only_when_there_is_nothing_left_to_do() {
         let (reply, _answers) = channel();
         let task = Task {
-            index: 7,
-            question: Question::about("8/8/8/8/8/k7/8/K7 w - - 0 1"),
+            run: vec![(7, Question::about("8/8/8/8/8/k7/8/K7 w - - 0 1"))],
             recipe: Recipe {
+                warm_up: 0,
                 nodes: 1,
                 lines: 1,
                 hash_mb: 1,
@@ -528,7 +569,7 @@ mod tests {
             changed: Condvar::new(),
         });
         let waiting = Arc::clone(&shared);
-        let thread = thread::spawn(move || waiting.next().map(|(task, _)| task.index));
+        let thread = thread::spawn(move || waiting.next().map(|(task, _)| task.run[0].0));
         // Held back for longer than a thread without work is kept.
         thread::sleep(Duration::from_millis(50));
         shared.queue().is_held_back = false;

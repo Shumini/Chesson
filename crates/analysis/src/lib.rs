@@ -22,11 +22,12 @@ use serde::Serialize;
 pub use explain::{Explanation, Gain, Insight, MotifRecord, Outcome, Standing, insights};
 pub use rating::estimated_rating;
 pub use review::{
-    BothSides, Found, GameReview, Line, Moment, ReviewedMove, ReviewedPosition, review,
+    BothSides, Found, GameReview, Line, Moment, ReviewedMove, ReviewedPosition, SecondLooks,
+    review, second_looks,
 };
 
 /// Bumped whenever any formula or threshold changes, and stored with every review.
-pub const SCORING_VERSION: u32 = 4;
+pub const SCORING_VERSION: u32 = 5;
 
 /// An engine score from White's point of view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

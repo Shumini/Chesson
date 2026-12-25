@@ -18,7 +18,7 @@ Chesson is specified here as 178 functional and 82 non-functional requirements, 
 
 **Standards followed.** Requirement wording and quality rules follow ISO/IEC/IEEE 29148:2018. Non-functional requirements are grouped by the ISO/IEC 25010:2023 product quality model (nine characteristics, including Safety, added in 2023). Accessibility targets WCAG 2.2 AA.
 
-**Version.** 1.6, 23 December 2026 (1.0 approved 18 December 2026). Changes go through the change process in section 3.6 and are listed in [CHANGELOG.md](CHANGELOG.md).
+**Version.** 1.7, 25 December 2026 (1.0 approved 18 December 2026). Changes go through the change process in section 3.6 and are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ### 1.1 Scope
 
@@ -341,8 +341,8 @@ The functional requirements are grouped into 18 areas that follow the four tabs,
 
 | ID | Requirement | Pri | Ph | Ver | Acceptance criteria | Trace |
 | --- | --- | --- | --- | --- | --- | --- |
-| FR-REV-01 | The app shall run a quick review automatically on the 20 most recent imported games (number configurable) and on any game the user opens. | M | 1 | T | After importing, the 20 newest games show accuracy within the budget of NFR-PERF-02. A quick review searches every position to the same fixed node count, stored with the analysis, so the result does not depend on the speed of the computer. The count is the largest that meets NFR-PERF-02 on the reference and floor machines (A-1), NFR-FUNC-02 is measured at that same count, and `docs/spec/scoring.md` states it. | P-01 |
-| FR-REV-02 | For every move the review shall store the evaluation (centipawns or mate), win%, label, best move, the top 3 engine lines and move accuracy. | M | 1 | T | Snapshot tests on 50 reference games match stored values exactly for a fixed node count. | P-01 |
+| FR-REV-01 | The app shall run a quick review automatically on the 20 most recent imported games (number configurable) and on any game the user opens. | M | 1 | T | After importing, the 20 newest games show accuracy within the budget of NFR-PERF-02. A quick review searches every position to the same fixed node count, stored with the analysis, so the result does not depend on the speed of the computer. The count is the smallest whose labels agree with a much deeper search as well as those of three lines and 200,000 nodes did. It meets NFR-PERF-02 on the reference and floor machines (A-1), NFR-FUNC-02 is measured at that same count, and `docs/spec/scoring.md` states it. | P-01 |
+| FR-REV-02 | For every move the review shall store the evaluation (centipawns or mate), win%, label, best move, the best engine line and move accuracy, and the top 3 engine lines where the move was an Inaccuracy, Mistake, Miss or Blunder. | M | 1 | T | Snapshot tests on 50 reference games match stored values exactly for a fixed node count. | P-01 |
 | FR-REV-03 | Labels shall follow the published scoring spec, including Brilliant and Great from multi-PV data, and every analysis shall store the spec version, engine name, version and settings. | M | 1 | T | Benchmark set of labelled games reaches the agreement threshold in NFR-FUNC-02; the stored record names the versions used. | P-01 |
 | FR-REV-04 | The review shall show accuracy per side and an estimated performance rating for the game. | M | 1 | T | Values are computed per `docs/spec/scoring.md`; the spec’s worked examples pass as tests. | P-01 |
 | FR-REV-05 | The review shall show an evaluation graph of win% by ply, with labelled mistakes marked, phase boundaries shown, and click or keyboard to jump to a move. | M | 1 | T | Clicking a point selects that ply on the board; marks match the labels in the move list. | P-01 |
@@ -466,7 +466,7 @@ The functional requirements are grouped into 18 areas that follow the four tabs,
 
 | ID | Requirement | Pri | Ph | Ver | Acceptance criteria | Trace |
 | --- | --- | --- | --- | --- | --- | --- |
-| FR-ANA-01 | The analysis board shall run the engine on the current position with 1 to 5 lines, showing evaluation, depth, speed and an evaluation bar, until stopped. | M | 1 | T | Changing the position restarts analysis within 100 ms; stop halts the engine within 200 ms. | P-09 |
+| FR-ANA-01 | The analysis board shall run the engine on the current position with 1 to 5 lines, showing evaluation, depth, speed and an evaluation bar, until stopped or until the time for a position is up: 30 seconds by default, or what the user chooses, no limit included. | M | 1 | T | Changing the position restarts analysis within 100 ms; stop halts the engine within 200 ms; a new profile stops after 30 seconds, and “Think longer” goes on. | P-09 |
 | FR-ANA-02 | The user may set up any position with an editor or by pasting FEN, including side to move, castling rights and en passant, with a legality check. | M | 1 | T | Illegal positions (for example two white kings) are refused with the reason. | P-09 |
 | FR-ANA-03 | The board shall keep a move tree with variations that can be promoted, deleted and commented. | M | 1 | T | Tree operations round-trip through PGN export. | P-09, P-18 |
 | FR-ANA-04 | The user may load a position or game from PGN, FEN or the clipboard. | M | 1 | T | Pasting a FEN or PGN anywhere in Analyze loads it. | P-09 |
@@ -1089,7 +1089,7 @@ These need no decision from Mush; each closes with a spec change or an issue by 
 | DI-5 | Rating range Maia-2 supports and the size of the bot ladder | Phase 2 | FR-PLY |
 | DI-6 | Oldest iOS, Android and WebKitGTK versions tested in CI against the CSS the UI really uses | Phase 1 (Linux), 3 (phones) | NFR-FLEX-01 |
 | DI-7 | A master-games source whose licence allows redistribution | Phase 4 | FR-COA |
-| DI-8 | Node count of the quick review, measured once Stockfish is bundled ([#91](https://github.com/Shumini/Chesson/issues/91)) | Phase 1 | FR-REV-01, NFR-PERF-02, NFR-FUNC-02 |
+| DI-8 | The time of a quick review on the reference and floor machines; its node count is set since 1.7 ([#91](https://github.com/Shumini/Chesson/issues/91)) | Phase 1 | FR-REV-01, NFR-PERF-02, NFR-FUNC-02 |
 
 #### Mapping from the earlier draft
 

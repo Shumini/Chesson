@@ -1,6 +1,7 @@
 # ADR 0026: Reviews search each position on its own, in a pool of engines, and are stored whole
 
-Date: 2026-12-23. Status: accepted.
+Date: 2026-12-23. Status: accepted. How positions are searched has changed since:
+[ADR 0028](0028-review-in-two-looks.md).
 
 ## Context
 

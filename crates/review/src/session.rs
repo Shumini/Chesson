@@ -317,13 +317,13 @@ mod tests {
     }
 
     fn made_with() -> MadeWith {
-        let recipe = crate::QUICK;
+        let method = crate::QUICK;
         MadeWith {
             scoring_version: SCORING_VERSION,
             engine: String::new(),
-            nodes: recipe.nodes,
-            lines: recipe.lines,
-            hash_mb: recipe.hash_mb,
+            nodes: method.nodes(),
+            lines: method.lines(),
+            hash_mb: method.first.hash_mb,
         }
     }
 
@@ -453,23 +453,29 @@ mod tests {
     // Verifies: NFR-REL-02, UF-03
     #[test]
     fn a_review_that_stopped_goes_on_where_it_was() {
-        let searcher = Scripted::stopping_after(4);
+        // The second run of positions begins after 16 of them.
+        let pgn = "1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6 8. c3 O-O 9. h3 Nb8 10. d4 *";
+        let searcher = Scripted::stopping_after(18);
         let asked = searcher.asked();
         let (session, kept) = start(searcher);
-        session.open(1, PGN, None).unwrap();
+        session.open(1, pgn, None).unwrap();
         let stopped = |opened: &Opened| matches!(opened.status, Status::Stopped { .. });
         let half = wait_for(&session, stopped);
-        assert_eq!((half.done, half.review.positions.len()), (4, 4));
+        assert_eq!((half.done, half.review.positions.len()), (18, 18));
         let Status::Stopped { last_words, .. } = half.status else {
             unreachable!();
         };
         assert_eq!(last_words, ["out of ideas"]);
         assert!(kept.try_recv().is_err());
 
-        session.open(1, PGN, None).unwrap();
+        session.open(1, pgn, None).unwrap();
         let done = wait_for(&session, |opened| opened.status == Status::Done);
-        assert_eq!(done.done, 6);
-        assert_eq!(asked.lock().unwrap().len(), 6);
+        assert_eq!(done.done, 20);
+        // It goes on with the whole second run, and not with the first one.
+        let asked = asked.lock().unwrap();
+        let plies = asked[18..22].iter().map(|question| question.moves.len());
+        assert_eq!(plies.collect::<Vec<_>>(), [16, 17, 18, 19]);
+        assert!(asked[22..].iter().all(|question| question.moves.len() < 19));
     }
 
     // Verifies: FR-REV-20
