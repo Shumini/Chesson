@@ -143,6 +143,80 @@ it('shows the recap when a game is opened, and not again while that game stays o
 	expect(review.isRecapOpen).toBe(true);
 });
 
+// Verifies: FR-REV-25
+describe('the way back to the last review', () => {
+	/** Rust with this game as the last one. Opening one waits until it is told to answer. */
+	function library(last: typeof GAME | null) {
+		const rust = { last, asked: [] as number[], answer: () => {} };
+		mockIPC((command, args) => {
+			if (command === 'last_review') return rust.last;
+			if (command !== 'open_review') return null;
+			const { id } = args as { id: number };
+			rust.asked.push(id);
+			return new Promise((resolve) => {
+				const study = { ...GAME_STUDY, revision: rust.asked.length };
+				rust.answer = () => resolve({ game: { ...GAME, id }, study });
+			});
+		});
+		return rust;
+	}
+
+	it('opens the last game after a restart, without its recap', async () => {
+		const rust = library(first);
+		const review = new Review();
+		void review.resume();
+		await settled();
+		rust.answer();
+		await settled();
+		expect([review.game?.id, review.isOpen, review.isRecapOpen]).toEqual([1, true, false]);
+	});
+
+	it('leaves the game that is open, or is being opened, as it is', async () => {
+		const rust = library(second);
+		const review = new Review();
+		void review.open(first);
+		void review.resume();
+		await settled();
+		rust.last = first;
+		rust.answer();
+		await settled();
+		review.goTo(30);
+		await review.resume();
+		expect([rust.asked, review.game?.id, review.ply]).toEqual([[1], 1, 30]);
+	});
+
+	it('has nothing to show before the first review and after its game was deleted', async () => {
+		const rust = library(null);
+		const review = new Review();
+		await review.resume();
+		expect([review.isEmpty, review.game]).toEqual([true, null]);
+		void review.open(first);
+		await settled();
+		rust.answer();
+		await settled();
+		expect(review.game?.id).toBe(1);
+		await review.resume();
+		expect([review.isEmpty, review.game]).toEqual([true, null]);
+		// The deletion is undone.
+		rust.last = first;
+		void review.resume();
+		await settled();
+		rust.answer();
+		await settled();
+		expect([review.isEmpty, review.game?.id]).toEqual([false, 1]);
+	});
+
+	it('says why the last game can’t be read, and asks again the next time', async () => {
+		const review = new Review();
+		mockIPC(() => Promise.reject({ kind: 'library', message: 'The library is busy.' }));
+		await review.resume();
+		expect(review.error).toBe('The library is busy.');
+		library(null);
+		await review.resume();
+		expect([review.error, review.isEmpty]).toEqual([null, true]);
+	});
+});
+
 describe('moves beside the game', () => {
 	/** A game with its review. Rust adds each move that is played, or fails. */
 	async function reviewed(report: Report = REVIEW) {

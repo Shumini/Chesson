@@ -1,4 +1,4 @@
-<!-- The games of the Review screen, read from a library that the story makes up. -->
+<!-- The games of the History screen, read from a library that the story makes up. -->
 <script module lang="ts">
 	import { defineMeta } from '@storybook/sveltekit';
 	import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
@@ -19,6 +19,7 @@
 		height: number;
 		read: (query: GameQuery) => Promise<GamePage>;
 		importState?: ImportState;
+		lastReview?: Game;
 	}
 
 	const PLAYERS = ['Anna Lindqvist', 'Marek Dvorak', 'van der Berg, Willem-Alexander Johannes', '?'];
@@ -143,11 +144,12 @@
 	}
 </script>
 
-{#snippet app({ width, height, read, importState = { kind: 'idle' } }: Args)}
+{#snippet app({ width, height, read, importState = { kind: 'idle' }, lastReview }: Args)}
 	<div style:width="{width}px" style:height="{height}px" class="bg-background">
 		<GamesScreen
 			list={new GameList(read)}
 			{importState}
+			{lastReview}
 			{onimport}
 			{onopen}
 			{onanalyse}
@@ -202,6 +204,33 @@
 		await waitFor(() => expect(viewport.scrollTop).toBe(0));
 		await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
 		await loadedCards(canvasElement);
+	}}
+/>
+
+<!-- Verifies: FR-REV-25 -->
+<Story
+	name="Way back to the last review"
+	args={{ ...windows.small, read: mixed, lastReview: game(4) } as Args}
+	template={app}
+	play={async ({ canvasElement }) => {
+		await loadedCards(canvasElement);
+		const last = within(canvasElement).getByRole('region', { name: 'Last reviewed' });
+		await expect(last).toHaveTextContent(/Anna Lindqvist – Marek Dvorak.*1–0.*16 Dec 2026/);
+		await expect(within(last).getByRole('link', { name: 'Back to review' })).toHaveAttribute(
+			'href',
+			'/review'
+		);
+	}}
+/>
+
+<Story
+	name="Way back to the last review, phone"
+	args={{ ...windows.phone, read: mixed, lastReview: game(2) } as Args}
+	template={app}
+	play={async ({ canvasElement }) => {
+		await loadedCards(canvasElement);
+		const last = within(canvasElement).getByRole('region', { name: 'Last reviewed' });
+		await expect(last.scrollWidth).toBeLessThanOrEqual(last.clientWidth);
 	}}
 />
 
@@ -410,7 +439,7 @@
 		await expect(await words()).toEqual(['Lost', 'Lost']);
 		await userEvent.click(canvas.getByRole('button', { name: 'Clear filters' }));
 		await expect(await canvas.findByText('9 games')).toBeVisible();
-		await expect(canvas.getByRole('heading', { name: 'Review' })).toHaveFocus();
+		await expect(canvas.getByRole('heading', { name: 'History' })).toHaveFocus();
 		await expect(choice('All')).toBeChecked();
 	}}
 />

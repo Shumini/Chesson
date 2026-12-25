@@ -9,6 +9,7 @@ mod edit;
 mod games;
 mod identity;
 mod jobs;
+mod last_review;
 mod migrate;
 mod names;
 mod open_analysis;

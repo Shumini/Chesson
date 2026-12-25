@@ -197,5 +197,5 @@ export class LatestGames {
 
 export const latestGames = new LatestGames();
 
-/** The list of the Review screen. It keeps its filters while the player is on another screen. */
+/** The list of the History screen. It keeps its filters while the player is on another screen. */
 export const gameList = new GameList();

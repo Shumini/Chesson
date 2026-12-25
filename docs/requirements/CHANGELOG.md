@@ -10,6 +10,18 @@ Section 3.6 of the requirements sets the rules:
 - **IDs.** An ID is never reused or renumbered. A dropped requirement keeps its row, its statement starts with
   "Withdrawn:" and says why, and the entry here names it.
 
+## 1.7 (2026-12-25)
+
+The project owner asked on 25 December 2026, in the project thread, to call the list of games History, and to have a
+section of its own for the game that is being reviewed, with a way back to it from History.
+
+- Must change: FR-APP-01 has five primary destinations, Today, History, Review, Train and Analyze, instead of four. Ctrl
+  or Cmd+1 to 5 opens them. FR-APP-17, the menu bar of macOS, follows.
+- New Should requirement for phase 1, which now has 167 requirements: FR-REV-25, the last review on its tab and the way
+  back to it.
+- What is about all games moves to History with the list: import, bulk analysis (UF-11) and, in phase 2, the player
+  report (UF-12). FR-PLY-06, UF-03, the glossary and the tables of areas and features follow.
+
 ## 1.6 (2026-12-23)
 
 The project owner asked on 23 December 2026 for a preview of the match before its review

@@ -4,14 +4,14 @@ requirements: [FR-APP-01, FR-APP-04, FR-APP-05, FR-APP-06, FR-APP-07, FR-APP-09,
 
 # App shell
 
-The frame every screen sits in: how a player moves between Today, Review, Train, Analyze and Settings, on any window
+The frame every screen sits in: how a player moves between Today, History, Review, Train, Analyze and Settings, on any window
 from a phone to a large monitor. The first pull request brings the navigation. The rest of the slice builds on it.
 
 ## Requirements covered
 
 | ID | Acceptance criteria this slice meets | Test that proves it |
 | --- | --- | --- |
-| FR-APP-01 | Four primary items and Settings in one order; bar, rail or sidebar by the window rule; Mod and 1 to 4 | `navigation.test.ts`, `app-shell.stories.svelte`, `action-center.stories.svelte` |
+| FR-APP-01 | Five primary items and Settings in one order; bar, rail or sidebar by the window rule; Mod and 1 to 5 | `navigation.test.ts`, `app-shell.stories.svelte`, `action-center.stories.svelte` |
 | C-9 | The labelled sidebar never makes the board smaller | `app-shell.stories.svelte` |
 | FR-APP-09 | Text size and density, at once and after a restart. The colour theme and the other settings: [settings.md](settings.md) | `display-settings.stories.svelte`, `appearance.test.ts` |
 | FR-ACC-06 | The text starts at the system's size | `appearance.test.ts`, `text_scale.rs` |
@@ -42,7 +42,7 @@ Each destination has a colour for its icon, from the art direction. Text stays i
 current screen and the edge of the navigation.
 
 Today and Train are empty until their slices fill them. Until then, Today leads to the player's games, or to the import
-if there are none. Analyze keeps its game while the player looks at another screen.
+if there are none. Analyze and Review keep their game while the player looks at another screen.
 
 | Window | Navigation | Board |
 | --- | --- | --- |
@@ -91,7 +91,7 @@ At first the shortcuts are these. The arrows, Home and End go through the moves 
 
 | Action | Shortcut |
 | --- | --- |
-| Today, Review, Train, Analyze | Mod and 1 to 4 |
+| Today, History, Review, Train, Analyze | Mod and 1 to 5 |
 | Settings | Mod and , |
 | Import games | Mod+O |
 | Undo the last change | Mod+Z |
@@ -170,5 +170,5 @@ board is a square that grows in steps of 8 px and is centred together with its p
 ## Plan
 
 `apps/ui/src/lib/shell`: `navigation.ts` (destinations, window rule), `AppShell.svelte` and
-`EmptyScreen.svelte`. The root layout wraps every route in the shell. New tokens in `app.css`: the four tab colours,
+`EmptyScreen.svelte`. The root layout wraps every route in the shell. New tokens in `app.css`: the five tab colours,
 the navigation's sizes and its label size.

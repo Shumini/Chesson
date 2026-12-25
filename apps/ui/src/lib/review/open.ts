@@ -13,5 +13,5 @@ export async function openFromList(game: Game): Promise<void> {
 		return;
 	}
 	void review.open(game);
-	await goto('/review/game');
+	await goto('/review');
 }

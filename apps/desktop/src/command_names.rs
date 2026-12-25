@@ -46,6 +46,7 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "set_engine_settings",
     "watch_review",
     "open_review",
+    "last_review",
     "review_pgn",
     "save_picture",
     "watch_accounts",

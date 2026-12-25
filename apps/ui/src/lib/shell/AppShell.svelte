@@ -12,6 +12,7 @@
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import CirclePauseIcon from '@lucide/svelte/icons/circle-pause';
 	import CloudOffIcon from '@lucide/svelte/icons/cloud-off';
+	import HistoryIcon from '@lucide/svelte/icons/history';
 	import LoaderCircleIcon from '@lucide/svelte/icons/loader-circle';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import TargetIcon from '@lucide/svelte/icons/target';
@@ -45,6 +46,7 @@
 		{ icon: Component<{ class?: string }>; colour: string; edge: string }
 	> = {
 		today: { icon: CalendarCheckIcon, colour: 'text-tab-today', edge: 'var(--color-tab-today)' },
+		history: { icon: HistoryIcon, colour: 'text-tab-history', edge: 'var(--color-tab-history)' },
 		review: { icon: ClipboardListIcon, colour: 'text-tab-review', edge: 'var(--color-tab-review)' },
 		train: { icon: TargetIcon, colour: 'text-tab-train', edge: 'var(--color-tab-train)' },
 		analyze: { icon: ChartLineIcon, colour: 'text-tab-analyze', edge: 'var(--color-tab-analyze)' },
@@ -70,7 +72,7 @@
 				bar: {
 					frame: 'flex-col-reverse',
 					nav: 'min-h-nav w-full items-stretch justify-around border-t text-nav font-medium',
-					link: 'flex-1 flex-col justify-center gap-1',
+					link: 'flex-auto flex-col justify-center gap-1',
 					pill: 'rounded-md'
 				},
 				rail: {
@@ -262,7 +264,7 @@
 
 <style>
 	/* The labels in the bar and the rail stop growing at 1.3 times the normal text size (NFR-A11Y-05), so what is
-	   around them stops as well. Otherwise five items wouldn't fit across a phone. */
+	   around them stops as well. Otherwise six items wouldn't fit across a phone. */
 	nav[data-form='bar'],
 	nav[data-form='rail'] {
 		/* A long press shows the label large, not the menu of iOS for links. */
@@ -286,6 +288,22 @@
 		:global(svg) {
 			inline-size: calc(5 * var(--step));
 			block-size: calc(5 * var(--step));
+		}
+	}
+
+	/* Six items fit across a phone if each is only as wide as its label or a finger, with gaps that don't grow. */
+	nav[data-form='bar'] {
+		@media (pointer: coarse) {
+			column-gap: 8px;
+		}
+
+		a {
+			min-inline-size: 48px;
+		}
+
+		a > span:first-child {
+			inline-size: 100%;
+			max-inline-size: calc(12 * var(--step));
 		}
 	}
 

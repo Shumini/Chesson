@@ -270,9 +270,10 @@
 
 {#snippet list({ from = read }: { from?: typeof read })}
 	<div class="h-screen bg-background">
-		<AppShell path="/review">
+		<AppShell path="/history">
 			<GamesScreen
 				list={new GameList(from)}
+				lastReview={GAME}
 				importState={{ kind: 'idle' }}
 				onimport={fn()}
 				onopen={fn()}

@@ -40,7 +40,7 @@
 	<section class="flex flex-col gap-1" aria-labelledby="latest-games">
 		<div class="flex flex-wrap items-center justify-between gap-x-2">
 			<h2 id="latest-games" class="font-bold">{m.analysis_your_games()}</h2>
-			<Button variant="link" class="min-h-7 px-0" href="/review">{m.analysis_all_games()}</Button>
+			<Button variant="link" class="min-h-7 px-0" href="/history">{m.analysis_all_games()}</Button>
 		</div>
 		<ul class="flex flex-col gap-2">
 			{#each games as game (game.id)}
@@ -88,7 +88,7 @@
 {/if}
 
 <style>
-	/* It stands on a lip and sinks under a press, like the cards on Review. */
+	/* It stands on a lip and sinks under a press, like the cards on History. */
 	[data-slot='latest-game'] {
 		background: var(--outcome);
 		box-shadow:

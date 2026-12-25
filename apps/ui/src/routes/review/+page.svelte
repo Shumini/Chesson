@@ -1,25 +1,39 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { openGame } from '#lib/analyze/actions.ts';
+	import { changeAnalysis } from '#lib/analyze/actions.ts';
 	import { analyze } from '#lib/analyze/analyze.svelte.ts';
-	import { deleteGame, excludeGame } from '#lib/library/actions.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import { gameList } from '#lib/library/games.svelte.ts';
-	import GamesScreen from '#lib/library/GamesScreen.svelte';
-	import { imports } from '#lib/library/import.svelte.ts';
-	import { openFromList } from '#lib/review/open.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { review } from '#lib/review/review.svelte.ts';
+	import ReviewScreen from '#lib/review/ReviewScreen.svelte';
+	import EmptyScreen from '#lib/shell/EmptyScreen.svelte';
+
+	$effect(() => {
+		// The message about a deleted game can bring it back while this screen is open.
+		void gameList.revision;
+		untrack(() => void review.resume());
+	});
+
+	async function analyse() {
+		const { at, orientation } = review.board;
+		if (!(await changeAnalysis(analyze, { kind: 'openReview', from: at }))) return;
+		analyze.orientation = orientation;
+		await goto('/analyze');
+	}
 </script>
 
 <svelte:head>
 	<title>{m.common_page_title({ page: m.screen_review() })}</title>
 </svelte:head>
 
-<GamesScreen
-	list={gameList}
-	importState={imports.state}
-	onimport={imports.begin}
-	onopen={(game) => void openFromList(game)}
-	onanalyse={(game) => void openGame(analyze, game, () => goto('/analyze'))}
-	onexclude={excludeGame}
-	ondelete={deleteGame}
-/>
+{#if review.game || review.error !== null}
+	<ReviewScreen {review} onanalyse={() => void analyse()} />
+{:else if review.isEmpty}
+	<EmptyScreen title={m.screen_review()} text={m.screen_review_empty()}>
+		{#snippet actions()}
+			<Button size="lg" href="/history">{m.screen_review_choose()}</Button>
+		{/snippet}
+	</EmptyScreen>
+{/if}

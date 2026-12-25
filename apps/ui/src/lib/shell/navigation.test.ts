@@ -4,9 +4,10 @@ import { destinationOf, destinations, navigationForm, type NavigationForm } from
 
 // Verifies: FR-APP-01
 describe('navigation', () => {
-	it('has four primary destinations and Settings, in order', () => {
+	it('has five primary destinations and Settings, in order', () => {
 		expect(destinations.map(({ label }) => label)).toEqual([
 			'Today',
+			'History',
 			'Review',
 			'Train',
 			'Analyze',

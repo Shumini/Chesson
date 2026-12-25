@@ -1,7 +1,7 @@
 // The review of a game in the real app: from the pasted text to what Stockfish and the scoring make of it.
 import assert from 'node:assert/strict';
 import { appTest, message, type App } from '../src/app.ts';
-import { Key, until } from '../src/webdriver.ts';
+import { until } from '../src/webdriver.ts';
 
 const PGN =
 	'[White "Ann"] [Black "Ben"] [Result "0-1"] 1. e4 e5 2. Nf3 Nc6 3. g4 d5 4. g5 dxe4 5. Ng1 Bc5 0-1';
@@ -29,13 +29,13 @@ async function openGame(app: App): Promise<void> {
 }
 
 /** Goes on from the recap in front of the review, once it is complete, to the summary. */
-async function goOn(app: App, press: () => Promise<void>): Promise<void> {
+async function goOn(app: App): Promise<void> {
 	await app.see(message('recap_won', { name: 'Ben' }));
 	await until(
 		'the end of the review',
 		async () => (await app.session.find('//*[@role="dialog"]//*[@role="progressbar"]')).length === 0
 	);
-	await press();
+	await (await app.get('button', message('recap_start'))).click();
 	await until('the recap to close', async () => (await app.session.find('//*[@role="dialog"]')).length === 0);
 	await (await app.get('tab', message('review_summary'))).click();
 }
@@ -56,7 +56,7 @@ async function arrows(app: App): Promise<number> {
 	return (await app.session.find('//*[@data-slot="board-arrow"]')).length;
 }
 
-// Verifies: FR-REV-01, FR-REV-04, FR-REV-06, FR-REV-07, FR-REV-22, FR-REV-24
+// Verifies: FR-REV-01, FR-REV-04, FR-REV-06, FR-REV-07, FR-REV-22, FR-REV-24, FR-REV-25
 appTest('a pasted game is reviewed, and the review is there again after a restart', async (app) => {
 	await (await app.get('button', message('action_import_games'))).click();
 	await (await app.get('textbox', message('import_or_paste'))).type(PGN);
@@ -65,7 +65,7 @@ appTest('a pasted game is reviewed, and the review is there again after a restar
 	await (await app.get('button', message('import_see_games'))).click();
 	await openGame(app);
 
-	await goOn(app, async () => (await app.get('button', message('recap_start'))).click());
+	await goOn(app);
 	const [white, black] = await accuracies(app);
 	assert.ok(white! < black!, `White gave up a pawn: ${white}, ${black}`);
 	await app.see(message('review_moments'));
@@ -75,10 +75,11 @@ appTest('a pasted game is reviewed, and the review is there again after a restar
 	await until('the arrows to go', async () => (await arrows(app)) === 0);
 
 	await app.restart();
-	await (await app.get('link', message('screen_review'))).click();
-	await openGame(app);
-	// The button has the focus.
-	await goOn(app, () => app.session.press(Key.enter));
+	// The game that was open is on Review again, and History has the way back to it.
+	await app.get('tab', message('review_summary'));
+	await (await app.get('link', message('screen_history'))).click();
+	await (await app.get('link', message('review_continue'))).click();
+	await (await app.get('tab', message('review_summary'))).click();
 	assert.deepEqual(await accuracies(app), [white, black]);
 	assert.equal(await worstMistake(app), mistake);
 	assert.equal(await arrows(app), 0, 'the arrows stay hidden');
