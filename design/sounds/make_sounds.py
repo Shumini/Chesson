@@ -17,11 +17,11 @@ OUT = HERE.parents[1] / "apps/ui/src/lib/sounds"
 # Each sound: its loudness in LUFS, its length in ms, and its knocks as (recording, start in ms, level, length in ms).
 SOUNDS = {
     # A piece is put on the board.
-    "move": (-21, 240, [("put-down", 0, 1.0, 240)]),
+    "move": (-23.2, 300, [("put-down", 0, 1.0, 300)]),
     # Two pieces touch, and then the one that takes is put down.
-    "capture": (-20, 300, [("touch", 0, 0.6, 160), ("put-down-hard", 68, 1.0, 230)]),
+    "capture": (-22.2, 360, [("touch", 0, 0.65, 200), ("put-down-hard", 72, 1.0, 288)]),
     # Two firm knocks, to look up.
-    "check": (-21, 420, [("knock-1", 0, 0.6, 200), ("knock-2", 125, 1.0, 260)]),
+    "check": (-23.2, 460, [("knock", 0, 0.6, 250), ("put-down", 130, 1.0, 300)]),
 }
 
 
