@@ -58,6 +58,7 @@
 	<AppShell
 		path={page.url.pathname}
 		activity={jobs.activity}
+		percentDone={jobs.percentDone}
 		offline={network.settings?.offline}
 		onjobs={jobs.show}
 	>

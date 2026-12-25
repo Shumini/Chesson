@@ -12,7 +12,7 @@ use std::{
         mpsc::{RecvTimeoutError, Sender, channel},
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use thiserror::Error;
@@ -101,7 +101,8 @@ pub trait Searcher: Send + Sync {
         on_answer: &mut dyn FnMut(usize, Answer),
     ) -> Result<(), PoolError>;
 
-    /// While this is on, only one engine works on what can wait, because the live analysis needs the processor.
+    /// While this is on, only one engine works on what can wait, and not half of them, because the live analysis needs
+    /// the processor.
     fn hold_back(&self, is_held_back: bool);
 }
 
@@ -230,6 +231,15 @@ impl Shared {
         self.queue.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// How many engines may work on this at the same time. Nobody waits for the background, so it leaves half of them out:
+    /// the computer stays cooler, and has room for what the player does meanwhile (NFR-SAFE-01).
+    fn most(&self, urgency: Urgency) -> usize {
+        match urgency {
+            Urgency::Now => self.size,
+            Urgency::Later => (self.size / 2).max(1),
+        }
+    }
+
     fn add(self: &Arc<Self>, mut tasks: VecDeque<Task>, urgency: Urgency) {
         let mut queue = self.queue();
         match urgency {
@@ -242,7 +252,7 @@ impl Shared {
         let waiting = queue.now.len() + queue.later.len();
         let missing = waiting
             .saturating_sub(queue.idle)
-            .min(self.size.saturating_sub(queue.workers));
+            .min(self.most(urgency).saturating_sub(queue.workers));
         for _ in 0..missing {
             let shared = Arc::clone(self);
             let started = thread::Builder::new()
@@ -295,36 +305,39 @@ impl Shared {
     fn next(&self) -> Option<(Task, Urgency)> {
         let mut queue = self.queue();
         queue.idle += 1;
-        let mut has_waited = false;
+        let idle_since = Instant::now();
         loop {
-            let task = queue.take();
-            // Whoever adds tasks counts on the threads that wait. So none ends while there are any, also not one that
-            // is held back.
-            let is_over = has_waited && queue.now.is_empty() && queue.later.is_empty();
+            let task = queue.take(self.most(Urgency::Later));
+            let left = self.kept_idle.saturating_sub(idle_since.elapsed());
+            // Whoever adds tasks counts on the threads that wait. So none ends that may still get one of those that
+            // wait, also not while it is held back. The background never needs more threads than `most` of them.
+            let is_needed = !queue.later.is_empty() && queue.workers <= self.most(Urgency::Later);
+            let is_over = left.is_zero() && !is_needed;
             if task.is_some() || is_over || queue.is_closed {
                 queue.idle -= 1;
                 queue.workers -= usize::from(task.is_none());
                 return task;
             }
-            let (woken, waited) = self
+            let pause = if left.is_zero() { self.kept_idle } else { left };
+            (queue, _) = self
                 .changed
-                .wait_timeout(queue, self.kept_idle)
+                .wait_timeout(queue, pause)
                 .unwrap_or_else(PoisonError::into_inner);
-            queue = woken;
-            has_waited = waited.timed_out();
         }
     }
 }
 
 impl Queue {
-    fn take(&mut self) -> Option<(Task, Urgency)> {
+    /// The next task. `most_later` engines may work on what can wait while none is held back.
+    fn take(&mut self, most_later: usize) -> Option<(Task, Urgency)> {
         let is_wanted = |task: &Task| !task.is_unwanted.load(Ordering::Relaxed);
         self.now.retain(is_wanted);
         self.later.retain(is_wanted);
         if let Some(task) = self.now.pop_front() {
             return Some((task, Urgency::Now));
         }
-        if self.is_held_back && self.busy_later > 0 {
+        let most_later = if self.is_held_back { 1 } else { most_later };
+        if self.busy_later >= most_later {
             return None;
         }
         let task = self.later.pop_front()?;
@@ -542,10 +555,8 @@ mod tests {
         assert_eq!(first, ["e2e4", "d2d4"]);
     }
 
-    #[test]
-    fn a_thread_ends_only_when_there_is_nothing_left_to_do() {
-        let (reply, _answers) = channel();
-        let task = Task {
+    fn a_task() -> Task {
+        Task {
             run: vec![(7, Question::about("8/8/8/8/8/k7/8/K7 w - - 0 1"))],
             recipe: Recipe {
                 warm_up: 0,
@@ -553,15 +564,46 @@ mod tests {
                 lines: 1,
                 hash_mb: 1,
             },
-            reply,
+            reply: channel().0,
             is_unwanted: Arc::default(),
+        }
+    }
+
+    // Verifies: NFR-SAFE-01
+    #[test]
+    fn the_background_leaves_half_of_the_engines_out() {
+        for (size, most_later) in [(1, 1), (2, 1), (7, 3)] {
+            let pool = Pool::new(Program::new("not-used"), size);
+            assert_eq!(pool.0.most(Urgency::Later), most_later);
+            assert_eq!(pool.0.most(Urgency::Now), pool.0.size);
+        }
+
+        let mut queue = Queue {
+            later: (0..9).map(|_| a_task()).collect(),
+            ..Queue::default()
         };
+        let takes = |queue: &mut Queue| queue.take(3).map(|(_, urgency)| urgency);
+        for _ in 0..3 {
+            assert_eq!(takes(&mut queue), Some(Urgency::Later));
+        }
+        assert_eq!(takes(&mut queue), None);
+        queue.now.push_back(a_task());
+        assert_eq!(takes(&mut queue), Some(Urgency::Now));
+        queue.busy_later = 1;
+        queue.is_held_back = true;
+        assert_eq!(takes(&mut queue), None);
+        queue.is_held_back = false;
+        assert_eq!(takes(&mut queue), Some(Urgency::Later));
+    }
+
+    #[test]
+    fn a_thread_ends_only_when_there_is_nothing_left_to_do() {
         let shared = Arc::new(Shared {
             program: Program::new("not-used"),
-            size: 2,
+            size: 4,
             kept_idle: Duration::from_millis(5),
             queue: Mutex::new(Queue {
-                later: VecDeque::from([task]),
+                later: VecDeque::from([a_task()]),
                 workers: 2,
                 busy_later: 1,
                 is_held_back: true,
@@ -581,5 +623,33 @@ mod tests {
         assert!(shared.next().is_none());
         let queue = shared.queue();
         assert_eq!((queue.workers, queue.idle), (1, 0));
+    }
+
+    // Verifies: NFR-SAFE-01
+    #[test]
+    fn a_thread_that_the_background_has_no_use_for_ends_while_it_works() {
+        let shared = Shared {
+            program: Program::new("not-used"),
+            size: 4,
+            kept_idle: Duration::from_millis(50),
+            // Four were needed for a game that the player opened, and two may work in the background.
+            queue: Mutex::new(Queue {
+                later: VecDeque::from([a_task()]),
+                workers: 4,
+                busy_later: 2,
+                ..Queue::default()
+            }),
+            changed: Condvar::new(),
+        };
+        thread::scope(|scope| {
+            let ending = scope.spawn(|| shared.next().is_none());
+            // The others end a run now and then, and wake it.
+            while !ending.is_finished() {
+                shared.changed.notify_all();
+                thread::sleep(Duration::from_millis(5));
+            }
+            assert!(ending.join().unwrap());
+        });
+        assert_eq!(shared.queue().workers, 3);
     }
 }

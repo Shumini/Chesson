@@ -721,6 +721,7 @@ name = "chesson-engine"
 version = "0.1.0"
 dependencies = [
  "chesson-core",
+ "rustix",
  "serde",
  "sysinfo",
  "tempfile",

@@ -164,7 +164,7 @@ Each assumption holds until the question it names is answered.
 - **A-9** The puzzle rating has stalled, and Woodpecker is offered, when it gained 25 points or fewer over the last 150 rated attempts.
 - **A-10** A “won position” for Win this position is win% 80 or more (about +4 pawns) for the player, who then did not win (Q-15).
 - **A-11** The performance-rating formula goes into `docs/spec/scoring.md` in phase 1; sub-rating formulas go into a new versioned `docs/spec/report.md` in phase 2.
-- **A-12** Default tuning values where the plan gives none: plan length 20 minutes; engine threads = physical cores minus 1, hash = 1/8 of RAM up to 2,048 MB; 3 engine lines; deep pass depth 22; import every 6 hours; one automatic backup a day, 7 kept; FSRS retention 0.90; 10 new opening cards a day; battery threshold 20%. Tuned after beta feedback.
+- **A-12** Default tuning values where the plan gives none: plan length 20 minutes; engine threads = half of the physical cores, hash = 1/32 of RAM up to 512 MB; 3 engine lines; deep pass depth 22; import every 6 hours; one automatic backup a day, 7 kept; FSRS retention 0.90; 10 new opening cards a day; battery threshold 20%. Tuned after beta feedback.
 - **A-13** Bot games are left out of report statistics by default; a setting includes them (Q-22).
 - **A-14** Mush provides the real devices and assistive-technology set-ups for manual checks: NVDA (Windows), VoiceOver (macOS, iOS), Orca (Linux), TalkBack (Android).
 

@@ -63,7 +63,7 @@ have been better. The newest games are reviewed by themselves after an import. T
 | NFR-PERF-02 | A game of 40 moves within the budget on 4 cores. 8 cores are left to [#91](https://github.com/Shumini/Chesson/issues/91), the benchmark in CI to [#110](https://github.com/Shumini/Chesson/issues/110) | `review_benchmark`, measured in `scoring.md` |
 | NFR-REL-02 | A crashed engine is started once more, then the reason is shown beside what is done | Tests of the engine pool |
 | NFR-REL-06 | After a restart, no game is reviewed twice | Job test |
-| NFR-SAFE-01 | At most a quarter of the memory, and one core stays free | Unit test |
+| NFR-SAFE-01 | At most a quarter of the memory, one core stays free, and half of the engines in the background | Unit tests |
 
 ## Flow, screens and states
 
@@ -126,8 +126,9 @@ board or in the panel beside it (WCAG 2.1.4).
 **What the engine does.** `chesson-engine` keeps a pool of Stockfish processes with one thread each: as many as there
 are physical cores but one, at most eight, and only as many as fit into a quarter of the memory. They share a game in
 runs of 16 positions, each from an empty hash table and with a fixed number of nodes. So a review is the same on every
-computer and in every order (NFR-FUNC-04), which one search with many threads never is. While the live engine thinks,
-the reviews in the background keep to one process.
+computer and in every order (NFR-FUNC-04), which one search with many threads never is. Reviews
+in the background use half of the processes, and only one while the live engine thinks
+([ADR 0029](../adr/0029-engines-give-way.md)).
 
 **How many lines.** The first look has one line for every position. Then the engine looks closer: for two lines where
 the best move was played and may be Brilliant or Great, and for three before an Inaccuracy, a Mistake, a Miss or a

@@ -20,6 +20,7 @@
 		height: number;
 		path?: string;
 		activity?: Activity;
+		percentDone?: number;
 		offline?: boolean;
 	}
 
@@ -58,7 +59,13 @@
 
 {#snippet app(args: Window)}
 	<div style:width="{args.width}px" style:height="{args.height}px" class="bg-background">
-		<AppShell path={args.path ?? '/analyze'} activity={args.activity} offline={args.offline} {onjobs}>
+		<AppShell
+			path={args.path ?? '/analyze'}
+			activity={args.activity}
+			percentDone={args.percentDone}
+			offline={args.offline}
+			{onjobs}
+		>
 			<BoardScreen panelLabel="Game">
 				{#snippet board()}
 					<Chessboard fen={START.fen} viewOnly />
@@ -217,6 +224,19 @@
 		await expect(offline).toHaveAttribute('href', '/settings/network');
 		await userEvent.click(within(nav).getByRole('button', { name: 'Jobs (jobs are running)' }));
 		await expect(onjobs).toHaveBeenCalled();
+	}}
+/>
+
+<!-- Verifies: FR-APP-07 -->
+<Story
+	name="Sidebar, jobs 65% done"
+	args={{ width: 1920, height: 1000, activity: 'running', percentDone: 65 } as Window}
+	template={app}
+	play={async ({ canvasElement }) => {
+		const jobs = within(canvasElement).getByRole('button', { name: 'Jobs (jobs are running)' });
+		await expect(jobs.querySelector('circle:last-child')).toHaveAttribute('stroke-dasharray', '65 100');
+		// Something that moves all the time has the page drawn all the time.
+		await expect(jobs.getAnimations({ subtree: true })).toEqual([]);
 	}}
 />
 

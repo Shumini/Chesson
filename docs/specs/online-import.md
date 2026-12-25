@@ -112,7 +112,11 @@ a restart, too.
 
 While a job runs, is paused or has failed, the rail and the sidebar have a **Jobs** button above Settings. The bottom bar
 has no room for it, so there a dot on Settings tells, and Settings always has a way to the panel. The command palette
-has one as well.
+has one as well. The icon of the button is a ring that fills as the jobs get on, in steps of 5%. An icon that turned
+all the time kept the page drawing, for up to a whole core without a graphics card
+([#141](https://github.com/Shumini/Chesson/issues/141)).
+
+![The ring of the Jobs button, light and dark](../screenshots/jobs-ring.png)
 
 ![The jobs panel](../screenshots/jobs-light.png)
 

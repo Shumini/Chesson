@@ -16,7 +16,7 @@ export type { Game, GameSort };
 export type Filters = Omit<GameQuery, 'offset' | 'limit'>;
 
 const PAGE_SIZE = 100;
-/** How often the list is read again while games keep coming. */
+/** How often the list is read again while games keep coming or being reviewed. */
 const GROWING_MS = 3000;
 
 const UNFILTERED: Filters = {
@@ -66,7 +66,10 @@ export class GameList {
 		return this.#revision;
 	}
 
-	/** Games were added, and more are coming. The first ones of an empty library show at once, the rest every few seconds. */
+	/**
+	 * Games were added or reviewed, and more are coming. The first ones of an empty library show at once, the rest every
+	 * few seconds.
+	 */
 	grow(): void {
 		if (this.empty || this.total === null) this.reload();
 		else this.#growing ??= setTimeout(() => this.reload(), GROWING_MS);

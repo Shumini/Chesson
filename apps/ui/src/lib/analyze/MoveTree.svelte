@@ -45,18 +45,16 @@
 
 	$effect(() => {
 		void study;
-		if (!viewport) return;
-		const move = showCurrent(viewport);
-		// The focus goes along if it is on a move.
-		if (viewport.contains(document.activeElement) && document.activeElement !== viewport)
-			move?.focus({ preventScroll: true });
-	});
-
-	// The list has no size until its tab is open, and nothing scrolls it before. When it gets smaller, the move stays in
-	// view, unless the player has scrolled away from it.
-	$effect(() => {
 		const list = viewport;
 		if (!list) return;
+		const move = showCurrent(list);
+		// The focus goes along if it is on a move.
+		if (list.contains(document.activeElement) && document.activeElement !== list)
+			move?.focus({ preventScroll: true });
+
+		// The list has no size until its tab is open, and nothing scrolls it before. When it gets smaller, the move stays in
+		// view, unless the player has scrolled away from it. Each move has an observer of its own: one that saw the list
+		// before its tab closed doesn't notice when it is as large as before.
 		let height = list.clientHeight;
 		const observer = new ResizeObserver(() => {
 			const before = height;

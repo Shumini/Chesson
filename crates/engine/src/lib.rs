@@ -14,6 +14,7 @@ mod engine;
 mod guard;
 mod live;
 mod pool;
+mod priority;
 mod program;
 mod stderr;
 pub mod uci;

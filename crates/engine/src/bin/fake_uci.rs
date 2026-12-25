@@ -14,6 +14,8 @@
 //! - `--crash-once <file>`: the same, but only if the file isn't there yet. It is there afterwards.
 //! - `--crash-at <numbers> <file>`: writes each `ucinewgame`, `position` and `go` to the file, over all of its processes,
 //!   and crashes at each `go` with one of these numbers, such as `2,6`.
+//! - `--tell-priority`: `go` ends the process as well, and writes how far the engine gives way to other programs:
+//!   its niceness, and on Linux that of its session once that is lowered, or `none` without sessions.
 //! - `--odd-author`: the author's name is not UTF-8.
 //! - `--deaf <address>`: goes on when its input ends, as a badly written engine might, and keeps a connection to the
 //!   address open, so that a test can see when it is gone.
@@ -78,11 +80,34 @@ fn crash_if_asked(args: &[&str]) {
     let crashes = match args {
         ["--crash"] => true,
         ["--crash-once", marker] => fs::File::create_new(marker).is_ok(),
+        #[cfg(unix)]
+        ["--tell-priority"] => {
+            tell_priority();
+            process::exit(0);
+        }
         _ => false,
     };
     if crashes {
         eprintln!("out of ideas");
         process::exit(3);
+    }
+}
+
+#[cfg(unix)]
+fn tell_priority() {
+    if let Ok(niceness) = rustix::process::getpriority_process(None) {
+        eprintln!("{niceness}");
+    }
+    #[cfg(target_os = "linux")]
+    for _ in 0..100 {
+        // Such as `/autogroup-54 nice 10`. Not every Linux shares the processor between sessions.
+        let session = fs::read_to_string("/proc/self/autogroup").unwrap_or_default();
+        let niceness = session.split_whitespace().last().unwrap_or("none");
+        if niceness != "0" {
+            eprintln!("{niceness}");
+            break;
+        }
+        thread::sleep(Duration::from_millis(100));
     }
 }
 

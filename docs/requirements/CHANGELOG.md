@@ -34,6 +34,12 @@ section of its own for the game that is being reviewed, with a way back to it fr
 - What is about all games moves to History with the list: import, bulk analysis (UF-11) and, in phase 2, the player
   report (UF-12). FR-PLY-06, UF-03, the glossary and the tables of areas and features follow.
 
+The project owner reported on 25 December 2026, in the project thread, that the laptop lags.
+
+- A-12: the engine takes half of the physical cores instead of all but one, and a thirty-second of the memory up to
+  512 MB instead of an eighth up to 2,048 MB. Players can still choose more
+  ([ADR 0029](../adr/0029-engines-give-way.md)).
+
 ## 1.6 (2026-12-23)
 
 The project owner asked on 23 December 2026 for a preview of the match before its review

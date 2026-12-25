@@ -16,8 +16,9 @@
 
 	let { evaluation, orientation }: Props = $props();
 
-	const percent = $derived(evaluation?.whitePercent ?? 50);
-	const isWhiteAhead = $derived(percent >= 50);
+	// In whole percents, because each change moves the bar for a moment, and the engine changes its mind all the time.
+	const percent = $derived(Math.round(evaluation?.whitePercent ?? 50));
+	const isWhiteAhead = $derived((evaluation?.whitePercent ?? 50) >= 50);
 </script>
 
 <!-- White is at the bottom, or on the left where the bar lies above the board. The board isn't mirrored, so neither is
@@ -28,7 +29,7 @@
 	aria-label={m.engine_evaluation()}
 	aria-valuemin={0}
 	aria-valuemax={100}
-	aria-valuenow={Math.round(percent)}
+	aria-valuenow={percent}
 	aria-valuetext={evaluation?.text ?? m.engine_not_evaluated()}
 	data-slot="eval-bar"
 	data-flipped={orientation === 'b' || undefined}
