@@ -62,7 +62,6 @@
 	"screen_today_games": "Open one of your games to go through it with the engine. Your plan for the day will be here later.",
 	"screen_today_see_games": "See your games",
 	"screen_today_open_board": "Open the analysis board",
-	"screen_train_empty": "Puzzles and drills will be here, picked from what your own games show you miss.",
 	"screen_review_empty": "The game that you review will be here. Choose one of your games in History.",
 	"screen_review_choose": "Choose a game",
 	"screen_history_empty": "Your games will be here. Import them from Chess.com, Lichess or a PGN file.",
@@ -509,6 +508,14 @@
 	"action_next_mistake_keywords": "blunder error wrong",
 	"action_back_to_game": "Back to the game",
 	"action_back_to_game_keywords": "line variation return",
+	"action_puzzle_hint": "Show a hint",
+	"action_puzzle_hint_keywords": "help tip puzzle",
+	"action_puzzle_retry": "Take the wrong move back",
+	"action_puzzle_retry_keywords": "retry again puzzle",
+	"action_puzzle_solution": "Show the solution",
+	"action_puzzle_solution_keywords": "answer give up puzzle",
+	"action_puzzle_next": "Go to the next puzzle",
+	"action_puzzle_next_keywords": "new continue puzzle",
 	"action_describe_position": "Describe the position in words",
 	"action_describe_position_keywords": "read pieces rank screen reader",
 	"action_save_board_png": "Save the board as PNG",
@@ -668,6 +675,7 @@
 	"action_group_games": "Games",
 	"action_group_settings": "Settings",
 	"action_group_moves": "Moves",
+	"action_group_training": "Puzzles",
 	"action_group_board": "Board and analysis",
 	"action_group_app": "App",
 	"action_group_on_board": "While the board has the focus",
@@ -809,6 +817,220 @@
 	"puzzles_downloaded_of": "{done} of {size}",
 	"puzzles_download_starts": "Starting the download",
 	"puzzles_ready": "Ready on this computer",
+	"training_title": "Puzzles",
+	"training_tab_puzzle": "Puzzle",
+	"training_tab_themes": "Themes",
+	"training_tab_progress": "Progress",
+	"training_rating": "Your rating",
+	"training_rating_provisional": "{rating}?",
+	"training_rating_provisional_help": "Still a rough estimate. It settles after some more puzzles.",
+	"training_loading": "Looking for a puzzle…",
+	"training_white_to_move": "White to move",
+	"training_black_to_move": "Black to move",
+	"training_find_best": "Find the best move.",
+	"training_right": "Right",
+	"training_right_go_on": "Now find the next move.",
+	"training_hint_piece": "Move the marked piece",
+	"training_hint_piece_spoken": "Move the piece on {square}.",
+	"training_hint_counts": "With a hint, the puzzle counts as failed.",
+	"training_hint_warning": "Shows the piece to move. The puzzle then counts as failed.",
+	"training_wrong": "{move} is not the best move",
+	"training_wrong_help": "Try again, or look at the solution.",
+	"training_solved": "Solved",
+	"training_solved_in": "You needed {time}.",
+	"training_found": "You found it",
+	"training_shown": "The solution",
+	"training_counts_as_failed": "The puzzle counts as failed.",
+	"training_hint": "Hint",
+	"training_show_solution": "Show solution",
+	"training_retry": "Try again",
+	"training_next": "Next puzzle",
+	"training_game": "Game on Lichess",
+	"training_game_help": "Opens the game in your browser.",
+	"training_about": "The puzzle's rating is {rating}. Themes: {themes}.",
+	"training_about_without_themes": "The puzzle's rating is {rating}.",
+	"training_change_up": "+{points}",
+	"training_change_down": "−{points}",
+	"training_change_spoken_up": [
+		{
+			"declarations": [
+				"input points",
+				"input rating",
+				"local form = points: plural",
+				"local n = points: number"
+			],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "Your rating rises by {n} point to {rating}.",
+				"form=*": "Your rating rises by {n} points to {rating}."
+			}
+		}
+	],
+	"training_change_spoken_down": [
+		{
+			"declarations": [
+				"input points",
+				"input rating",
+				"local form = points: plural",
+				"local n = points: number"
+			],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "Your rating falls by {n} point to {rating}.",
+				"form=*": "Your rating falls by {n} points to {rating}."
+			}
+		}
+	],
+	"training_moves": "Moves of the puzzle",
+	"training_all_themes": "All themes",
+	"training_themes_help": "Choose what you want to practise. Without a choice, puzzles of every kind come.",
+	"training_themes_chosen": [
+		{
+			"declarations": ["input count", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "{n} theme chosen",
+				"form=*": "{n} themes chosen"
+			}
+		}
+	],
+	"training_theme_results": [
+		{
+			"declarations": [
+				"input solved",
+				"input attempts",
+				"input percent",
+				"local s = solved: number",
+				"local n = attempts: number"
+			],
+			"selectors": ["n"],
+			"match": {
+				"n=*": "{s} of {n}, {percent}%"
+			}
+		}
+	],
+	"training_theme_results_spoken": [
+		{
+			"declarations": [
+				"input solved",
+				"input attempts",
+				"local form = attempts: plural",
+				"local s = solved: number",
+				"local n = attempts: number"
+			],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "{s} of {n} puzzle solved",
+				"form=*": "{s} of {n} puzzles solved"
+			}
+		}
+	],
+	"training_theme_new": "Not tried yet",
+	"training_solved_of": [
+		{
+			"declarations": [
+				"input solved",
+				"input attempts",
+				"input percent",
+				"local form = attempts: plural",
+				"local s = solved: number",
+				"local n = attempts: number"
+			],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "You solved {s} of {n} puzzle, {percent}%.",
+				"form=*": "You solved {s} of {n} puzzles, {percent}%."
+			}
+		}
+	],
+	"training_chart": "Your puzzle rating",
+	"training_chart_at": "{rating} on {date}",
+	"training_chart_empty": "Your rating is drawn here once you have finished two puzzles.",
+	"training_no_puzzles": "Solve puzzles that are as strong as you are. They come from Lichess, and once they are on this computer you need no connection.",
+	"training_download": "Download {size}",
+	"training_not_opened": "The puzzles can't be opened.",
+	"training_group_tactics": "Tactics",
+	"training_group_mates": "Checkmate patterns",
+	"training_group_mate_in": "Checkmate in so many moves",
+	"training_group_attack": "Attack and defence",
+	"training_group_endgames": "Endgames",
+	"training_group_phases": "Part of the game",
+	"training_group_goals": "What there is to win",
+	"training_group_length": "Length",
+	"training_group_other": "Other",
+	"theme_fork": "Fork",
+	"theme_pin": "Pin",
+	"theme_skewer": "Skewer",
+	"theme_discovered_attack": "Discovered attack",
+	"theme_discovered_check": "Discovered check",
+	"theme_double_check": "Double check",
+	"theme_hanging_piece": "Hanging piece",
+	"theme_trapped_piece": "Trapped piece",
+	"theme_sacrifice": "Sacrifice",
+	"theme_deflection": "Deflection",
+	"theme_attraction": "Attraction",
+	"theme_clearance": "Clearance",
+	"theme_interference": "Interference",
+	"theme_intermezzo": "Intermezzo",
+	"theme_x_ray_attack": "X-ray attack",
+	"theme_capturing_defender": "Capture the defender",
+	"theme_zugzwang": "Zugzwang",
+	"theme_quiet_move": "Quiet move",
+	"theme_collinear_move": "Collinear move",
+	"theme_promotion": "Promotion",
+	"theme_under_promotion": "Underpromotion",
+	"theme_en_passant": "En passant",
+	"theme_castling": "Castling",
+	"theme_mate_in1": "Mate in 1",
+	"theme_mate_in2": "Mate in 2",
+	"theme_mate_in3": "Mate in 3",
+	"theme_mate_in4": "Mate in 4",
+	"theme_mate_in5": "Mate in 5 or more",
+	"theme_mate": "Any checkmate",
+	"theme_back_rank_mate": "Back rank mate",
+	"theme_smothered_mate": "Smothered mate",
+	"theme_anastasia_mate": "Anastasia's mate",
+	"theme_arabian_mate": "Arabian mate",
+	"theme_balestra_mate": "Balestra mate",
+	"theme_blind_swine_mate": "Blind swine mate",
+	"theme_boden_mate": "Boden's mate",
+	"theme_corner_mate": "Corner mate",
+	"theme_double_bishop_mate": "Double bishop mate",
+	"theme_dovetail_mate": "Dovetail mate",
+	"theme_epaulette_mate": "Epaulette mate",
+	"theme_hook_mate": "Hook mate",
+	"theme_kill_box_mate": "Kill box mate",
+	"theme_morphys_mate": "Morphy's mate",
+	"theme_opera_mate": "Opera mate",
+	"theme_pillsburys_mate": "Pillsbury's mate",
+	"theme_swallowstail_mate": "Swallow's tail mate",
+	"theme_triangle_mate": "Triangle mate",
+	"theme_vukovic_mate": "Vukovic mate",
+	"theme_kingside_attack": "Kingside attack",
+	"theme_queenside_attack": "Queenside attack",
+	"theme_attacking_f2_f7": "Attack on f2 or f7",
+	"theme_exposed_king": "Exposed king",
+	"theme_advanced_pawn": "Advanced pawn",
+	"theme_defensive_move": "Defensive move",
+	"theme_pawn_endgame": "Pawn endgame",
+	"theme_rook_endgame": "Rook endgame",
+	"theme_bishop_endgame": "Bishop endgame",
+	"theme_knight_endgame": "Knight endgame",
+	"theme_queen_endgame": "Queen endgame",
+	"theme_queen_rook_endgame": "Queen and rook endgame",
+	"theme_opening": "Opening",
+	"theme_middlegame": "Middlegame",
+	"theme_endgame": "Endgame",
+	"theme_advantage": "Advantage",
+	"theme_crushing": "Winning advantage",
+	"theme_equality": "Equal position",
+	"theme_one_move": "One move",
+	"theme_short": "Two moves",
+	"theme_long": "Three moves",
+	"theme_very_long": "Four moves or more",
+	"theme_master": "Games of masters",
+	"theme_master_vs_master": "Master against master",
+	"theme_super_gm": "Games of top grandmasters",
 	"about_title": "About Chesson",
 	"about_help": "Chesson is open source, under the GNU General Public License, version 3 or later. It comes without any warranty.",
 	"about_version": "Version",

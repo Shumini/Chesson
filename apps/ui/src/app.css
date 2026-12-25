@@ -83,6 +83,7 @@
 	--min-width-time-choices: min(100%, 11rem);
 	--width-search: 11rem; /* at least, beside the filters of the games list */
 	--min-width-game: 20rem; /* narrower lists scroll sideways, so that large text leaves room for the names */
+	--height-chart: 10rem;
 	--height-game: 7rem;
 	--height-game-narrow: 8rem;
 	/*

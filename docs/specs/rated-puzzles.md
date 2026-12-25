@@ -14,6 +14,7 @@ requirements:
   - NFR-FUNC-06
   - NFR-PERF-04
   - NFR-MNT-02
+  - FR-APP-06
   - UF-05
 ---
 
@@ -23,13 +24,11 @@ The player solves puzzles near their own strength, by theme if they like, withou
 Lichess puzzle database (CC0), as a pack that is downloaded once. This is slice 8 of Phase 1,
 [#94](https://github.com/Shumini/Chesson/issues/94), and has five parts:
 
-1. **The pack builder**: in this version of the spec.
-2. **The puzzle rating**: in this version of the spec.
-3. **The attempts in the library**: in this version of the spec.
-4. **Downloading packs**: in this version of the spec.
-5. **The puzzle screen in Train**: last.
-
-Part 5 adds its screen, states and tests here before its code is written.
+1. The pack builder
+2. The puzzle rating
+3. The attempts in the library
+4. Downloading packs
+5. The puzzle screen in Train
 
 ## Requirements covered
 
@@ -38,15 +37,21 @@ Part 5 adds its screen, states and tests here before its code is written.
 | FR-TAC-09 | The starter pack has 200 puzzles or more of every theme in every band of 100 points from 600 to 2800, or all that Lichess has (see [Too few puzzles](#too-few-puzzles)) | `crates/puzzle-pack/src/choose.rs` (property test), `crates/puzzle-pack/tests/build.rs`; the report of each build shows the real numbers |
 | FR-TAC-02, NFR-FUNC-06 | The rating equals a reference implementation of Glicko-2 within 0.000001 | `crates/training/tests/reference.rs` |
 | NFR-MNT-02 | `training` has 90% line coverage or more, and no surviving mutants in changed code | The CI jobs of `docs/specs/test-strength.md` |
-| FR-TAC-12 | An attempt creates one record with date, duration, result, mode, rating change and themes | `crates/store/src/puzzles.rs`; from the screen on in part 5 |
-| FR-TAC-03 | The statistics of a theme equal the attempts filtered by it | `crates/store/src/puzzles.rs`; choosing themes in part 5 |
+| FR-TAC-01, UF-05 | Train opens with a puzzle within 150 points of the player's rating, unless a theme has too few | `crates/puzzles/src/choose.rs`, `apps/desktop/src/training.rs`, `tools/e2e/test/puzzles.e2e.ts` |
+| NFR-PERF-04 | Choosing among 300,000 puzzles takes less than 20 ms | `crates/puzzles/tests/choosing.rs`, with a full pack in the CI job "Choosing from 300,000 puzzles" |
+| FR-TAC-02 | The rating is shown with a chart of how it went | `training-screen.stories.svelte`, `crates/store/src/puzzles.rs` |
+| FR-TAC-03 | The player chooses themes, and the statistics of a theme equal the attempts filtered by it | `crates/store/src/puzzles.rs`, `apps/desktop/src/training.rs`, `training-screen.stories.svelte` |
+| FR-TAC-04 | The opponent's move is played first; a wrong move is shown as wrong, with Try again and Show solution; a hint counts as failed; the rating changes with each outcome | `crates/training/src/solving.rs`, `training-screen.stories.svelte`, `tools/e2e/test/puzzles.e2e.ts` in the real app |
+| FR-TAC-10 | Analyze opens the position with the solution as a line; the source game opens on Lichess | `apps/desktop/src/analyze.rs`, `apps/desktop/src/training.rs`, `tools/e2e/test/puzzles.e2e.ts` |
+| FR-TAC-12 | An attempt creates one record with date, duration, result, mode, rating change and themes | `crates/store/src/puzzles.rs`, `apps/desktop/src/training.rs`, `tools/e2e/test/puzzles.e2e.ts` |
 | FR-DAT-01 | A corrupted download is rejected and tried again; one that breaks off goes on where it was; a half-downloaded pack is never listed; the size is shown before the download | `crates/puzzles/src/install/tests.rs`, `crates/net/src/tests.rs`, `puzzle-packs.stories.svelte` |
-| FR-DAT-02 | Settings lists each pack with size and version, and updates or deletes it; deleting frees the space | `apps/desktop/src/puzzles.rs`, `crates/puzzles/src/install/tests.rs`, `apps/ui/src/lib/puzzles/format.test.ts`, `puzzle-packs.stories.svelte`; the empty state in Train in part 5 |
+| FR-DAT-02 | Settings lists each pack with size and version, and updates or deletes it; deleting frees the space | `apps/desktop/src/puzzles.rs`, `crates/puzzles/src/install/tests.rs`, `apps/ui/src/lib/puzzles/format.test.ts`, `puzzle-packs.stories.svelte` |
+| FR-DAT-02, FR-APP-06 | Without a pack, Train says what will be here and offers the download with its size | `apps/desktop/src/training.rs`, `training-screen.stories.svelte` |
+| FR-ACC-01, NFR-A11Y-02, NFR-A11Y-05 | Puzzles are solved with the keyboard alone, results are announced, and text can be twice as large | `training-screen.stories.svelte`, `large-text.stories.svelte` |
 | FR-APP-07, UF-01 (E3) | A download is a job with progress; it pauses while offline and goes on when the network is back | `crates/jobs/src/work/tests.rs`, `crates/jobs/src/network.rs`, `apps/ui/src/lib/jobs/format.test.ts`, `jobs.stories.svelte` |
 | FR-DAT-08, NFR-SEC-02 | The Network page lists the two hosts of GitHub; requests go nowhere else | `apps/desktop/src/background.rs`, `crates/net/src/tests.rs` |
 | NFR-SAFE-02 | A download starts only if 1 GB stays free after it | `crates/puzzles/src/install/tests.rs` |
 | NFR-SEC-06 | A list with a wrong signature is refused, and so is a pack with another hash than in the list | `crates/puzzles/src/catalogue.rs`, `crates/puzzles/src/install/tests.rs`, `crates/puzzle-pack/tests/publish.rs` |
-| FR-TAC-02 (chart), FR-TAC-01, 04, 10, FR-APP-06, NFR-PERF-04 | | Part 5 |
 
 ## The pack
 
@@ -183,7 +188,70 @@ Settings lists the packs in **Your data**. Opening it asks GitHub for the list o
 - **It has a random id**, so that the libraries of two devices can be put together later (FR-SYN). The ratings are then
   calculated again from all attempts, in the order of their dates.
 
+## Choosing a puzzle
+
+`Pack::choose` in `crates/puzzles` takes a random puzzle near the player's rating, with one of the chosen themes.
+
+- **Near** is up to 100 points away. If there is none, it looks up to 150, 300, 600 and 1,200 points away, and then
+  anywhere.
+- **New puzzles come first.** Only when every puzzle that fits was tried does one come again, and never the last one.
+- With several packs installed, the one with the most puzzles is used.
+
+## Solving a puzzle
+
+`chesson_training::solving` knows the rules, and the screen shows what it says.
+
+- The opponent's first move is played half a second after the position appears, so that the player sees it. So is every
+  answer.
+- **A move is right** if it is the one of the solution. Another move that gives checkmate is right too, as on Lichess.
+- **The attempt counts once**: as solved when every move was right at the first try, and as failed with the first wrong
+  move, a hint or a look at the solution. The rating changes at that moment. The player can go on and find the rest.
+- **The time** runs from the opening of the puzzle until the attempt counts. It stands still while another screen is open.
+- **The next puzzle** can only come once the attempt counts, so nobody skips the ones that are hard.
+- The themes and the rating of a puzzle are shown only when it is over, because they give the solution away. Until then
+  the page doesn't have the solution either.
+
+## The puzzle screen
+
+| Your move | Solved | Wrong move |
+| --- | --- | --- |
+| ![A puzzle to solve](../screenshots/puzzle-light.png) | ![A solved puzzle](../screenshots/puzzle-solved-light.png) | ![A wrong move in the dark](../screenshots/puzzle-wrong-dark.png) |
+
+| Themes | Progress | No pack yet |
+| --- | --- | --- |
+| ![Themes with results](../screenshots/puzzle-themes-light.png) | ![The rating as a curve](../screenshots/puzzle-progress-light.png) | ![The download in Train](../screenshots/puzzle-none-light.png) |
+
+The board is seen from the player's side. Nothing covers it but the seal of a wrong move or of the last right one.
+
+| State | What the player sees | What they can do |
+| --- | --- | --- |
+| No pack | What puzzles are and where they come from | Download, with its size; the same states as in Settings |
+| Your move | Who is to move | Move on the board or by typing; Hint, Show solution |
+| After a hint | The piece to move has a circle; the attempt has failed | The same |
+| Wrong move | The move with a cross on the board, by how much the rating fell | Try again, Show solution; another typed move takes the wrong one back |
+| Solved | A tick, by how much the rating rose, the time, the puzzle's rating and themes | Next puzzle, Analyze, Game on Lichess, step through the moves |
+| Found after a mistake, or solution shown | That the puzzle counts as failed, and the rest as above | The same |
+| Not opened | The reason | Retry |
+
+- **Themes** has every theme of the pack, in groups, with what was solved of each. A choice is kept, and works from the
+  next puzzle on. A puzzle that isn't of a chosen theme and doesn't count yet makes room at once.
+- **Progress** has the rating after each attempt as a curve, thinned evenly to 300 points when there are more. The pointer
+  or the arrow keys read off a point.
+- A question mark after the rating means a rough estimate: a deviation above 110, as on Lichess.
+- **Shortcuts** while the board or the panel has the focus: T for a hint, R to try again, S for the solution, P for the
+  next puzzle. The arrows, Home and End go through the moves once the puzzle is over.
+- **Offline**, only Game on Lichess is switched off.
+
 ## Edge cases
+
+- **The player leaves Train and comes back**: the puzzle is as it was. After a restart there is a new one.
+- **The library can't save an attempt**: the puzzle stays as it was before the move, with the reason, so that the player
+  can do the same again.
+- **The pack is deleted while a puzzle is open**: Train offers the download when it is opened the next time. Rating and
+  progress stay.
+- **A chosen theme isn't in a newer pack**: the choice goes on without it. Results of such a theme are still shown.
+- **Next puzzle is pressed twice**: the second press does nothing, although the hint is now in the same place.
+- **A pack names a game in a way that isn't an address of a game**: nothing is opened.
 
 - **Chesson closes during a download**: the job goes on after the next start, with what is here already.
 - **A download is cancelled**: what is here already is deleted. A paused or failed one keeps it.
@@ -209,5 +277,9 @@ Settings lists the packs in **Your data**. Opening it asks GitHub for the list o
 - `crates/net`: `Client::download`, for the files of the release. `crates/jobs`: `Work::Download`.
 - `crates/puzzle-pack`: `publish.rs` and the program `publish-puzzle-pack`.
 - `.github/workflows/puzzle-packs.yml`.
-- Commands: `installed_packs`, `offered_packs`, `download_pack`, `delete_pack`.
-- Components: `PuzzlePacksCard`.
+- `crates/puzzles`: `choose.rs`. `crates/training`: `solving.rs`, which uses the rules in `chess-core`.
+- `apps/desktop`: `puzzles.rs` the packs, `training.rs` the puzzle that is open.
+- Commands: `installed_packs`, `offered_packs`, `download_pack`, `delete_pack`; `open_training`, `leave_training`,
+  `act_on_puzzle`, `choose_puzzle_themes`, `puzzle_progress`, `open_puzzle_game`.
+- Components: `PuzzlePacksCard`; `PuzzleScreen`, `PuzzleBoard`, `ThemePicker`, `RatingProgress`, `RatingChart` and
+  `NoPuzzles` in `apps/ui/src/lib/training`.

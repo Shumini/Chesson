@@ -94,7 +94,8 @@ pub fn key() -> (SigningKey, PublicKey) {
 /// # Panics
 /// Panics if it can't be written.
 pub fn write_pack(path: &Path, pack: PackName, version: &str, puzzles: &[Puzzle]) {
-    let conn = Connection::open(path).unwrap();
+    let mut conn = Connection::open(path).unwrap();
+    let conn = conn.transaction().unwrap();
     conn.pragma_update(None, "application_id", APPLICATION_ID)
         .unwrap();
     conn.pragma_update(None, "user_version", FORMAT).unwrap();
@@ -130,6 +131,24 @@ pub fn write_pack(path: &Path, pack: PackName, version: &str, puzzles: &[Puzzle]
         }
     }
     conn.execute_batch(INDEXES).unwrap();
+    conn.commit().unwrap();
+}
+
+/// Writes a starter pack with many puzzles, all the same but for their ids. `what` tells the rating and the themes of
+/// each, by its place from 0 on. The ratings may not fall.
+///
+/// # Panics
+/// Panics if it can't be written.
+pub fn write_many(path: &Path, puzzles: u32, what: impl Fn(u32) -> (u32, &'static [&'static str])) {
+    let (_, fen, moves, .., game) = PUZZLES[0];
+    let many = (0..puzzles).map(|i| {
+        let (rating, themes) = what(i);
+        // A pack of a test lives as long as the test.
+        let id: &'static str = Box::leak(format!("{i:06}").into_boxed_str());
+        (id, fen, moves, rating, 80, themes, game)
+    });
+    let many: Vec<Puzzle> = many.collect();
+    write_pack(path, PackName::Starter, VERSION, &many);
 }
 
 /// A pack as it is published: how it is offered, and its file.

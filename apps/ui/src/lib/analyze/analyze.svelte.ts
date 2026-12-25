@@ -189,7 +189,8 @@ export class Analyze {
 		const answer = await commands.changeStudy(this.board, this.current.id, change);
 		if (answer.kind === 'refused') return answer;
 		// The same number can mean another move now.
-		if (['load', 'open', 'openReview', 'clear', 'undo'].includes(change.kind)) this.commentOn = null;
+		if (['load', 'open', 'openReview', 'openPuzzle', 'clear', 'undo'].includes(change.kind))
+			this.commentOn = null;
 		if (this.#show(answer.study)) this.at = answer.at;
 		return answer;
 	};

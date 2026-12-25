@@ -14,7 +14,8 @@
 	import type { Analyze } from './analyze.svelte.ts';
 
 	interface Props {
-		analyze: Analyze;
+		/** The board that they are for. */
+		analyze: Pick<Analyze, 'target' | 'go'>;
 		/** More buttons at the end. */
 		children?: Snippet;
 	}

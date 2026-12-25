@@ -41,7 +41,7 @@ It is worked out for a board with an evaluation bar beside it, as on Analyze, wh
 Each destination has a colour for its icon, from the art direction. Text stays ink. In high contrast, lines mark the
 current screen and the edge of the navigation.
 
-Today and Train are empty until their slices fill them. Until then, Today leads to the player's games, or to the import
+Today is empty until its slice fills it. Until then, it leads to the player's games, or to the import
 if there are none. Analyze and Review keep their game while the player looks at another screen.
 
 | Window | Navigation | Board |
@@ -80,8 +80,9 @@ layout runs them.
   done now is greyed out. The palette opens on the first one every time.
 - **Shortcuts sheet**, `?`: every shortcut of the app, also those of other screens, and the keys of the board.
 - The keys decide where a shortcut works (`whereOf` in `keys.ts`), also one that the player chose. A single letter or
-  digit, of any alphabet, works only while the board has the focus (WCAG 2.1.4). Signs such as `?`, keys such as the
-  arrows, and what text fields do with Mod (Z, Y, the arrows, Home, End and the page keys) work outside text fields.
+  digit, of any alphabet, works only while the board or its panel has the focus, and not where text is typed
+  (WCAG 2.1.4). Signs such as `?`, keys such as the arrows, and what text fields do with Mod (Z, Y, the arrows, Home,
+  End and the page keys) work outside text fields.
   Everything else with Mod works everywhere. A window or a menu on top keeps all keys to itself.
 
 Mod is Cmd on a Mac and Ctrl on Windows and Linux. The other key does nothing, because on a Mac Ctrl belongs to the
@@ -98,6 +99,7 @@ At first the shortcuts are these. The arrows, Home and End go through the moves 
 | Save the analysis | Mod+S |
 | Copy the position as FEN | Mod+Shift+C |
 | Flip the board, turn the engine on or off, show the arrows, show the threat | F, E, A, X |
+| In a puzzle: hint, try again, show the solution, next puzzle | T, R, S, P |
 | Commands, shortcuts sheet | Mod+K, `?` |
 
 ### Right click

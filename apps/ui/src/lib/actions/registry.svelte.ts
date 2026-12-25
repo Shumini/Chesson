@@ -61,11 +61,12 @@ function worksAt(shortcut: string, target: EventTarget | null): boolean {
 	if (!(target instanceof Element)) return where !== 'board';
 	// A window or a menu on top keeps the keys to itself.
 	if (target.closest('dialog, [role="dialog"], [role="menu"], [role="listbox"]')) return false;
+	const isText = target.closest('input, textarea, [contenteditable]') !== null;
 	switch (where) {
 		case 'board':
-			return target.closest('[data-slot="chessboard"], [data-board-keys]') !== null;
+			return !isText && target.closest('[data-slot="chessboard"], [data-board-keys]') !== null;
 		case 'outsideText':
-			return target.closest('input, textarea, [contenteditable]') === null;
+			return !isText;
 		case 'everywhere':
 			return true;
 	}

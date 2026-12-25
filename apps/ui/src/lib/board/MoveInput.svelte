@@ -19,9 +19,11 @@
 		/** Plays a move, in UCI. */
 		onplay: (uci: string) => Promise<void>;
 		disabled?: boolean;
+		/** Something else on the screen is the main thing to do now. */
+		isSecondary?: boolean;
 	}
 
-	let { fen, suggest, onplay, disabled = false }: Props = $props();
+	let { fen, suggest, onplay, disabled = false, isSecondary = false }: Props = $props();
 
 	/** The rest is found by typing on. */
 	const MOST = 8;
@@ -149,7 +151,14 @@
 			onblur={() => (open = false)}
 		/>
 		<!-- The field keeps the focus, and with it the move that was chosen in the list. -->
-		<Button type="submit" size="lg" {disabled} loading={busy} onmousedown={(event) => event.preventDefault()}>
+		<Button
+			variant={isSecondary ? 'outline' : 'default'}
+			type="submit"
+			size="lg"
+			{disabled}
+			loading={busy}
+			onmousedown={(event) => event.preventDefault()}
+		>
 			{m.board_play()}
 		</Button>
 		<!-- Above the field, over the list of moves, so that it never covers the board. -->

@@ -223,7 +223,15 @@
 				.map((row) => row.querySelector('p')!.textContent);
 		// Every action is there once, also those without a shortcut.
 		const names = card.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
-		await expect(names).toEqual(['Go to', 'Games', 'Settings', 'Moves', 'Board and analysis', 'App']);
+		await expect(names).toEqual([
+			'Go to',
+			'Games',
+			'Settings',
+			'Moves',
+			'Puzzles',
+			'Board and analysis',
+			'App'
+		]);
 		const all = actionIds.map((id) => catalogue[id].inGroup ?? catalogue[id].label);
 		await expect(names.flatMap(namesIn)).toEqual(all);
 
@@ -233,14 +241,14 @@
 		await userEvent.click(
 			card.getByRole('button', { name: 'Add a shortcut for “Copy the analysis as PGN”' })
 		);
-		await userEvent.keyboard('p');
+		await userEvent.keyboard('c');
 		const change = () =>
 			card.getByRole('button', { name: /^Change the shortcut of “Copy the analysis as PGN”/ });
 		await waitFor(() => expect(change()).toHaveFocus());
-		await expect(change()).toHaveAccessibleName('Change the shortcut of “Copy the analysis as PGN” P');
+		await expect(change()).toHaveAccessibleName('Change the shortcut of “Copy the analysis as PGN” C');
 		await expect(hints()).toBe(before + 1);
 		// The keys read from left to right in every language (NFR-I18N-04).
-		await expect(within(change()).getByText('P').parentElement).toHaveAttribute('dir', 'ltr');
+		await expect(within(change()).getByText('C').parentElement).toHaveAttribute('dir', 'ltr');
 		await userEvent.click(
 			card.getByRole('button', { name: 'Put back the first shortcut of “Copy the analysis as PGN”' })
 		);
