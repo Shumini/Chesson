@@ -22,15 +22,14 @@ that holds data to `backups/` beside it with `VACUUM INTO`. If the copy fails, n
 - Migration 1 sets SQLite's `application_id`. A library from a newer version, or a database of another program, is refused before anything in it changes.
 - An upgrade needs free disk space for one copy of the library. One backup is kept per schema version.
 
-## Addition of 25 December 2026
+## Addition of 25 December 2026: until the launch
 
-Migration 1 was changed in place after builds of `main` were in use, so libraries with different schemas carried the
-same number ([#135](https://github.com/Shumini/Chesson/issues/135)). Two rules follow:
+Development versions don't have to keep their data (project owner's rule). Until Chesson launches:
 
-- **A step that is on `main` never changes.** Every change of the schema is a new step. A test compares the files in
-  `crates/store/migrations` with their checksums.
-- **A step is SQL, or a Rust function** for what SQL can't do, such as adding a column only if it is missing. It runs in
-  the same transaction. Step 2 is the first: it completes libraries of version 1
-  ([game-library.md](../specs/game-library.md), "Libraries from older versions").
+- **There is one step, and it is changed in place.** `FIRST_VERSION` in `migrate.rs`, the number of its schema, goes up by
+  one with each change.
+- **A library with a lower number starts again**, in the same transaction and after the same backup. So the app never
+  shows a library that it can't read, and no code for older schemas is kept.
 
-A step that makes a table again needs room for that table on top of the copy.
+At the launch the first rule turns around: a step that is on `main` never changes, every change of the schema is a new step, and a
+test compares the files with their checksums ([#149](https://github.com/Shumini/Chesson/issues/149)).

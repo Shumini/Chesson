@@ -13,6 +13,7 @@ mod last_review;
 mod migrate;
 mod names;
 mod open_analysis;
+mod puzzles;
 mod reviews;
 mod settings;
 
@@ -22,6 +23,7 @@ use std::{
 };
 
 use chesson_core::{ParsedGame, Speed};
+use chesson_training::rating::RatingError;
 use rusqlite::{
     Connection, ErrorCode, OptionalExtension, Transaction, TransactionBehavior, params,
 };
@@ -38,6 +40,7 @@ pub use identity::plain_name;
 pub use jobs::SavedJob;
 pub use names::MyNames;
 pub use open_analysis::OpenAnalysis;
+pub use puzzles::{PuzzleAttempt, RatedAttempt, RatedPuzzle, ThemeResults};
 pub use reviews::{MadeWith, StoredReview};
 
 /// How long a connection waits for another one to finish writing.
@@ -75,17 +78,15 @@ pub enum StoreError {
         /// The newest schema version this build knows.
         supported: usize,
     },
-    /// An early test version of the app wrote this database, in a way that can't be brought up to date.
-    #[error(
-        "the library was made by an early test version of Chesson that this version can't update. Nothing in it was changed. To start again, move the library file to another folder and import your games again."
-    )]
-    TooOld,
     /// The file is a database, but not one of ours.
     #[error("the file is not a Chesson library")]
     NotAProfile,
     /// An analysis can't be stored as a game.
     #[error("the analysis can't be saved: {0}")]
     Analysis(#[from] chesson_core::CoreError),
+    /// A puzzle has a rating that no puzzle can have, or the library a rating that no player can have.
+    #[error("a puzzle rating is out of range: {0}")]
+    Rating(#[from] RatingError),
 }
 
 impl From<rusqlite::Error> for StoreError {
@@ -161,11 +162,7 @@ impl Store {
     }
 
     /// Every connection is set up here.
-    fn init(
-        mut conn: Connection,
-        path: Option<&Path>,
-        steps: &[migrate::Step],
-    ) -> Result<Self, StoreError> {
+    fn init(mut conn: Connection, path: Option<&Path>, steps: &[&str]) -> Result<Self, StoreError> {
         conn.busy_timeout(BUSY_TIMEOUT)?;
         games::add_functions(&conn)?;
         // First, so that a file that isn't ours is refused before anything in it changes.

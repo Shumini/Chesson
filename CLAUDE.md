@@ -24,8 +24,8 @@ record decisions.
   everywhere else (NFR-SEC-01, ADR 0010). The `add-ipc-command` skill has the steps.
 - **Every cross-boundary type is generated.** Change a command, then run `just bindings`; never hand-edit
   `apps/ui/src/lib/bindings.ts`.
-- **A migration on `main` never changes.** Every schema change is a new step in `crates/store/src/migrate.rs`, tested on
-  a library of the version before it, in `crates/store/tests/libraries` (FR-DAT-07, ADR 0013).
+- **Until the launch, the library's schema is changed in place**, in `crates/store/migrations/0001_initial.sql`, and
+  `FIRST_VERSION` in `crates/store/src/migrate.rs` goes up by one. Libraries of test versions start again (ADR 0013).
 - **Scoring changes** (formula or threshold) bump `SCORING_VERSION` and update `docs/spec/scoring.md`. So do changes of
   what counts as a tactic, in `docs/spec/tactics.md`.
 - **UI uses design tokens only.** No arbitrary Tailwind values (`p-[13px]`), no hard-coded colours.

@@ -21,14 +21,15 @@ requirements:
 
 The player solves puzzles near their own strength, by theme if they like, without a connection. The puzzles come from the
 Lichess puzzle database (CC0), as a pack that is downloaded once. This is slice 8 of Phase 1,
-[#94](https://github.com/Shumini/Chesson/issues/94), and has four parts:
+[#94](https://github.com/Shumini/Chesson/issues/94), and has five parts:
 
 1. **The pack builder**: in this version of the spec.
 2. **The puzzle rating**: in this version of the spec.
-3. **Downloading packs**: later, as a background job (ADR 0016).
-4. **The puzzle screen in Train**: later, after part 3.
+3. **The attempts in the library**: in this version of the spec.
+4. **Downloading packs**: next, as a background job (ADR 0016).
+5. **The puzzle screen in Train**: last.
 
-Parts 3 and 4 add their screens, states and tests here before their code is written.
+Parts 4 and 5 add their screens, states and tests here before their code is written.
 
 ## Requirements covered
 
@@ -37,8 +38,10 @@ Parts 3 and 4 add their screens, states and tests here before their code is writ
 | FR-TAC-09 | The starter pack has 200 puzzles or more of every theme in every band of 100 points from 600 to 2800, or all that Lichess has (see [Too few puzzles](#too-few-puzzles)) | `crates/puzzle-pack/src/choose.rs` (property test), `crates/puzzle-pack/tests/build.rs`; the report of each build shows the real numbers |
 | FR-TAC-02, NFR-FUNC-06 | The rating equals a reference implementation of Glicko-2 within 0.000001 | `crates/training/tests/reference.rs` |
 | NFR-MNT-02 | `training` has 90% line coverage or more, and no surviving mutants in changed code | The CI jobs of `docs/specs/test-strength.md` |
-| FR-TAC-02 (chart), FR-TAC-01, 03, 04, 10, 12, NFR-PERF-04 | | Part 4 |
-| FR-DAT-01, FR-DAT-02, NFR-SAFE-02, NFR-SEC-06 | | Part 3 |
+| FR-TAC-12 | An attempt creates one record with date, duration, result, mode, rating change and themes | `crates/store/src/puzzles.rs`; from the screen on in part 5 |
+| FR-TAC-03 | The statistics of a theme equal the attempts filtered by it | `crates/store/src/puzzles.rs`; choosing themes in part 5 |
+| FR-DAT-01, FR-DAT-02, NFR-SAFE-02, NFR-SEC-06 | | Part 4 |
+| FR-TAC-02 (chart), FR-TAC-01, 04, 10, NFR-PERF-04 | | Part 5 |
 
 ## The pack
 
@@ -113,6 +116,15 @@ FR-TAC-09 allows, and the report shows where. The first count is in
 - **The volatility is calculated more exactly than the paper suggests**, to 1e-12 instead of 1e-6. With 1e-6, two correct
   implementations differ by up to 0.0003 points after some hundred attempts, more than NFR-FUNC-06 allows.
 
+## The attempts in the library
+
+- **An attempt is one row** in `puzzle_attempts`: the puzzle, how it went, when, how long the player thought, and the
+  puzzle rating afterwards. It is written once, when the result is known, in one transaction with the new rating.
+- **It keeps what it needs of the puzzle**, with rating, deviation and themes, because the pack can be deleted.
+- **The puzzle rating is that of the last attempt.** It is stored nowhere else, so the two can't disagree.
+- **It has a random id**, so that the libraries of two devices can be put together later (FR-SYN). The ratings are then
+  calculated again from all attempts, in the order of their dates.
+
 ## Edge cases
 
 - **A theme that Lichess adds** is in the next pack without a change to the builder.
@@ -122,7 +134,7 @@ FR-TAC-09 allows, and the report shows where. The first count is in
 ## Out of scope
 
 - Publishing a pack, and the key that signs it. Both are for the project owner to decide. Signing comes with the check of
-  the signature, in part 3.
+  the signature, in part 4.
 - Rush and puzzles from the player's own mistakes: [#95](https://github.com/Shumini/Chesson/issues/95).
 
 ## Plan
@@ -130,5 +142,6 @@ FR-TAC-09 allows, and the report shows where. The first count is in
 - `crates/puzzle-pack`: `database.rs` reads the CSV, `choose.rs` chooses, `pack.rs` writes the SQLite file, `report.rs`
   the report. `build.rs` puts them together.
 - `crates/training`: `rating.rs`.
+- `crates/store`: `puzzles.rs`, and two tables in the schema.
 - `.github/workflows/puzzle-packs.yml`.
-- No command, table of the player's database or component yet.
+- No command or component yet.

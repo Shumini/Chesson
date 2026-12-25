@@ -34,7 +34,7 @@ chesson-engine = { may-use = ["chesson-core"] }
 chesson-net = { may-use = [] }
 chesson-logs = { may-use = [] }
 chesson-secrets = { may-use = [] }
-chesson-store = { may-use = ["chesson-core", "chesson-analysis"] }
+chesson-store = { may-use = ["chesson-core", "chesson-analysis", "chesson-training"] }
 chesson-import = { may-use = ["chesson-core", "chesson-store"] }
 chesson-online = { may-use = ["chesson-core", "chesson-net", "chesson-secrets", "chesson-store", "chesson-import"] }
 chesson-review = { may-use = ["chesson-core", "chesson-analysis", "chesson-engine", "chesson-store"] }
@@ -63,6 +63,7 @@ chesson-online = { path = "crates/online" }
 chesson-review = { path = "crates/review" }
 chesson-secrets = { path = "crates/secrets" }
 chesson-store = { path = "crates/store" }
+chesson-training = { path = "crates/training" }
 
 shakmaty = "0.30.3"
 rusqlite = { version = "0.44.0", features = ["bundled", "functions"] }
