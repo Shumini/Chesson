@@ -4,7 +4,8 @@
 
 use std::{fmt::Write as _, fs, path::Path, process::Command};
 
-use chesson_puzzle_pack::{APPLICATION_ID, BuildError, Built, FORMAT, Size, build};
+use chesson_puzzle_pack::{BuildError, Built, Size, build};
+use chesson_puzzles::format::{APPLICATION_ID, FORMAT};
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};

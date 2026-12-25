@@ -11,6 +11,15 @@ fn never() -> bool {
     false
 }
 
+fn https_only(origin: &str) -> Client {
+    let origins = Origins {
+        sites: Site::ALL.map(|_| origin.to_owned()),
+        github: origin.to_owned(),
+        github_files: origin.to_owned(),
+    };
+    Client::to(origins, true)
+}
+
 fn refused(result: Result<Answer, NetError>) -> String {
     match result {
         Err(NetError::Refused { reason, .. }) => reason,
@@ -153,7 +162,7 @@ fn a_certificate_that_the_system_does_not_know_is_refused() {
     });
 
     let origin = format!("https://localhost:{port}");
-    let client = Client::to([origin.clone(), origin], true);
+    let client = https_only(&origin);
     let reason = refused(client.get(Request::new(Site::Lichess, "/", JSON), &never));
     assert!(reason.to_lowercase().contains("certificate"), "{reason}");
     assert_eq!(requests.load(Ordering::SeqCst), 0);
@@ -163,13 +172,25 @@ fn a_certificate_that_the_system_does_not_know_is_refused() {
 #[test]
 fn nothing_is_sent_without_encryption() {
     let server = Server::start(|_| Reply::new(200, ""));
-    let origin = server.origin().to_owned();
-    let client = Client::to([origin.clone(), origin], true);
+    let client = https_only(server.origin());
     refused(client.get(Request::new(Site::Lichess, "/", JSON), &never));
+    let download = client.download("a", 0, &never, &mut |_, _| true);
+    assert!(matches!(download, Err(NetError::Refused { .. })));
     assert_eq!(server.received(), []);
-    for origin in &Client::new().0.origins {
-        assert!(origin.starts_with("https://"), "{origin}");
-    }
+}
+
+// Verifies: NFR-SEC-02, FR-DAT-08
+#[test]
+fn every_host_is_among_the_contacts() {
+    let client = Client::new();
+    let Origins {
+        sites,
+        github,
+        github_files,
+    } = &client.0.origins;
+    let origins = sites.iter().chain([github, github_files]);
+    let contacts = CONTACTS.map(|contact| format!("https://{}", contact.host));
+    assert!(origins.eq(&contacts));
 }
 
 // Verifies: FR-DAT-08
@@ -299,4 +320,121 @@ fn a_token_has_only_letters_digits_and_underscores() {
     for text in ["", " ", "a b", "a\r\nhost: b", "é", &long] {
         assert_eq!(Token::new(text), None, "{text:?}");
     }
+}
+
+/// What a server that can go on in the middle answers when it has this file.
+fn part_of(file: &[u8], request: &testing::Received) -> Reply {
+    let Some(range) = request.header("range") else {
+        return Reply::new(200, file);
+    };
+    let from = range.trim_start_matches("bytes=").trim_end_matches('-');
+    match file.get(from.parse::<usize>().unwrap()..) {
+        Some(rest) if !rest.is_empty() => Reply::new(206, rest).with(
+            "content-range",
+            format!("bytes {from}-{}/{}", file.len() - 1, file.len()),
+        ),
+        _ => Reply::new(416, "no such part"),
+    }
+}
+
+/// Downloads a file from this byte on. Returns the status, and what came with its place.
+fn download(client: &Client, from: u64) -> Result<(u16, Option<u64>, Vec<u8>), NetError> {
+    let (mut place, mut content) = (None, Vec::new());
+    let answer = client.download("a.zst", from, &never, &mut |at, bytes| {
+        assert_eq!(at, place.unwrap_or(at) + content.len() as u64);
+        place.get_or_insert(at);
+        content.extend_from_slice(bytes);
+        true
+    })?;
+    assert_eq!(answer.body, []);
+    Ok((answer.status, place, content))
+}
+
+// Verifies: FR-DAT-01, NFR-SEC-02
+#[test]
+fn a_file_comes_from_the_server_that_github_names_and_from_any_place_on() {
+    let file: Vec<u8> = (0..200_000_u32).flat_map(u32::to_le_bytes).collect();
+    let stored = file.clone();
+    let files = Server::start(move |request| part_of(&stored, request));
+    let target = format!("{}/stored?key=1", files.origin());
+    let github = Server::start(move |_| Reply::new(302, "moved").with("location", target.clone()));
+    let client = github.client_with_files_at(&files);
+    // Tokens are for the chess sites.
+    client.set_token(Site::Lichess, Token::new("lip_secret"));
+    assert_eq!(download(&client, 0).unwrap(), (200, Some(0), file.clone()));
+    let rest = file[70_001..].to_vec();
+    assert_eq!(
+        download(&client, 70_001).unwrap(),
+        (206, Some(70_001), rest)
+    );
+    let beyond = file.len() as u64;
+    assert_eq!(download(&client, beyond).unwrap(), (416, None, vec![]));
+
+    let asked = github.received();
+    assert_eq!(asked[0].path, format!("{FILES}a.zst"));
+    for request in asked.iter().chain(&files.received()) {
+        assert_eq!(request.header("authorization"), None);
+        assert_eq!(request.header("accept-encoding"), Some("identity"));
+    }
+}
+
+// Verifies: FR-DAT-01
+#[test]
+fn a_server_that_only_sends_whole_files_starts_from_the_beginning() {
+    let server = Server::start(|_| Reply::new(200, "content"));
+    let client = server.client_for_files();
+    let whole = (200, Some(0), b"content".to_vec());
+    assert_eq!(download(&client, 3).unwrap(), whole);
+
+    let wrong = Server::start(|_| Reply::new(206, "tent").with("content-range", "bytes 0-3/7"));
+    let client = wrong.client_for_files();
+    assert!(matches!(
+        download(&client, 3),
+        Err(NetError::Unreachable { .. })
+    ));
+}
+
+// Verifies: NFR-SEC-02
+#[test]
+fn a_download_goes_to_no_other_server() {
+    let elsewhere = Server::start(|_| Reply::new(200, "elsewhere"));
+    let target = elsewhere.origin().to_owned();
+    let server = Server::start(move |_| Reply::new(302, "").with("location", target.clone()));
+    let result = download(&server.client_for_files(), 0);
+    assert!(matches!(result, Err(NetError::Refused { .. })));
+    assert_eq!(elsewhere.received(), []);
+}
+
+// Verifies: FR-DAT-08, FR-APP-07
+#[test]
+fn a_download_ends_when_it_is_no_longer_wanted() {
+    let server = Server::start(|_| Reply::new(200, vec![0; 1_000_000]));
+    let client = server.client_for_files();
+    let mut taken = 0;
+    let result = client.download("a", 0, &never, &mut |_, bytes| {
+        taken += bytes.len();
+        false
+    });
+    assert_eq!(result, Err(NetError::Stopped));
+    assert!(taken < 1_000_000);
+
+    let result = client.download("a", 0, &never, &mut |_, _| {
+        client.set_offline(true);
+        true
+    });
+    assert_eq!(result, Err(NetError::Offline));
+}
+
+#[test]
+fn a_file_that_breaks_off_keeps_what_came() {
+    let server = Server::start(|_| Reply::new(200, "part").with("content-length", "7"));
+    let mut content = Vec::new();
+    let result = server
+        .client_for_files()
+        .download("a", 0, &never, &mut |_, bytes| {
+            content.extend_from_slice(bytes);
+            true
+        });
+    assert!(matches!(result, Err(NetError::Unreachable { .. })));
+    assert_eq!(content, b"part");
 }

@@ -19,19 +19,19 @@ pub(crate) struct Report<'a> {
 impl Display for Report<'_> {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         let manifest = self.manifest;
-        writeln!(f, "# {} {}\n", manifest.pack, manifest.version)?;
+        writeln!(f, "# {} {}\n", manifest.offer.pack, manifest.offer.version)?;
         writeln!(
             f,
             "- Puzzles in the database: {}",
             self.database.puzzles.len()
         )?;
-        writeln!(f, "- Puzzles in the pack: {}", manifest.puzzles)?;
+        writeln!(f, "- Puzzles in the pack: {}", manifest.offer.puzzles)?;
         writeln!(
             f,
             "- Download: {} bytes, {} bytes unpacked",
-            manifest.size, manifest.unpacked_size
+            manifest.offer.size, manifest.offer.unpacked_size
         )?;
-        writeln!(f, "- SHA-256: `{}`", manifest.sha256)?;
+        writeln!(f, "- SHA-256: `{}`", manifest.offer.sha256)?;
         writeln!(
             f,
             "\n## Lines that were not used\n\n{}",

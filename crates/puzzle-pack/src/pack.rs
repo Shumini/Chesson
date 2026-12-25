@@ -2,6 +2,10 @@
 
 use std::path::Path;
 
+use chesson_puzzles::{
+    Version,
+    format::{APPLICATION_ID, FORMAT, INDEXES, TABLES},
+};
 use rusqlite::{Connection, params};
 
 use crate::{
@@ -9,54 +13,11 @@ use crate::{
     database::Database,
 };
 
-/// SQLite's `application_id` of a puzzle pack: the letters `ChPz`.
-pub const APPLICATION_ID: i32 = 0x4368_507a;
-
-/// SQLite's `user_version` of a puzzle pack. Any change to the tables raises it.
-pub const FORMAT: i32 = 1;
-
-/// A puzzle's `number` is its place in order of rating, so that puzzles of about the same strength are stored
-/// together. The rating is in `puzzle_themes` too, so that choosing by theme and rating reads one index.
-const TABLES: &str = "
-    CREATE TABLE pack (
-        name TEXT NOT NULL,
-        version TEXT NOT NULL,
-        source TEXT NOT NULL,
-        licence TEXT NOT NULL
-    ) STRICT;
-    CREATE TABLE puzzles (
-        number INTEGER PRIMARY KEY,
-        id TEXT NOT NULL,
-        fen TEXT NOT NULL,
-        moves TEXT NOT NULL,
-        rating INTEGER NOT NULL,
-        deviation INTEGER NOT NULL,
-        game TEXT NOT NULL
-    ) STRICT;
-    CREATE TABLE themes (
-        number INTEGER PRIMARY KEY,
-        name TEXT NOT NULL UNIQUE
-    ) STRICT;
-    CREATE TABLE puzzle_themes (
-        theme INTEGER NOT NULL REFERENCES themes (number),
-        rating INTEGER NOT NULL,
-        puzzle INTEGER NOT NULL REFERENCES puzzles (number),
-        PRIMARY KEY (theme, rating, puzzle)
-    ) STRICT, WITHOUT ROWID;
-";
-
-/// Made after the rows, which is faster and leaves no gaps in the file.
-const INDEXES: &str = "
-    CREATE UNIQUE INDEX puzzles_by_id ON puzzles (id);
-    CREATE INDEX puzzles_by_rating ON puzzles (rating);
-    CREATE INDEX puzzle_themes_by_puzzle ON puzzle_themes (puzzle);
-";
-
 /// Writes a new pack with the puzzles at these places, which are in order of rating.
 pub(crate) fn write(
     path: &Path,
     size: Size,
-    version: &str,
+    version: &Version,
     database: &Database,
     chosen: &[usize],
 ) -> rusqlite::Result<()> {
@@ -70,7 +31,12 @@ pub(crate) fn write(
     tx.execute_batch(TABLES)?;
     tx.execute(
         "INSERT INTO pack (name, version, source, licence) VALUES (?1, ?2, ?3, ?4)",
-        params![size.pack_name(), version, Source::URL, Source::LICENCE],
+        params![
+            size.pack().as_str(),
+            version.as_str(),
+            Source::URL,
+            Source::LICENCE
+        ],
     )?;
     {
         let mut puzzle_row = tx.prepare(

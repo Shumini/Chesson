@@ -76,7 +76,7 @@ record decisions.
 | Regenerate TS bindings | `just bindings` |
 | Format all | `just fmt` |
 | Build installers | `pnpm build` |
-| Build a puzzle pack | Actions tab, Puzzle packs; by hand: `docs/specs/rated-puzzles.md` |
+| Build a puzzle pack, or publish one (ask the project owner) | Actions tab, Puzzle packs; by hand: `docs/specs/rated-puzzles.md` |
 | Release | Push tag `v<version>` on `main`; `.github/workflows/release.yml` reruns CI and drafts it (`docs/specs/release-drafts.md`) |
 
 While fixing failures, re-run only the failing crate or test file; run the full `just check` before pushing.
@@ -97,7 +97,9 @@ While fixing failures, re-run only the failing crate or test file; run the full 
 - `crates/jobs` runs imports, syncs and reviews in the background: pause, resume, cancel, retry, and going on
   after a restart
 - `crates/training` puzzle rating with Glicko-2 (pure, no I/O)
-- `crates/puzzle-pack` builds the puzzle packs from the Lichess database; a maintainer's tool, not part of the app
+- `crates/puzzles` the puzzle packs on this computer: their format, the signed list, download and installing (ADR 0030)
+- `crates/puzzle-pack` builds and signs the puzzle packs from the Lichess database; a maintainer's tool, not part
+  of the app
 - `apps/desktop` Tauri shell, commands, capabilities, bindings exporter
 - `apps/ui` SvelteKit SPA; `src/lib` components, `src/routes` screens, `messages` every text
 - `docs/requirements` the requirements baseline and its change log; `docs/specs` one spec per slice

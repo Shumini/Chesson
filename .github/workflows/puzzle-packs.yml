@@ -1,5 +1,5 @@
 # Builds the puzzle packs from the Lichess puzzle database: docs/specs/rated-puzzles.md.
-# It publishes nothing. A maintainer looks at the report and decides what to do with the files.
+# It publishes a pack only when a maintainer asks for that, from main, with the key in the environment puzzle-packs.
 name: Puzzle packs
 
 on:
@@ -11,16 +11,22 @@ on:
         type: choice
         options: [starter, full]
         default: starter
+      publish:
+        description: Sign the pack and publish it for every player
+        type: boolean
+        default: false
   # A change to the builder builds the starter pack from the real database.
   pull_request:
     paths:
       - .github/workflows/puzzle-packs.yml
       - crates/puzzle-pack/**
+      - crates/puzzles/**
 
 concurrency:
   # The size, so that both packs can be built at the same time.
   group: puzzle-packs-${{ github.ref }}-${{ inputs.size || 'starter' }}
-  cancel-in-progress: true
+  # A run that publishes is not broken off between two uploads.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -65,3 +71,73 @@ jobs:
           retention-days: 30
           # The pack is compressed already.
           compression-level: 0
+
+  publish:
+    name: Publish the ${{ inputs.size || 'starter' }} pack
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # The environment has the private key and gives it to runs on main only.
+    environment: puzzle-packs
+    # Both packs are in one list, so the runs that change it wait for each other.
+    concurrency:
+      group: publish-puzzle-packs
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      # The app asks for files of this release: `FILES` in crates/net/src/lib.rs.
+      TAG: puzzle-packs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: '1.100.0'
+      - run: cargo build -p chesson-puzzle-pack --bin publish-puzzle-pack --release --locked
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: puzzle-pack-${{ inputs.size }}
+          path: packs
+      # A failure here must not look as if nothing was published yet, because the new list would leave out the other pack.
+      - name: Get the list that is published now
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          releases="$(gh release list --limit 1000 --json tagName --jq '.[].tagName')"
+          if ! grep -Fxq -- "$TAG" <<< "$releases"; then
+            gh release create "$TAG" --target "$GITHUB_SHA" --prerelease --latest=false --title 'Puzzle packs' \
+              --notes 'Puzzles from the Lichess puzzle database (CC0). Chesson downloads them itself: Settings, Your data.'
+          fi
+          assets="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
+          if grep -Fxq -- catalogue.json <<< "$assets"; then
+            mkdir published
+            gh release download "$TAG" --pattern catalogue.json --dir published
+          elif [ -n "$assets" ]; then
+            echo '::error::the release has packs but no catalogue.json. Upload the one of the last run (artifact puzzle-pack-list), then run this again'
+            exit 1
+          fi
+      - name: Sign the list with the new pack in it
+        env:
+          PUZZLE_PACK_KEY: ${{ secrets.PUZZLE_PACK_KEY }}
+        run: |
+          before=()
+          if [ -f published/catalogue.json ]; then before=(published/catalogue.json); fi
+          target/release/publish-puzzle-pack packs "${before[@]}"
+      # Uploading replaces the list, and if that breaks off, this is the copy.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: puzzle-pack-list
+          path: packs/catalogue.json
+          if-no-files-found: error
+          retention-days: 90
+      # The list goes last: it names the pack, which has to be there by then.
+      - name: Upload the pack and the list
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$TAG" packs/*.sqlite.zst packs/*.md --clobber
+          gh release upload "$TAG" packs/catalogue.json --clobber

@@ -1,5 +1,7 @@
-//! The only way out to the network (NFR-SEC-02). Every request goes over HTTPS to a site in [`Site`], and names the
+//! The only way out to the network (NFR-SEC-02). Every request goes over HTTPS to a host in [`CONTACTS`], and names the
 //! app. Nothing leaves the computer while the player has the app offline.
+//!
+//! Besides the sites there are the files that this project publishes, which [`Client::download`] brings.
 //!
 //! The sites ask for one request at a time (NFR-LEG-05), so requests to the same site wait for each other here, whoever
 //! makes them.
@@ -15,7 +17,7 @@ use std::{
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, Ordering},
-        mpsc::{RecvTimeoutError, sync_channel},
+        mpsc::{RecvTimeoutError, SyncSender, sync_channel},
     },
     thread,
     time::{Duration, Instant},
@@ -41,7 +43,50 @@ const MAX_BODY: u64 = 128 * 1024 * 1024;
 const TICK: Duration = Duration::from_millis(100);
 const MAX_REDIRECTS: usize = 3;
 
-/// A site the app can contact. There is no other way to name one.
+/// Where the files are that this project publishes, on GitHub. It keeps them in a release of their own.
+const FILES: &str = "/Shumini/Chesson/releases/download/puzzle-packs/";
+const GITHUB: &str = "github.com";
+/// GitHub sends whoever asks for such a file on to this server.
+const GITHUB_FILES: &str = "release-assets.githubusercontent.com";
+
+/// A host that the app can contact.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Contact {
+    /// The name of its server.
+    pub host: &'static str,
+    /// What people call the site.
+    pub name: &'static str,
+    /// Why the app contacts it, for the Network page (FR-DAT-08).
+    pub purpose: &'static str,
+}
+
+/// Every host that the app can contact, in the order they are shown.
+pub const CONTACTS: [Contact; 4] = [
+    Contact::of(Site::ChessCom),
+    Contact::of(Site::Lichess),
+    Contact {
+        host: GITHUB,
+        name: "GitHub",
+        purpose: "Says which puzzle packs there are, and where to download them.",
+    },
+    Contact {
+        host: GITHUB_FILES,
+        name: "GitHub",
+        purpose: "Sends the puzzle packs that you download.",
+    },
+];
+
+impl Contact {
+    const fn of(site: Site) -> Self {
+        Self {
+            host: site.host(),
+            name: site.name(),
+            purpose: "Fetches the games of the accounts you add.",
+        }
+    }
+}
+
+/// A chess site that the app fetches games from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Site {
     /// Chess.com's public data.
@@ -83,13 +128,6 @@ impl Site {
         }
     }
 
-    /// Why the app contacts it, for the Network page (FR-DAT-08).
-    pub const fn purpose(self) -> &'static str {
-        match self {
-            Self::ChessCom | Self::Lichess => "Fetches the games of the accounts you add.",
-        }
-    }
-
     const fn index(self) -> usize {
         match self {
             Self::ChessCom => 0,
@@ -126,7 +164,7 @@ pub enum NetError {
 }
 
 /// A site's answer, whatever its status.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Answer {
     /// The HTTP status.
     pub status: u16,
@@ -229,8 +267,7 @@ pub struct Client(Arc<Inner>);
 struct Inner {
     agent: Agent,
     offline: AtomicBool,
-    /// Where each site is, by [`Site::index`]. Tests have their own servers.
-    origins: [String; Site::ALL.len()],
+    origins: Origins,
     /// Held by the request to each site that is under way.
     turns: [Mutex<()>; Site::ALL.len()],
     /// Until when each site asked to be left alone.
@@ -238,6 +275,25 @@ struct Inner {
     /// The token for each site, and whether the site refused it.
     tokens: [Mutex<Option<(Token, bool)>>; Site::ALL.len()],
 }
+
+/// Where the servers are. Tests have their own.
+#[derive(Debug)]
+struct Origins {
+    /// By [`Site::index`].
+    sites: [String; Site::ALL.len()],
+    github: String,
+    github_files: String,
+}
+
+/// What comes of a request, piece by piece.
+enum Part {
+    /// The answer without its content.
+    Head(Answer),
+    /// The next part of the content.
+    Body(Vec<u8>),
+}
+
+type Parts = SyncSender<Result<Option<Part>, ureq::Error>>;
 
 impl Default for Client {
     fn default() -> Self {
@@ -248,13 +304,15 @@ impl Default for Client {
 impl Client {
     /// A client for the real sites.
     pub fn new() -> Self {
-        Self::to(
-            Site::ALL.map(|site| format!("https://{}", site.host())),
-            true,
-        )
+        let origins = Origins {
+            sites: Site::ALL.map(|site| format!("https://{}", site.host())),
+            github: format!("https://{GITHUB}"),
+            github_files: format!("https://{GITHUB_FILES}"),
+        };
+        Self::to(origins, true)
     }
 
-    fn to(origins: [String; Site::ALL.len()], https_only: bool) -> Self {
+    fn to(origins: Origins, https_only: bool) -> Self {
         #[cfg(not(target_os = "android"))]
         let roots = RootCerts::PlatformVerifier;
         #[cfg(target_os = "android")]
@@ -329,64 +387,151 @@ impl Client {
     /// # Errors
     /// Fails without an answer. An answer with an error status is still an answer.
     pub fn get(&self, request: Request, stop: &dyn Fn() -> bool) -> Result<Answer, NetError> {
-        let (site, started) = (request.site.name(), Instant::now());
-        let result = self.send(request, stop);
+        let mut answer = Answer::default();
+        let take = &mut |part| {
+            match part {
+                Part::Head(head) => answer = head,
+                Part::Body(bytes) => answer.body.extend(bytes),
+            }
+            true
+        };
+        self.send(
+            request.site.name(),
+            move |inner, gone, parts| inner.fetch(&request, gone, parts),
+            stop,
+            take,
+        )?;
+        Ok(answer)
+    }
+
+    /// Downloads one of the files that this project publishes, from this byte on. `take` gets the bytes piece by piece,
+    /// each with its place in the file, and says whether to go on. The first piece is at 0 when the server starts from
+    /// the beginning, whatever was asked for.
+    ///
+    /// The answer has no body. If its status isn't 200 or 206, nothing was taken. 416 means that the file ends before
+    /// that byte.
+    ///
+    /// # Errors
+    /// Fails if the file didn't come to its end, also when `stop` or `take` ended it. What was taken until then is good.
+    pub fn download(
+        &self,
+        file: &str,
+        from: u64,
+        stop: &dyn Fn() -> bool,
+        take: &mut dyn FnMut(u64, &[u8]) -> bool,
+    ) -> Result<Answer, NetError> {
+        let path = format!("{FILES}{}", file.trim_start_matches('/'));
+        let mut answer = Answer::default();
+        let mut place = 0;
+        let take = &mut |part| match part {
+            Part::Head(head) => {
+                if head.status == StatusCode::PARTIAL_CONTENT.as_u16() {
+                    place = from;
+                }
+                answer = head;
+                true
+            }
+            Part::Body(bytes) if matches!(answer.status, 200 | 206) => {
+                let goes_on = take(place, &bytes);
+                place += bytes.len() as u64;
+                goes_on
+            }
+            // The text of an error page.
+            Part::Body(_) => true,
+        };
+        self.send(
+            "GitHub",
+            move |inner, gone, parts| inner.fetch_file(&path, from, gone, parts),
+            stop,
+            take,
+        )?;
+        Ok(answer)
+    }
+
+    /// Does a request on a thread of its own, and hands on what comes of it. Reading can hang for as long as the timeouts
+    /// allow, so that thread can be left behind.
+    fn send(
+        &self,
+        site: &'static str,
+        fetch: impl FnOnce(&Inner, &AtomicBool, &Parts) -> Result<(), ureq::Error> + Send + 'static,
+        stop: &dyn Fn() -> bool,
+        take: &mut dyn FnMut(Part) -> bool,
+    ) -> Result<(), NetError> {
+        let started = Instant::now();
+        let mut status = 0;
+        let result = self.receive(site, fetch, stop, &mut |part| {
+            if let Part::Head(head) = &part {
+                status = head.status;
+            }
+            take(part)
+        });
         let seconds = started.elapsed().as_secs_f32();
         // Not what was asked for, because it has the names of players.
         match &result {
-            Ok(answer) => info!(site, status = answer.status, seconds, "answered"),
+            Ok(()) => info!(site, status, seconds, "answered"),
             Err(NetError::Offline | NetError::Stopped) => {}
             Err(e) => warn!(seconds, "{e}"),
         }
         result
     }
 
-    fn send(&self, request: Request, stop: &dyn Fn() -> bool) -> Result<Answer, NetError> {
-        if self.is_offline() {
-            return Err(NetError::Offline);
-        }
-        if stop() {
-            return Err(NetError::Stopped);
-        }
-        // Reading can hang for as long as the timeouts allow, so it has a thread of its own that can be left behind.
-        let (sender, answer) = sync_channel(1);
+    fn receive(
+        &self,
+        site: &'static str,
+        fetch: impl FnOnce(&Inner, &AtomicBool, &Parts) -> Result<(), ureq::Error> + Send + 'static,
+        stop: &dyn Fn() -> bool,
+        take: &mut dyn FnMut(Part) -> bool,
+    ) -> Result<(), NetError> {
+        self.may_go_on(stop)?;
+        // A few pieces, so that a slow disk slows a download down instead of filling the memory.
+        let (sender, parts) = sync_channel(4);
         let abandoned = Arc::new(AtomicBool::new(false));
-        let inner = Arc::clone(&self.0);
-        let gone = Arc::clone(&abandoned);
-        let site = request.site;
+        let (inner, gone) = (Arc::clone(&self.0), Arc::clone(&abandoned));
         thread::spawn(move || {
-            let _ = sender.send(inner.fetch(&request, &gone));
+            let end = fetch(&inner, &gone, &sender).map(|()| None);
+            // Nobody may wait for it any more.
+            let _ = sender.send(end);
         });
-        loop {
-            match answer.recv_timeout(TICK) {
-                Ok(Ok(answer)) => return Ok(answer),
-                Ok(Err(_)) if self.is_offline() => return Err(NetError::Offline),
+        let received = loop {
+            let part = parts.recv_timeout(TICK);
+            if let Ok(Ok(None)) = part {
+                break Ok(());
+            }
+            if let Err(e) = self.may_go_on(stop) {
+                break Err(e);
+            }
+            match part {
+                Ok(Ok(Some(part))) => {
+                    if !take(part) {
+                        break Err(NetError::Stopped);
+                    }
+                }
+                Ok(Ok(None)) | Err(RecvTimeoutError::Timeout) => {}
                 Ok(Err(e)) => {
-                    let (site, reason) = (site.name(), e.to_string());
-                    return Err(if is_lasting(&e) {
+                    let reason = e.to_string();
+                    break Err(if is_lasting(&e) {
                         NetError::Refused { site, reason }
                     } else {
                         NetError::Unreachable { site, reason }
                     });
                 }
-                Err(RecvTimeoutError::Timeout) => {
-                    let error = if self.is_offline() {
-                        NetError::Offline
-                    } else if stop() {
-                        NetError::Stopped
-                    } else {
-                        continue;
-                    };
-                    abandoned.store(true, Ordering::Relaxed);
-                    return Err(error);
-                }
                 Err(RecvTimeoutError::Disconnected) => {
-                    return Err(NetError::Unreachable {
-                        site: site.name(),
-                        reason: "the request failed".to_owned(),
-                    });
+                    let reason = "the request failed".to_owned();
+                    break Err(NetError::Unreachable { site, reason });
                 }
             }
+        };
+        abandoned.store(received.is_err(), Ordering::Relaxed);
+        received
+    }
+
+    fn may_go_on(&self, stop: &dyn Fn() -> bool) -> Result<(), NetError> {
+        if self.is_offline() {
+            Err(NetError::Offline)
+        } else if stop() {
+            Err(NetError::Stopped)
+        } else {
+            Ok(())
         }
     }
 }
@@ -397,17 +542,83 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Inner {
     /// Sends the request when it is its turn, and reads the answer. Ends early when nobody waits for it any more.
-    fn fetch(&self, request: &Request, abandoned: &AtomicBool) -> Result<Answer, ureq::Error> {
-        let turn = &self.turns[request.site.index()];
+    fn fetch(
+        &self,
+        request: &Request,
+        abandoned: &AtomicBool,
+        parts: &Parts,
+    ) -> Result<(), ureq::Error> {
         // Held until the answer is read, also when nobody waits for it, because the site is still busy with it.
-        let _turn = lock(turn);
-        let given_up = || abandoned.load(Ordering::Relaxed) || self.offline.load(Ordering::Relaxed);
-        if given_up() {
-            return Err(io::Error::from(io::ErrorKind::ConnectionAborted).into());
+        let _turn = lock(&self.turns[request.site.index()]);
+        self.may_go_on(abandoned)?;
+        self.read(self.ask(request)?, MAX_BODY, abandoned, parts)
+    }
+
+    /// Fetches one of the project's files from this byte on.
+    fn fetch_file(
+        &self,
+        path: &str,
+        from: u64,
+        abandoned: &AtomicBool,
+        parts: &Parts,
+    ) -> Result<(), ureq::Error> {
+        self.may_go_on(abandoned)?;
+        let Origins {
+            github,
+            github_files,
+            ..
+        } = &self.origins;
+        let mut address = format!("{github}{path}");
+        for _ in 0..=MAX_REDIRECTS {
+            // The place in the file counts in the bytes as they are stored.
+            let mut call = self
+                .agent
+                .get(&address)
+                .header(header::ACCEPT_ENCODING, "identity");
+            if from > 0 {
+                call = call.header(header::RANGE, format!("bytes={from}-"));
+            }
+            let response = call.call()?;
+            if !is_redirect(&response) {
+                let range = text(response.headers(), header::CONTENT_RANGE).unwrap_or_default();
+                if response.status() == StatusCode::PARTIAL_CONTENT
+                    && !range.starts_with(&format!("bytes {from}-"))
+                {
+                    return Err(io::Error::other("it sent another part of the file").into());
+                }
+                return self.read(response, u64::MAX, abandoned, parts);
+            }
+            let to = text(response.headers(), header::LOCATION).unwrap_or_default();
+            address = [github, github_files]
+                .into_iter()
+                .find_map(|origin| on_site(origin, to).map(|path| format!("{origin}{path}")))
+                .ok_or(ureq::Error::RedirectFailed)?;
         }
-        let response = self.ask(request)?;
+        Err(ureq::Error::TooManyRedirects)
+    }
+
+    fn may_go_on(&self, abandoned: &AtomicBool) -> io::Result<()> {
+        if abandoned.load(Ordering::Relaxed) || self.offline.load(Ordering::Relaxed) {
+            return Err(io::ErrorKind::ConnectionAborted.into());
+        }
+        Ok(())
+    }
+
+    /// Reads the answer, up to this many bytes.
+    fn read(
+        &self,
+        response: Response<ureq::Body>,
+        limit: u64,
+        abandoned: &AtomicBool,
+        parts: &Parts,
+    ) -> Result<(), ureq::Error> {
+        let give = |part| {
+            // Only fails when nobody waits for it any more.
+            let given = parts.send(Ok(Some(part)));
+            given.map_err(|_| io::Error::from(io::ErrorKind::ConnectionAborted))
+        };
         let headers = response.headers();
-        let mut answer = Answer {
+        give(Part::Head(Answer {
             status: response.status().as_u16(),
             etag: text(headers, header::ETAG).map(str::to_owned),
             date: text(headers, header::DATE)
@@ -416,17 +627,15 @@ impl Inner {
                 .and_then(|seconds| seconds.trim().parse().ok())
                 .map(Duration::from_secs),
             body: Vec::new(),
-        };
+        }))?;
         let mut body = response.into_body();
-        let mut reader = body.with_config().limit(MAX_BODY).reader();
+        let mut reader = body.with_config().limit(limit).reader();
         let mut buffer = vec![0; 64 * 1024];
         loop {
-            if given_up() {
-                return Err(io::Error::from(io::ErrorKind::ConnectionAborted).into());
-            }
+            self.may_go_on(abandoned)?;
             match reader.read(&mut buffer) {
-                Ok(0) => return Ok(answer),
-                Ok(n) => answer.body.extend_from_slice(&buffer[..n]),
+                Ok(0) => return Ok(()),
+                Ok(n) => give(Part::Body(buffer[..n].to_vec()))?,
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
                 Err(e) => return Err(e.into()),
             }
@@ -464,7 +673,7 @@ impl Inner {
         request: &Request,
         token: Option<&Token>,
     ) -> Result<Response<ureq::Body>, ureq::Error> {
-        let origin = &self.origins[request.site.index()];
+        let origin = &self.origins.sites[request.site.index()];
         let mut path = request.path.clone();
         for _ in 0..=MAX_REDIRECTS {
             let mut call = self
@@ -478,21 +687,28 @@ impl Inner {
                 call = call.header(header::AUTHORIZATION, format!("Bearer {}", token.secret()));
             }
             let response = call.call()?;
-            // 304 is no redirect.
-            if !matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
+            if !is_redirect(&response) {
                 return Ok(response);
             }
             let to = text(response.headers(), header::LOCATION).unwrap_or_default();
-            path = match to.strip_prefix(origin.as_str()).unwrap_or(to) {
-                // Two slashes would name another host.
-                on_site if on_site.starts_with('/') && !on_site.starts_with("//") => {
-                    on_site.to_owned()
-                }
-                _ => return Err(ureq::Error::RedirectFailed),
-            };
+            on_site(origin, to)
+                .ok_or(ureq::Error::RedirectFailed)?
+                .clone_into(&mut path);
         }
         Err(ureq::Error::TooManyRedirects)
     }
+}
+
+/// Whether the answer names another address. 304 is no redirect.
+fn is_redirect(response: &Response<ureq::Body>) -> bool {
+    matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308)
+}
+
+/// The path of an address that a redirect gives, if it is on the server at `origin`.
+fn on_site<'a>(origin: &str, to: &'a str) -> Option<&'a str> {
+    let path = to.strip_prefix(origin).unwrap_or(to);
+    // Two slashes would name another host.
+    (path.starts_with('/') && !path.starts_with("//")).then_some(path)
 }
 
 /// Whether the same request will fail the same way for some time.
