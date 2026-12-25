@@ -14,6 +14,7 @@
 		"allow-change-study",
 		"allow-check-position",
 		"allow-choose-import-files",
+		"allow-copy-text",
 		"allow-data-file",
 		"allow-delete-game",
 		"allow-engine-name",

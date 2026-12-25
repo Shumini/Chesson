@@ -131,7 +131,11 @@ appTest('Copy FEN puts the position on the clipboard', async (app) => {
 	await app.typeMove('e4');
 	await app.moves('1. e4');
 	await (await app.get('button', message('analysis_more'))).click();
-	await (await app.get('menuitem', message('analysis_copy_fen'))).click();
+	// Long enough for Stockfish to report something in the meantime, which takes the page's right to copy (ADR 0027).
+	await app.session.point(await app.get('menuitem', message('analysis_copy_fen')));
+	await app.session.mouseDown();
+	await setTimeout(400);
+	await app.session.mouseUp();
 	await app.see(message('analysis_fen_copied'));
 	// Pasted where the app takes long texts, because no page may read the clipboard.
 	await app.session.chord(Key.control, 'o');

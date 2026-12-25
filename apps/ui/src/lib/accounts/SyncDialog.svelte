@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
 	import type { Attachment } from 'svelte/attachments';
-	import { toast } from 'svelte-sonner';
+	import { copyText } from '#lib/clipboard.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import { ScrollArea } from '#lib/components/ui/scroll-area/index.ts';
@@ -26,12 +26,11 @@
 	const focus: Attachment<HTMLElement> = (button) => button.focus();
 
 	async function copy() {
-		try {
-			await navigator.clipboard.writeText(syncReportText(account, report));
-			toast.success(m.common_report_copied());
-		} catch {
-			toast.error(m.common_report_not_copied());
-		}
+		await copyText(
+			async () => syncReportText(account, report),
+			m.common_report_copied(),
+			m.common_report_not_copied()
+		);
 	}
 </script>
 

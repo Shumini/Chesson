@@ -12,6 +12,7 @@
 use chesson_core::{GameStatus, LegalMove};
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use tauri_plugin_clipboard_manager::ClipboardExt;
 
 /// Error sent to the UI. Messages are already user-readable.
 #[derive(Debug, Serialize, Type)]
@@ -62,6 +63,20 @@ pub(crate) fn set_window_theme<R: tauri::Runtime>(
     window
         .set_theme(theme)
         .map_err(|e| AppError::Internal(e.to_string()))
+}
+
+/// Puts text on the system's clipboard. The page can't do it itself while an engine runs (ADR 0027).
+#[tauri::command]
+pub(crate) async fn copy_text<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    text: String,
+) -> Result<(), AppError> {
+    run_blocking(move || {
+        app.clipboard()
+            .write_text(text)
+            .map_err(|e| AppError::Internal(format!("The text could not be copied: {e}")))
+    })
+    .await?
 }
 
 #[derive(Debug, Serialize, Type)]

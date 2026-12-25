@@ -71,8 +71,7 @@
 						{keywords}
 						disabled={!registry.enabled(id)}
 						onSelect={() => {
-							// Closes first, which puts the focus back where it was. All in one go, because the clipboard can
-							// be used only while a key press or click is handled.
+							// Closes first, which puts the focus back where it was before the action starts.
 							flushSync(() => (open = false));
 							registry.run(id);
 						}}

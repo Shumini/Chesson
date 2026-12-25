@@ -56,6 +56,7 @@ const SHORTEST_LICENCE = 500;
 const STANDARD_TEXT: Record<string, string> = {
 	MIT: 'MIT',
 	'BSD-3-Clause': 'BSD-3-Clause',
+	'BSL-1.0': 'BSL-1.0',
 	'MPL-2.0': 'MPL-2.0',
 	'CC0-1.0': 'CC0-1.0',
 	'CC-BY-SA-4.0': 'CC-BY-SA-4.0',
