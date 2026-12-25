@@ -2,6 +2,7 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/sveltekit';
 	import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
+	import { tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
 	import ActionCenter from '#lib/actions/ActionCenter.svelte';
@@ -573,6 +574,15 @@
 		await userEvent.click(canvas.getByRole('tab', { name: 'Summary' }));
 		await userEvent.click(canvas.getAllByRole('button', { name: /e6/ })[0]!);
 		await userEvent.click(canvas.getByRole('tab', { name: 'Moves' }));
+		await waitFor(() => expect(inView(/^Be6\s*Mistake$/)).toBe(true));
+		// Also when nothing is drawn in between, as on a busy computer.
+		await userEvent.click(canvas.getByRole('button', { name: 'Last move' }));
+		await new Promise((drawn) => requestAnimationFrame(() => setTimeout(drawn)));
+		canvas.getByRole('tab', { name: 'Summary' }).click();
+		await tick();
+		canvas.getAllByRole('button', { name: /e6/ })[0]!.click();
+		await tick();
+		canvas.getByRole('tab', { name: 'Moves' }).click();
 		await waitFor(() => expect(inView(/^Be6\s*Mistake$/)).toBe(true));
 	}}
 />
