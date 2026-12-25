@@ -97,7 +97,18 @@ impl Desk {
     }
 
     fn open_rush(&self) -> Result<RushDto, AppError> {
-        self.answer_rush(&mut lock(&self.rush))
+        let mut rush = lock(&self.rush);
+        if let Some(going) = &mut rush.0 {
+            going.open.clock.run();
+        }
+        self.answer_rush(&mut rush)
+    }
+
+    /// The time of the run goes on, but the player thinks about something else than the puzzle.
+    fn leave_rush(&self) {
+        if let Some(going) = &mut lock(&self.rush).0 {
+            going.open.clock.stop();
+        }
     }
 
     /// Begins a run. One that goes on is over then.
@@ -116,14 +127,15 @@ impl Desk {
         self.answer_rush(&mut rush)
     }
 
-    fn play_in_rush(&self, uci_or_san: &str) -> Result<RushDto, AppError> {
+    /// Plays a move in the puzzle with this number. Nothing happens if another one is on the board by now.
+    fn play_in_rush(&self, number: u32, uci_or_san: &str) -> Result<RushDto, AppError> {
         let mut rush = lock(&self.rush);
         let Some(going) = &mut rush.0 else {
             return Err(AppError::InvalidInput("There is no run.".to_owned()));
         };
         going.run.look_at_clock(going.clock.time());
-        // A move that comes too late is no mistake of the player.
-        if going.run.end().is_none() {
+        // A move that comes too late is no mistake of the player, nor is one that was meant for the puzzle before.
+        if going.run.end().is_none() && going.open.number == number {
             // As with rated puzzles, nothing changes until all of it is done.
             let mut solving = going.open.solving.clone();
             solving.play(uci_or_san)?;
@@ -346,14 +358,22 @@ pub(crate) async fn start_rush(
     run_blocking(move || desk.start_rush(kind.into())).await?
 }
 
-/// Plays a move in the puzzle on the board. After the last right one, or a wrong one, the next puzzle comes.
+/// The time that the player thinks about the puzzle stands still until the next `open_rush`. That of the run goes on.
+#[tauri::command]
+pub(crate) async fn leave_rush(library: State<'_, Library>) -> Result<(), AppError> {
+    let desk = Arc::clone(&library.training.0);
+    run_blocking(move || desk.leave_rush()).await
+}
+
+/// Plays a move in the puzzle that has this number, if it is still on the board. After the last right one, or a wrong one, the next puzzle comes.
 #[tauri::command]
 pub(crate) async fn play_in_rush(
     library: State<'_, Library>,
+    number: u32,
     uci_or_san: String,
 ) -> Result<RushDto, AppError> {
     let desk = Arc::clone(&library.training.0);
-    run_blocking(move || desk.play_in_rush(&uci_or_san)).await?
+    run_blocking(move || desk.play_in_rush(number, &uci_or_san)).await?
 }
 
 /// Ends the run. Its score counts.
@@ -380,17 +400,21 @@ mod tests {
             .unwrap()
     }
 
-    fn play(app: &App<MockRuntime>, mv: &str) -> RushDto {
-        block_on(play_in_rush(app.state(), mv.to_owned())).unwrap()
+    fn try_to_play(app: &App<MockRuntime>, number: u32, mv: &str) -> Result<RushDto, AppError> {
+        block_on(play_in_rush(app.state(), number, mv.to_owned()))
+    }
+
+    fn play(app: &App<MockRuntime>, number: u32, mv: &str) -> RushDto {
+        try_to_play(app, number, mv).unwrap()
     }
 
     /// Finishes the puzzle on the board.
     fn finish(app: &App<MockRuntime>, run: &RushRunDto, is_right: bool) -> RushDto {
         let puzzle = run.puzzle.as_ref().unwrap();
         if !is_right {
-            return play(app, &tests::wrong_move(puzzle));
+            return play(app, puzzle.number, &tests::wrong_move(puzzle));
         }
-        let moves = tests::solution(puzzle).map(|mv| play(app, mv));
+        let moves = tests::solution(puzzle).map(|mv| play(app, puzzle.number, mv));
         moves.last().unwrap()
     }
 
@@ -508,7 +532,8 @@ mod tests {
         let last = run.last.as_ref().unwrap();
         assert_eq!((last.number, last.moves.len()), (first, 1));
         assert!(run.done.is_empty());
-        assert_ne!(run.puzzle.unwrap().number, first);
+        let second = run.puzzle.unwrap().number;
+        assert_ne!(second, first);
         let which = FinishedPuzzleDto::Rush { number: first };
         let library = app.state::<Library>();
         assert!(library.training.solution(which).is_err());
@@ -521,7 +546,7 @@ mod tests {
         let unknown = FinishedPuzzleDto::Rush { number: 99 };
         assert!(library.training.solution(unknown).is_err());
         // A move after the end changes nothing.
-        let after = play(&app, "e4").run.unwrap();
+        let after = play(&app, second, "e4").run.unwrap();
         assert_eq!((after.solved, after.missed), (0, 1));
     }
 
@@ -529,12 +554,42 @@ mod tests {
     fn a_move_that_cannot_be_played_costs_nothing() {
         let folder = tempfile::tempdir().unwrap();
         let app = tests::start(folder.path());
-        assert!(block_on(play_in_rush(app.state(), "e4".to_owned())).is_err());
+        assert!(try_to_play(&app, 1, "e4").is_err());
         assert!(block_on(stop_rush(app.state())).unwrap().run.is_none());
-        begin(&app, RushKindDto::ThreeMinutes);
-        assert!(block_on(play_in_rush(app.state(), "a1a1".to_owned())).is_err());
+        let run = begin(&app, RushKindDto::ThreeMinutes);
+        let first = run.puzzle.as_ref().unwrap().number;
+        assert!(try_to_play(&app, first, "a1a1").is_err());
         let run = block_on(open_rush(app.state())).unwrap().run.unwrap();
         assert_eq!((run.missed, run.is_running), (0, false));
+
+        // The second click of a double click is no move in the next puzzle.
+        let run = finish(&app, &run, false).run.unwrap();
+        let next = tests::wrong_move(run.puzzle.as_ref().unwrap());
+        for mv in [&*next, "a1a1"] {
+            assert_eq!(play(&app, first, mv).run.unwrap().missed, 1);
+        }
+        assert_eq!(attempts(&app), 1);
+    }
+
+    // Verifies: FR-TAC-12
+    #[test]
+    fn the_player_thinks_only_while_the_puzzle_is_on_the_screen() {
+        let folder = tempfile::tempdir().unwrap();
+        let app = tests::start(folder.path());
+        block_on(leave_rush(app.state())).unwrap();
+        let run = finish(&app, &begin(&app, RushKindDto::ThreeMinutes), true);
+        assert!(run.run.unwrap().is_running);
+        let clocks = || {
+            let library = app.state::<Library>();
+            let rush = lock(&library.training.0.rush);
+            let going = rush.0.as_ref().unwrap();
+            (going.clock.is_running(), going.open.clock.is_running())
+        };
+        assert_eq!(clocks(), (true, true));
+        block_on(leave_rush(app.state())).unwrap();
+        assert_eq!(clocks(), (true, false));
+        block_on(open_rush(app.state())).unwrap();
+        assert_eq!(clocks(), (true, true));
     }
 
     #[test]
@@ -545,11 +600,12 @@ mod tests {
         let pack = |folder: &Path| folder.join("packs/puzzles-starter-2026-12-01.sqlite");
         let away = folder.path().join("away");
         std::fs::rename(pack(folder.path()), &away).unwrap();
-        let wrong = tests::wrong_move(run.puzzle.as_ref().unwrap());
-        assert!(block_on(play_in_rush(app.state(), wrong.clone())).is_err());
+        let puzzle = run.puzzle.as_ref().unwrap();
+        let wrong = tests::wrong_move(puzzle);
+        assert!(try_to_play(&app, puzzle.number, &wrong).is_err());
         assert!(block_on(start_rush(app.state(), RushKindDto::Survival)).is_err());
         std::fs::rename(&away, pack(folder.path())).unwrap();
-        assert_eq!(play(&app, &wrong).run.unwrap().missed, 1);
+        assert_eq!(play(&app, puzzle.number, &wrong).run.unwrap().missed, 1);
         assert_eq!(attempts(&app), 1);
         // The rated puzzle has nothing to do with it.
         let rated = block_on(open_training(app.state())).unwrap();

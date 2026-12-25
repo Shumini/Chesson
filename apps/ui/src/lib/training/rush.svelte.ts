@@ -42,20 +42,26 @@ export class Rush {
 		return this.#run(() => this.#ask(commands.openRush));
 	};
 
-	/** The time of a run goes on. */
+	/** The time of a run goes on, but the player doesn't think about the puzzle until the next `open`. */
 	leave = (): void => {
 		this.#isOpen = false;
 		clearInterval(this.#ticking);
 		this.board.settle();
+		void commands.leaveRush().catch(() => {});
 	};
 
 	start = (kind: Kind): Promise<void> => this.#run(() => this.#ask(() => commands.startRush(kind)));
 
 	stop = (): Promise<void> => this.#run(() => this.#ask(commands.stopRush));
 
-	/** Plays a move in UCI or SAN, and waits until the next one can be played. What goes wrong is thrown. */
+	/**
+	 * Plays a move in UCI or SAN in the puzzle on the board, and waits until the next one can be played. The second click
+	 * of a double click does nothing, because its puzzle is over by then. What goes wrong is thrown.
+	 */
 	play = async (uciOrSan: string): Promise<void> => {
-		await this.#ask(() => commands.playInRush(uciOrSan));
+		const { puzzle } = this.board;
+		if (!puzzle) return;
+		await this.#ask(() => commands.playInRush(puzzle.number, uciOrSan));
 		this.error = null;
 	};
 

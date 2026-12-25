@@ -225,6 +225,9 @@
 		const canvas = within(canvasElement);
 		await myTurn(canvasElement);
 		await expect(canvas.queryByText('Time left')).toBeNull();
+		// Played twice, as by a double click, it is one mistake.
+		await Promise.all([rush.play('h2g3'), rush.play('h2g3')]);
+		await expect(canvas.getByText('2 of 3')).toBeInTheDocument();
 		await userEvent.click(canvas.getByRole('button', { name: 'End the run' }));
 		await expect(await canvas.findByText(/^You ended the run\./)).toBeVisible();
 		await expect(canvas.getByRole('heading', { name: 'Puzzle rush' })).toHaveFocus();

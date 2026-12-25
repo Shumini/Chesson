@@ -76,6 +76,7 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "puzzle_progress",
     "open_puzzle_game",
     "open_rush",
+    "leave_rush",
     "start_rush",
     "play_in_rush",
     "stop_rush",

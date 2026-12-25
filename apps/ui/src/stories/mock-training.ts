@@ -146,6 +146,7 @@ export function mockTraining(mock: Mock = {}): () => void {
 
 	const installed = (): InstalledPack[] => (isEmpty ? [] : [STARTER_OFFER]);
 	function answer(command: string, args: Record<string, unknown>): unknown {
+		if (command === 'leave_rush') return null;
 		if (command.endsWith('_rush')) return { ...rush(command, args), hasPuzzles: !isEmpty };
 		switch (command) {
 			case 'open_training':

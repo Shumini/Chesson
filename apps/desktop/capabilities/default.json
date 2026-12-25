@@ -27,6 +27,7 @@
 		"allow-import-report",
 		"allow-installed-packs",
 		"allow-last-review",
+		"allow-leave-rush",
 		"allow-leave-training",
 		"allow-legal-moves",
 		"allow-licences",

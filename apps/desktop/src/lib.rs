@@ -103,6 +103,7 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         training::puzzle_progress,
         training::open_puzzle_game,
         training::rush::open_rush,
+        training::rush::leave_rush,
         training::rush::start_rush,
         training::rush::play_in_rush,
         training::rush::stop_rush,

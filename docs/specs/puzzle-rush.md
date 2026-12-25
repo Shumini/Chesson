@@ -70,7 +70,10 @@ mode while it is open.
 
 ## Edge cases
 
-- **The player opens another screen during a run**: the time goes on. Coming back shows the run as it is by then.
+- **The player opens another screen during a run**: the time of the run goes on. Coming back shows the run as it is by
+  then. The time away isn't part of how long the player thought about the puzzle.
+- **A move is played twice**, such as with a double click in the list of moves: the second one does nothing. A move names
+  its puzzle, so it can't land in the next one.
 - **A new run is started while another goes on**: this can't happen on the screen. Rust would end the first one.
 - **Chesson closes during a run**: the puzzles that were finished are kept, and so is the score.
 - **The library can't save an attempt**: the puzzle stays as it was before the move, with the reason. The time goes on.
@@ -87,6 +90,6 @@ mode while it is open.
 - `crates/puzzles`: `Wish::within`, how near the rating of a puzzle has to be.
 - `crates/store`: the table `puzzle_runs`, and `puzzle_attempts.run`. An attempt has a rating only if it was rated. The
   best score is counted from the attempts, so the two can't disagree.
-- `apps/desktop`: `training/rush.rs`, with the commands `open_rush`, `start_rush`, `play_in_rush` and `stop_rush`.
+- `apps/desktop`: `training/rush.rs`, with the commands `open_rush`, `leave_rush`, `start_rush`, `play_in_rush` and `stop_rush`.
 - `apps/ui/src/lib/training`: `RushScreen`, `ModeHeading`, `PuzzleMoves`, the class `Rush`, and `PuzzleOnBoard`, which
   rated puzzles use too.

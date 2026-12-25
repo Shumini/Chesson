@@ -104,7 +104,8 @@ export function mockRush({ bests = [12, null, 21], run: given, milliseconds }: R
 
 	return (command: string, args: Record<string, unknown>): Omit<State, 'hasPuzzles'> => {
 		if (command === 'start_rush') begin(args['kind'] as Kind);
-		if (command === 'play_in_rush' && !run!.end) play(args['uciOrSan'] as string);
+		if (command === 'play_in_rush' && !run!.end && args['number'] === number + run!.went.length)
+			play(args['uciOrSan'] as string);
 		if (command === 'stop_rush') run!.end ??= 'stopped';
 		return state();
 	};
