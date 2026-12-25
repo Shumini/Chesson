@@ -432,5 +432,7 @@
 	beforeEach={page({ notOpened: 'The library can’t be read.' })}
 	play={async () => {
 		await expect(await screen.findByText('The library can’t be read.')).toBeVisible();
+		// The other modes may work.
+		await expect(screen.getByRole('button', { name: 'Rated puzzles' })).toBeVisible();
 	}}
 />

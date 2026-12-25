@@ -260,7 +260,7 @@
 					<ScrollArea class="min-h-16 flex-1 contain-size">
 						<ol class="flex flex-wrap gap-2 px-(--card-spacing) py-1" aria-label={m.rush_puzzles()}>
 							{#each run.done as { number, result }, i (number)}
-								{#if result}
+								{#if result && result.puzzleRating !== null}
 									{@const words = { place: i + 1, rating: result.puzzleRating }}
 									<li>
 										<Button

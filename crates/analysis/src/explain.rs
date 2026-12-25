@@ -10,7 +10,7 @@ use chesson_core::{
 };
 use serde::Serialize;
 
-use crate::{GameReview, Label, ReviewedPosition};
+use crate::{GameReview, Label, ReviewedPosition, puzzle::puzzles};
 
 /// What a line of the engine wins.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,6 +86,36 @@ pub enum Explanation {
     },
 }
 
+impl Explanation {
+    /// What the better move is an example of, by the names that Lichess gives the themes of its puzzles. Nothing if this
+    /// is about the answer of the other side.
+    pub fn themes(&self) -> Vec<String> {
+        let (tactic, gain) = match self {
+            Self::MissesMate { moves } => {
+                // Lichess has no name for longer ones.
+                let length = (1..=5).contains(moves).then(|| format!("mateIn{moves}"));
+                return std::iter::once("mate".to_owned()).chain(length).collect();
+            }
+            Self::Misses { tactic, gain } => (tactic, gain),
+            _ => return Vec::new(),
+        };
+        let motif = tactic.as_ref().and_then(|tactic| match tactic.motif {
+            Motif::Fork => Some("fork"),
+            Motif::Pin => Some("pin"),
+            Motif::Skewer => Some("skewer"),
+            Motif::DiscoveredAttack => Some("discoveredAttack"),
+            Motif::HangingPiece => Some("hangingPiece"),
+            Motif::MateThreat => None,
+        });
+        let promotes = matches!(gain, Gain::Promotion).then_some("promotion");
+        motif
+            .into_iter()
+            .chain(promotes)
+            .map(str::to_owned)
+            .collect()
+    }
+}
+
 /// How a player stands, in the words that players use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -153,6 +183,8 @@ pub struct Insight {
     pub explanation: Option<Explanation>,
     /// The tactics in it.
     pub motifs: Vec<MotifRecord>,
+    /// The position before it, if the player can be asked to find the better move there (FR-TAC-05).
+    pub puzzle: Option<String>,
 }
 
 /// So many half-moves back, what was taken still belongs to the same exchange.
@@ -196,6 +228,9 @@ pub fn insights(game: &ParsedGame, review: &GameReview) -> Result<Vec<Insight>, 
         insights[from + 1] = turn.insight()?;
         let captures = exchange(fen, &move_.uci)?;
         took.push((captures.to, captures.taken));
+    }
+    for (insight, puzzle) in insights.iter_mut().zip(puzzles(game, &fens, review)) {
+        insight.puzzle = puzzle;
     }
     Ok(insights)
 }
@@ -267,6 +302,7 @@ impl Turn<'_> {
             return Ok(Insight {
                 explanation: None,
                 motifs: with_outcome(found, Outcome::Found),
+                ..Insight::default()
             });
         }
         let missed = self.missed()?;
@@ -283,6 +319,7 @@ impl Turn<'_> {
         Ok(Insight {
             explanation: Some(self.explain(missed, allowed)?),
             motifs,
+            ..Insight::default()
         })
     }
 
@@ -1253,6 +1290,42 @@ mod tests {
         took[0] = (Square::C3, 0);
         assert_eq!(lately(5, &took), 1);
         assert_eq!(lately(0, &[]), 0);
+    }
+
+    // Verifies: FR-TAC-12
+    #[test]
+    fn a_better_move_has_the_themes_of_a_puzzle() {
+        let misses = |motif: Option<Motif>, gain| Explanation::Misses {
+            tactic: motif.map(|motif| Tactic {
+                motif,
+                by: placed(Role::Knight, "e5"),
+                targets: Vec::new(),
+                is_new: true,
+            }),
+            gain,
+        };
+        for (explanation, themes) in [
+            (misses(Some(Motif::Fork), Gain::Back), &["fork"][..]),
+            (misses(Some(Motif::Pin), Gain::Pawns(1)), &["pin"]),
+            (misses(Some(Motif::Skewer), Gain::Back), &["skewer"]),
+            (
+                misses(Some(Motif::DiscoveredAttack), Gain::Promotion),
+                &["discoveredAttack", "promotion"],
+            ),
+            (
+                misses(Some(Motif::HangingPiece), Gain::Back),
+                &["hangingPiece"],
+            ),
+            (misses(Some(Motif::MateThreat), Gain::Back), &[]),
+            (misses(None, Gain::Promotion), &["promotion"]),
+            (misses(None, Gain::Back), &[]),
+            (Explanation::MissesMate { moves: 1 }, &["mate", "mateIn1"]),
+            (Explanation::MissesMate { moves: 5 }, &["mate", "mateIn5"]),
+            (Explanation::MissesMate { moves: 6 }, &["mate"]),
+            (Explanation::Stalemates, &[]),
+        ] {
+            assert_eq!(explanation.themes(), themes, "{explanation:?}");
+        }
     }
 
     #[test]

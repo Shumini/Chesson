@@ -1,8 +1,10 @@
 //! A game and what the engines found in it so far.
 
+use std::collections::BTreeSet;
+
 use chesson_analysis::{
-    Eval, Found, GameReview, Insight, Line, SCORING_VERSION, SecondLooks, insights, review,
-    second_looks,
+    Eval, Found, GameReview, Insight, Line, SCORING_VERSION, SecondLooks, has_one_answer, insights,
+    possible_puzzles, review, second_looks,
 };
 use chesson_core::{CoreError, GameTree, ParsedGame, standing};
 use chesson_engine::{Answer, Question, Run, Score};
@@ -22,6 +24,8 @@ pub struct Sheet {
     game: ParsedGame,
     fens: Vec<String>,
     found: Vec<Option<Found>>,
+    /// The positions in which the closest look saw more than one good move.
+    ambiguous: BTreeSet<usize>,
     method: Option<Method>,
     /// Whether the closer looks are over as well.
     is_complete: bool,
@@ -45,6 +49,7 @@ impl Sheet {
             game,
             fens,
             found,
+            ambiguous: BTreeSet::new(),
             method: None,
             is_complete: false,
             engine: String::new(),
@@ -80,7 +85,14 @@ impl Sheet {
     /// # Errors
     /// Never fails for a game that was read.
     pub fn insights(&self, review: &GameReview) -> Result<Vec<Insight>, CoreError> {
-        insights(&self.game, review)
+        let mut insights = insights(&self.game, review)?;
+        for ply in &self.ambiguous {
+            // The insight is that of the move after the position.
+            if let Some(insight) = insights.get_mut(ply + 1) {
+                insight.puzzle = None;
+            }
+        }
+        Ok(insights)
     }
 
     /// What the review was made with. `None` until nothing is left to find out.
@@ -111,6 +123,7 @@ impl Sheet {
                 // What is known without an engine stays.
                 found.take_if(|found| !found.lines.is_empty());
             }
+            self.ambiguous.clear();
             self.is_complete = false;
         }
         self.method = Some(method);
@@ -174,6 +187,12 @@ impl Sheet {
         plies
     }
 
+    /// The positions before a mistake where one other move seems to be the only right one.
+    pub(crate) fn possible_puzzles(&self) -> Result<Vec<usize>, CoreError> {
+        let known: Vec<Found> = self.found.iter().map_while(Clone::clone).collect();
+        possible_puzzles(&self.game, &known)
+    }
+
     fn is_white_to_move(&self, ply: usize) -> bool {
         self.fens[ply].contains(" w ")
     }
@@ -187,9 +206,24 @@ impl Sheet {
     /// What a closer look found beside the best line.
     pub(crate) fn add_others(&mut self, ply: usize, answer: Answer) {
         let lines = self.lines(ply, answer);
+        self.put_behind(ply, lines);
+    }
+
+    /// What the closest look found where there may be a puzzle.
+    pub(crate) fn check_puzzle(&mut self, ply: usize, answer: Answer) {
+        let lines = self.lines(ply, answer);
+        if has_one_answer(&lines, self.is_white_to_move(ply)) {
+            self.ambiguous.remove(&ply);
+        } else {
+            self.ambiguous.insert(ply);
+        }
+        self.put_behind(ply, lines);
+    }
+
+    fn put_behind(&mut self, ply: usize, others: Vec<Line>) {
         let is_white_to_move = self.is_white_to_move(ply);
         if let Some(found) = &mut self.found[ply] {
-            found.add_others(lines, is_white_to_move);
+            found.add_others(others, is_white_to_move);
         }
     }
 

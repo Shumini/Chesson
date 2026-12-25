@@ -48,6 +48,7 @@ export type ActionId =
 	| 'undo-move'
 	| 'train-rated'
 	| 'train-rush'
+	| 'train-mistakes'
 	| 'end-run'
 	| 'puzzle-hint'
 	| 'puzzle-retry'
@@ -178,6 +179,11 @@ export const catalogue: Readonly<Record<ActionId, ActionInfo>> = {
 		label: m.action_train_rush(),
 		group: 'training',
 		keywords: words(m.action_train_rush_keywords())
+	},
+	'train-mistakes': {
+		label: m.action_train_mistakes(),
+		group: 'training',
+		keywords: words(m.action_train_mistakes_keywords())
 	},
 	'end-run': {
 		label: m.action_end_run(),

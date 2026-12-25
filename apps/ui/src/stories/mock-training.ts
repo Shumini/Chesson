@@ -12,11 +12,11 @@ import { jobs } from '#lib/jobs/jobs.svelte.ts';
 import { network } from '#lib/network/network.svelte.ts';
 import type { InstalledPack, PackOffer } from '#lib/puzzles/format.ts';
 import { packs } from '#lib/puzzles/packs.svelte.ts';
-import type { Puzzle } from '#lib/training/puzzle-board.svelte.ts';
 import type { Progress, State } from '#lib/training/training.svelte.ts';
+import { MISTAKES, mockMistakes, type MistakesMock } from './mock-mistakes.ts';
 import { mockRush, type RushMock } from './mock-rush.ts';
 import { STARTER_OFFER } from './puzzle-packs.ts';
-import { LINE, START, WRONG } from './puzzle.ts';
+import { acted, freshPuzzle, legalMoves, LINE, START, WRONG } from './puzzle.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
 const NEW_YEAR = Date.UTC(2027, 0, 1, 12);
@@ -55,6 +55,8 @@ interface Mock {
 	notOpened?: string;
 	/** The runs of a puzzle rush. */
 	rush?: RushMock;
+	/** The player's own mistakes. */
+	mistakes?: MistakesMock;
 }
 
 /** What the page asked for, one call each: the command and its arguments. */
@@ -69,18 +71,10 @@ export function mockTraining(mock: Mock = {}): () => void {
 	const { progress = PROGRESS, offers = [STARTER_OFFER], offline = false } = mock;
 	let themes: string[] = [];
 	let points = 1676;
-	let puzzle: Puzzle;
-	const next = (number: number): void => {
-		puzzle = {
-			number,
-			start: START,
-			moves: LINE.slice(0, 1),
-			stage: { kind: 'solving', hint: null },
-			result: null
-		};
-	};
-	next(1);
+	const known = { start: START, line: LINE, wrong: WRONG };
+	let puzzle = freshPuzzle(known, 1);
 	const rush = mockRush(mock.rush);
+	const mistakes = mockMistakes(mock.mistakes);
 
 	const count = (solved: boolean): Result => {
 		if (puzzle.result) return puzzle.result;
@@ -101,52 +95,20 @@ export function mockTraining(mock: Mock = {}): () => void {
 	});
 
 	function act(action: Action): void {
-		const { moves } = puzzle;
-		const right = LINE[moves.length]!;
-		switch (action.kind) {
-			case 'play': {
-				if (![right.uci, right.san].includes(action.uciOrSan)) {
-					puzzle = { ...puzzle, stage: { kind: 'wrong', played: WRONG }, result: count(false) };
-				} else if (moves.length + 1 === LINE.length) {
-					puzzle = { ...puzzle, moves: LINE, stage: { kind: 'solved' }, result: count(true) };
-				} else {
-					puzzle = {
-						...puzzle,
-						moves: LINE.slice(0, moves.length + 2),
-						stage: { kind: 'solving', hint: null }
-					};
-				}
-				return;
-			}
-			case 'hint':
-				puzzle = {
-					...puzzle,
-					stage: { kind: 'solving', hint: right.uci.slice(0, 2) },
-					result: count(false)
-				};
-				return;
-			case 'retry':
-				puzzle = { ...puzzle, stage: { kind: 'solving', hint: null } };
-				return;
-			case 'showSolution':
-				puzzle = { ...puzzle, moves: LINE, stage: { kind: 'shown' }, result: count(false) };
-				return;
-			case 'next':
-				next(puzzle.number + 1);
-		}
+		puzzle =
+			action.kind === 'next' ? freshPuzzle(known, puzzle.number + 1) : acted(known, puzzle, action, count);
 	}
 
-	/** The right move and the wrong one, where it can be played. */
-	const legalMoves = (fen: string): Move[] => {
-		const i = LINE.findIndex((move) => move.fen === fen);
-		return [LINE[i + 1], ...(i === 0 ? [WRONG] : [])]
-			.filter((move) => move !== undefined)
-			.map(({ uci, san }) => ({ uci, san, from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: null }));
-	};
+	/** The position belongs to one of the puzzles. */
+	const legal = (fen: string): Move[] =>
+		[known, ...MISTAKES].map((puzzle) => legalMoves(puzzle, fen)).find((moves) => moves.length > 1) ??
+		legalMoves(known, fen);
 
 	const installed = (): InstalledPack[] => (isEmpty ? [] : [STARTER_OFFER]);
 	function answer(command: string, args: Record<string, unknown>): unknown {
-		if (command === 'leave_rush') return null;
+		if (command === 'leave_rush' || command === 'leave_mistakes') return null;
+		if (command === 'open_mistakes' || command === 'act_on_mistake')
+			return mistakes(args['action'] as Action | undefined);
 		if (command.endsWith('_rush')) return { ...rush(command, args), hasPuzzles: !isEmpty };
 		switch (command) {
 			case 'open_training':
@@ -161,10 +123,10 @@ export function mockTraining(mock: Mock = {}): () => void {
 			case 'puzzle_progress':
 				return progress;
 			case 'legal_moves':
-				return legalMoves(args['fen'] as string);
+				return legal(args['fen'] as string);
 			case 'suggest_moves': {
 				const typed = (args['text'] as string).toLowerCase();
-				return legalMoves(args['fen'] as string).filter(({ san }) => san.toLowerCase().startsWith(typed));
+				return legal(args['fen'] as string).filter(({ san }) => san.toLowerCase().startsWith(typed));
 			}
 			case 'installed_packs':
 				return installed();

@@ -15,9 +15,9 @@ const RATED: &str = "rated";
 
 /// A finished attempt at a puzzle. It is a solved one if every move was right at the first try, without help.
 #[derive(Debug, Clone, PartialEq)]
-pub struct PuzzleAttempt<'a> {
-    /// The puzzle.
-    pub puzzle: RatedPuzzle<'a>,
+pub struct PuzzleAttempt<P> {
+    /// The puzzle: a [`RatedPuzzle`], or the position of an own mistake.
+    pub puzzle: P,
     /// Whether the player solved it.
     pub solved: bool,
     /// When it ended, in Unix time in milliseconds.
@@ -78,7 +78,10 @@ impl Store {
     ///
     /// # Errors
     /// Fails if no puzzle can have that rating, and on database errors. Then nothing is stored.
-    pub fn rate_puzzle(&mut self, attempt: &PuzzleAttempt<'_>) -> Result<RatedAttempt, StoreError> {
+    pub fn rate_puzzle(
+        &mut self,
+        attempt: &PuzzleAttempt<RatedPuzzle<'_>>,
+    ) -> Result<RatedAttempt, StoreError> {
         let puzzle = &attempt.puzzle;
         let result = Attempt::new(puzzle.rating, puzzle.deviation, attempt.solved)?;
         // Immediate, so that the rating can't change between reading it and writing the next.
@@ -106,7 +109,7 @@ impl Store {
         &mut self,
         kind: Kind,
         run: Option<i64>,
-        attempt: &PuzzleAttempt<'_>,
+        attempt: &PuzzleAttempt<RatedPuzzle<'_>>,
     ) -> Result<i64, StoreError> {
         let tx = self
             .conn
@@ -228,7 +231,11 @@ enum As {
     Rush { run: i64 },
 }
 
-fn keep(tx: &Transaction<'_>, attempt: &PuzzleAttempt<'_>, part: As) -> Result<(), StoreError> {
+fn keep(
+    tx: &Transaction<'_>,
+    attempt: &PuzzleAttempt<RatedPuzzle<'_>>,
+    part: As,
+) -> Result<(), StoreError> {
     let puzzle = &attempt.puzzle;
     let (mode, run, rated) = match part {
         As::Rated { after, change } => (RATED, None, Some((after, change))),
@@ -247,7 +254,7 @@ fn keep(tx: &Transaction<'_>, attempt: &PuzzleAttempt<'_>, part: As) -> Result<(
             run,
             attempt.solved,
             attempt.finished_at,
-            i64::try_from(attempt.duration.as_millis()).unwrap_or(i64::MAX),
+            milliseconds(attempt.duration),
             rated.map(|(after, _)| after.points()),
             rated.map(|(after, _)| after.deviation()),
             rated.map(|(after, _)| after.volatility()),
@@ -255,13 +262,26 @@ fn keep(tx: &Transaction<'_>, attempt: &PuzzleAttempt<'_>, part: As) -> Result<(
         ],
         |row| row.get(0),
     )?;
-    for theme in puzzle.themes {
+    keep_themes(tx, number, puzzle.themes)
+}
+
+/// Stores the themes of the puzzle that this attempt was about.
+pub(crate) fn keep_themes(
+    tx: &Transaction<'_>,
+    attempt: i64,
+    themes: &[String],
+) -> Result<(), StoreError> {
+    for theme in themes {
         tx.execute(
             "INSERT OR IGNORE INTO puzzle_attempt_themes (theme, attempt) VALUES (?1, ?2)",
-            params![theme, number],
+            params![theme, attempt],
         )?;
     }
     Ok(())
+}
+
+pub(crate) fn milliseconds(duration: Duration) -> i64 {
+    i64::try_from(duration.as_millis()).unwrap_or(i64::MAX)
 }
 
 /// The rating after the last rated attempt.
@@ -291,7 +311,11 @@ mod tests {
         names.iter().map(|&name| name.to_owned()).collect()
     }
 
-    fn attempt<'a>(id: &'a str, themes: &'a [String], solved: bool) -> PuzzleAttempt<'a> {
+    fn attempt<'a>(
+        id: &'a str,
+        themes: &'a [String],
+        solved: bool,
+    ) -> PuzzleAttempt<RatedPuzzle<'a>> {
         PuzzleAttempt {
             puzzle: RatedPuzzle {
                 id,

@@ -6,7 +6,7 @@ use chesson_analysis::{
 use chesson_core::{Phases, Placed};
 use rusqlite::{OptionalExtension, Row, TransactionBehavior, params, types::Type};
 
-use crate::{ANALYSIS, Store, StoreError};
+use crate::{ANALYSIS, Store, StoreError, mistakes};
 
 /// What a review was made with. The same again gives the same review.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,8 +33,8 @@ pub struct StoredReview {
 }
 
 impl Store {
-    /// Keeps the review of a game in the place of the one before, with the tactics in it (FR-REV-21). Returns whether it
-    /// was kept: not if the game is gone or got more moves meanwhile.
+    /// Keeps the review of a game in the place of the one before, with the tactics (FR-REV-21) and the puzzles in it
+    /// (FR-TAC-05). Returns whether it was kept: not if the game is gone or got more moves meanwhile.
     ///
     /// # Errors
     /// Fails on database errors. Then nothing has changed.
@@ -127,6 +127,7 @@ impl Store {
             }
         }
         drop(insert);
+        mistakes::save(&tx, id, review.is_white_first, insights)?;
         tx.commit()?;
         Ok(true)
     }
@@ -402,6 +403,7 @@ mod tests {
                 tactic: tactic.clone(),
                 outcome,
             }],
+            ..Insight::default()
         };
         let insights = [
             Insight::default(),

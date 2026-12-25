@@ -915,7 +915,7 @@ Import, pack download and quick reviews run in the background, so the player is 
 
 ### UF-06 Drill your own mistakes
 
-**Goal.** Fix the exact errors the user makes in real games. **Trigger.** Train > Tactics > Your mistakes (appears after the first reviewed mistake), or a Today task.
+**Goal.** Fix the exact errors the user makes in real games. **Trigger.** Train > Your mistakes, or a Today task.
 
 1. The app shows due mistake cards first, each from a real game, with the date and opponent.
 2. The user finds the move they missed; the app checks it against the engine’s unique best line.

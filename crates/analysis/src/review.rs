@@ -425,7 +425,7 @@ impl Played<'_> {
 }
 
 /// The chance to win of the side that is to move, by the curve that is the same for everyone.
-fn chance(score: Eval, is_white: bool) -> f64 {
+pub(crate) fn chance(score: Eval, is_white: bool) -> f64 {
     let white = score.white_win_percent(is_white);
     if is_white { white } else { 100.0 - white }
 }

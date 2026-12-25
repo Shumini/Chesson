@@ -68,7 +68,7 @@ now on, and those slices read them.
 
 - Why a quiet move is weak (king safety, pawn structure): not asked for. The review says how the player stood before and
   how they stand now.
-- Themes of puzzles from the player's own mistakes: slice 9 ([#95](https://github.com/Shumini/Chesson/issues/95)).
+- Themes of puzzles from the player's own mistakes: [own-mistakes.md](own-mistakes.md).
 - Sentences that can be translated: they are put together from parts, which works in English only. Before the first
   translation ([#122](https://github.com/Shumini/Chesson/issues/122)).
 - Practising the critical moments again: UF-03, step 5, with the puzzles.

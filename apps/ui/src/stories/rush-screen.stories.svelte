@@ -2,6 +2,7 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/sveltekit';
 	import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
+	import { tick } from 'svelte';
 	import ActionCenter from '#lib/actions/ActionCenter.svelte';
 	import { mode } from '#lib/training/mode.svelte.ts';
 	import { Rush, rush as shared } from '#lib/training/rush.svelte.ts';
@@ -277,6 +278,16 @@
 	globals={phone}
 	template={app}
 	beforeEach={given({ run: { kind: 'threeMinutes', went: [true, false] } })}
+	play={async ({ canvasElement }) => {
+		await myTurn(canvasElement);
+		const field = within(canvasElement).getByRole('combobox', { name: 'Type a move' });
+		const { top } = field.getBoundingClientRect();
+		// Nothing jumps when the opponent of a new puzzle moves.
+		rush.board.at = 0;
+		await tick();
+		await expect(field.getBoundingClientRect().top).toBe(top);
+		rush.board.at = 1;
+	}}
 />
 
 <Story

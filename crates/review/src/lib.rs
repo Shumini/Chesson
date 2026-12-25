@@ -7,6 +7,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod annotate;
+mod lesson;
 mod method;
 mod newest;
 mod session;
@@ -25,6 +26,7 @@ use chesson_store::StoreError;
 use thiserror::Error;
 
 pub use annotate::annotate;
+pub use lesson::Lesson;
 pub use method::{Method, QUICK};
 pub use newest::{NewestReport, automatic_reviews, review_newest, set_automatic_reviews};
 pub use session::{Opened, Session, Status};
@@ -120,6 +122,7 @@ impl Reviewer {
             rivals,
             only_moves,
             lapses,
+            puzzles,
         } = self.method;
         sheet.use_method(self.method);
         let ask = |runs: Vec<Run>, recipe: Recipe, on_answer: &mut dyn FnMut(usize, Answer)| {
@@ -140,18 +143,33 @@ impl Reviewer {
             return Ok(());
         }
         let looks = sheet.second_looks()?;
-        let mut look = |sheet: &mut Sheet, plies: &[usize], recipe| -> Result<(), ReviewError> {
+        let mut look = |sheet: &mut Sheet,
+                        plies: &[usize],
+                        recipe,
+                        note: fn(&mut Sheet, usize, Answer)|
+         -> Result<(), ReviewError> {
             if !plies.is_empty() {
                 ask(sheet.runs_of(plies), recipe, &mut |ply, answer| {
-                    sheet.add_others(ply, answer);
+                    note(sheet, ply, answer);
                 })?;
                 on_progress(sheet);
             }
             Ok(())
         };
-        look(sheet, &looks.rivals, rivals)?;
-        look(sheet, &sheet.only_moves(&looks), only_moves)?;
-        look(sheet, &looks.lapses, lapses)?;
+        look(sheet, &looks.rivals, rivals, Sheet::add_others)?;
+        look(
+            sheet,
+            &sheet.only_moves(&looks),
+            only_moves,
+            Sheet::add_others,
+        )?;
+        look(sheet, &looks.lapses, lapses, Sheet::add_others)?;
+        look(
+            sheet,
+            &sheet.possible_puzzles()?,
+            puzzles,
+            Sheet::check_puzzle,
+        )?;
         sheet.complete();
         Ok(())
     }
@@ -174,6 +192,8 @@ mod tests {
     struct Planned {
         game: Vec<String>,
         only_at: usize,
+        /// What the closest look thinks of the best move.
+        at_last: i32,
         asked: Arc<Mutex<Vec<Asked>>>,
     }
 
@@ -183,6 +203,11 @@ mod tests {
             let is_over = ply == self.game.len();
             // From the point of view of the side to move. A closer look finds another score for the best move.
             let best = if is_over { 500 } else { 0 } + if recipe.lines > 1 { 7 } else { 0 };
+            let best = if recipe == QUICK.puzzles {
+                self.at_last
+            } else {
+                best
+            };
             let other = if ply == self.only_at { -400 } else { -20 };
             let fen = question.standing().unwrap().fen;
             let is_last = ply + 1 == self.game.len();
@@ -236,6 +261,7 @@ mod tests {
         let searcher = Planned {
             game: sheet.game().moves.iter().map(|mv| mv.uci.clone()).collect(),
             only_at: 9,
+            at_last: 0,
             asked: Arc::clone(&asked),
         };
         let reviewer = Reviewer::new(searcher);
@@ -292,5 +318,36 @@ mod tests {
         half.fill(&mut sheet, Urgency::Now, &|| false, &mut |_| {})
             .unwrap();
         assert_eq!(sheet.made_with().unwrap().nodes, 24_000);
+    }
+
+    // Verifies: FR-TAC-05
+    #[test]
+    fn a_mistake_with_one_clear_answer_gets_the_closest_look() {
+        let pgn = "1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Bxc6 dxc6 5. O-O Bg4 6. h3 h5 7. d3 Qf6 8. Nbd2 Ne7 9. Re1 Ng6 10. d4 *";
+        let look = |only_at, at_last| {
+            let mut sheet = Sheet::new(pgn).unwrap();
+            let asked = Arc::default();
+            let reviewer = Reviewer::new(Planned {
+                game: sheet.game().moves.iter().map(|mv| mv.uci.clone()).collect(),
+                only_at,
+                at_last,
+                asked: Arc::clone(&asked),
+            });
+            reviewer
+                .fill(&mut sheet, Urgency::Now, &|| false, &mut |_| {})
+                .unwrap();
+            let insights = sheet.insights(&sheet.review().unwrap()).unwrap();
+            let puzzles: Vec<usize> = (0..insights.len())
+                .filter(|&ply| insights[ply].puzzle.is_some())
+                .collect();
+            let last = asked.lock().unwrap().pop().unwrap();
+            (last, puzzles)
+        };
+        // The last half-move is the mistake.
+        assert_eq!(look(18, 0), ((QUICK.puzzles, vec![vec![18]]), vec![19]));
+        // It decides by its own scores: the best move is not so good after all.
+        assert_eq!(look(18, -300), ((QUICK.puzzles, vec![vec![18]]), vec![]));
+        // Where another move is nearly as good, there is no puzzle to look at.
+        assert_eq!(look(9, 0), ((QUICK.lapses, vec![vec![18]]), vec![]));
     }
 }

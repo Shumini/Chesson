@@ -27,7 +27,7 @@
 	onMount(focus);
 
 	const to = (other: Mode) => ({ run: () => (mode.now = other), disabled: () => now === other });
-	offerActions({ 'train-rated': to('rated'), 'train-rush': to('rush') });
+	offerActions({ 'train-rated': to('rated'), 'train-rush': to('rush'), 'train-mistakes': to('mistakes') });
 </script>
 
 <h1 bind:this={heading} tabindex="-1" class="text-base font-bold outline-none">

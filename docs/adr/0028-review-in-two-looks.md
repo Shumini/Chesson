@@ -23,6 +23,8 @@ label is the difference of two of them. Great needs a second line, and so does B
   only that one counts. So each position is judged with what came before it and what came after.
 - **Closer looks** come after that, in runs of their own: two lines where the move could be the only good one
   and around a sacrifice, and three before each mistake. `crates/analysis` says where, `crates/review` asks for them.
+- **The closest look** comes last, where a mistake may make a puzzle: three lines with 100,000 nodes. A puzzle with two
+  solutions would teach the wrong thing, and without this look one in 32 nearly had two. It adds about 2.5% to the work.
 - **After a crash, a run starts again,** because its answers depend on what the engine remembers. It fails if the next
   crash comes before it got any further.
 - **The database stays as it is.** A review holds the nodes of the first look and the most lines of a position. The

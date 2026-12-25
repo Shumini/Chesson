@@ -1,5 +1,15 @@
 import { expect, it } from 'vitest';
-import { aboutPuzzle, changeText, clockText, movesOf, spokenChange, timeText } from './format.ts';
+import type { GameDto_Serialize as Game, LessonDto_Serialize as Lesson } from '#lib/bindings.ts';
+import {
+	aboutPuzzle,
+	changeText,
+	clockText,
+	gameText,
+	lessonText,
+	movesOf,
+	spokenChange,
+	timeText
+} from './format.ts';
 
 const move = (san: string, fen: string) => ({
 	san,
@@ -41,4 +51,29 @@ it('says what a puzzle was about, also without themes', () => {
 	const result = { solved: true, change: null, seconds: 9, puzzleRating: 1913 };
 	expect(aboutPuzzle({ ...result, themes: ['fork', 'pin'] })).toContain('1913');
 	expect(aboutPuzzle({ ...result, themes: [] })).not.toContain('Themes');
+});
+
+// Verifies: FR-TAC-05
+it('names the game by its opponent, and by its day if that is known', () => {
+	const game = { white: 'Ann', black: 'Ben', mySide: 'white', playedOn: '2026-12-18' } as Game;
+	expect(gameText(game)).toBe('Your game against Ben, 18 Dec 2026');
+	expect(gameText({ ...game, mySide: 'black', playedOn: null })).toBe('Your game against Ann');
+});
+
+// Verifies: FR-TAC-05
+it('says what was played in the game, also when nothing explains why it was wrong', () => {
+	const lesson: Lesson = {
+		played: 'Bg5',
+		label: 'blunder',
+		best: 'Nxd4',
+		answer: 'Nxe2+',
+		explanation: { kind: 'misses', tactic: null, gain: { kind: 'back' } }
+	};
+	const write = (san: string) => `<${san}>`;
+	expect(lessonText(lesson, write)).toBe(
+		'In the game you played <Bg5>, a blunder. Misses <Nxd4>, which wins back the lost material.'
+	);
+	expect(lessonText({ ...lesson, label: 'mistake', explanation: null }, write)).toBe(
+		'In the game you played <Bg5>, a mistake.'
+	);
 });
