@@ -17,6 +17,7 @@
 	import { SORTS, formatOrder } from './format.ts';
 	import type { Game, GameList, GameSort } from './games.svelte.ts';
 	import GameCards from './GameCards.svelte';
+	import LastReview from './LastReview.svelte';
 	import OutcomeFilter from './OutcomeFilter.svelte';
 	import { games } from './report.ts';
 	import TimeFilter from './TimeFilter.svelte';
@@ -24,6 +25,9 @@
 	interface Props {
 		list: GameList;
 		importState: ImportState;
+		/** The game that was reviewed last. The way back to it is above the list. */
+		lastReview?: Game | null;
+		onback?: (game: Game) => void;
 		/** Opens the import window. */
 		onimport: () => void;
 		/** Opens the review of a game, or a saved analysis. */
@@ -35,7 +39,17 @@
 		ondelete: (game: Game) => void;
 	}
 
-	let { list, importState, onimport, onopen, onanalyse, onexclude, ondelete }: Props = $props();
+	let {
+		list,
+		importState,
+		lastReview = null,
+		onback,
+		onimport,
+		onopen,
+		onanalyse,
+		onexclude,
+		ondelete
+	}: Props = $props();
 
 	$effect(() => list.show(0, 0));
 
@@ -109,7 +123,7 @@
 		{/snippet}
 	</EmptyScreen>
 {:else if list.empty}
-	<EmptyScreen title={m.screen_review()} text={m.screen_review_empty()} actions={importButton} />
+	<EmptyScreen title={m.screen_history()} text={m.screen_history_empty()} actions={importButton} />
 {:else}
 	<!-- With large text in a small window the filters take most of it, so the screen scrolls as well. -->
 	<main class="@container flex size-full flex-col gap-4 overflow-y-auto pt-6 compact:gap-3">
@@ -117,7 +131,7 @@
 		<header class="flex flex-wrap items-center gap-2 px-4 @xl:px-6">
 			<div class="w-full @6xl:w-auto @6xl:flex-1">
 				<h1 class="text-2xl font-bold outline-none" tabindex="-1" bind:this={heading}>
-					{m.screen_review()}
+					{m.screen_history()}
 				</h1>
 				<!-- As tall without the button, so that nothing moves when a filter is chosen. -->
 				<div class="flex min-h-7 flex-wrap items-center gap-x-3 pointer-coarse:min-h-12">
@@ -171,6 +185,9 @@
 			{@render order()}
 			{@render importButton()}
 		</header>
+		{#if lastReview}
+			<div class="px-4 @xl:px-6"><LastReview game={lastReview} onback={() => onback?.(lastReview)} /></div>
+		{/if}
 		{#if list.total === null}
 			<div class="grid gap-4 px-4 @xl:px-6" aria-hidden="true">
 				{#each { length: 8 }, i (i)}

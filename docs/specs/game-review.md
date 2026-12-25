@@ -13,6 +13,7 @@ requirements:
   - FR-REV-20
   - FR-REV-23
   - FR-REV-24
+  - FR-REV-25
   - FR-UI-03
   - FR-UI-04
   - FR-ACC-03
@@ -52,6 +53,7 @@ have been better. The newest games are reviewed by themselves after an import. T
 | FR-REV-20 | The PGN comes back unchanged; the picture has the theme on the screen | Desktop tests, story of the export |
 | FR-REV-23 | The best move goes on the board with its seal and its line, and the same button leads back | Story "Best move", unit tests of the review |
 | FR-REV-24 | The arrow of the answer and the marks on what it goes for match the explanation; a button and a key hide all arrows, and the app remembers it | Unit tests of the arrows, stories "Threat" and "Hidden arrows", end-to-end test |
+| FR-REV-25 | The last review is on the Review tab, also after a restart and without its recap; History leads back to it; a deleted game is neither | Tests of the store and the desktop, unit tests of the review, stories "Way back to the last review" and "No game reviewed yet", end-to-end test |
 | FR-UI-03 | Every move has the seal of its kind, by `scoring.md`: [`move-seals.md`](move-seals.md) | Unit tests of the kinds, stories |
 | FR-UI-04 | No chess symbol of Unicode is drawn; the figurines follow the piece set | Unit test over the interface's texts, stories |
 | FR-ACC-03 | "Mistake, best was Bishop takes e5" | Unit tests of the spoken text, stories |
@@ -92,16 +94,20 @@ have been better. The newest games are reviewed by themselves after an import. T
 6. The menu copies the PGN with the marks and evaluations or the FEN, saves the board as PNG or SVG, and describes the
    position in words, by piece or by rank. **Open in Analyze**, in the same menu, goes on with the game and its side
    lines on the Analyze screen. It is no button, because a player who reviews a game is analysing it already.
-7. The games list shows the opening and both accuracies, and can be sorted by them.
+7. The game stays on the Review tab until another one is opened, at the move where the player was. After a restart it
+   is there again, at its first move and without the recap. **History**, the tab with the games list, shows its players,
+   result and date above the list, with **Back to review**. The library remembers which game it was, so a deleted game
+   goes from both, and Undo brings it back.
+8. The games list shows the opening and both accuracies, and can be sorted by them.
 
 | State | What the screen shows |
 | --- | --- |
-| No game open | The games list, as before |
+| No game reviewed yet | That it will be here, and a button to History |
 | Being reviewed | The board and the moves, a bar with the progress, and what is known so far |
 | Reviewed | Everything |
 | Engine stopped | What is done, that the review is not complete, the reason, what the engine wrote, and Try again (E1) |
 | Nothing to review | A game without moves says so |
-| Gone | A game that was deleted leads back to the list |
+| Gone | A game that can't be opened leads back to the list. After it was deleted, the tab is as before the first review |
 
 **Keys.** Left and right for moves, up and down for side lines, Home and End for the start and the end, N for the next
 Mistake, Miss or Blunder, H for the best move, A for the arrows, B for back to the game, X for the threat, D for the
@@ -112,6 +118,7 @@ board or in the panel beside it (WCAG 2.1.4).
 | --- | --- |
 | ![A reviewed game](../screenshots/review-light.png) | ![The same in the dark theme](../screenshots/review-dark.png) |
 | ![The moves with the engine's lines](../screenshots/review-moves-light.png) | ![In high contrast](../screenshots/review-high-contrast-dark.png) |
+| ![History, with the way back to the last review](../screenshots/history-light.png) | ![The same in the dark theme, in the smallest window](../screenshots/history-dark.png) |
 | ![The games list with openings and accuracy](../screenshots/games-reviewed-light.png) | ![The list in the dark theme](../screenshots/games-reviewed-dark.png) |
 
 ## The review

@@ -367,7 +367,7 @@
 				<Button
 					variant="ghost"
 					size="icon-xs"
-					href="/review"
+					href="/history"
 					aria-label={m.review_all_games()}
 					title={m.review_all_games()}
 				>
@@ -547,7 +547,7 @@
 {#if review.error !== null}
 	<EmptyScreen title={m.review_not_opened()} text={review.error}>
 		{#snippet actions()}
-			<Button size="lg" href="/review">{m.review_all_games()}</Button>
+			<Button size="lg" href="/history">{m.review_all_games()}</Button>
 		{/snippet}
 	</EmptyScreen>
 {:else if review.isOpen}

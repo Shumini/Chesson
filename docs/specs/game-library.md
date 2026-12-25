@@ -58,7 +58,7 @@ storage that online import, review and Today build on.
 3. The import runs in the background with a count and Cancel. The player keeps using the app.
 4. A message gives the totals: imported, already in the library, skipped variants, broken. Details lists each broken
    game with its line and reason, and "Copy report".
-5. Review shows the games list: default, loading, empty (with "Import games"), filtered to nothing, and error.
+5. History shows the games list: default, loading, empty (with "Import games"), filtered to nothing, and error.
 
 The window asks "Which of these is you?" when a player is in at least 5 of the games and in one of every 5. That
 finds the owner of an export under all their names, and nobody in a collection of other people's games. A tick is kept
@@ -72,9 +72,9 @@ the game is reviewed (FR-DB-01). Each game also has a menu: "Open in Analyze", "
 statistics") and "Delete". A deleted game leaves the list at once, and a message offers Undo for 10 seconds. Deletions
 in quick succession share one message, which undoes all of them.
 
-The import window can be closed while an import runs. The button on Review then shows the progress and opens it again.
+The import window can be closed while an import runs. The button on History then shows the progress and opens it again.
 When the import ends, the window shows the result if it is open, with "See your games" if there are new ones, which
-leads to the newest games on Review. Otherwise a message shows it on whatever screen the player is. The list grows while
+leads to the newest games on History. Otherwise a message shows it on whatever screen the player is. The list grows while
 games come in, from files and from accounts: the first ones show at once, and later ones at most every three seconds.
 
 The list has date, White, Black, ratings, result, time control, number of moves and source. A menu sorts by date,
@@ -181,8 +181,7 @@ older schemas or the complete one. Step 2 looks at what the library has, and add
 - If `opening` was missing, the opening and its code are found from the stored positions, as for a new game. Before,
   the code came from the PGN.
 - A complete library stays as it is.
-- Reviews from before the tactics were kept are judged again when they are opened, because the scoring version has
-  changed since.
+- A game whose review has another scoring version is reviewed again when it is opened.
 
 A library that lacks anything else is refused before it is touched, and the message says what to do. No build that could
 import games made one like that.

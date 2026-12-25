@@ -310,12 +310,10 @@
 			await userEvent.keyboard(keys);
 			await expect(run.mock.calls.flat()).toEqual(ids);
 		};
-		await ran('{Control>}1{/Control}{Control>}2{/Control}{Control>}3{/Control}{Control>}4{/Control}', [
-			'go-today',
-			'go-review',
-			'go-train',
-			'go-analyze'
-		]);
+		await ran(
+			'{Control>}1{/Control}{Control>}2{/Control}{Control>}3{/Control}{Control>}4{/Control}{Control>}5{/Control}',
+			['go-today', 'go-history', 'go-review', 'go-train', 'go-analyze']
+		);
 		await ran('{Control>},o{/Control}', ['go-settings', 'import-games']);
 		// F flips only while the board has the focus (WCAG 2.1.4).
 		await ran('f', []);

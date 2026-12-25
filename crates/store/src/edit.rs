@@ -2,7 +2,7 @@
 
 use rusqlite::{Transaction, params};
 
-use crate::{Store, StoreError, identity::Identity};
+use crate::{Store, StoreError, identity::Identity, last_review};
 
 /// How many seconds a deleted game is kept at least. The app offers to bring it back for 10 seconds (FR-APP-14), but
 /// the offer stays longer while the pointer rests on it or the computer sleeps.
@@ -54,10 +54,13 @@ impl Store {
             .prepare("SELECT 1 FROM games WHERE deleted_at < unixepoch() - ?1")?
             .exists([KEPT_SECONDS])?;
         if any {
-            self.conn.execute(
+            let tx = self.conn.transaction()?;
+            tx.execute(
                 "DELETE FROM games WHERE deleted_at < unixepoch() - ?1",
                 [KEPT_SECONDS],
             )?;
+            last_review::forget_removed(&tx)?;
+            tx.commit()?;
         }
         Ok(())
     }
@@ -79,11 +82,15 @@ impl Store {
 /// Removes for good the copies of a game that were deleted a while ago, so that importing it again starts afresh.
 pub(crate) fn forget_same(tx: &Transaction<'_>, game: &Identity) -> Result<(), StoreError> {
     // Few games are deleted, but many can have the same content.
-    tx.prepare_cached(
-        "DELETE FROM games INDEXED BY games_deleted_at
-         WHERE deleted_at < unixepoch() - ?1 AND (site_id = ?2 OR content_key = ?3)",
-    )?
-    .execute(params![KEPT_SECONDS, game.site_id, game.content_key])?;
+    let removed = tx
+        .prepare_cached(
+            "DELETE FROM games INDEXED BY games_deleted_at
+             WHERE deleted_at < unixepoch() - ?1 AND (site_id = ?2 OR content_key = ?3)",
+        )?
+        .execute(params![KEPT_SECONDS, game.site_id, game.content_key])?;
+    if removed > 0 {
+        last_review::forget_removed(tx)?;
+    }
     Ok(())
 }
 

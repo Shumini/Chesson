@@ -82,6 +82,8 @@ export const commands = {
 	watchReview: (events: Channel<ReviewDto_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<void>("watch_review", { events }, options),
 	/** Opens a game to review. If it has no review yet, that starts. If the review stopped, it goes on. */
 	openReview: (id: GameId, options?: InvokeOptions) => __TAURI_INVOKE<OpenedGameDto_Serialize>("open_review", { id }, options),
+	/** The game that was reviewed last, also before the app was closed. `null` if there is none in the library. */
+	lastReview: (options?: InvokeOptions) => __TAURI_INVOKE<GameDto_Serialize | null>("last_review", undefined, options),
 	/**
 	 * The game that is reviewed in PGN, with the marks, the evaluations and the better lines, and the moves that the player
 	 * tried.

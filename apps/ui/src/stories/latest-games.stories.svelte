@@ -115,7 +115,7 @@
 		await waitFor(() => expect(getComputedStyle(button).boxShadow).not.toBe(unfocused));
 		await userEvent.keyboard('{Enter}');
 		await expect(onopen).toHaveBeenCalledWith(games[1]);
-		await expect(section.getByRole('link', { name: 'All games' })).toHaveAttribute('href', '/review');
+		await expect(section.getByRole('link', { name: 'All games' })).toHaveAttribute('href', '/history');
 	}}
 />
 
@@ -205,7 +205,7 @@
 	beforeEach={() => mockAnalysis({ games })}
 	play={async ({ canvasElement }) => {
 		const link = await within(canvasElement).findByRole('link', { name: 'See your games' });
-		await expect(link).toHaveAttribute('href', '/review');
+		await expect(link).toHaveAttribute('href', '/history');
 	}}
 />
 

@@ -334,10 +334,27 @@ pub(crate) async fn open_review(
         let study = analyze.review(id, &game.pgn)?;
         let opened = desk.session.open(id.0, &game.pgn, review);
         opened.map_err(|e| AppError::InvalidInput(capitalized(&e.to_string())))?;
+        // The game can be reviewed all the same.
+        if let Err(e) = desk.store.with(|store| store.keep_last_review(id.0)) {
+            tracing::warn!("the last review was not kept: {e}");
+        }
         Ok(OpenedGameDto {
             game: summary.into(),
             study,
         })
+    })
+    .await?
+}
+
+/// The game that was reviewed last, also before the app was closed. `null` if there is none in the library.
+#[tauri::command]
+pub(crate) async fn last_review(
+    reviews: State<'_, Reviews>,
+) -> Result<Option<crate::library::GameDto>, AppError> {
+    let desk = Arc::clone(&reviews.0);
+    run_blocking(move || {
+        let last = desk.store.with(|store| store.last_review())?;
+        Ok(last.map(Into::into))
     })
     .await?
 }
@@ -570,6 +587,24 @@ mod tests {
         open(&app, id).unwrap();
         assert_eq!(next("done")["positions"], review["positions"]);
         assert!(open(&app, GameId(99)).is_err());
+    }
+
+    // Verifies: FR-REV-25
+    #[test]
+    fn the_game_that_was_opened_last_is_known_after_a_restart() {
+        let folder = tempfile::tempdir().unwrap();
+        let last = |app: &App<MockRuntime>| {
+            let last = block_on(last_review(app.state())).unwrap();
+            last.map(|game| game.id)
+        };
+        let app = start(folder.path(), Scripted::default());
+        assert_eq!(last(&app), None);
+        let id = insert(&app, PGN);
+        open(&app, id).unwrap();
+        // One that can't be opened doesn't take its place.
+        assert!(open(&app, GameId(99)).is_err());
+        let app = start(folder.path(), Scripted::default());
+        assert_eq!(last(&app), Some(id));
     }
 
     // Verifies: NFR-REL-02, UF-03

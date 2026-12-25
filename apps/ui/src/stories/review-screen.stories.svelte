@@ -1,12 +1,14 @@
 <!-- The review of a game (UF-03): a real game from `reviewed-game.ts`. `mock-analysis.ts` stands in for Rust. -->
 <script module lang="ts">
 	import { defineMeta } from '@storybook/sveltekit';
+	import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 	import { toast } from 'svelte-sonner';
 	import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
 	import ActionCenter from '#lib/actions/ActionCenter.svelte';
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
 	import { Review } from '#lib/review/review.svelte.ts';
 	import ReviewScreen from '#lib/review/ReviewScreen.svelte';
+	import ReviewPage from '../routes/review/+page.svelte';
 	import { animationsSettled } from './helpers.ts';
 	import { asked, LINES, mockAnalysis, type Mock } from './mock-analysis.ts';
 	import { GAME, GAME_STUDY, REVIEW, reviewedTo } from './reviewed-game.ts';
@@ -478,9 +480,27 @@
 	play={async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
 		await expect(await canvas.findByText('This game is no longer in the library.')).toBeVisible();
-		await expect(canvas.getByRole('link', { name: 'All games' })).toHaveAttribute('href', '/review');
+		await expect(canvas.getByRole('link', { name: 'All games' })).toHaveAttribute('href', '/history');
 	}}
 />
+
+<!-- Verifies: FR-APP-06, FR-REV-25 -->
+<Story
+	name="No game reviewed yet"
+	globals={desktop}
+	beforeEach={() => {
+		mockIPC(() => null);
+		return clearMocks;
+	}}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await expect(await canvas.findByRole('heading', { name: 'Review' })).toBeVisible();
+		await expect(canvas.getByText(/^The game that you review will be here/)).toBeVisible();
+		await expect(canvas.getByRole('link', { name: 'Choose a game' })).toHaveAttribute('href', '/history');
+	}}
+>
+	<div class="h-screen bg-background"><ReviewPage /></div>
+</Story>
 
 <!-- Verifies: FR-REV-20, FR-ACC-04 -->
 <Story

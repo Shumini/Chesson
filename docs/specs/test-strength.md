@@ -58,10 +58,12 @@ To run them on Ubuntu or Debian:
 ```sh
 sudo apt-get install webkit2gtk-driver xvfb
 cargo install tauri-driver --version 2.2.0 --locked
-xvfb-run -a -s "-screen 0 1440x1000x24" pnpm e2e
+xvfb-run -a -s "-screen 0 1440x1000x24 -noreset" pnpm e2e
 ```
 
-`xvfb-run` gives the app a screen that nobody sees. Without it, the windows open on yours.
+`xvfb-run` gives the app a screen that nobody sees. Without it, the windows open on yours. `-noreset` keeps that
+screen as it is when the app closes: otherwise it starts over, and refuses an app that starts at that moment, as the
+tests of a restart do.
 
 ## Not in this slice
 

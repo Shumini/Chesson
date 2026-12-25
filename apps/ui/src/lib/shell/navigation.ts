@@ -4,19 +4,20 @@ import { boardSize, type BoardSizes } from '#lib/layout/board-size.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 export interface Destination {
-	id: 'today' | 'review' | 'train' | 'analyze' | 'settings';
+	id: 'today' | 'history' | 'review' | 'train' | 'analyze' | 'settings';
 	label: string;
-	href: '/' | '/review' | '/train' | '/analyze' | '/settings';
+	href: '/' | '/history' | '/review' | '/train' | '/analyze' | '/settings';
 	/** See `actions/keys.ts`. */
 	shortcut: string;
 }
 
-/** In the order in which they are shown. The first four are the primary ones. */
+/** In the order in which they are shown. The first five are the primary ones. */
 export const destinations: readonly Destination[] = [
 	{ id: 'today', label: m.screen_today(), href: '/', shortcut: 'Mod+1' },
-	{ id: 'review', label: m.screen_review(), href: '/review', shortcut: 'Mod+2' },
-	{ id: 'train', label: m.screen_train(), href: '/train', shortcut: 'Mod+3' },
-	{ id: 'analyze', label: m.screen_analyze(), href: '/analyze', shortcut: 'Mod+4' },
+	{ id: 'history', label: m.screen_history(), href: '/history', shortcut: 'Mod+2' },
+	{ id: 'review', label: m.screen_review(), href: '/review', shortcut: 'Mod+3' },
+	{ id: 'train', label: m.screen_train(), href: '/train', shortcut: 'Mod+4' },
+	{ id: 'analyze', label: m.screen_analyze(), href: '/analyze', shortcut: 'Mod+5' },
 	{ id: 'settings', label: m.screen_settings(), href: '/settings', shortcut: 'Mod+,' }
 ];
 

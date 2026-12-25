@@ -24,6 +24,16 @@ engine that doesn't run without an end ([#119](https://github.com/Shumini/Chesso
   the project owner decides on it with the pull request.
 - DI-8 is now only the time of a review on the reference and floor machines, since the node count is set.
 
+The project owner asked on 25 December 2026, in the project thread, to call the list of games History, and to have a
+section of its own for the game that is being reviewed, with a way back to it from History.
+
+- Must change: FR-APP-01 has five primary destinations, Today, History, Review, Train and Analyze, instead of four. Ctrl
+  or Cmd+1 to 5 opens them. FR-APP-17, the menu bar of macOS, follows.
+- New Should requirement for phase 1, which now has 167 requirements: FR-REV-25, the last review on its tab and the way
+  back to it.
+- What is about all games moves to History with the list: import, bulk analysis (UF-11) and, in phase 2, the player
+  report (UF-12). FR-PLY-06, UF-03, the glossary and the tables of areas and features follow.
+
 ## 1.6 (2026-12-23)
 
 The project owner asked on 23 December 2026 for a preview of the match before its review
