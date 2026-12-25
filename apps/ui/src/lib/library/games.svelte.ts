@@ -68,12 +68,18 @@ export class GameList {
 
 	/**
 	 * Games were added or reviewed, and more are coming. The first ones of an empty library show at once, the rest every
-	 * few seconds.
+	 * few seconds. A read that is running may end first: news comes faster than a slow read, which would never be shown.
 	 */
 	grow(): void {
-		if (this.empty || this.total === null) this.reload();
-		else this.#growing ??= setTimeout(() => this.reload(), GROWING_MS);
+		if (!this.#reading && (this.empty || this.total === null)) this.reload();
+		else this.#growing ??= setTimeout(this.#reloadOnceRead, GROWING_MS);
 	}
+
+	#reloadOnceRead = (): void => {
+		this.#growing = undefined;
+		if (this.#reading) this.grow();
+		else this.reload();
+	};
 
 	/** The library holds no games at all. */
 	get empty(): boolean {
@@ -179,23 +185,31 @@ export class LatestGames {
 	error = $state<string | null>(null);
 
 	#read: (query: GameQuery) => Promise<GamePage>;
-	#turn = 0;
+	#reading: Promise<void> | null = null;
+	/** The library may have changed since the running read began. */
+	#outdated = false;
 
 	constructor(read: (query: GameQuery) => Promise<GamePage> = (query) => commands.listGames(query)) {
 		this.#read = read;
 	}
 
-	read = async (): Promise<void> => {
-		const turn = (this.#turn += 1);
-		try {
-			const { games } = await this.#read({ ...UNFILTERED, offset: 0, limit: 3 });
-			if (turn !== this.#turn) return;
-			this.games = games;
-			this.error = null;
-		} catch (e) {
-			if (turn === this.#turn) this.error = messageOf(e);
-		}
+	/** One read at a time, and once more if this is called meanwhile, so an import leaves no queue behind. */
+	read = (): Promise<void> => {
+		this.#outdated = true;
+		return (this.#reading ??= this.#readAll().finally(() => (this.#reading = null)));
 	};
+
+	async #readAll(): Promise<void> {
+		while (this.#outdated) {
+			this.#outdated = false;
+			try {
+				this.games = (await this.#read({ ...UNFILTERED, offset: 0, limit: 3 })).games;
+				this.error = null;
+			} catch (e) {
+				this.error = messageOf(e);
+			}
+		}
+	}
 }
 
 export const latestGames = new LatestGames();

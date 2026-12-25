@@ -194,6 +194,24 @@ describe('while an import runs', () => {
 		await vi.advanceTimersByTimeAsync(10_000);
 		expect(read).toHaveBeenCalledTimes(calls);
 	});
+
+	it.each([400, 5000])('lets a read of %i ms end before it starts the next', async (duration) => {
+		let total = 0;
+		const read = vi.fn(async (query: GameQuery) => {
+			const answer = await library(total)(query);
+			await new Promise((resolve) => setTimeout(resolve, duration));
+			return answer;
+		});
+		const list = new GameList(read);
+		for (total = 20; total < 4020; total += 20) {
+			list.grow();
+			await vi.advanceTimersByTimeAsync(100);
+			if (total === duration / 5 + 20) expect(list.total).toBe(20);
+		}
+		expect(list.total).toBeGreaterThan(1000);
+		// The other pages read their own part again each time this goes up.
+		expect(list.revision).toBeLessThanOrEqual(7);
+	});
 });
 
 describe('LatestGames', () => {
@@ -212,6 +230,23 @@ describe('LatestGames', () => {
 				ascending: false
 			})
 		);
+	});
+
+	it('reads one at a time, and once more for whatever changed meanwhile', async () => {
+		const answers: ((page: GamePage) => void)[] = [];
+		const read = vi.fn(() => new Promise<GamePage>((resolve) => answers.push(resolve)));
+		const latest = new LatestGames(read);
+		const first = latest.read();
+		void latest.read();
+		void latest.read();
+		expect(read).toHaveBeenCalledTimes(1);
+		answers[0]?.(page(1, [game(1)]));
+		await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+		expect(latest.games?.map(({ id }) => id)).toEqual([1]);
+		answers[1]?.(page(2, [game(2), game(1)]));
+		await first;
+		expect(latest.games?.map(({ id }) => id)).toEqual([2, 1]);
+		expect(read).toHaveBeenCalledTimes(2);
 	});
 
 	it('knows an empty library from one that can’t be read', async () => {
