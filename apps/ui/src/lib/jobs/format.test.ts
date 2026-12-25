@@ -26,6 +26,8 @@ const sync = (waitingUntil: number | null, changes: Partial<Job> = {}): Job =>
 		},
 		...changes
 	});
+const download = (waitingUntil: number | null, changes: Partial<Job> = {}): Job =>
+	job({ work: { kind: 'download', pack: 'starter', waitingUntil }, progress: null, ...changes });
 
 it('rounds the time left', () => {
 	expect([0, 59, 60, 89, 150, 3500, 9000].map(timeLeft)).toEqual([
@@ -44,6 +46,7 @@ it('names a job by what it works on', () => {
 	expect(title(job({}, ['a.pgn', 'b.pgn', 'c.pgn']), undefined)).toBe('a.pgn and 2 more');
 	expect(title(job({}, []), undefined)).toBe('Pasted games');
 	expect(title(sync(null), 'Anna')).toBe('Anna');
+	expect(title(download(null), undefined)).toBe('Starter pack');
 });
 
 // Verifies: FR-APP-07
@@ -55,6 +58,19 @@ describe('status', () => {
 			'630 games so far, month 12 of 60, less than a minute left'
 		);
 		expect(status(sync(NOW + 30_000, { secondsLeft: 20 }), NOW)).toBe('Waiting 30 s for Chess.com');
+	});
+
+	it('tells how far a download is', () => {
+		const progress = { done: 11_000_000, of: 22_000_000 };
+		expect(status(download(null), NOW)).toBe('Starting the download');
+		expect(status(download(null, { progress, secondsLeft: 20 }), NOW)).toBe(
+			'11 MB of 22 MB, less than a minute left'
+		);
+		expect(status(download(NOW + 8000, { progress, secondsLeft: 20 }), NOW)).toBe('Waiting 8 s for GitHub');
+		const queued = download(null, { state: { kind: 'queued' } });
+		expect(status(queued, NOW, true)).toBe('Waiting until you turn off Stay offline');
+		expect(activity([queued], true)).toBe('paused');
+		expect(status(download(null, { state: { kind: 'done' } }), NOW)).toBe('Ready on this computer');
 	});
 
 	it('tells what came of a job, and why it failed', () => {

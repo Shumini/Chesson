@@ -2,19 +2,24 @@ use std::{fs, thread, time::Duration};
 
 use chesson_net::testing::{Reply, Server};
 use chesson_online::{Filters, change, link};
+use chesson_puzzles::testing::{Shop, VERSION};
 use chesson_review::testing::Scripted;
 
 use super::*;
 use crate::{Jobs, State};
 
 fn jobs(dir: &tempfile::TempDir, client: Client) -> Jobs<Work> {
+    jobs_with(dir, client, Shop::new().packs(dir.path()))
+}
+
+fn jobs_with(dir: &tempfile::TempDir, client: Client, packs: Packs) -> Jobs<Work> {
     let path = dir.path().join("library.sqlite");
-    let reviewer = Reviewer::new(Scripted::default());
-    Jobs::new(
-        move || Store::open(&path),
-        Tools { client, reviewer },
-        |_| {},
-    )
+    let tools = Tools {
+        client,
+        reviewer: Reviewer::new(Scripted::default()),
+        packs,
+    };
+    Jobs::new(move || Store::open(&path), tools, |_| {})
 }
 
 fn wait_for_end(jobs: &Jobs<Work>) -> (State, WorkReport) {
@@ -129,4 +134,34 @@ fn new_filters_restart_a_sync_that_is_under_way() {
     let account = store.account(account).unwrap().unwrap();
     assert_eq!(Filters::from_json(&account.filters), casual);
     assert!(account.synced_at.is_some());
+}
+
+// Verifies: FR-APP-07, FR-DAT-01
+#[test]
+fn a_puzzle_pack_is_downloaded_as_a_job() {
+    let dir = tempfile::tempdir().unwrap();
+    let shop = Shop::new();
+    let offer = shop.offer(PackName::Starter, VERSION);
+    let client = shop.server.client_for_files();
+    client.set_offline(true);
+    let packs = shop.packs(&dir.path().join("packs"));
+    let jobs = jobs_with(&dir, client.clone(), packs.clone());
+    let work = |pack| Work::Download { pack };
+    jobs.add(work(PackName::Starter), WorkReport::Nothing)
+        .unwrap();
+    // Offline it waits, and is there again after a restart.
+    assert_eq!(jobs.list()[0].state, State::Queued);
+    assert_eq!(jobs.list()[0].progress(), None);
+    client.set_offline(false);
+    jobs.go_on();
+    let (state, report) = wait_for_end(&jobs);
+    assert_eq!(state, State::Done);
+    assert!(matches!(report, WorkReport::Download(download) if download.done == offer.size));
+    let progress = jobs.list()[0].progress().unwrap();
+    assert_eq!((progress.done, progress.of), (offer.size, offer.size));
+    assert_eq!(packs.installed().len(), 1);
+
+    jobs.add(work(PackName::Full), WorkReport::Nothing).unwrap();
+    let reason = PackError::NotOffered.to_string();
+    assert_eq!(wait_for_end(&jobs).0, State::Failed(reason));
 }

@@ -9,6 +9,7 @@ import {
 import { messageOf } from '#lib/errors.ts';
 import { gameList } from '#lib/library/games.svelte.ts';
 import { network } from '#lib/network/network.svelte.ts';
+import { packs } from '#lib/puzzles/packs.svelte.ts';
 import { activity, percentDone, type Job } from './format.ts';
 
 export type { JobChange };
@@ -31,14 +32,21 @@ class Jobs {
 
 	#hear(jobs: Job[]): void {
 		const reviewed = this.#reviewed;
+		const downloaded = this.#downloaded;
 		this.all = jobs;
 		// The games list shows the accuracy of each game soon after it is known.
 		if (this.#reviewed > reviewed) gameList.grow();
+		if (this.#downloaded > downloaded) void packs.loadInstalled();
 	}
 
 	/** How many games were reviewed in the background. */
 	get #reviewed(): number {
 		return this.all.find(({ work }) => work.kind === 'review')?.progress?.done ?? 0;
+	}
+
+	/** How many downloads of puzzles are done. */
+	get #downloaded(): number {
+		return this.all.filter(({ work, state }) => work.kind === 'download' && state.kind === 'done').length;
 	}
 
 	show = () => {

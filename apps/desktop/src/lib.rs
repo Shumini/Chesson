@@ -20,6 +20,7 @@ mod log;
 mod main_window;
 #[cfg(desktop)]
 mod notices;
+mod puzzles;
 mod review;
 mod store;
 mod text_scale;
@@ -90,6 +91,10 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         background::set_offline,
         background::set_notifications,
         background::set_automatic_reviews,
+        puzzles::installed_packs,
+        puzzles::offered_packs,
+        puzzles::download_pack,
+        puzzles::delete_pack,
         commands::take_over_text_scale::<R>,
         commands::set_window_theme::<R>,
         commands::copy_text::<R>,

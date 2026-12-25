@@ -23,6 +23,8 @@
 	import { profile } from '#lib/profile/profile.svelte.ts';
 	import ProfileCard from '#lib/profile/ProfileCard.svelte';
 	import SoundsCard from '#lib/sounds/SoundsCard.svelte';
+	import { packs } from '#lib/puzzles/packs.svelte.ts';
+	import PuzzlePacksCard from '#lib/puzzles/PuzzlePacksCard.svelte';
 	import type { SectionId } from './sections.ts';
 
 	interface Props {
@@ -37,7 +39,10 @@
 	onMount(() => {
 		if (section === 'profile') void profile.load();
 		if (section === 'engine') void engineOptions.load();
-		if (section === 'data') void data.load();
+		if (section === 'data') {
+			void data.load();
+			void packs.load();
+		}
 		if (section === 'about') void about.load();
 		const clock = setInterval(() => (now = Date.now()), 1000);
 		return () => clearInterval(clock);
@@ -92,6 +97,19 @@
 	{/if}
 {:else if section === 'data'}
 	<DataCard file={data.file} error={data.error} onopen={data.openFolder} />
+	<PuzzlePacksCard
+		installed={packs.installed}
+		offers={packs.offers}
+		jobs={jobs.all}
+		lookError={packs.lookError}
+		error={packs.error ?? jobs.error}
+		{now}
+		offline={network.settings?.offline}
+		ondownload={packs.download}
+		ondelete={packs.delete}
+		onlook={packs.look}
+		onjob={jobs.change}
+	/>
 {:else if section === 'about'}
 	<AboutCard
 		info={about.info}

@@ -14,6 +14,7 @@ import type {
 } from '#lib/bindings.ts';
 import { network } from '#lib/network/network.svelte.ts';
 import { LICENCES } from './licences.ts';
+import { FULL_OFFER, STARTER, STARTER_OFFER } from './puzzle-packs.ts';
 
 const account: Account = {
 	id: 1,
@@ -45,8 +46,18 @@ const background: BackgroundSettingsDto = {
 	notifications: true,
 	automaticReviews: 20,
 	hosts: [
-		{ host: 'api.chess.com', site: 'chesscom', purpose: 'Fetches the games of the accounts you add.' },
-		{ host: 'lichess.org', site: 'lichess', purpose: 'Fetches the games of the accounts you add.' }
+		{ host: 'api.chess.com', name: 'Chess.com', purpose: 'Fetches the games of the accounts you add.' },
+		{ host: 'lichess.org', name: 'Lichess', purpose: 'Fetches the games of the accounts you add.' },
+		{
+			host: 'github.com',
+			name: 'GitHub',
+			purpose: 'Says which puzzle packs there are, and where to download them.'
+		},
+		{
+			host: 'release-assets.githubusercontent.com',
+			name: 'GitHub',
+			purpose: 'Sends the puzzle packs that you download.'
+		}
 	]
 };
 const file: DataFileDto = {
@@ -65,6 +76,10 @@ export async function mockSettings(): Promise<() => void> {
 				return background;
 			case 'data_file':
 				return file;
+			case 'installed_packs':
+				return [STARTER];
+			case 'offered_packs':
+				return [STARTER_OFFER, FULL_OFFER];
 			case 'app_info':
 				return { version: '0.1.0', scoringVersion: 2 };
 			case 'engine_name':

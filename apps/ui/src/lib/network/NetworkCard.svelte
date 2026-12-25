@@ -5,7 +5,6 @@
 <script lang="ts">
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import SettingSwitch from '#lib/design/SettingSwitch.svelte';
-	import { formatSource } from '#lib/library/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Host } from './network.svelte.ts';
 
@@ -27,10 +26,10 @@
 	</Card.Header>
 	<Card.Content class="grid gap-4 compact:gap-3">
 		<ul class="divide-y rounded-sm border" aria-label={m.network_sites()}>
-			{#each hosts as { host, site, purpose } (host)}
+			{#each hosts as { host, name, purpose } (host)}
 				<li class="px-3 py-2 compact:py-1">
 					<p class="wrap-anywhere">
-						<span class="font-medium">{formatSource(site)}</span>
+						<span class="font-medium">{name}</span>
 						<span class="text-muted-foreground">{host}</span>
 					</p>
 					<p class="text-muted-foreground">{purpose}</p>

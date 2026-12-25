@@ -88,6 +88,7 @@ mod tests {
 
     use chesson_core::PgnGames;
     use chesson_net::Client;
+    use chesson_puzzles::{Packs, PublicKey};
     use chesson_review::{
         NewestReport, Reviewer,
         testing::{Gate, Scripted},
@@ -117,6 +118,7 @@ mod tests {
         let tools = Tools {
             client: Client::new(),
             reviewer: Reviewer::new(searcher),
+            packs: Packs::new(folder.path().join("packs"), PublicKey::CHESSON),
         };
         let jobs = Jobs::new(move || Store::open(&path), tools, |_: Change<'_, Work>| {});
         jobs.load().unwrap();

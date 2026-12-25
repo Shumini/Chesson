@@ -56,7 +56,7 @@
 	"settings_engine_keywords": "stockfish threads memory thinking time",
 	"settings_network": "Network and background",
 	"settings_network_keywords": "offline internet sites jobs notifications",
-	"settings_data_keywords": "file folder library",
+	"settings_data_keywords": "file folder library puzzles download",
 	"settings_about_keywords": "version licences source code open source credits stockfish",
 	"screen_today_empty": "Your plan for the day will be here once your own games are imported and reviewed.",
 	"screen_today_games": "Open one of your games to go through it with the engine. Your plan for the day will be here later.",
@@ -773,6 +773,42 @@
 	"data_file": "File",
 	"data_size": "Size",
 	"data_open_folder": "Open folder",
+	"puzzles_title": "Puzzles",
+	"puzzles_about": "They come from Lichess. Once they are on this computer, you solve them without a connection.",
+	"puzzles_starter": "Starter pack",
+	"puzzles_full": "All puzzles",
+	"puzzles_count": [
+		{
+			"declarations": ["input count", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "{n} puzzle",
+				"form=*": "{n} puzzles"
+			}
+		}
+	],
+	"puzzles_sizes": "{download} to download, {size} on this computer",
+	"puzzles_installed": "Version of {date}, {size}",
+	"puzzles_newer": "New version of {date}, {download} to download",
+	"puzzles_download": "Download",
+	"puzzles_update": "Update",
+	"puzzles_delete": "Delete",
+	"puzzles_button_for": "{action}: {pack}",
+	"puzzles_looking": "Looking for puzzles",
+	"puzzles_offline": "Turn off Stay offline to download puzzles.",
+	"puzzles_nothing_offered": "There are no puzzles for this version of Chesson yet.",
+	"puzzles_waiting": [
+		{
+			"declarations": ["input seconds", "local n = seconds: number"],
+			"selectors": ["n"],
+			"match": {
+				"n=*": "Waiting {n} s for GitHub"
+			}
+		}
+	],
+	"puzzles_downloaded_of": "{done} of {size}",
+	"puzzles_download_starts": "Starting the download",
+	"puzzles_ready": "Ready on this computer",
 	"about_title": "About Chesson",
 	"about_help": "Chesson is open source, under the GNU General Public License, version 3 or later. It comes without any warranty.",
 	"about_version": "Version",
@@ -798,17 +834,17 @@
 	"network_about": "Chesson contacts only these sites. It sends no statistics and no reports.",
 	"network_sites": "Sites that Chesson can contact",
 	"network_offline": "Stay offline",
-	"network_offline_help": "Nothing is sent. New games wait until you turn this off.",
+	"network_offline_help": "Nothing is sent. New games and downloads wait until you turn this off.",
 	"jobs_title": "Jobs",
 	"jobs_about": "What Chesson does in the background. It goes on after a restart.",
-	"jobs_none": "Nothing is running. Imports and new games from your accounts show up here.",
+	"jobs_none": "Nothing is running. Imports, new games from your accounts and downloads of puzzles show up here.",
 	"jobs_import": "Import",
 	"jobs_pause": "Pause",
 	"jobs_resume": "Resume",
 	"jobs_button_for": "{action} {name}, {kind}",
 	"jobs_details_of": "{action} of {name}, {kind}",
 	"jobs_card_title": "Background work",
-	"jobs_card_work": "Imports and new games",
+	"jobs_card_work": "Imports, new games and downloads",
 	"jobs_card_none": "Nothing is running.",
 	"jobs_card_failed": "A job has failed.",
 	"jobs_card_running": "Working on it.",
