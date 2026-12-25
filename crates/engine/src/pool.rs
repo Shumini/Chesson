@@ -12,7 +12,7 @@ use std::{
         mpsc::{RecvTimeoutError, Sender, channel},
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use thiserror::Error;
@@ -305,23 +305,24 @@ impl Shared {
     fn next(&self) -> Option<(Task, Urgency)> {
         let mut queue = self.queue();
         queue.idle += 1;
-        let mut has_waited = false;
+        let idle_since = Instant::now();
         loop {
             let task = queue.take(self.most(Urgency::Later));
-            // Whoever adds tasks counts on the threads that wait. So none ends while there are any, also not one that
-            // is held back.
-            let is_over = has_waited && queue.now.is_empty() && queue.later.is_empty();
+            let left = self.kept_idle.saturating_sub(idle_since.elapsed());
+            // Whoever adds tasks counts on the threads that wait. So none ends that may still get one of those that
+            // wait, also not while it is held back. The background never needs more threads than `most` of them.
+            let is_needed = !queue.later.is_empty() && queue.workers <= self.most(Urgency::Later);
+            let is_over = left.is_zero() && !is_needed;
             if task.is_some() || is_over || queue.is_closed {
                 queue.idle -= 1;
                 queue.workers -= usize::from(task.is_none());
                 return task;
             }
-            let (woken, waited) = self
+            let pause = if left.is_zero() { self.kept_idle } else { left };
+            (queue, _) = self
                 .changed
-                .wait_timeout(queue, self.kept_idle)
+                .wait_timeout(queue, pause)
                 .unwrap_or_else(PoisonError::into_inner);
-            queue = woken;
-            has_waited = waited.timed_out();
         }
     }
 }
@@ -622,5 +623,33 @@ mod tests {
         assert!(shared.next().is_none());
         let queue = shared.queue();
         assert_eq!((queue.workers, queue.idle), (1, 0));
+    }
+
+    // Verifies: NFR-SAFE-01
+    #[test]
+    fn a_thread_that_the_background_has_no_use_for_ends_while_it_works() {
+        let shared = Shared {
+            program: Program::new("not-used"),
+            size: 4,
+            kept_idle: Duration::from_millis(50),
+            // Four were needed for a game that the player opened, and two may work in the background.
+            queue: Mutex::new(Queue {
+                later: VecDeque::from([a_task()]),
+                workers: 4,
+                busy_later: 2,
+                ..Queue::default()
+            }),
+            changed: Condvar::new(),
+        };
+        thread::scope(|scope| {
+            let ending = scope.spawn(|| shared.next().is_none());
+            // The others end a run now and then, and wake it.
+            while !ending.is_finished() {
+                shared.changed.notify_all();
+                thread::sleep(Duration::from_millis(5));
+            }
+            assert!(ending.join().unwrap());
+        });
+        assert_eq!(shared.queue().workers, 3);
     }
 }
