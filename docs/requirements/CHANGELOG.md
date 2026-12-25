@@ -20,8 +20,8 @@ engine that doesn't run without an end ([#119](https://github.com/Shumini/Chesso
 - Must change: FR-ANA-01 has a time for each position, 30 seconds unless the player chooses another or none. Approved by
   the project owner on the same day.
 - Must change: by the acceptance criterion of FR-REV-01, the node count of a quick review is the smallest that keeps the
-  quality of the labels, and no longer the largest that fits into the time budget. It follows from the same wish, and
-  the project owner decides on it with the pull request.
+  quality of the labels, and no longer the largest that fits into the time budget. Approved by
+  the project owner on 25 December 2026 (decision card in the project thread: "Same quality, 4 times less work").
 - DI-8 is now only the time of a review on the reference and floor machines, since the node count is set.
 
 The project owner asked on 25 December 2026, in the project thread, to call the list of games History, and to have a
