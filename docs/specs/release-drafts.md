@@ -84,7 +84,7 @@ branch before it merges.
   keys that only the maintainer can hold. NFR-SEC-04 and FR-LIC-05 are Phase 1 requirements.
 - Windows and Linux on ARM64, an Intel or universal macOS build, and Linux builds that run on Ubuntu 22.04. These
   NFR-FLEX-01 targets are Phase 1 work: [#56](https://github.com/Shumini/Chesson/issues/56).
-- SBOMs for the Android and iOS apps, which have no release until Phase 3:
+- SBOMs for the Android and iOS apps, which have no release until Phase 4:
   [#57](https://github.com/Shumini/Chesson/issues/57).
 - Locking the product name and bundle identifier before the first public release:
   [#28](https://github.com/Shumini/Chesson/issues/28).

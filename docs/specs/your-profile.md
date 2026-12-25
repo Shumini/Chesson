@@ -50,7 +50,7 @@ the section shows exactly what the player put there.
 
 ## Out of scope
 
-- Several profiles in one installation: a decision for phase 3 (Q-13).
+- Several profiles in one installation: FR-APP-19, the first work of phase 3.
 - An online Chesson account: there is none.
 - The first run (UF-01), which asks for the same accounts: its own slice.
 

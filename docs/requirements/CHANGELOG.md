@@ -10,6 +10,27 @@ Section 3.6 of the requirements sets the rules:
 - **IDs.** An ID is never reused or renumbered. A dropped requirement keeps its row, its statement starts with
   "Withdrawn:" and says why, and the entry here names it.
 
+## 1.8 (2026-12-25)
+
+The project owner decided on 23 and 25 December 2026, in the project chat, in which order the phases come, how Chesson
+is sold, and that signing in is optional.
+
+- The phases change places. Phase 3 is now several profiles, then the coach and the extras. Phase 4 is phones, sync and
+  the start of sales. Sales no longer start after phase 2. FR-SYN-01 to 08, FR-LIC-03, FR-LIC-04, NFR-PERF-11, NFR-SEC-07
+  and NFR-FLEX-05 move from phase 3 to 4, FR-LIC-01, FR-LIC-02, FR-LIC-07 and NFR-LEG-04 from 2 to 4, and FR-RPT-12 and
+  FR-COA-01 to 05 from 4 to 3. Sections 1, 2, 6, 7 and 8 follow.
+- New Must requirement for phase 3: FR-APP-19, several player profiles in one installation. It answers Q-13. A-6 follows.
+- New Must requirements for phase 4: FR-SYN-09, an optional sign-in with Google or Apple, and FR-SYN-10, signing out and
+  deleting the account in the app.
+- Must change: FR-SYN-01. Devices sync after signing in on each and confirming the new one on a device that syncs
+  already. Before, they paired without an account. FR-SYN-08, the sync file, is the way without an account.
+- Must change: FR-LIC-03 and FR-LIC-04. On phones the app is free, and training needs a subscription. It answers Q-2.
+  On computers a one-time licence stays (FR-LIC-01).
+- C-3 follows: Chesson still works without an account and without a server, and only the optional sign-in, sync and the
+  check of a licence or subscription may use one. NFR-PRIV-02 and NFR-REL-05 name what that adds.
+- Q-1, what a desktop build does without a key, is open again, because it belongs to the prices.
+- UF-13 and UF-14 follow. The document has 182 functional requirements now, and 264 in all.
+
 ## 1.7 (2026-12-25)
 
 The project owner asked on 23 December 2026 for reviews that are far more efficient at the same quality, and for an
