@@ -127,11 +127,15 @@
 	];
 
 	const moveLabels = [
+		{ token: 'move-brilliant', label: 'Brilliant', classes: 'text-move-brilliant' },
+		{ token: 'move-great', label: 'Great', classes: 'text-move-great' },
 		{ token: 'move-best', label: 'Best', classes: 'text-move-best' },
 		{ token: 'move-excellent', label: 'Excellent', classes: 'text-move-excellent' },
 		{ token: 'move-good', label: 'Good', classes: 'text-move-good' },
+		{ token: 'move-book', label: 'Book', classes: 'text-move-book' },
 		{ token: 'move-inaccuracy', label: 'Inaccuracy', classes: 'text-move-inaccuracy' },
 		{ token: 'move-mistake', label: 'Mistake', classes: 'text-move-mistake' },
+		{ token: 'move-miss', label: 'Miss', classes: 'text-move-miss' },
 		{ token: 'move-blunder', label: 'Blunder', classes: 'text-move-blunder' }
 	];
 

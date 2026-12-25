@@ -7,6 +7,7 @@ Chesson's own art is not third-party material, but it is listed here because it 
 | Chesson Regular piece set, board themes and piece palettes (`design/pieces/chesson-regular`, `apps/ui/static/pieces/chesson-regular`) | The Chesson authors | CC-BY-SA-4.0, see [`design/LICENSE.md`](design/LICENSE.md) | Default pieces and boards |
 | Sounds (`apps/ui/src/lib/sounds`), computed by `design/sounds/make_sounds.py` | The Chesson authors | CC0-1.0, see [`design/LICENSE.md`](design/LICENSE.md) | Sounds of a move, a capture and a check in the beta |
 | App icon (`design/app-icon`, `apps/desktop/icons`), a close-up of the Chesson Regular knight | The Chesson authors | CC-BY-SA-4.0, see [`design/LICENSE.md`](design/LICENSE.md) | App icon on every system |
+| Seals of moves (`apps/ui/src/lib/review/seals.ts`, `Seal.svelte`) | The Chesson authors | CC-BY-SA-4.0, see [`design/LICENSE.md`](design/LICENSE.md) | The kinds of moves in a review |
 
 No NonCommercial piece set (such as the Lichess sets under CC BY-NC-SA) is shipped or bundled.
 

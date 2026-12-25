@@ -78,9 +78,9 @@ When the game is over on the board, the bar shows its result. What replaces or d
 (FR-APP-14). That message, like every other on this screen, lies on the list of moves: above the field for moves and the
 buttons, and never on the board (FR-UI-02).
 
-A press on the board gives it the focus, so that F, E and X work from then on, and the arrow keys still go through the
-moves. In windows less than 700 px high the name of the field for moves stands beside it, which leaves room for four
-rows of moves in the smallest window.
+A press on the board gives it the focus, so that F, E, A and X work from then on, and the arrow keys still go through
+the moves. In windows less than 700 px high the name of the field for moves stands beside it, which leaves room for
+four rows of moves in the smallest window.
 
 ![A message on the Analyze screen, in the smallest window](../screenshots/analysis-smallest-window-light.png)
 

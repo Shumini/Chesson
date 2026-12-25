@@ -8,7 +8,7 @@ import {
 	DEFAULT_PIECE_SET,
 	PIECE_PALETTES,
 	PIECE_SETS,
-	pieceDuration,
+	motionDuration,
 	pieceImage,
 	squareTone,
 	type PieceRole
@@ -137,7 +137,7 @@ describe('squareTone', () => {
 });
 
 // Verifies: FR-UI-07
-describe('pieceDuration', () => {
+describe('motionDuration', () => {
 	afterEach(() => {
 		vi.unstubAllGlobals();
 		vi.restoreAllMocks();
@@ -150,15 +150,16 @@ describe('pieceDuration', () => {
 	it.each([
 		['150ms', 150],
 		[' 150ms ', 150],
-		['0.2s', 200]
+		['0.2s', 200],
+		['.15s', 150]
 	])('reads %j as %d ms', (value, ms) => {
 		withToken(value);
-		expect(pieceDuration(element)).toBe(ms);
+		expect(motionDuration(element, '--duration-piece')).toBe(ms);
 	});
 
 	it.each([[''], ['var(--missing)'], ['fast']])('falls back to 0 (no animation) for %j', (value) => {
 		withToken(value);
 		vi.spyOn(console, 'warn').mockImplementation(() => {});
-		expect(pieceDuration(element)).toBe(0);
+		expect(motionDuration(element, '--duration-piece')).toBe(0);
 	});
 });

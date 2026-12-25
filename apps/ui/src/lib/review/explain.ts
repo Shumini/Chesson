@@ -17,9 +17,6 @@ export interface Situation {
 	best: string;
 	/** The other side's best answer to the one that was played, in SAN. `null` if the game is over. */
 	answer: string | null;
-	/** The player's chance to win before and after the move, in percent. */
-	before: number;
-	after: number;
 }
 
 // Tracked in #122: the names of pieces and of what is won are parts of a sentence, which other languages can't use.
@@ -111,7 +108,7 @@ function wins(say: typeof ALLOWS, san: string, move: string, tactic: TacticDto |
 /** What was wrong with a move, in one or two sentences. `write` says how a move stands in them. */
 export function explain(
 	explanation: Explanation,
-	{ best, answer, before, after }: Situation,
+	{ best, answer }: Situation,
 	write: (san: string) => string
 ): string {
 	const reply = answer ?? '';
@@ -130,20 +127,17 @@ export function explain(
 		case 'misses':
 			return wins(MISSES, best, write(best), explanation.tactic, explanation.gain);
 		case 'weakens': {
-			const falls = {
-				noLongerWinning: m.explain_no_longer_winning,
-				nowLosing: m.explain_now_losing,
-				worse: m.explain_worse
-			}[explanation.swing];
-			const percent = { before: Math.round(before), after: Math.round(after) };
 			const next = answer === null ? '' : m.explain_best_answer({ move: write(answer) });
-			return [falls(percent), next].filter(Boolean).join(' ');
+			return [m.explain_worse(explanation), next].filter(Boolean).join(' ');
 		}
 	}
 }
 
-/** The same in a few words. `null` where only the chance to win says something. */
-export function inShort(explanation: Explanation): string | null {
+/** Whether the sentence is about the better move and names it. The others are about what the played one leads to. */
+export const isAboutBest = ({ kind }: Explanation): boolean => kind === 'misses' || kind === 'missesMate';
+
+/** The same in a few words. */
+export function inShort(explanation: Explanation): string {
 	switch (explanation.kind) {
 		case 'allowsMate':
 			return m.explain_short_allows_mate({ count: explanation.moves });
@@ -152,7 +146,7 @@ export function inShort(explanation: Explanation): string | null {
 		case 'stalemates':
 			return m.explain_short_stalemate();
 		case 'weakens':
-			return null;
+			return m.explain_short_worse(explanation);
 	}
 	const { kind, tactic, gain } = explanation;
 	const isAllowed = kind === 'allows';

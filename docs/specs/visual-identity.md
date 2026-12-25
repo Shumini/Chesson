@@ -51,6 +51,8 @@ squares, cburnett pieces) and closes [#25](https://github.com/Shumini/Chesson/is
   each, down and to the right like those of the pieces, and further away for popovers and dialogs.
 - **Controls.** Buttons, the choices of boards and pieces, cards of games and the current screen in the navigation have a
   flat face on a darker edge, and sink 2 px when pressed. Everything smaller stays flat.
+- **Seals.** The kinds of moves are seals of wax ([`move-seals.md`](move-seals.md)), drawn like the pieces: flat shapes, no
+  gradients or blur, the light from the left. They are the strongest colours on a screen.
 - **Empty screens.** Today and Train show three pieces on a strip of the board above their text.
 
 ## Edge cases
@@ -63,7 +65,7 @@ squares, cburnett pieces) and closes [#25](https://github.com/Shumini/Chesson/is
 ## Out of scope
 
 - Settings to choose board, piece set and palette (FR-APP-09): [settings.md](settings.md).
-- Figurines (FR-UI-04), move-quality badges (FR-UI-03), Source Serif 4 (FR-UI-06):
+- Figurines (FR-UI-04) and the seals of moves (FR-UI-03), Source Serif 4 (FR-UI-06):
   their own slices. Their art decisions were settled on 22 December 2026.
 - Diagram export (FR-UI-10): Phase 2.
 - The colours of the arrows and circles that the player draws: they keep chessground's defaults. The engine's arrows

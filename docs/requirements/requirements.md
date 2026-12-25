@@ -8,7 +8,7 @@
 > [CHANGELOG.md](CHANGELOG.md). IDs never change, and a dropped requirement is marked Withdrawn. How code, tests, specs
 > and pull requests cite IDs: [README.md](README.md).
 
-Chesson is specified here as 175 functional and 82 non-functional requirements, each with a stable ID, a priority, a target phase, a verification method and testable acceptance criteria. Delivery follows a spec-driven, phase-gated iterative method (section 3), and 16 user flows cover every core journey with its error paths (section 7). Questions only Mush can answer are listed at the end.
+Chesson is specified here as 178 functional and 82 non-functional requirements, each with a stable ID, a priority, a target phase, a verification method and testable acceptance criteria. Delivery follows a spec-driven, phase-gated iterative method (section 3), and 16 user flows cover every core journey with its error paths (section 7). Questions only Mush can answer are listed at the end.
 
 ## 1. About this document
 
@@ -18,7 +18,7 @@ Chesson is specified here as 175 functional and 82 non-functional requirements, 
 
 **Standards followed.** Requirement wording and quality rules follow ISO/IEC/IEEE 29148:2018. Non-functional requirements are grouped by the ISO/IEC 25010:2023 product quality model (nine characteristics, including Safety, added in 2023). Accessibility targets WCAG 2.2 AA.
 
-**Version.** 1.5, 23 December 2026 (1.0 approved 18 December 2026). Changes go through the change process in section 3.6 and are listed in [CHANGELOG.md](CHANGELOG.md).
+**Version.** 1.6, 23 December 2026 (1.0 approved 18 December 2026). Changes go through the change process in section 3.6 and are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ### 1.1 Scope
 
@@ -53,7 +53,7 @@ Every requirement has the fields below. IDs never change once published; a dropp
 | --- | --- |
 | Review | Engine analysis of one game: per-move evaluation, labels, accuracy and explanations. |
 | Quick pass / deep pass | A fast review with a fixed number of nodes per position, then an optional background review at a user-chosen depth or time. |
-| Label | Move grade: Brilliant, Great, Best, Excellent, Good, Inaccuracy, Mistake, Blunder. Defined by win-probability loss in `docs/spec/scoring.md`. |
+| Label | Move grade: Brilliant, Great, Best, Excellent, Good, Inaccuracy, Mistake, Miss, Blunder. Defined by win-probability loss in `docs/spec/scoring.md`. A Miss is a Mistake or a Blunder by its size that only lets go what the other side had just given. |
 | Win% | White’s win probability from 0 to 100, converted from centipawns by the published scoring model. |
 | Motif | A detected tactical pattern on a move: fork, pin, skewer, hanging piece, mate threat, discovered attack and others. |
 | Card | One item scheduled by FSRS spaced repetition: an opening line, a Woodpecker puzzle or a personal mistake. |
@@ -278,7 +278,7 @@ The functional requirements are grouped into 18 areas that follow the four tabs,
 | --- | --- | --- | --- |
 | APP | Shell, first run, navigation, settings | All | 18 |
 | IMP | Game import | Review (background) | 14 |
-| REV | Game review and bulk analysis | Review | 21 |
+| REV | Game review and bulk analysis | Review | 24 |
 | RPT | Player report | Review | 13 |
 | TOD | Daily plan | Today | 10 |
 | TAC | Tactics: rated, own mistakes, rush, Woodpecker | Train | 12 |
@@ -362,6 +362,9 @@ The functional requirements are grouped into 18 areas that follow the four tabs,
 | FR-REV-19 | Move navigation shall work by keyboard: left and right for moves, up and down for variations, Home and End for start and end. | M | 1 | T | E2E test plays through a game by keyboard only. | P-01, P-19 |
 | FR-REV-20 | The user may copy a game’s PGN with annotations, copy a position’s FEN, and export the board as PNG or SVG. | S | 1 | T | Exported PGN re-imports identically; PNG renders the current theme. | P-01 |
 | FR-REV-21 | The app shall detect forks, pins, skewers, hanging pieces, discovered attacks and mate threats on every move, and record whether the player found, missed or allowed each. | M | 1 | T | On TD-7, precision and recall are 90% or more per motif; each record stores type, pieces, squares, side and outcome, and feeds FR-REV-07, FR-RPT-05 and puzzle themes. | P-01, P-03 |
+| FR-REV-22 | Opening a game shall first show a recap in front of its review: the result, the accuracy and the estimated rating of both players, and how many moves of each kind they played. One action goes on to the review. | S | 1 | T | A button, Enter and Escape lead to the review; while the engine works, the recap shows the progress, fills in and never makes the player wait; a rating is called an estimate, and none is shown where `docs/spec/scoring.md` gives none; coming back to an open review doesn’t show it again; nothing in it flashes (NFR-SAFE-04). | P-01, FR-REV-03, FR-REV-04 |
+| FR-REV-23 | At a move that could have been better, a button of the review shall play the engine’s best move on the board instead, and lead back to the game. | S | 1 | T | The button and a key put the best move on the board, with its seal and its line; the same button leads back to the move of the game; it can’t be pressed where the game’s move was the best. | P-01, FR-REV-02, FR-REV-09 |
+| FR-REV-24 | After a move that was judged an Inaccuracy, Mistake, Miss or Blunder, the board shall show with arrows what the explanation says: the other side’s best answer, if that is what was wrong with the move, and the better move. The player may hide the arrows. | S | 1 | T | The answer’s arrow and a mark on each piece that it goes for match the explanation; a button and a key hide and show all arrows, and the choice is there after a restart. | P-01, FR-REV-07 |
 
 ### 4.4 RPT: player report
 
@@ -554,7 +557,7 @@ These bind the recommended Scoresheet art direction (https://claude.ai/artifact/
 | --- | --- | --- | --- | --- | --- | --- |
 | FR-UI-01 | The board shall offer the themes Tournament (default), Maple, Lagoon, Heather, Stone and High contrast, with flat squares. | S | 1 | T | Light and dark squares are 2.3:1 to 3.2:1 apart in WCAG contrast (High contrast 4.5:1 or more), with OKLCH chroma at most 0.11; coordinates reach 3:1 on both squares, plain or highlighted (4.5:1 in the high-contrast appearance); in High contrast every highlighted square also carries a 3 px ink ring at 3:1 or more against both squares. | Art direction decision 7, P-19 |
 | FR-UI-02 | Nothing shall cover the board during play or drills: no toast, banner, dialog or popover over its squares. The one exception is the promotion chooser, which lies on the promotion file and covers at most four squares. | M | 1 | T | Screenshot tests of every board screen with notifications triggered show the board’s 64 squares unobstructed; with the promotion chooser open, at most four squares of the promotion file are covered; messages go to the side panel or status line. | Art direction, FR-APP-14 |
-| FR-UI-03 | Move quality shall be shown with the classical glyphs !!, !, !?, ?!, ? and ?? on the board and in the move list, with words only in the summary. | S | 1 | I | Glyph to label mapping matches scoring.md; each glyph has an accessible name (FR-ACC-03). | Art direction decision 5, FR-REV |
+| FR-UI-03 | A review shall show the kind of every move as a seal of wax on the board, in the move list and in the counts: !!, !, ?!, ? and ?? for Brilliant, Great, Inaccuracy, Mistake and Blunder, a crown for Best, a star for Excellent, a tick for Good, an open book for Book and a cross for Miss. Marks that a PGN brings keep the classical signs. | S | 1 | I | The kinds match `docs/spec/scoring.md`; no move that is reviewed is without a seal; each seal has an accessible name (FR-ACC-03) and differs from the others by its sign, not only by its colour (FR-ACC-05). | Art direction decision 5, FR-REV |
 | FR-UI-04 | Figurine notation shall use Chesson’s own piece silhouettes, never Unicode chess symbols. | S | 1 | I | No U+2654 to U+265F character appears in the rendered UI; the figurines follow the chosen piece set. | Art direction |
 | FR-UI-05 | Pieces shall default to Chesson Regular, Chesson’s own set, in three palettes (Ivory and walnut by default, Pearl and graphite, Cream and burgundy), with baked depth layers, a cast shadow tinted by the square under the piece, a lifted pose for dragging and two optical sizes; no CSS filter or box-shadow is applied to piece elements. cburnett stays as an alternative set. | S | 1 | T | The board animates at 60 fps on the reference machines (NFR-PERF-03) with the default set; every palette ships all twelve pieces; the cast shadow takes the board’s light-square tint on light squares and its dark-square tint on dark squares; a test fails on filter or box-shadow in piece styles. | Art direction decisions 3 and 7 |
 | FR-UI-06 | The UI shall use Google Sans Flex with rounded ends, with Source Serif 4 for commentary and coach text, and tabular figures wherever numbers update. | S | 1 | I | Only these two families are bundled; evaluations, clocks and ratings do not shift width as they change. | Art direction decision 2 |
@@ -726,7 +729,7 @@ Scores are the plan’s usefulness scores (5 core, 4 strong, 3 merged option). P
 
 | ID | Plan feature | Score | Phase | Tab | Functional requirements | User flows | Personas |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| P-01 | Game review: accuracy, labels, eval graph, best lines, explanations | 5 | 1 | Review | REV-01 to 09, 13, 17 to 20; TOD-07; PLY-06 | UF-03 | Cl, Co, Cm |
+| P-01 | Game review: accuracy, labels, eval graph, best lines, explanations | 5 | 1 | Review | REV-01 to 09, 13, 17 to 20, 22 to 24; TOD-07; PLY-06 | UF-03 | Cl, Co, Cm |
 | P-02 | Automatic import from Chess.com and Lichess, plus PGN | 5 | 1 | Review | IMP-01 to 14; APP-03 | UF-01, UF-02 | Cl, Co, Cm |
 | P-03 | Player report: sub-ratings, leaks, tactics collection, this year | 5 | 2 | Review | RPT-01 to 11, 13; IMP-10; DB-06 | UF-12 | Cl, Co |
 | P-04 | Daily plan built from weaknesses | 5 | 1 and 2 | Today | TOD-01 to 07, 09, 10; RPT-04 | UF-04 | Cl, Cm |
@@ -752,7 +755,7 @@ Scores are the plan’s usefulness scores (5 core, 4 strong, 3 merged option). P
 
 ### 6.2 Coverage check
 
-- All 175 functional requirements trace to at least one plan feature, or for FR-UI to the art direction, which serves P-19 (the `Trace` column in section 4).
+- All 178 functional requirements trace to at least one plan feature, or for FR-UI to the art direction, which serves P-19 (the `Trace` column in section 4).
 - All 23 plan features have at least one Must or Should requirement, except the phase 4 items P-15 to P-17, which are Could by design.
 - Features cut in the plan (Elo calculator, chess clock, board setup guides, 10 brain games, leaderboards, advent calendar, Chrome extension, public API) have no requirement, on purpose.
 
@@ -761,13 +764,13 @@ Scores are the plan’s usefulness scores (5 core, 4 strong, 3 merged option). P
 | Phase | Must | Should | Could | Total |
 | --- | --- | --- | --- | --- |
 | 0 Foundations (non-functional only) | 7 | 0 | 0 | 7 |
-| 1 Desktop MVP and public beta | 129 | 32 | 2 | 163 |
+| 1 Desktop MVP and public beta | 129 | 35 | 2 | 166 |
 | 2 Desktop v1.0 and sale | 37 | 21 | 10 | 68 |
 | 3 Mobile and sync | 9 | 4 | 0 | 13 |
 | 4 Coach and extras | 0 | 0 | 6 | 6 |
-| **Total** | **182** | **57** | **18** | **257** |
+| **Total** | **182** | **60** | **18** | **260** |
 
-Functional and non-functional requirements are counted together (257 in total: 175 functional, 82 non-functional). Phase 1 is the heaviest because most non-functional requirements apply from the first public build.
+Functional and non-functional requirements are counted together (260 in total: 178 functional, 82 non-functional). Phase 1 is the heaviest because most non-functional requirements apply from the first public build.
 
 ## 7. User flows
 
@@ -851,9 +854,9 @@ Import, pack download and quick reviews run in the background, so the player is 
 
 | Step | User | Screen | System |
 | --- | --- | --- | --- |
-| 1 | Opens a game | Review: board (the largest square that fits), summary on the right: result, both accuracies, performance rating, opening and departure move | Quick review loaded, or run now with a progress bar if missing |
+| 1 | Opens a game | Recap in front of the review: result, both accuracies and estimated ratings, moves of each kind; “Review” goes on (FR-REV-22). Then board (the largest square that fits), and on the right how good the move on the board was, the moves, the graph, and on a second tab the summary: result, both accuracies, performance rating, opening and departure move | Quick review loaded, or run now with a progress bar if missing |
 | 2 | Reads the critical moments | Up to 5 moments listed by swing size, each with its label icon and one-line explanation | `analysis` computed moments and explanations from engine lines and motifs |
-| 3 | Clicks a moment | Board jumps there; arrows show the move played and the best move; explanation expands | None new |
+| 3 | Clicks a moment | Board jumps there; arrows show the best move and, if the other side has a strong answer, that one (FR-REV-24); explanation expands; “Best move” plays the better move on the board (FR-REV-23) | None new |
 | 4 | Explores a line | Moves on the board start a variation with a live engine; “Back to game” appears | `engine` analyses each new position |
 | 5 | Saves a lesson (optional) | “Train this” on a mistake | `training` creates a card (FR-REV-16) |
 | 6 | Asks for more depth (optional) | “Deep review” with depth or time choice | Background job; result replaces the view when done, quick pass kept |
@@ -866,7 +869,7 @@ Import, pack download and quick reviews run in the background, so the player is 
 - E1 Engine crashed: the review keeps what is done, retries once, then shows “Engine stopped; partial review shown” with Retry.
 - E2 Older engine version: a notice offers “Re-analyse with Stockfish 19” (FR-REV-17).
 
-**Postcondition.** Review stored with versions; optional card or deep job created. **Covers** FR-REV-01 to 10, 13, 16, 19, 20, NFR-A11Y-02, 03.
+**Postcondition.** Review stored with versions; optional card or deep job created. **Covers** FR-REV-01 to 10, 13, 16, 19, 20, 22 to 24, NFR-A11Y-02, 03.
 
 ### UF-04 Complete today’s plan
 
@@ -1071,7 +1074,7 @@ Of these twenty-three questions, the ones marked “Decided” have Mush’s ans
 | Q-22 | Should bot games count in the report? | Excluded by default; included | Excluded by default with a setting to include them | A-13, FR-PLY-06, FR-RPT |
 | Q-23 | Windows 10 reached end of support in October 2025. Does it stay a supported target, and for how long? | Drop it; keep 22H2 through v1; keep until 2028 | Decided 22 December 2026: keep 22H2 through v1 and review in 2028, since Microsoft updates WebView2 on it until at least October 2028 | NFR-FLEX-01 |
 
-The art direction (https://claude.ai/artifact/YRbPf4R5CtASpJUF49vkWJ) has nine decisions. Mush approved the direction and the final Chesson Regular piece set on 20 December 2026, its layout rules on 22 December 2026, and the recommended answer to every other decision on 22 December 2026: Source Serif 4 for coach and commentary text (decision 2); the set refined in-house, with an illustrator review before the paid 1.0 if the budget allows (3); CC BY-SA 4.0 for Chesson’s own art (4); the six glyph badges on the board and in the move list, with words only in the review summary (5); light and dark following the system (6); all six boards and three palettes at launch, Tournament and Ivory and walnut by default, Diagram for exports (7); CC0 sounds for the beta, commissioned before the paid 1.0 (9). FR-UI-01 to 10 follow these answers. Still open: the final name (decision 8), to be decided before the Phase 1 beta ([#28](https://github.com/Shumini/Chesson/issues/28)).
+The art direction (https://claude.ai/artifact/YRbPf4R5CtASpJUF49vkWJ) has nine decisions. Mush approved the direction and the final Chesson Regular piece set on 20 December 2026, its layout rules on 22 December 2026, and the recommended answer to every other decision on 22 December 2026: Source Serif 4 for coach and commentary text (decision 2); the set refined in-house, with an illustrator review before the paid 1.0 if the budget allows (3); CC BY-SA 4.0 for Chesson’s own art (4); the six glyph badges on the board and in the move list, with words only in the review summary (5; replaced on 23 December 2026 by a seal for every move, FR-UI-03); light and dark following the system (6); all six boards and three palettes at launch, Tournament and Ivory and walnut by default, Diagram for exports (7); CC0 sounds for the beta, commissioned before the paid 1.0 (9). FR-UI-01 to 10 follow these answers. Still open: the final name (decision 8), to be decided before the Phase 1 beta ([#28](https://github.com/Shumini/Chesson/issues/28)).
 
 #### Open items the developer closes
 

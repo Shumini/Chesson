@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
+	import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
 	import ChevronsRightIcon from '@lucide/svelte/icons/chevrons-right';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import FlipVerticalIcon from '@lucide/svelte/icons/flip-vertical-2';
@@ -51,9 +52,12 @@
 	import EmptyScreen from '#lib/shell/EmptyScreen.svelte';
 	import BoardMark from './BoardMark.svelte';
 	import EvaluationGraph from './EvaluationGraph.svelte';
-	import MarkSign from './MarkSign.svelte';
+	import { isAboutBest } from './explain.ts';
+	import { LABELS } from './labels.ts';
 	import type { Review } from './review.svelte.ts';
+	import ReviewRecap from './ReviewRecap.svelte';
 	import ReviewSummary from './ReviewSummary.svelte';
+	import Seal from './Seal.svelte';
 
 	interface Props {
 		review: Review;
@@ -68,11 +72,21 @@
 	const report = $derived(review.report);
 	const current = $derived(board.current);
 	const view = $derived(remembered.engine);
-	const mark = $derived(review.marks.get(current.id));
+	const kind = $derived(review.kinds.get(current.id));
 	const square = $derived(current.uci.slice(2, 4));
 	/** Whether the summary leads to moves. If not, the keyboard has to scroll it in another way. */
 	const hasLinks = $derived(!!report && (report.moments.length > 0 || report.leavesTheoryAt !== null));
-	const explanation = $derived(review.isInGame ? review.explanationAt(review.ply, inSentence) : null);
+	/** What was better, and why. The reason can name the better move itself. */
+	const explanation = $derived.by(() => {
+		if (review.insteadOf !== null)
+			return m.review_instead_of({ move: inSentence(review.nameOf(review.insteadOf)) });
+		if (!review.isInGame) return m.review_side_line();
+		const why = review.explanationAt(review.ply, inSentence);
+		const better = review.better && inSentence(review.better.san);
+		const reason = review.position?.played?.explanation;
+		if (better === null || (reason && isAboutBest(reason))) return why;
+		return [m.review_better_was({ move: better }), why].filter(Boolean).join(' ');
+	});
 
 	/** The live engine thinks about what the review doesn't know: side lines and threats. */
 	const isLive = $derived(board.threat || !review.isInGame);
@@ -91,7 +105,7 @@
 			: ''
 	);
 
-	let tab = $state('summary');
+	let tab = $state('moves');
 	let error = $state<string | null>(null);
 	let menu = $state.raw<{ id: number; anchor: HTMLElement } | null>(null);
 	let menuOpen = $state(false);
@@ -99,12 +113,12 @@
 	let boardBox = $state<HTMLElement>();
 	let heading = $state<HTMLElement>();
 
-	/** At a move that could have been better: that one, and the one that was played. */
+	/** At a move that could have been better: what it leads to, and on top of that the better one. */
 	const shapes: DrawShape[] = $derived.by(() => {
-		if (isLive) return view.on && view.arrows ? arrowsOf(board.news?.lines ?? [], board.threat) : [];
-		const { better } = review;
-		if (!better) return [];
-		return arrowsOf([{ first: better.uci }, { first: current.uci }], false);
+		if (!view.arrows) return [];
+		if (isLive) return view.on ? arrowsOf(board.news?.lines ?? [], board.threat) : [];
+		const { better, consequence } = review;
+		return better ? [...consequence, ...arrowsOf([{ first: better.uci }], false)] : [];
 	});
 
 	const announcer = new Announcer(
@@ -114,7 +128,10 @@
 
 	onMount(() => void review.watch());
 	// The keys of the board work from here, and a screen reader begins with the names of the players.
-	$effect(() => heading?.focus({ preventScroll: true }));
+	const focusHeading = () => heading?.focus({ preventScroll: true });
+	$effect(() => {
+		if (!untrack(() => review.isRecapOpen)) focusHeading();
+	});
 
 	/** In the game, the bar shows what the review found, so the engine can look for the threat at once. */
 	const think = () => board.think(review.isInGame);
@@ -149,8 +166,20 @@
 		review.backToGame();
 		announcer.say(m.review_backed({ move: review.spoken }));
 		// The button goes.
-		heading?.focus({ preventScroll: true });
+		focusHeading();
 	}
+
+	async function showBest() {
+		try {
+			await review.showBest();
+			// The button goes, as in `backToGame`.
+			focusHeading();
+		} catch (e) {
+			toast.error(messageOf(e));
+		}
+	}
+
+	const toggleArrows = () => (remembered.engine = { ...view, arrows: !view.arrows });
 
 	function nextMistake() {
 		if (review.nextMistake !== null) review.goTo(review.nextMistake);
@@ -197,11 +226,13 @@
 		'previous-line': stepTo('lineAbove'),
 		'next-line': stepTo('lineBelow'),
 		'next-mistake': { run: nextMistake, disabled: () => review.nextMistake === null },
+		'best-move': { run: () => void showBest(), disabled: () => review.bestInstead === null },
 		'back-to-game': { run: backToGame, disabled: () => review.isInGame },
 		'undo-move': { run: () => void undo(), disabled: () => !board.study.canUndo },
 		'flip-board': { run: flip },
 		'toggle-engine': { run: () => (remembered.engine = { ...view, on: !view.on }) },
 		'show-threat': { run: showThreat },
+		'toggle-arrows': { run: toggleArrows },
 		'copy-fen': { run: () => void copyFen() },
 		'copy-pgn': { run: () => void copyPgn() },
 		'save-board-png': { run: () => void savePicture('png') },
@@ -213,8 +244,8 @@
 {#snippet boardView()}
 	<div bind:this={boardBox} class="relative">
 		<StudyBoard analyze={board} {shapes} bind:error />
-		{#if mark && isSquare(square)}
-			<BoardMark {mark} {square} orientation={board.orientation} />
+		{#if kind && isSquare(square)}
+			<BoardMark {kind} {square} orientation={board.orientation} />
 		{/if}
 	</div>
 {/snippet}
@@ -243,33 +274,53 @@
 	{/if}
 {/snippet}
 
-<!-- What was played, how good it was, what was better and why. There is always room for two lines of it, so that what is
+<!-- What was played, how good it was, what was better and why. There is always room for three lines of it, so that what is
      below stays where it is from move to move. -->
 {#snippet verdict()}
-	<div>
-		<div class="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1">
-			{#if review.isInGame}
-				<p dir="ltr" class="font-semibold tabular-nums">
-					<San text={review.nameOf(review.ply)} />{#if mark}<MarkSign {mark} />{/if}
-				</p>
-				{#if review.better}
-					<p class="text-muted-foreground">
-						{m.review_better_was()}
-						<span dir="ltr" class="font-semibold text-foreground"><San text={review.better.san} /></span>
-					</p>
-				{/if}
-			{:else}
-				<p dir="ltr" class="font-semibold tabular-nums"><San text={numbered(board.moves, current)} /></p>
-				<p class="text-muted-foreground">{m.review_side_line()}</p>
-				<Button class="ms-auto" aria-keyshortcuts={shortcuts.aria('back-to-game')} onclick={backToGame}>
-					<Undo2Icon data-icon="inline-start" class="rtl:-scale-x-100" />
-					{m.review_back()}
-				</Button>
-			{/if}
+	<div class="grid grid-cols-1 gap-1 rounded-lg bg-muted p-3">
+		<div class="flex min-h-9 items-center gap-2">
+			{#if kind}<Seal {kind} class="size-9" />{/if}
+			<p class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 text-base font-bold tabular-nums">
+				<span dir="ltr">
+					<San text={review.isInGame ? review.nameOf(review.ply) : numbered(board.moves, current)} />
+				</span>
+				{#if kind}<span>{LABELS[kind]}</span>{/if}
+			</p>
 		</div>
-		<p class="min-h-10 text-sm" data-slot="explanation">
+		<p class="min-h-16 text-sm" data-slot="explanation">
 			{#if explanation}<Sentence text={explanation} />{/if}
 		</p>
+	</div>
+{/snippet}
+
+<!-- What the player can do about the move on the board. The buttons are always in the same places. -->
+{#snippet answers()}
+	<div class="grid grid-cols-2 gap-2">
+		{#if review.isInGame}
+			<Button
+				variant="outline"
+				aria-keyshortcuts={shortcuts.aria('best-move')}
+				disabled={review.bestInstead === null}
+				onclick={showBest}
+			>
+				<Seal kind="best" />
+				{m.review_best_move()}
+			</Button>
+		{:else}
+			<Button aria-keyshortcuts={shortcuts.aria('back-to-game')} onclick={backToGame}>
+				<Undo2Icon data-icon="inline-start" class="rtl:-scale-x-100" />
+				{m.review_back()}
+			</Button>
+		{/if}
+		<Button
+			variant="outline"
+			aria-keyshortcuts={shortcuts.aria('next-mistake')}
+			disabled={review.nextMistake === null}
+			onclick={nextMistake}
+		>
+			{m.review_next_mistake()}
+			<ChevronsRightIcon data-icon="inline-end" class="text-move-blunder rtl:-scale-x-100" />
+		</Button>
 	</div>
 {/snippet}
 
@@ -288,7 +339,11 @@
 	{:else}
 		<div class="flex items-start gap-2">
 			<div class="min-w-0 flex-1">
-				<EngineLines label={m.engine_best_lines()} lines={review.position?.lines ?? []} room={3} />
+				<EngineLines
+					label={m.review_best_line()}
+					lines={(review.position?.lines ?? []).slice(0, 1)}
+					room={1}
+				/>
 			</div>
 			<Button
 				variant="ghost"
@@ -329,7 +384,6 @@
 					</h1>
 					<p class="text-sm text-muted-foreground tabular-nums">{about}</p>
 				</div>
-				<Button variant="outline" size="xs" onclick={onanalyse}>{m.review_analyze()}</Button>
 			</div>
 			<p role="status" class="sr-only">{announcer.text}</p>
 			{#if error}
@@ -339,24 +393,15 @@
 
 		<Card.Content class="grid grid-cols-1 gap-2">
 			{@render progress()}
-			{#if report && report.of > 1}
-				<EvaluationGraph
-					{report}
-					ply={review.ply}
-					nameOf={(ply) => review.nameOf(ply)}
-					onselect={review.goTo}
-				/>
-			{:else if report}
-				<p class="text-muted-foreground">{m.review_no_moves()}</p>
-			{/if}
 			{@render verdict()}
+			{@render answers()}
 		</Card.Content>
 
 		<Tabs.Root bind:value={tab} class="flex min-h-min flex-1 flex-col gap-2">
 			<div class="px-(--card-spacing)">
 				<Tabs.List class="w-full">
-					<Tabs.Trigger value="summary">{m.review_summary()}</Tabs.Trigger>
 					<Tabs.Trigger value="moves">{m.analysis_moves()}</Tabs.Trigger>
+					<Tabs.Trigger value="summary">{m.review_summary()}</Tabs.Trigger>
 				</Tabs.List>
 			</div>
 			<Tabs.Content value="summary" class="flex min-h-moves flex-col">
@@ -385,7 +430,7 @@
 				<MoveTree
 					study={board.study}
 					at={board.at}
-					marks={review.marks}
+					kinds={review.kinds}
 					onselect={(id) => (board.at = id)}
 					onactions={(id, anchor) => {
 						menu = { id, anchor };
@@ -395,23 +440,36 @@
 			</Tabs.Content>
 		</Tabs.Root>
 
+		<div class="px-(--card-spacing)">
+			{#if report && report.of > 1}
+				<EvaluationGraph
+					{report}
+					ply={review.ply}
+					nameOf={(ply) => review.nameOf(ply)}
+					onselect={review.goTo}
+				/>
+			{:else if report}
+				<p class="text-muted-foreground">{m.review_no_moves()}</p>
+			{/if}
+		</div>
+
 		<Card.Footer class="flex-wrap gap-2">
 			<div class="flex-1">
-				<StepButtons analyze={board}>
-					<Button
-						variant="outline"
-						class="flex-1 px-0"
-						aria-label={m.review_next_mistake()}
-						title={m.review_next_mistake()}
-						aria-keyshortcuts={shortcuts.aria('next-mistake')}
-						disabled={review.nextMistake === null}
-						onclick={nextMistake}
-					>
-						<ChevronsRightIcon class="text-move-blunder" />
-					</Button>
-				</StepButtons>
+				<StepButtons analyze={board} />
 			</div>
-			<div class="flex pointer-coarse:gap-2">
+			<div class="flex flex-wrap pointer-coarse:gap-2">
+				<Button
+					variant="ghost"
+					size="icon"
+					class={view.arrows ? 'bg-muted ring-1 ring-input' : 'text-muted-foreground'}
+					aria-pressed={view.arrows}
+					aria-label={m.engine_arrows()}
+					title={m.engine_arrows()}
+					aria-keyshortcuts={shortcuts.aria('toggle-arrows')}
+					onclick={toggleArrows}
+				>
+					<ArrowUpRightIcon />
+				</Button>
 				<Button
 					variant="ghost"
 					size="icon"
@@ -474,9 +532,15 @@
 			<DropdownMenu.Item onSelect={() => (describing = true)}>
 				{m.action_describe_position()}
 			</DropdownMenu.Item>
+			<DropdownMenu.Separator />
+			<DropdownMenu.Item onSelect={onanalyse}>{m.games_analyze()}</DropdownMenu.Item>
 		</DropdownMenu.Content>
 	{/if}
 </DropdownMenu.Root>
+
+{#if game && report}
+	<ReviewRecap {game} {report} bind:open={review.isRecapOpen} onclosed={focusHeading} />
+{/if}
 
 <DescribeDialog bind:open={describing} fen={current.fen} />
 

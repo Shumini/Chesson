@@ -42,11 +42,13 @@ export type ActionId =
 	| 'previous-line'
 	| 'next-line'
 	| 'next-mistake'
+	| 'best-move'
 	| 'back-to-game'
 	| 'undo-move'
 	| 'flip-board'
 	| 'toggle-engine'
 	| 'show-threat'
+	| 'toggle-arrows'
 	| 'set-up'
 	| 'reset-board'
 	| 'save-analysis'
@@ -140,6 +142,12 @@ export const catalogue: Readonly<Record<ActionId, ActionInfo>> = {
 		shortcut: 'N',
 		keywords: words(m.action_next_mistake_keywords())
 	},
+	'best-move': {
+		label: m.action_best_move(),
+		group: 'moves',
+		shortcut: 'H',
+		keywords: words(m.action_best_move_keywords())
+	},
 	'back-to-game': {
 		label: m.action_back_to_game(),
 		group: 'moves',
@@ -169,6 +177,12 @@ export const catalogue: Readonly<Record<ActionId, ActionInfo>> = {
 		label: m.action_show_threat(),
 		group: 'board',
 		shortcut: 'X'
+	},
+	'toggle-arrows': {
+		label: m.action_toggle_arrows(),
+		group: 'board',
+		shortcut: 'A',
+		keywords: words(m.action_toggle_arrows_keywords())
 	},
 	'set-up': {
 		label: m.action_set_up(),

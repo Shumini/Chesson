@@ -234,10 +234,19 @@
 	"label_best": "Best",
 	"label_excellent": "Excellent",
 	"label_good": "Good",
+	"label_book": "Book",
 	"label_inaccuracy": "Inaccuracy",
 	"label_mistake": "Mistake",
+	"label_miss": "Miss",
 	"label_blunder": "Blunder",
 	"review_all_games": "All games",
+	"recap_you_won": "You won",
+	"recap_you_lost": "You lost",
+	"recap_drawn": "A draw",
+	"recap_won": "{name} won",
+	"recap_no_result": "The game at a glance",
+	"recap_numbers": "Both players in numbers",
+	"recap_start": "Review",
 	"review_players": "{white} – {black}",
 	"review_loading": "Opening the game…",
 	"review_not_opened": "This game can't be opened.",
@@ -258,14 +267,13 @@
 	"review_summary": "Summary",
 	"review_accuracy": "Accuracy",
 	"review_accuracy_of": "{percent}%",
-	"review_rating": "Estimated rating",
+	"review_rating": "Estimated Elo",
 	"review_rating_unknown": "Too few moves",
 	"review_rating_help": "The rating of players who are usually this accurate. One game can only give a rough idea.",
 	"review_moves_by_quality": "Moves by quality",
 	"review_quality": "Quality",
 	"review_moments": "Critical moments",
 	"review_no_moments": "No move turned this game around.",
-	"review_moment_loss": "Win chance down {percent}%",
 	"review_moment_missed": "Missed a win",
 	"explain_piece": [
 		{
@@ -364,9 +372,29 @@
 	"explain_misses_hanging": "Misses that {piece} has too little protection and can be taken with {move}.",
 	"explain_misses_promotion": "Misses the promotion of a pawn, beginning with {move}.",
 	"explain_misses_gain": "Misses {move}, which wins {gain}.",
-	"explain_no_longer_winning": "No longer winning: the chance falls from {before}% to {after}%.",
-	"explain_now_losing": "Now losing: the chance to win falls from {before}% to {after}%.",
-	"explain_worse": "The chance to win falls from {before}% to {after}%.",
+	"explain_worse": [
+		{
+			"declarations": ["input was", "input is"],
+			"selectors": ["was", "is"],
+			"match": {
+				"was=winning, is=winning": "Still winning, but the lead gets smaller.",
+				"was=winning, is=better": "Gives a won position away, and only an advantage is left.",
+				"was=winning, is=equal": "Gives a won position away: the game is about equal now.",
+				"was=winning, is=worse": "Gives a won position away, and now the other side is better.",
+				"was=winning, is=losing": "Turns a won position into a lost one.",
+				"was=better, is=better": "Gives away a part of the advantage.",
+				"was=better, is=equal": "Gives the advantage away: the game is about equal now.",
+				"was=better, is=worse": "Gives the advantage away, and now the other side is better.",
+				"was=better, is=losing": "Gives the advantage away, and now the other side is winning.",
+				"was=equal, is=equal": "The game is still about equal, but it gets harder to play.",
+				"was=equal, is=worse": "The game was about equal, and now the other side is better.",
+				"was=equal, is=losing": "The game was about equal, and now the other side is winning.",
+				"was=worse, is=worse": "The other side was better already, and gets more of an advantage.",
+				"was=worse, is=losing": "The other side was better already, and now it is winning.",
+				"was=*, is=*": "The other side was winning already, and now it gets even easier."
+			}
+		}
+	],
 	"explain_best_answer": "The best answer is {move}.",
 	"explain_short_allows_mate": [
 		{
@@ -385,6 +413,22 @@
 			"match": {
 				"form=one": "Misses mate",
 				"form=*": "Misses mate in {n}"
+			}
+		}
+	],
+	"explain_short_worse": [
+		{
+			"declarations": ["input was", "input is"],
+			"selectors": ["was", "is"],
+			"match": {
+				"was=winning, is=winning": "Lets the lead shrink",
+				"was=winning, is=*": "Gives a win away",
+				"was=better, is=better": "Lets the lead shrink",
+				"was=better, is=*": "Gives the advantage away",
+				"was=equal, is=losing": "Gets a lost position",
+				"was=worse, is=losing": "Gets a lost position",
+				"was=losing, is=*": "Makes it even harder",
+				"was=*, is=*": "Gets a worse position"
 			}
 		}
 	],
@@ -426,22 +470,27 @@
 	"review_opening_name": "{eco} {name}",
 	"review_leaves_theory": "Left known theory with",
 	"review_all_theory": "Every move is known theory.",
-	"review_graph": "White's chance to win",
-	"review_graph_at": "{move}: White has a {percent}% chance to win",
-	"review_graph_at_marked": "{move}, {label}: White has a {percent}% chance to win",
+	"review_graph": "Who was better",
+	"review_graph_at": "{move}: evaluation {score}",
+	"review_graph_at_marked": "{move}, {label}: evaluation {score}",
 	"review_graph_start": "Start position",
 	"review_graph_unknown": "{move}: not reviewed yet",
 	"review_phase_opening": "Opening",
 	"review_phase_middlegame": "Middlegame",
 	"review_phase_endgame": "Endgame",
-	"review_better_was": "Better was",
+	"review_better_was": "Better was {move}.",
 	"review_judged": "{label}.",
 	"review_judged_with_best": "{label}, best was {move}.",
 	"review_evaluation": "Evaluation {score}.",
-	"review_side_line": "Your own line",
+	"review_side_line": "Your own line.",
 	"review_back": "Back to game",
 	"review_backed": "Back in the game. {move}",
 	"review_next_mistake": "Next mistake",
+	"review_best_line": "Best line",
+	"review_best_move": "Best move",
+	"review_instead_of": "Instead of {move}.",
+	"action_best_move": "Show the best move instead",
+	"action_best_move_keywords": "better hint engine solution",
 	"review_analyze": "Analyze",
 	"review_copy_pgn": "Copy PGN with the review",
 	"review_pgn_copied": "Game copied as PGN, with the review.",
@@ -601,6 +650,8 @@
 	"action_toggle_engine": "Turn the engine on or off",
 	"action_toggle_engine_keywords": "Stockfish analysis start stop",
 	"action_show_threat": "Show what the other side threatens",
+	"action_toggle_arrows": "Show or hide the arrows on the board",
+	"action_toggle_arrows_keywords": "engine best answer consequence",
 	"action_set_up": "Set up a position",
 	"action_set_up_keywords": "editor FEN pieces",
 	"action_save_analysis": "Save the analysis",

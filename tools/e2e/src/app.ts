@@ -43,6 +43,7 @@ const CANDIDATES = {
 	textbox: '//input | //textarea',
 	combobox: '//input',
 	menuitem: '//*[@role="menuitem"]',
+	tab: '//*[@role="tab"]',
 	grid: '//*[@role="grid"]'
 };
 

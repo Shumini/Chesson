@@ -24,7 +24,7 @@
 	import PromotionPicker from '#lib/board/PromotionPicker.svelte';
 	import {
 		brushOf,
-		pieceDuration,
+		motionDuration,
 		trackSquareTones,
 		type BoardTheme,
 		type PiecePalette,
@@ -185,7 +185,7 @@
 	/** Pieces glide for the --duration-piece motion token (FR-UI-07), which the board's `data-speed` picks. */
 	const animationOf = (element: HTMLElement) => ({
 		enabled: !prefersReducedMotion.current,
-		duration: pieceDuration(element)
+		duration: motionDuration(element, '--duration-piece')
 	});
 
 	// Chessground is created once on its element and only reconfigured afterwards.

@@ -189,6 +189,10 @@
 			run: () => (analyze.threat = !analyze.threat),
 			disabled: () => isEditing() || !view.on
 		},
+		'toggle-arrows': {
+			run: () => (remembered.engine = { ...view, arrows: !view.arrows }),
+			disabled: () => isEditing() || !view.on
+		},
 		'set-up': { run: openSetup, disabled: isEditing },
 		'reset-board': {
 			run: () => void change({ kind: 'clear' }),

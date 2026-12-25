@@ -4,7 +4,14 @@
   All arrows have one shape and size. Their colour tells them apart.
 -->
 <script lang="ts">
-	import { ARROW_EDGE, ARROW_WIDTH, arrowShape, centreOf } from '#lib/board/arrow-shape.ts';
+	import {
+		ARROW_EDGE,
+		ARROW_WIDTH,
+		arrowShape,
+		centreOf,
+		CIRCLE_RADIUS,
+		CIRCLE_WIDTH
+	} from '#lib/board/arrow-shape.ts';
 	import type { Color, Square } from '#lib/chess/fen.ts';
 
 	export interface Drawing {
@@ -51,8 +58,8 @@
 		{:else}
 			{@const [cx, cy] = centreOf(orig, orientation)}
 			<g data-slot="board-circle" fill="none" style:opacity>
-				<circle {cx} {cy} r="0.45" stroke={edge} stroke-width={0.06 + 2 * ARROW_EDGE} />
-				<circle {cx} {cy} r="0.45" stroke={color} stroke-width="0.06" />
+				<circle {cx} {cy} r={CIRCLE_RADIUS} stroke={edge} stroke-width={CIRCLE_WIDTH + 2 * ARROW_EDGE} />
+				<circle {cx} {cy} r={CIRCLE_RADIUS} stroke={color} stroke-width={CIRCLE_WIDTH} />
 			</g>
 		{/if}
 	{/each}

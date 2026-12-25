@@ -22,6 +22,12 @@ export function formatScore(score: Score): string {
 	return score.value > 0 ? m.engine_mate_white({ moves }) : m.engine_mate_black({ moves });
 }
 
+/** The same for a position that can be the last one. A mate in 0 doesn't say who has won, so the result stands there. */
+export function formatPosition({ score, whitePercent }: { score: Score; whitePercent: number }): string {
+	if (score.kind === 'mate' && score.value === 0) return RESULTS[whitePercent > 50 ? '1-0' : '0-1'];
+	return formatScore(score);
+}
+
 /** For the narrow bar beside the board, whose colours tell who is better: `0.3`, `12` or `M3`. */
 export function shortScore(score: Score): string {
 	const value = Math.abs(score.value);

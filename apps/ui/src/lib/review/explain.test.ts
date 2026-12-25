@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 import type { GainDto_Serialize as Gain, MotifDto, PlacedDto } from '#lib/bindings.ts';
 import { sanToSpeech } from '#lib/chess/speech.ts';
-import { explain, inShort, type Explanation, type Situation } from './explain.ts';
+import { explain, inShort, isAboutBest, type Explanation, type Situation } from './explain.ts';
 
-const HERE: Situation = { best: 'Bg5', answer: 'Ne7+', before: 71.4, after: 33.2 };
+const HERE: Situation = { best: 'Bg5', answer: 'Ne7+' };
 const say = (explanation: Explanation, situation: Partial<Situation> = {}) =>
 	explain(explanation, { ...HERE, ...situation }, (san) => san);
 
@@ -22,7 +22,7 @@ const tactic = (
 const plain = (kind: 'allows' | 'misses', gain: Gain): Explanation => ({ kind, tactic: null, gain });
 
 // Verifies: FR-REV-07
-it.each<[Explanation, Partial<Situation>, string, string | null]>([
+it.each<[Explanation, Partial<Situation>, string, string]>([
 	[
 		{ kind: 'allowsMate', moves: 1, wasThreatened: false },
 		{ answer: 'Qh7#' },
@@ -212,21 +212,32 @@ it.each<[Explanation, Partial<Situation>, string, string | null]>([
 		'Could have won back material'
 	],
 	[
-		{ kind: 'weakens', swing: 'noLongerWinning' },
-		{ before: 91, after: 57.5 },
-		'No longer winning: the chance falls from 91% to 58%. The best answer is Ne7+.',
-		null
+		{ kind: 'weakens', was: 'winning', is: 'equal' },
+		{},
+		'Gives a won position away: the game is about equal now. The best answer is Ne7+.',
+		'Gives a win away'
 	],
 	[
-		{ kind: 'weakens', swing: 'nowLosing' },
-		{ after: 12 },
-		'Now losing: the chance to win falls from 71% to 12%. The best answer is Ne7+.',
-		null
-	],
-	[{ kind: 'weakens', swing: 'worse' }, { answer: null }, 'The chance to win falls from 71% to 33%.', null]
+		{ kind: 'weakens', was: 'better', is: 'better' },
+		{ answer: null },
+		'Gives away a part of the advantage.',
+		'Lets the lead shrink'
+	]
 ])('says what was wrong: %j', (explanation, situation, sentence, short) => {
 	expect(say(explanation, situation)).toBe(sentence);
 	expect(inShort(explanation)).toBe(short);
+});
+
+// Verifies: FR-REV-07
+it('says in chess words how a player stands, never in percent', () => {
+	const standings = ['winning', 'better', 'equal', 'worse', 'losing'] as const;
+	const pairs = standings.flatMap((was, i) => standings.slice(i).map((is) => ({ was, is })));
+	const sentences = pairs.map((pair) => say({ kind: 'weakens', ...pair }, { answer: null }));
+	expect(new Set(sentences).size).toBe(pairs.length);
+	for (const pair of pairs) {
+		const texts = [say({ kind: 'weakens', ...pair }), inShort({ kind: 'weakens', ...pair })];
+		for (const text of texts) expect(text).not.toMatch(/%|explain_/);
+	}
 });
 
 // Verifies: FR-REV-07
@@ -249,4 +260,17 @@ it('has moves that a screen reader can say', () => {
 	expect(explain(explanation, { ...HERE, answer: 'Bxg4+' }, sanToSpeech)).toBe(
 		'Leaves the knight on g4 without enough protection, so that it can be taken with bishop takes g4, check.'
 	);
+});
+
+// Verifies: FR-REV-07
+it.each<[string, Explanation, boolean]>([
+	['misses', plain('misses', KNIGHT), true],
+	['misses a mate', { kind: 'missesMate', moves: 2 }, true],
+	['allows', plain('allows', KNIGHT), false],
+	['allows a mate', { kind: 'allowsMate', moves: 2, wasThreatened: false }, false]
+])('names the better move itself: %s', (_, explanation, isNamed) => {
+	expect(isAboutBest(explanation)).toBe(isNamed);
+	// Both moves can be written the same.
+	const situation = { best: 'Qxd5', answer: 'Nf3' };
+	expect(say(explanation, situation).includes('Qxd5')).toBe(isNamed);
 });

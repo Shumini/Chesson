@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { arrowsOf } from './arrows.ts';
-import { formatScore, formatSpeed, shortScore } from './score.ts';
+import { formatPosition, formatScore, formatSpeed, shortScore } from './score.ts';
 
 // Verifies: FR-ANA-01
 describe('evaluations', () => {
@@ -15,6 +15,15 @@ describe('evaluations', () => {
 	] as const)('writes %s %i as %s, and as %s in the bar', (kind, value, long, short) => {
 		expect(formatScore({ kind, value })).toBe(long);
 		expect(shortScore({ kind, value })).toBe(short);
+	});
+
+	it.each([
+		['mate', 0, 100, '1–0'],
+		['mate', 0, 0, '0–1'],
+		['mate', -2, 0, '-M2'],
+		['cp', 0, 50, '0.00']
+	] as const)('writes %s %i where White has %i%% as %s', (kind, value, whitePercent, text) => {
+		expect(formatPosition({ score: { kind, value }, whitePercent })).toBe(text);
 	});
 
 	it('shortens the speed', () => {

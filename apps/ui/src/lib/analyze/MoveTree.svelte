@@ -8,57 +8,82 @@
 	import San from '#lib/chess/San.svelte';
 	import { ScrollArea } from '#lib/components/ui/scroll-area/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { Mark } from '#lib/review/labels.ts';
-	import MarkSign from '#lib/review/MarkSign.svelte';
+	import { GLYPH_OF, LABELS, type Label } from '#lib/review/labels.ts';
+	import Seal from '#lib/review/Seal.svelte';
 	import { GLYPHS, movesById, numbered, toRows, type Study, type Token } from './move-rows.ts';
 
 	interface Props {
 		study: Study;
 		/** The move on the board. */
 		at: number;
-		/** What a review says about the moves, by their ids. It goes before the signs in the game's PGN. */
-		marks?: ReadonlyMap<number, Mark>;
+		/** The kinds that a review found, by the moves' ids. A sign in the game's PGN stays beside them if it says more. */
+		kinds?: ReadonlyMap<number, Label>;
 		onselect: (id: number) => void;
 		/** Opens the actions for a move, at this element. */
 		onactions: (id: number, element: HTMLElement) => void;
 	}
 
-	let { study, at, marks, onselect, onactions }: Props = $props();
+	let { study, at, kinds, onselect, onactions }: Props = $props();
 
 	const moves = $derived(movesById(study));
 	const rows = $derived(toRows(study));
 
 	let viewport = $state<HTMLElement | null>(null);
 
-	// Keeps the move on the board in view. `scrollIntoView` would also scroll the screen around the list.
-	$effect(() => {
-		void study;
-		const move = viewport?.querySelector<HTMLElement>(`[data-move="${at}"]`);
-		if (!viewport) return;
+	/** Scrolls to the move on the board and returns it. `scrollIntoView` would also scroll the screen around the list. */
+	function showCurrent(viewport: HTMLElement): HTMLElement | null {
+		const move = viewport.querySelector<HTMLElement>(`[data-move="${at}"]`);
 		if (!move) {
 			viewport.scrollTop = 0;
-			return;
+			return null;
 		}
 		const [box, list] = [move.getBoundingClientRect(), viewport.getBoundingClientRect()];
 		if (box.top < list.top) viewport.scrollTop -= list.top - box.top;
 		else if (box.bottom > list.bottom) viewport.scrollTop += box.bottom - list.bottom;
+		return move;
+	}
+
+	$effect(() => {
+		void study;
+		if (!viewport) return;
+		const move = showCurrent(viewport);
 		// The focus goes along if it is on a move.
 		if (viewport.contains(document.activeElement) && document.activeElement !== viewport)
-			move.focus({ preventScroll: true });
+			move?.focus({ preventScroll: true });
+	});
+
+	// The list has no size until its tab is open, and nothing scrolls it before. When it gets smaller, the move stays in
+	// view, unless the player has scrolled away from it.
+	$effect(() => {
+		const list = viewport;
+		if (!list) return;
+		let height = list.clientHeight;
+		const observer = new ResizeObserver(() => {
+			const before = height;
+			height = list.clientHeight;
+			const move = list.querySelector(`[data-move="${at}"]`)?.getBoundingClientRect();
+			if (!move || height === 0) return;
+			const { top } = list.getBoundingClientRect();
+			const wasInView = move.top >= top - 1 && move.bottom <= top + before + 1;
+			if (before === 0 || wasInView) showCurrent(list);
+		});
+		observer.observe(list);
+		return () => observer.disconnect();
 	});
 </script>
 
 {#snippet button(id: number, label: string)}
 	{@const move = moves.get(id)!}
-	{@const mark = marks?.get(id)}
-	{@const glyph = GLYPHS[move.glyphs.find((code) => code in GLYPHS) ?? 0]}
+	{@const kind = kinds?.get(id)}
+	{@const code = move.glyphs.find((code) => code in GLYPHS)}
+	{@const glyph = kind && code === GLYPH_OF[kind] ? undefined : GLYPHS[code ?? 0]}
 	<button
 		type="button"
 		data-move={id}
 		tabindex={id === at || (at === 0 && id === study.moves[0]!.children[0]) ? 0 : -1}
 		aria-current={id === at ? 'step' : undefined}
 		class={[
-			'min-h-7 min-w-7 pointer-coarse:min-h-12 pointer-coarse:min-w-12 rounded-sm px-1 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring',
+			'min-h-7 min-w-7 pointer-coarse:min-h-12 pointer-coarse:min-w-touch rounded-sm px-1 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring',
 			id === at ? 'bg-primary font-semibold text-primary-foreground' : 'hover:bg-muted'
 		]}
 		onclick={() => onselect(id)}
@@ -68,9 +93,11 @@
 			onactions(id, event.currentTarget);
 		}}
 	>
-		<San text={label} />{#if mark}<MarkSign {mark} isPlain={id === at} />{:else if glyph}<span
-				aria-hidden="true"
-			>
+		{#if kind}<span title={LABELS[kind]} aria-hidden="true">
+				<Seal {kind} class="me-1 size-seal align-text-bottom" />
+			</span>{/if}<San text={label} />{#if kind}<span class="sr-only">
+				&nbsp;{LABELS[kind]}
+			</span>{/if}{#if glyph}<span aria-hidden="true">
 				{glyph.sign}
 			</span><span class="sr-only">
 				{glyph.name}
@@ -91,11 +118,12 @@
 {/snippet}
 
 <ScrollArea class="min-h-moves flex-1 contain-size" bind:viewportRef={viewport}>
-	<!-- Moves are written from left to right in every language. -->
+	<!-- Moves are written from left to right in every language. What only screen readers read is placed within the list, or it
+	     would make the card longer. -->
 	<ol
 		dir="ltr"
 		aria-label={m.analysis_moves()}
-		class="grid grid-cols-move-pairs items-baseline gap-x-1 pe-3 text-sm tabular-nums"
+		class="relative grid grid-cols-move-pairs items-baseline gap-x-1 pe-3 text-sm tabular-nums"
 	>
 		{#each rows as row (row.kind === 'pair' ? `${row.white}-${row.black}` : `after-${row.after}`)}
 			{#if row.kind === 'pair'}

@@ -97,7 +97,7 @@ At first the shortcuts are these. The arrows, Home and End go through the moves 
 | Undo the last change | Mod+Z |
 | Save the analysis | Mod+S |
 | Copy the position as FEN | Mod+Shift+C |
-| Flip the board, turn the engine on or off, show the threat | F, E, X |
+| Flip the board, turn the engine on or off, show the arrows, show the threat | F, E, A, X |
 | Commands, shortcuts sheet | Mod+K, `?` |
 
 ### Right click

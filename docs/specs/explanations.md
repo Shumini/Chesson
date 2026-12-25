@@ -11,8 +11,8 @@ requirements:
 
 # Mistakes in words
 
-A player who made a mistake reads what was wrong with it: "Allows Nxe3, a discovered attack on the queen by the bishop on
-e6 that wins material." Marks and numbers say that a move was bad, and this says why. It is slice 6 of
+A player who made a mistake reads what was wrong with it: "Allows Nxe3, a discovered attack on the queen by the bishop
+on e6 that wins material." Marks and numbers say that a move was bad, and this says why. It is slice 6 of
 [#92](https://github.com/Shumini/Chesson/issues/92) and builds on [the game review](game-review.md).
 
 ## Requirements covered
@@ -35,15 +35,17 @@ now on, and those slices read them.
 
 1. When a game is reviewed, each move is searched for forks, pins, skewers, hanging pieces, discovered attacks and mate
    threats. What each player found, missed and allowed is stored with the review.
-2. At an Inaccuracy, a Mistake or a Blunder, the review says in one or two sentences what was wrong, below "Better was".
-   There is always room for two lines, so that the rest of the panel stays where it is from move to move.
-3. Each critical moment says the same in a few words: "Allows a fork", "Loses the knight", "Misses mate in 3". Where only
-   the chance to win fell, it says by how much, as before.
+2. At an Inaccuracy, a Mistake, a Miss or a Blunder, the review says in one or two sentences what was wrong, below
+   "Better was". There is always room for three lines, so that the rest of the panel stays where it is from move to
+   move.
+3. Each critical moment says the same in a few words: "Allows a fork", "Loses the knight", "Misses mate in 3". Where
+   nothing is won or lost, it says how the player stands: "Gives the advantage away". There is no percentage in any of
+   them: it says nothing to most players.
 4. A screen reader hears the sentence after the move and its label.
 
 | State | What the screen shows |
 | --- | --- |
-| Inaccuracy, Mistake, Blunder | The explanation. [`tactics.md`](../spec/tactics.md) says which one |
+| Inaccuracy, Mistake, Miss, Blunder | The explanation. [`tactics.md`](../spec/tactics.md) says which one |
 | Any other move, start position, side line | Nothing in its place |
 | Being reviewed | The explanations of the moves that are done |
 
@@ -56,15 +58,16 @@ now on, and those slices read them.
 
 - A move can lose a piece and be right, because the engine gets something else for it. Such a piece is not named.
 - The engine's line can end in the middle of an exchange. What isn't settled isn't told.
-- A piece can be won and come back later in the line. Then nothing was won, and the review says how far the chance to win
-  fell.
+- A piece can be won and come back later in the line. Then nothing was won, and the review says how the player
+  stands.
 - Two rooks or two knights get their squares, so that it is clear which is meant.
 - Castling can bring about a pin or a skewer. Then the sentence names the rook.
 - The last move of a game can be a stalemate. That is said first.
 
 ## Out of scope
 
-- Why a quiet move is weak (king safety, pawn structure): not asked for. The review says how far the chance to win fell.
+- Why a quiet move is weak (king safety, pawn structure): not asked for. The review says how the player stood before and
+  how they stand now.
 - Themes of puzzles from the player's own mistakes: slice 9 ([#95](https://github.com/Shumini/Chesson/issues/95)).
 - Sentences that can be translated: they are put together from parts, which works in English only. Before the first
   translation ([#122](https://github.com/Shumini/Chesson/issues/122)).
