@@ -4,7 +4,7 @@ use std::{ffi::OsString, process::ExitCode, time::Duration};
 
 use tokio::{io, process::Command, time::timeout};
 
-use crate::program::without_window;
+use crate::{priority, program::in_background};
 
 /// The first argument of a process that is to be a guard.
 pub(crate) const GUARD_ARGUMENT: &str = "--guard-engine";
@@ -18,6 +18,8 @@ const LAST_CHANCE: Duration = Duration::from_secs(1);
 /// A guard passes its input on to the engine. The input ends when the app closes it, and also when the app is gone for
 /// whatever reason, because the system closes it then. The engine gets a second to quit and is then killed. The engine
 /// writes straight to the app.
+///
+/// The guard also lowers the priority of the engine, by lowering its own before it starts it (NFR-SAFE-01).
 #[must_use]
 pub fn guard_if_asked() -> Option<ExitCode> {
     let mut args = std::env::args_os().skip(1);
@@ -25,6 +27,9 @@ pub fn guard_if_asked() -> Option<ExitCode> {
 }
 
 fn guard(engine: Option<OsString>, args: impl Iterator<Item = OsString>) -> ExitCode {
+    priority::give_way();
+    #[cfg(target_os = "linux")]
+    priority::leave_session();
     let ended = engine
         .ok_or_else(|| io::Error::other("no engine was named"))
         .and_then(|engine| {
@@ -52,8 +57,10 @@ async fn guard_process(
         .args(args)
         .stdin(std::process::Stdio::piped())
         .kill_on_drop(true);
-    without_window(&mut command);
+    in_background(&mut command);
     let mut child = command.spawn()?;
+    #[cfg(target_os = "linux")]
+    tokio::spawn(priority::lower_session());
     let mut to_engine = child.stdin.take();
     let mut input = io::stdin();
     let status = tokio::select! {

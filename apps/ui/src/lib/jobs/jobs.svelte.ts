@@ -9,7 +9,7 @@ import {
 import { messageOf } from '#lib/errors.ts';
 import { gameList } from '#lib/library/games.svelte.ts';
 import { network } from '#lib/network/network.svelte.ts';
-import { activity, type Job } from './format.ts';
+import { activity, percentDone, type Job } from './format.ts';
 
 export type { JobChange };
 
@@ -22,6 +22,7 @@ class Jobs {
 	error = $state<string | null>(null);
 
 	readonly activity = $derived(activity(this.all, network.settings?.offline));
+	readonly percentDone = $derived(percentDone(this.all));
 
 	/** Starts listening. */
 	watch(): Promise<void> {
@@ -31,8 +32,8 @@ class Jobs {
 	#hear(jobs: Job[]): void {
 		const reviewed = this.#reviewed;
 		this.all = jobs;
-		// The games list shows the accuracy of each game as soon as it is known.
-		if (this.#reviewed > reviewed) gameList.reload();
+		// The games list shows the accuracy of each game soon after it is known.
+		if (this.#reviewed > reviewed) gameList.grow();
 	}
 
 	/** How many games were reviewed in the background. */

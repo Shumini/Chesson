@@ -42,7 +42,7 @@ tries moves and side lines, and keeps the result as a game. This is the Phase 1 
 | FR-APP-09 | Threads and hash can be set and are kept | Desktop tests, stories |
 | NFR-COMP-01 | No engine is left after the app is killed | Guard test on all three systems; the soak test comes with beta readiness |
 | NFR-REL-02 | A crashed engine is started once more, then the reason is shown | Live analysis with a scripted engine |
-| NFR-SAFE-01 | At most a quarter of the memory, and one core stays free by default | Unit tests |
+| NFR-SAFE-01 | At most a quarter of the memory, by default half of the cores, and a lower priority than other programs | Unit tests, and one with a scripted engine behind a guard |
 | FR-APP-11 | The analysis is as the player left it after the app was closed | Desktop tests, story "Left open" |
 
 ## Flow, screens and states
@@ -109,12 +109,14 @@ and 180 MB.
 the engine. When the app ends in whatever way, the guard sees that nobody writes any more, and ends the engine.
 
 **Live analysis** (`crates/engine`). One engine runs, on a thread of its own. Asking about a new position stops the
-search and starts the next one. The screen gets news at most ten times a second. An engine that nobody has asked for five
+search and starts the next one. The screen gets news at most four times a second. An engine that nobody has asked for five
 minutes is closed, which gives its memory back.
 
-**What it may use.** By default all physical cores but one, and an eighth of the memory up to 2,048 MB (A-12). The
-two threads that many processors run on each core share it, so using them all gains little and makes a laptop hot and
-loud. Settings offer them, and never allow more than a quarter of the memory.
+**What it may use.** By default half of the physical cores, and a thirty-second of the memory up to 512 MB (A-12).
+In the 30 seconds that a position gets, four times as much memory gets no deeper. The two threads that many processors
+run on each core share it, so using them all gains little and makes a laptop hot and loud. Settings offer them, and
+never allow more than a quarter of the memory. Everything else on the computer has a higher priority than the engine
+([ADR 0029](../adr/0029-engines-give-way.md)).
 
 ## Edge cases
 

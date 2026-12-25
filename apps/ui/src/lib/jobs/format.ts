@@ -69,3 +69,16 @@ export function activity(jobs: readonly Job[], offline = false): Activity | null
 	if (kinds.has('running') || kinds.has('queued')) return 'running';
 	return kinds.has('paused') ? 'paused' : null;
 }
+
+/** The steps in which the navigation shows the progress. Each one has the page drawn again. */
+const STEP = 5;
+
+/** How much of the jobs that run is done, in percent and in steps, or `null` while that can't be told. */
+export function percentDone(jobs: readonly Job[]): number | null {
+	const shares = jobs
+		.filter(({ state }) => state.kind === 'running')
+		.flatMap(({ progress }) => (progress && progress.of > 0 ? [progress.done / progress.of] : []));
+	if (shares.length === 0) return null;
+	const mean = shares.reduce((sum, share) => sum + share, 0) / shares.length;
+	return STEP * Math.floor((100 * Math.min(mean, 1)) / STEP);
+}

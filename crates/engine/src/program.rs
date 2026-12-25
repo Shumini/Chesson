@@ -62,17 +62,19 @@ impl Program {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        without_window(&mut command);
+        in_background(&mut command);
         command
     }
 }
 
-/// Windows opens a console for a program like Stockfish, unless told not to.
+/// Windows opens a console for a program like Stockfish, unless told not to. It also gives a program its priority as it
+/// starts: this one is below normal, so that everything else goes first (NFR-SAFE-01).
 #[cfg(windows)]
-pub(crate) fn without_window(command: &mut Command) {
+pub(crate) fn in_background(command: &mut Command) {
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    command.creation_flags(CREATE_NO_WINDOW);
+    const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
+    command.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
 }
 
 #[cfg(not(windows))]
-pub(crate) fn without_window(_command: &mut Command) {}
+pub(crate) fn in_background(_command: &mut Command) {}

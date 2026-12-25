@@ -16,7 +16,7 @@ use crate::{
 };
 
 /// The shortest time between two pieces of news about a search. More often than this nobody can read.
-const PACE: Duration = Duration::from_millis(100);
+const PACE: Duration = Duration::from_millis(250);
 /// How long an engine without work is kept. It holds the memory of its hash table.
 const KEPT_IDLE: Duration = Duration::from_secs(300);
 /// How long an engine has to answer `stop` before a new one takes its place.

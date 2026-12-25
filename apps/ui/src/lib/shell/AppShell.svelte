@@ -13,13 +13,13 @@
 	import CirclePauseIcon from '@lucide/svelte/icons/circle-pause';
 	import CloudOffIcon from '@lucide/svelte/icons/cloud-off';
 	import HistoryIcon from '@lucide/svelte/icons/history';
-	import LoaderCircleIcon from '@lucide/svelte/icons/loader-circle';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import TargetIcon from '@lucide/svelte/icons/target';
 	import type { Component, Snippet } from 'svelte';
 	import { tv } from 'tailwind-variants';
 	import { shortcuts } from '#lib/actions/shortcuts.svelte.ts';
 	import type { Activity } from '#lib/jobs/format.ts';
+	import JobsRing from '#lib/jobs/JobsRing.svelte';
 	import { remembered } from '#lib/layout/remembered.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { sectionOf } from '#lib/settings/sections.ts';
@@ -30,6 +30,8 @@
 		path: string;
 		/** What the jobs in the background do. While there is something to tell, a button opens their panel. */
 		activity?: Activity | null;
+		/** How much of what runs is done, in percent. `null` while that can't be told. */
+		percentDone?: number | null;
 		/** The app is kept off the network. */
 		offline?: boolean;
 		/** Opens the jobs panel. */
@@ -38,7 +40,9 @@
 		children: Snippet;
 	}
 
-	let { path, activity = null, offline = false, onjobs, children }: Props = $props();
+	let { path, activity = null, percentDone = null, offline = false, onjobs, children }: Props = $props();
+
+	type Symbol = Component<{ class?: string; percent?: number | null }>;
 
 	/** `edge` is the colour of the edge under the item of the current screen. */
 	const looks: Record<
@@ -53,9 +57,9 @@
 		settings: { icon: SettingsIcon, colour: 'text-muted-foreground', edge: 'var(--muted-foreground)' }
 	};
 
-	const activities: Record<Activity, { icon: Component<{ class?: string }>; look: string; words: string }> = {
+	const activities: Record<Activity, { icon: Symbol; look: string; words: string }> = {
 		failed: { icon: CircleAlertIcon, look: 'text-destructive', words: m.shell_job_failed() },
-		running: { icon: LoaderCircleIcon, look: 'motion-safe:animate-spin', words: m.shell_jobs_running() },
+		running: { icon: JobsRing, look: '', words: m.shell_jobs_running() },
 		paused: { icon: CirclePauseIcon, look: '', words: m.shell_jobs_paused() }
 	};
 
@@ -119,9 +123,11 @@
 	/** How long a press lasts before the label shows large, in ms. */
 	const HOLD = 500;
 	interface Item {
-		icon: Component<{ class?: string }>;
+		icon: Symbol;
 		colour: string;
 		label: string;
+		/** For the ring of the jobs. */
+		percent?: number | null;
 	}
 	/** The item whose label shows large. */
 	let held = $state.raw<Item | null>(null);
@@ -192,14 +198,16 @@
 				{/if}
 				{#if activity}
 					{@const { icon: Icon, look: colour, words } = activities[activity]}
+					<!-- Only the ring knows what a percentage is. -->
+					{@const ring = activity === 'running' ? { percent: percentDone } : {}}
 					{@const state = { form, current: false, last: !offline }}
 					<button
 						type="button"
 						class={look.link(state)}
 						onclick={onjobs}
-						{...holding({ icon: Icon, colour, label: m.shell_jobs() })}
+						{...holding({ icon: Icon, colour, label: m.shell_jobs(), ...ring })}
 					>
-						<span class={look.pill(state)}><Icon class={look.icon({ class: colour })} /></span>
+						<span class={look.pill(state)}><Icon class={look.icon({ class: colour })} {...ring} /></span>
 						<span>{m.shell_jobs()}<span class="sr-only">({words})</span></span>
 					</button>
 				{/if}
@@ -245,7 +253,7 @@
 	</div>
 
 	{#if held}
-		{@const { icon: Icon, colour } = held}
+		{@const { icon: Icon, colour, label, ...ring } = held}
 		<!-- Screen readers read the link itself. -->
 		<div
 			aria-hidden="true"
@@ -255,8 +263,8 @@
 			<div
 				class="grid justify-items-center gap-3 rounded-lg bg-popover p-6 text-3xl font-semibold text-popover-foreground shadow-4"
 			>
-				<Icon class="size-16 {colour}" />
-				{held.label}
+				<Icon class="size-16 {colour}" {...ring} />
+				{label}
 			</div>
 		</div>
 	{/if}

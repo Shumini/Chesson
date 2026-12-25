@@ -6,8 +6,9 @@ use crate::Settings;
 const HASH_SIZES_MB: [u32; 16] = [
     16, 32, 64, 128, 256, 512, 768, 1024, 1536, 2048, 3072, 4096, 6144, 8192, 12288, 16384,
 ];
-/// The most that is used without being asked for.
-const MAX_AUTOMATIC_HASH_MB: u32 = 2048;
+/// The most that is used without being asked for. In the 30 seconds that a position gets, 3 threads fill about 60% of it,
+/// and four times as much gets no deeper (ADR 0029).
+const MAX_AUTOMATIC_HASH_MB: u32 = 512;
 /// The memory of the first engine of a pool, with the network that all of them share, and of each further one. Measured
 /// with Stockfish 19 and a hash table of 16 MB.
 const FIRST_ENGINE_MB: u32 = 270;
@@ -57,18 +58,18 @@ impl Machine {
         sizes
     }
 
-    /// What is used unless the player chooses something else: all physical cores but one, and an eighth of the
+    /// What is used unless the player chooses something else: half of the physical cores, and a thirty-second of the
     /// memory. More threads than that make the engine a little stronger, but the computer hot, loud and slow.
     pub fn automatic(self) -> Settings {
         // A computer sold with 16 GB reports a little less.
         let installed_mb = self.memory_mb.div_ceil(1024).saturating_mul(1024);
-        let eighth = (installed_mb / 8).min(MAX_AUTOMATIC_HASH_MB);
+        let share = (installed_mb / 32).min(MAX_AUTOMATIC_HASH_MB);
         let sizes = self.hash_sizes();
         Settings {
-            threads: self.physical_cores.saturating_sub(1).max(1),
+            threads: (self.physical_cores / 2).max(1),
             hash_mb: sizes
                 .iter()
-                .rfind(|&&size| size <= eighth)
+                .rfind(|&&size| size <= share)
                 .map_or(sizes[0], |&size| size),
         }
     }
@@ -102,14 +103,14 @@ mod tests {
 
     // Verifies: NFR-SAFE-01
     #[test]
-    fn one_core_stays_free_and_an_eighth_of_the_memory_is_used() {
+    fn half_of_the_cores_and_a_little_of_the_memory_are_used() {
         for (cores, physical_cores, memory_mb, threads, hash_mb) in [
-            (8, 8, 7_900, 7, 1024),
-            (16, 8, 16_300, 7, 2048),
-            (32, 16, 65_000, 15, 2048),
-            (4, 4, 5_800, 3, 768),
-            (4, 2, 3_900, 1, 512),
-            (2, 1, 1_000, 1, 128),
+            (8, 8, 7_900, 4, 256),
+            (16, 8, 16_300, 4, 512),
+            (32, 16, 65_000, 8, 512),
+            (4, 4, 5_800, 2, 128),
+            (4, 2, 3_900, 1, 128),
+            (2, 1, 1_000, 1, 32),
             (1, 1, 40, 1, 16),
         ] {
             let machine = Machine {

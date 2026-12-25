@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activity, status, timeLeft, title, type Job } from './format.ts';
+import { activity, percentDone, status, timeLeft, title, type Job } from './format.ts';
 
 const NOW = Date.UTC(2026, 11, 22, 12);
 const totals = { read: 640, stored: 630, continued: 0, alreadyPresent: 7, variants: 2, broken: 1 };
@@ -93,4 +93,18 @@ it('shows a failure before anything else', () => {
 	expect(activity(of('done', 'paused'))).toBe('paused');
 	expect(activity(of('paused', 'queued'))).toBe('running');
 	expect(activity([...of('queued'), job({ state: { kind: 'failed', reason: 'No.' } })])).toBe('failed');
+});
+
+// Verifies: FR-APP-07
+it('tells how much of the running jobs is done, in steps of 5%', () => {
+	const at = (done: number, of: number, kind: 'running' | 'paused' = 'running') =>
+		job({ state: { kind }, progress: { done, of } });
+	expect(percentDone([])).toBeNull();
+	expect(percentDone([job({ progress: null })])).toBeNull();
+	expect(percentDone([at(0, 0)])).toBeNull();
+	expect(percentDone([at(49, 1000)])).toBe(0);
+	expect(percentDone([at(13, 20)])).toBe(65);
+	expect(percentDone([at(20, 20)])).toBe(100);
+	// The mean of those that tell. One that is paused doesn't count.
+	expect(percentDone([at(1, 2), at(1, 1), at(0, 9, 'paused'), job({ progress: null })])).toBe(75);
 });

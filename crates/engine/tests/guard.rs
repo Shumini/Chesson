@@ -38,6 +38,25 @@ async fn a_guard_passes_on_a_crash_and_a_missing_program() {
     assert!(Engine::start(&missing).await.is_err());
 }
 
+// Verifies: NFR-SAFE-01
+#[cfg(unix)]
+#[tokio::test]
+async fn a_guarded_engine_gives_way_to_everything_else() {
+    // A higher number means a lower priority. 19 is the lowest there is.
+    let own = rustix::process::getpriority_process(None).unwrap();
+    let program = Program::new(FAKE).arg("--tell-priority").guarded_by(FAKE);
+    let mut engine = Engine::start(&program).await.unwrap();
+    let search = engine
+        .search(&Question::about(START), Limit::Depth(12), |_| {})
+        .await;
+    assert!(search.is_err());
+    let told = engine.last_words().await;
+    assert_eq!(told[0], (own + 10).min(19).to_string());
+    if cfg!(target_os = "linux") {
+        assert!(["10", "none"].contains(&told[1].as_str()), "{told:?}");
+    }
+}
+
 // Verifies: NFR-COMP-01
 #[test]
 fn an_engine_that_ignores_everything_is_gone_when_the_app_is_killed() {
