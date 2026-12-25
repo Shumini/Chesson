@@ -545,8 +545,8 @@ accuracy 90.01 90.36, rating 2600 2650, phases 24 57, moments 104 108! 107 41 97
 132 49.54 b3d2=-5 | excellent 99.18 f3e4
 133 49.72 f3g4=-3 | best 100.00 b3d2
 134 49.72 d4b3=-3 | best 100.00 f3g4
-135 49.72 c3e2=-3 g3g4=0 | best 100.00 d4b3
-136 49.82 d4f5=-2 d4e6=-2 | best 99.59 c3e2
+135 49.72 c3e2=-3 c3b5=-2 | best 100.00 d4b3
+136 49.82 d4f5=-2 d4e6=-3 | best 99.59 c3e2
 137 49.82 g3f2=-2 | best 100.00 d4f5
 138 49.91 f5d6=-1 | excellent 99.59 g3f2
 139 50.00 e2c3=0 e2g1=0 | best 100.00 f5d6
@@ -1100,8 +1100,8 @@ accuracy 83.42 86.41, rating 1950 2250, phases 18 95, moments 119 99! 80 45! 122
 79 46.87 c7d5=-34 c7b5=-34 d8h8=10 | best 100.00 d2c3
 80 61.57 e5g4=128 e1e2=-70 b3b4=-81 | mistake 51.24 c7d5
 81 54.86 e6f5=53 | inaccuracy 73.87 e5g4
-82 54.77 e5g4=52 e5f7=20 | best 100.00 e6f5
-83 54.68 f6c3=51 f5g4=54 | brilliant 99.59 e5g4
+82 54.77 e5g4=52 b3b5=-108 | best 100.00 e6f5
+83 54.68 f6c3=51 b5c3=159 | brilliant 99.59 e5g4
 84 53.86 b2c3=42 | best 100.00 f6c3
 85 51.93 d8e8=21 f5g4=21 | best 91.70 b2c3
 86 51.93 g4e5=21 g4e3=21 h1h7=-68 | best 100.00 d8e8
@@ -1203,8 +1203,8 @@ accuracy 85.63 81.81, rating 2150 1800, phases 25 103, moments 64 92! 91 19 51
 23 62.44 b8a6=138 | good 87.15 e1g1
 24 69.29 e1g1=221 a2a3=147 d1c2=130 | best 73.38 b8a6
 25 63.21 e8g8=147 f6h5=147 | inaccuracy 76.00 e1g1
-26 62.87 e1g1=143 a1d1=114 | best 100.00 e8g8
-27 62.61 e6b6=140 e6e2=140 | brilliant 98.85 e1g1
+26 62.87 e1g1=143 a2a3=138 | best 100.00 e8g8
+27 62.61 e6b6=140 e6f5=140 | brilliant 98.85 e1g1
 28 63.13 h2h3=146 | best 97.71 e6b6
 29 59.90 c8f5=109 f8e8=142 | good 86.49 h2h3
 30 59.99 a2a3=110 f3h4=110 | best 99.60 c8f5
@@ -1285,7 +1285,7 @@ accuracy 85.63 81.81, rating 2150 1800, phases 25 103, moments 64 92! 91 19 51
 105 97.54 h8h7=#5 | best 100.00 f3e2
 106 97.54 e2e8=#4 e2h5=1159 | excellent 100.00 h8h7
 107 97.54 h8h7=#3 | best 100.00 e2e8
-108 97.54 d5f6=#3 e8h5=1172 | best 100.00 h8h7
+108 97.54 d5f6=#3 g5g6=1235 | best 100.00 h8h7
 109 97.54 g7f6=#2 | best 100.00 d5f6
 110 97.54 e8f7=#2 e8h5=1015 | best 100.00 g7f6
 111 97.54 h7h8=#1 | best 100.00 e8f7
@@ -1383,7 +1383,7 @@ accuracy 74.34 81.37, rating 1050 1750, phases 36 57, moments 53 10 11! 55 12!
 73 2.46 b3b2=-1059 | excellent 97.77 d6d1
 74 2.55 e3c1=-989 | excellent 99.56 b3b2
 75 2.46 b3b2=-1046 | excellent 99.56 e3c1
-76 3.50 h1h2=-901 | excellent 95.42 b3b2
+76 3.50 h1h2=-901 h1g1=-955 | excellent 95.42 b3b2
 77 3.70 b3b2=-885 f8d8=-209 | best 100.00 h1h2
 78 3.34 e5b5=-914 | great 100.00 b3b2
 79 2.46 c2c1q=-1053 | excellent 96.10 e5b5
@@ -2317,7 +2317,7 @@ accuracy 80.89 82.97, rating 1700 1900, phases 20 60, moments 53 62! 45 61 42!
 47 52.39 e4h4=26 | miss 58.67 g1f1
 48 65.99 g1f1=180 | best 53.90 e4h4
 49 59.81 d5f4=108 | best 75.67 g1f1
-50 63.98 a3a6=156 e5d7=94 | best 82.89 d5f4
+50 63.98 a3a6=156 d4d5=73 | best 82.89 d5f4
 51 64.23 h4h3=159 b7a6=159 e1d3=159 | brilliant 100.00 a3a6
 52 71.44 d1a4=249 d1e1=24 a2a3=20 | inaccuracy 72.21 h4h3
 53 44.77 b8a8=-57 | blunder 29.14 d1a4
@@ -2595,7 +2595,7 @@ accuracy 97.18 83.63, rating 3000 1950, phases 29 59, moments 16
 64 97.54 e4e7=#3 a1c1=#3 | best 100.00 d8c7
 65 97.54 c7b8=#2 | best 100.00 e4e7
 66 97.54 h1h8=#2 | best 100.00 c7b8
-67 97.54 b8a7=#3 | excellent 100.00 h1h8
+67 97.54 b8a7=#3 a6c8=#3 | excellent 100.00 h1h8
 68 97.54 d8c7=#3 d8e7=#3 | best 100.00 b8a7
 69 97.54 a7a8=#2 | best 100.00 d8c7
 70 97.54 e2f3=#2 | best 100.00 a7a8
@@ -2867,7 +2867,7 @@ accuracy 92.83 84.97, rating 2900 2100, phases 25 66, moments 16 71 74
 64 97.32 e4g5=976 | good 88.34 f5f4
 65 93.56 h8g7=727 | good 84.42 e4g5
 66 93.50 e4g5=724 | best 100.00 h8g7
-67 92.07 g7g6=666 | excellent 93.79 e4g5
+67 92.07 g7g6=666 g7h7=666 | excellent 93.79 e4g5
 68 92.02 e4g5=664 h7h1=479 | best 100.00 g7g6
 69 92.49 g6g5=682 | best 100.00 e4g5
 70 95.04 g3f4=802 g3h4=459 g3g2=283 | good 89.16 g6g5
@@ -3825,8 +3825,8 @@ accuracy 84.21 91.49, rating 2000 2750, phases 35 49, moments 115 59 106 60! 107
 35 51.84 e6c4=20 | best 97.55 f1c4
 36 56.14 b4a4=67 c4b5=67 | good 82.40 e6c4
 37 56.59 c7c6=72 e6d7=72 | best 100.00 b4a4
-38 57.58 a4a7=83 c4e6=64 | best 95.64 c7c6
-39 57.40 e8g8=81 b8d8=90 | brilliant 99.19 a4a7
+38 57.58 a4a7=83 c4e6=83 | best 95.64 c7c6
+39 57.40 e8g8=81 b8d8=86 | brilliant 99.19 a4a7
 40 57.49 c4e6=82 a7a4=23 c4b3=6 | best 99.60 e8g8
 41 50.09 b8a8=1 f8e8=11 f8d8=17 | inaccuracy 71.58 c4e6
 42 56.05 a7a4=66 | inaccuracy 76.44 b8a8
@@ -4465,8 +4465,8 @@ accuracy 81.81 90.26, rating 1800 2650, phases 24 48, moments 33 12 15 37 31
 4 54.22 f1b5=46 | best 100.00 b8c6
 5 52.02 g8f6=22 f8c5=33 | good 90.57 f1b5
 6 52.02 d2d3=22 | best 100.00 g8f6
-7 50.00 f6e4=0 f8b4=6 | good 91.30 d2d3
-8 49.91 c3e4=-1 | best 100.00 f6e4
+7 50.00 f6e4=0 f8c5=7 | good 91.30 d2d3
+8 49.91 c3e4=-1 c4f7=-1 | best 100.00 f6e4
 9 49.45 d7d5=-6 f8b4=420 | best 97.95 c3e4
 10 49.82 c4d3=-2 c4b5=-22 | great 98.36 d7d5
 11 49.36 d5e4=-7 f7f5=-7 h7h5=-7 | best 97.95 c4d3
@@ -4653,7 +4653,7 @@ accuracy 89.04 71.11, rating 2500 700, phases 24 0, moments 16 15! 14
 48 97.54 c6d8=#2 | excellent 100.00 d6c5
 49 97.54 a8a7=#1 | best 100.00 c6d8
 50 97.54 e4b7=#1 | best 100.00 a8a7
-51 97.54 a3e7=#1 | excellent 100.00 e4b7
+51 97.54 a3e7=#1 a7a6=#1 | excellent 100.00 e4b7
 52 97.54 e4b7=#1 | best 100.00 a3e7
 53 97.54 | best 100.00 e4b7
 game 44
