@@ -20,15 +20,18 @@
 	);
 </script>
 
-{#if moves.length > 0}
-	<ol dir="ltr" class="flex flex-wrap gap-x-2 text-sm tabular-nums" aria-label={m.training_moves()}>
-		{#each moves as text, i (i)}
-			<li
-				aria-current={i + 1 === at ? 'step' : undefined}
-				class={i + 1 === at ? 'font-bold' : 'text-muted-foreground'}
-			>
-				<San {text} />
-			</li>
-		{/each}
-	</ol>
-{/if}
+<!-- It has its place from the start, so that nothing moves when the first move comes. -->
+<div class="min-h-lh text-sm">
+	{#if moves.length > 0}
+		<ol dir="ltr" class="flex flex-wrap gap-x-2 tabular-nums" aria-label={m.training_moves()}>
+			{#each moves as text, i (i)}
+				<li
+					aria-current={i + 1 === at ? 'step' : undefined}
+					class={i + 1 === at ? 'font-bold' : 'text-muted-foreground'}
+				>
+					<San {text} />
+				</li>
+			{/each}
+		</ol>
+	{/if}
+</div>
