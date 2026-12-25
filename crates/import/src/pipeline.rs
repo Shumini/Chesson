@@ -4,9 +4,11 @@
 //! Games are stored in the order of the files, so that of two copies the first is kept, whatever the machine.
 
 use std::{
-    fs, io,
+    fs, io, iter,
     num::NonZero,
-    thread,
+    panic::resume_unwind,
+    sync::mpsc::{Receiver, Sender, channel},
+    thread::{self, JoinHandle},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -174,13 +176,14 @@ fn import_all(
     cancel: &Cancel,
     on_progress: &mut impl FnMut(&Report),
 ) -> io::Result<Option<End>> {
+    let mut checkers = Checkers::default();
     loop {
         if cancel.is_cancelled() {
             return Ok(Some(End::Cancelled));
         }
         let (chunk, problem) = read_chunk(games);
         if !chunk.is_empty() {
-            if let Err(e) = store_chunk(store, origin, &chunk, report) {
+            if let Err(e) = store_chunk(store, origin, &checkers.check(chunk), report) {
                 return Ok(Some(End::Failed(e)));
             }
             on_progress(report);
@@ -215,13 +218,11 @@ fn read_chunk(
 fn store_chunk(
     store: &mut Store,
     origin: &str,
-    chunk: &[RawGame],
+    chunk: &[Checked],
     report: &mut Report,
 ) -> Result<(), StoreError> {
-    let parsed = parse_all(chunk);
     let good: Vec<NewGame<'_>> = chunk
         .iter()
-        .zip(&parsed)
         .filter_map(|(raw, parsed)| {
             Some(NewGame {
                 source: origin,
@@ -242,7 +243,7 @@ fn store_chunk(
             Inserted::AlreadyPresent(_) | Inserted::LeftOut => &mut totals.already_present,
         } += 1;
     }
-    for (raw, parsed) in chunk.iter().zip(parsed) {
+    for (raw, parsed) in chunk {
         match parsed {
             Ok(_) => {}
             Err(CoreError::UnsupportedVariant(_)) => totals.variants += 1,
@@ -262,25 +263,79 @@ fn store_chunk(
     Ok(())
 }
 
-/// Checks the games on all cores but one, which is left for the app's window. Keeps their order.
-fn parse_all(chunk: &[RawGame]) -> Vec<Result<ParsedGame, CoreError>> {
-    let threads = thread::available_parallelism().map_or(1, NonZero::get);
-    let threads = threads.saturating_sub(1).max(1);
-    let share = chunk.len().div_ceil(threads).max(1);
-    thread::scope(|scope| {
-        let workers: Vec<_> = chunk
-            .chunks(share)
-            .map(|part| scope.spawn(|| part.iter().map(RawGame::parse).collect::<Vec<_>>()))
-            .collect();
-        workers
-            .into_iter()
-            .flat_map(|worker| {
-                worker
-                    .join()
-                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-            })
-            .collect()
-    })
+/// A game and its moves, or what is wrong with it.
+type Checked = (RawGame, Result<ParsedGame, CoreError>);
+
+/// Threads that check games, on all cores but one, which is left for the app's window. They stay for a whole import: with
+/// new ones for every chunk, Linux keeps the memory of a chunk's games once for each of dozens of threads (ADR 0014).
+#[derive(Default)]
+struct Checkers(Vec<Checker>);
+
+struct Checker {
+    games: Sender<Vec<RawGame>>,
+    checked: Receiver<Vec<Checked>>,
+    /// Ends when `games` is dropped.
+    thread: JoinHandle<()>,
+}
+
+impl Checkers {
+    /// Checks the games and keeps their order.
+    fn check(&mut self, games: Vec<RawGame>) -> Vec<Checked> {
+        let threads = thread::available_parallelism().map_or(1, NonZero::get);
+        let threads = threads.saturating_sub(1).max(1);
+        let total = games.len();
+        let share = total.div_ceil(threads).max(1);
+        let mut games = games.into_iter();
+        let shares: Vec<Vec<RawGame>> =
+            iter::from_fn(|| Some(games.by_ref().take(share).collect()))
+                .take_while(|share: &Vec<_>| !share.is_empty())
+                .collect();
+
+        let busy = shares.len();
+        while self.0.len() < busy {
+            self.0.push(Checker::start());
+        }
+        for (checker, share) in self.0.iter().zip(shares) {
+            // It fails only after a panic, which comes up below.
+            let _ = checker.games.send(share);
+        }
+        let mut checked = Vec::with_capacity(total);
+        for at in 0..busy {
+            if let Ok(share) = self.0[at].checked.recv() {
+                checked.extend(share);
+                continue;
+            }
+            // Without an answer the thread has panicked, and so does this one.
+            match self.0.swap_remove(at).thread.join() {
+                Err(panic) => resume_unwind(panic),
+                Ok(()) => unreachable!("a checker answers until it is dropped"),
+            }
+        }
+        checked
+    }
+}
+
+impl Checker {
+    fn start() -> Self {
+        let (games, shares) = channel::<Vec<RawGame>>();
+        let (answers, checked) = channel();
+        let thread = thread::spawn(move || {
+            for share in shares {
+                let checked = share.into_iter().map(|game| {
+                    let parsed = game.parse();
+                    (game, parsed)
+                });
+                if answers.send(checked.collect::<Vec<Checked>>()).is_err() {
+                    break;
+                }
+            }
+        });
+        Self {
+            games,
+            checked,
+            thread,
+        }
+    }
 }
 
 #[cfg(test)]
