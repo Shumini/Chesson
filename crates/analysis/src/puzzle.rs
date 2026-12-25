@@ -159,6 +159,18 @@ mod tests {
 
     // Verifies: FR-TAC-05
     #[test]
+    fn a_closer_look_finds_whether_there_is_one_answer() {
+        let has_one = |second, is_white| {
+            let lines = [line(30, "f1c4"), line(second, "b1c3")];
+            has_one_answer(&lines, is_white)
+        };
+        assert!(has_one(-140, true) && !has_one(-130, true));
+        // Black likes a low score.
+        assert!(has_one(200, false) && !has_one(-140, false));
+    }
+
+    // Verifies: FR-TAC-05
+    #[test]
     fn only_a_move_with_one_before_it_makes_a_puzzle() {
         let first = |pgn: &str, before: usize| {
             let game = GameTree::from_pgn(pgn).unwrap().tree.to_game().unwrap().1;
