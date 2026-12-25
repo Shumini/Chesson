@@ -123,36 +123,43 @@ impl Current {
 }
 
 impl Desk {
-    /// Puts the next puzzle on the board. Nothing is on it if there is no pack.
+    /// Puts the next puzzle on the board. Nothing is on it if there is no pack. If it fails, the last one stays.
     fn next(&self, current: &mut Current) -> Result<(), AppError> {
-        let last = current.open.take();
         let Some(pack) = self.packs.open()? else {
+            current.open = None;
             return Ok(());
         };
         let known = pack.themes()?;
+        let last = current.open.as_ref().map(|open| open.puzzle.id.as_str());
         let puzzle = self.store.with(|store| {
-            let mut themes = chosen_themes(store)?;
-            // An older version of the pack may have had more.
+            let chosen = chosen_themes(store)?;
+            let mut themes = chosen.clone();
             themes.retain(|theme| known.contains(theme));
+            if themes != chosen {
+                // The version of the pack before had more.
+                store.set_setting(THEMES, &themes.join(" "))?;
+            }
             let wish = Wish {
                 rating: store.puzzle_rating()?.points(),
                 themes: &themes,
-                last: last.as_ref().map(|open| open.puzzle.id.as_str()),
+                last,
             };
             Ok(pack.choose(&wish, |id| store.has_tried(id).map_err(AppError::from)))
         })??;
-        if let Some(puzzle) = puzzle {
-            let solving = Solving::new(&puzzle.fen, &puzzle.moves)?;
-            let mut clock = Clock::default();
-            clock.run();
-            current.number += 1;
-            current.open = Some(Open {
-                puzzle,
-                solving,
-                clock,
-                rated: None,
-            });
-        }
+        let Some(puzzle) = puzzle else {
+            current.open = None;
+            return Ok(());
+        };
+        let solving = Solving::new(&puzzle.fen, &puzzle.moves)?;
+        let mut clock = Clock::default();
+        clock.run();
+        current.number += 1;
+        current.open = Some(Open {
+            puzzle,
+            solving,
+            clock,
+            rated: None,
+        });
         Ok(())
     }
 
@@ -216,18 +223,15 @@ impl Desk {
         }
     }
 
-    /// A puzzle that the player hasn't finished stays if it has one of the themes.
-    fn choose_themes(&self, themes: &[String]) -> Result<TrainingDto, AppError> {
+    /// A puzzle that the player hasn't finished stays if it has one of the themes. Those that the pack doesn't have are
+    /// left out.
+    fn choose_themes(&self, mut themes: Vec<String>) -> Result<TrainingDto, AppError> {
         let mut current = lock(&self.current);
         let known = match self.packs.open()? {
             Some(pack) => pack.themes()?,
             None => Vec::new(),
         };
-        if let Some(unknown) = themes.iter().find(|theme| !known.contains(theme)) {
-            return Err(AppError::InvalidInput(format!(
-                "There are no puzzles with the theme {unknown}."
-            )));
-        }
+        themes.retain(|theme| known.contains(theme));
         // No name has a space in it.
         let chosen = themes.join(" ");
         self.store
@@ -253,10 +257,10 @@ impl Desk {
         let (history, mut results) = self
             .store
             .with(|store| Ok((store.puzzle_history(MOST_RATINGS)?, store.puzzle_themes()?)))?;
-        for theme in known {
-            if !results.iter().any(|result| result.theme == theme) {
+        for theme in &known {
+            if !results.iter().any(|result| result.theme == *theme) {
                 results.push(chesson_store::ThemeResults {
-                    theme,
+                    theme: theme.clone(),
                     attempts: 0,
                     solved: 0,
                 });
@@ -276,6 +280,7 @@ impl Desk {
             themes: results
                 .into_iter()
                 .map(|result| ThemeResultsDto {
+                    is_in_pack: known.contains(&result.theme),
                     theme: result.theme,
                     attempts: result.attempts,
                     solved: result.solved,
@@ -516,6 +521,8 @@ pub(crate) struct RatingPointDto {
 pub(crate) struct ThemeResultsDto {
     /// As Lichess writes it, such as `mateIn2`.
     theme: String,
+    /// Whether it can be chosen.
+    is_in_pack: bool,
     #[specta(type = specta_typescript::Number)]
     attempts: u64,
     #[specta(type = specta_typescript::Number)]
@@ -553,7 +560,7 @@ pub(crate) async fn choose_puzzle_themes(
     themes: Vec<String>,
 ) -> Result<TrainingDto, AppError> {
     let desk = Arc::clone(&library.training.0);
-    run_blocking(move || desk.choose_themes(&themes)).await?
+    run_blocking(move || desk.choose_themes(themes)).await?
 }
 
 /// How the player's puzzles went so far, and which themes there are.
@@ -754,7 +761,6 @@ mod tests {
         assert_eq!(same.number, 1);
         let other = choose(&["hangingPiece"]).unwrap().puzzle.unwrap();
         assert_eq!(other.start, PUZZLES[3].1);
-        assert!(choose(&["unheardOf"]).is_err());
 
         let shown = act(&app, PuzzleActionDto::ShowSolution);
         assert_eq!(result(&shown).unwrap().themes, PUZZLES[3].5);
@@ -766,10 +772,59 @@ mod tests {
         for theme in themes {
             let was_met = PUZZLES[3].5.contains(&theme.theme.as_str());
             assert_eq!((theme.attempts, theme.solved), (was_met.into(), 0));
+            assert!(theme.is_in_pack);
         }
         // After a restart the choice is the same.
         drop(app);
         assert_eq!(open(&start(folder.path())).themes, ["rookEndgame"]);
+    }
+
+    /// Another version of the pack can lack what the player chose or met before.
+    #[test]
+    fn themes_that_the_pack_no_longer_has_are_left_out() {
+        let folder = tempfile::tempdir().unwrap();
+        let app = start(folder.path());
+        let names = |themes: &[&str]| themes.iter().map(|&theme| theme.to_owned()).collect();
+        let choose =
+            |themes: &[&str]| block_on(choose_puzzle_themes(app.state(), names(themes))).unwrap();
+        assert_eq!(
+            choose(&["hangingPiece", "rookEndgame", "unheardOf"]).themes,
+            ["hangingPiece", "rookEndgame"]
+        );
+        let puzzle = open(&app).puzzle.unwrap();
+        act(&app, PuzzleActionDto::ShowSolution);
+
+        let file = folder
+            .path()
+            .join("packs/puzzles-starter-2027-01-01.sqlite");
+        let without = PUZZLES.iter().filter(|other| other.1 != puzzle.start);
+        let without: Vec<_> = without.copied().collect();
+        write_pack(&file, PackName::Starter, "2027-01-01", &without);
+        let next = act(&app, PuzzleActionDto::Next);
+        assert_eq!(next.themes.len(), 1);
+        let gone = progress(&app).themes;
+        let gone = gone.iter().filter(|theme| !theme.is_in_pack);
+        assert!(gone.clone().count() > 0);
+        assert!(gone.clone().all(|theme| theme.attempts == 1));
+    }
+
+    #[test]
+    fn the_puzzle_stays_if_the_next_one_cannot_be_opened() {
+        let folder = tempfile::tempdir().unwrap();
+        let app = start(folder.path());
+        let first = open(&app).puzzle.unwrap();
+        act(&app, PuzzleActionDto::ShowSolution);
+        let file = folder
+            .path()
+            .join("packs/puzzles-starter-2027-01-01.sqlite");
+        let (id, _, moves, rating, deviation, themes, game) = PUZZLES[0];
+        let broken = (id, "no position", moves, rating, deviation, themes, game);
+        write_pack(&file, PackName::Starter, "2027-01-01", &[broken]);
+        assert!(block_on(act_on_puzzle(app.state(), PuzzleActionDto::Next)).is_err());
+        assert_eq!(open(&app).puzzle.unwrap().number, first.number);
+        std::fs::remove_file(&file).unwrap();
+        let next = act(&app, PuzzleActionDto::Next).puzzle.unwrap();
+        assert_eq!(next.number, first.number + 1);
     }
 
     // Verifies: FR-DAT-02

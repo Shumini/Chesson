@@ -215,8 +215,11 @@
 		await expect(onanalyse).toHaveBeenCalledOnce();
 		await userEvent.click(canvas.getByRole('button', { name: 'Game on Lichess' }));
 		await expect(asked).toHaveBeenCalledWith('open_puzzle_game', expect.anything());
-		await userEvent.keyboard('p');
+		// Pressed twice, it doesn't ask for a hint of the next puzzle.
+		await userEvent.dblClick(canvas.getByRole('button', { name: 'Next puzzle' }));
 		await expect(await canvas.findByText('White to move')).toBeVisible();
+		await myTurn(canvasElement);
+		await expect(actions().at(-1)).toBe('next');
 		await userEvent.keyboard('s');
 		await expect(await canvas.findByText('The solution')).toBeVisible();
 	}}
@@ -248,8 +251,10 @@
 		await tab(canvasElement, 'Themes');
 		const fork = await canvas.findByRole('checkbox', { name: 'Fork' });
 		await expect(fork).toHaveAccessibleDescription('7 of 8 puzzles solved');
+		await expect(canvas.getByRole('checkbox', { name: 'Smothered mate' })).toBeDisabled();
+		// The second one doesn't wait for the first.
 		await userEvent.click(fork);
-		await waitFor(() => expect(fork).toBeChecked());
+		await expect(fork).toBeChecked();
 		await userEvent.click(canvas.getByRole('checkbox', { name: 'Pin' }));
 		await waitFor(() =>
 			expect(asked).toHaveBeenCalledWith('choose_puzzle_themes', { themes: ['fork', 'pin'] })

@@ -45,7 +45,7 @@
 	const result = $derived(puzzle?.result ?? null);
 	const kind = $derived(puzzle?.stage.kind ?? 'solving');
 	const rating = $derived(training.state?.rating ?? null);
-	const chosen = $derived(training.state?.themes ?? []);
+	const chosen = $derived(training.themes);
 	/** The player has found a move, and there are more to find. */
 	const isGoingOn = $derived(kind === 'solving' && (puzzle?.moves.length ?? 0) > 1);
 
@@ -324,7 +324,12 @@
 								: m.training_themes_chosen({ count: chosen.length })}
 					</p>
 					<div bind:this={input}>
-						<MoveInput fen={training.question} suggest={commands.suggestMoves} onplay={playTyped} />
+						<MoveInput
+							isSecondary={kind === 'wrong'}
+							fen={training.question}
+							suggest={commands.suggestMoves}
+							onplay={playTyped}
+						/>
 					</div>
 				{/if}
 			</Card.Footer>

@@ -28,7 +28,13 @@ export class Training {
 	at = $state(0);
 
 	#moving: ReturnType<typeof setTimeout> | undefined;
+	#isActing = false;
+	/** The themes that the player has just chosen, until they are saved. */
+	#wanted = $state.raw<string[] | null>(null);
+	#choosing: Promise<void> = Promise.resolve();
 
+	/** The themes that the player chose. Empty for puzzles of every kind. */
+	readonly themes = $derived(this.#wanted ?? this.state?.themes ?? []);
 	readonly puzzle: Puzzle | null = $derived(this.state?.puzzle ?? null);
 	/** The player has played the last move, or has seen the solution. */
 	readonly isOver = $derived(['solved', 'shown'].includes(this.puzzle?.stage.kind ?? ''));
@@ -62,7 +68,16 @@ export class Training {
 		void commands.leaveTraining().catch(() => {});
 	};
 
-	act = (action: Action) => this.#run(async () => this.#show(await commands.actOnPuzzle(action)));
+	/**
+	 * Does something with the puzzle. The second press of a double click on "Next puzzle" lands on the hint of the new
+	 * one, so nothing gives that away before the opponent has moved.
+	 */
+	act = async (action: Action) => {
+		if (this.#isActing || (this.at === 0 && !this.isOver)) return;
+		this.#isActing = true;
+		await this.#run(async () => this.#show(await commands.actOnPuzzle(action)));
+		this.#isActing = false;
+	};
 
 	/** Plays a move in UCI or SAN. A wrong one before it is taken back. What goes wrong is thrown. */
 	play = async (uciOrSan: string): Promise<void> => {
@@ -71,8 +86,16 @@ export class Training {
 		this.error = null;
 	};
 
-	chooseThemes = (themes: string[]) =>
-		this.#run(async () => this.#show(await commands.choosePuzzleThemes(themes)));
+	/** One choice is saved after the other, also when the player is faster. */
+	chooseThemes = (themes: string[]): Promise<void> => {
+		this.#wanted = themes;
+		this.#choosing = this.#choosing.then(async () => {
+			await this.#run(async () => this.#show(await commands.choosePuzzleThemes(themes)));
+			// If it couldn't be saved, the choice is the one from before.
+			if (this.#wanted === themes) this.#wanted = null;
+		});
+		return this.#choosing;
+	};
 
 	loadProgress = () => this.#run(async () => void (this.progress = await commands.puzzleProgress()));
 

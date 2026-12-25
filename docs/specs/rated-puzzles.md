@@ -249,7 +249,8 @@ The board is seen from the player's side. Nothing covers it but the seal of a wr
   can do the same again.
 - **The pack is deleted while a puzzle is open**: Train offers the download when it is opened the next time. Rating and
   progress stay.
-- **A chosen theme isn't in a newer pack**: it is left out when choosing.
+- **A chosen theme isn't in a newer pack**: the choice goes on without it. Results of such a theme are still shown.
+- **Next puzzle is pressed twice**: the second press does nothing, although the hint is now in the same place.
 - **A pack names a game in a way that isn't an address of a game**: nothing is opened.
 
 - **Chesson closes during a download**: the job goes on after the next start, with what is here already.

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { grouped, percentSolved, themeName } from './themes.ts';
 
-const of = (theme: string, attempts = 0, solved = 0) => ({ theme, attempts, solved });
+const of = (theme: string, attempts = 0, solved = 0) => ({ theme, attempts, solved, isInPack: true });
 
 it('names the themes, and one that is new at Lichess by its own name', () => {
 	expect(themeName('mateIn2')).toBe('Mate in 2');

@@ -1484,6 +1484,8 @@ export type TacticDto = {
 export type ThemeResultsDto = {
 	/**  As Lichess writes it, such as `mateIn2`. */
 	theme: string,
+	/**  Whether it can be chosen. */
+	isInPack: boolean,
 	attempts: number,
 	solved: number,
 };

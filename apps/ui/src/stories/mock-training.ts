@@ -48,15 +48,15 @@ export const PROGRESS: Progress = {
 	solved: 19,
 	ratings: RATINGS.map((rating, i) => ({ at: NEW_YEAR + Math.floor(i / 3) * DAY, rating })),
 	themes: [
-		{ theme: 'endgame', attempts: 11, solved: 6 },
-		{ theme: 'fork', attempts: 8, solved: 7 },
-		{ theme: 'hangingPiece', attempts: 5, solved: 4 },
-		{ theme: 'long', attempts: 0, solved: 0 },
-		{ theme: 'mateIn2', attempts: 6, solved: 3 },
-		{ theme: 'middlegame', attempts: 19, solved: 13 },
-		{ theme: 'pin', attempts: 0, solved: 0 },
-		{ theme: 'short', attempts: 14, solved: 9 },
-		{ theme: 'smotheredMate', attempts: 1, solved: 0 }
+		{ theme: 'endgame', attempts: 11, solved: 6, isInPack: true },
+		{ theme: 'fork', attempts: 8, solved: 7, isInPack: true },
+		{ theme: 'hangingPiece', attempts: 5, solved: 4, isInPack: true },
+		{ theme: 'long', attempts: 0, solved: 0, isInPack: true },
+		{ theme: 'mateIn2', attempts: 6, solved: 3, isInPack: true },
+		{ theme: 'middlegame', attempts: 19, solved: 13, isInPack: true },
+		{ theme: 'pin', attempts: 0, solved: 0, isInPack: true },
+		{ theme: 'short', attempts: 14, solved: 9, isInPack: true },
+		{ theme: 'smotheredMate', attempts: 1, solved: 0, isInPack: false }
 	]
 };
 

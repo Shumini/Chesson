@@ -3,6 +3,7 @@
 import { toast } from 'svelte-sonner';
 import { messageOf } from '#lib/errors.ts';
 import { m } from '#lib/paraglide/messages.js';
+import type { Color } from '#lib/chess/fen.ts';
 import type { Game } from '#lib/library/games.svelte.ts';
 import type { Analyze, Change, Refusal } from './analyze.svelte.ts';
 import { numbered } from './move-rows.ts';
@@ -71,24 +72,31 @@ export async function changeAnalysis(analyze: Analyze, change: Change): Promise<
 	return true;
 }
 
+type Opening = Extract<Change, { kind: 'open' | 'openReview' | 'openPuzzle' }>;
+
 let opening = false;
 
 /**
- * Opens a game of the library, seen from the player's side, and then goes to it if it isn't on screen yet. Until it
- * is there, the second press of a double click does nothing, or an undo would only go back to the same game.
+ * Opens something else on the board, seen from this side, and then goes to it if it isn't on screen yet. Until it is
+ * there, the second press of a double click does nothing, or an undo would only go back to the same game.
  */
-export async function openGame(
+export async function openAnalysis(
 	analyze: Analyze,
-	{ id, mySide }: Game,
+	change: Opening,
+	orientation: Color,
 	show?: () => Promise<void>
 ): Promise<void> {
 	if (opening) return;
 	opening = true;
 	try {
-		if (!(await changeAnalysis(analyze, { kind: 'open', game: id }))) return;
-		analyze.orientation = mySide === 'black' ? 'b' : 'w';
+		if (!(await changeAnalysis(analyze, change))) return;
+		analyze.orientation = orientation;
 		await show?.();
 	} finally {
 		opening = false;
 	}
 }
+
+/** Opens a game of the library, seen from the player's side. */
+export const openGame = (analyze: Analyze, { id, mySide }: Game, show?: () => Promise<void>): Promise<void> =>
+	openAnalysis(analyze, { kind: 'open', game: id }, mySide === 'black' ? 'b' : 'w', show);

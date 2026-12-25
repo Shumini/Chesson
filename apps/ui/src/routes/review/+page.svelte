@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { changeAnalysis } from '#lib/analyze/actions.ts';
+	import { openAnalysis } from '#lib/analyze/actions.ts';
 	import { analyze } from '#lib/analyze/analyze.svelte.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { gameList } from '#lib/library/games.svelte.ts';
@@ -17,11 +17,9 @@
 		untrack(() => void review.resume());
 	});
 
-	async function analyse() {
+	function analyse() {
 		const { at, orientation } = review.board;
-		if (!(await changeAnalysis(analyze, { kind: 'openReview', from: at }))) return;
-		analyze.orientation = orientation;
-		await goto('/analyze');
+		void openAnalysis(analyze, { kind: 'openReview', from: at }, orientation, () => goto('/analyze'));
 	}
 </script>
 
@@ -30,7 +28,7 @@
 </svelte:head>
 
 {#if review.game || review.error !== null}
-	<ReviewScreen {review} onanalyse={() => void analyse()} />
+	<ReviewScreen {review} onanalyse={analyse} />
 {:else if review.isEmpty}
 	<EmptyScreen title={m.screen_review()} text={m.screen_review_empty()}>
 		{#snippet actions()}

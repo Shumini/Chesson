@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { changeAnalysis } from '#lib/analyze/actions.ts';
+	import { openAnalysis } from '#lib/analyze/actions.ts';
 	import { analyze } from '#lib/analyze/analyze.svelte.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { jobs } from '#lib/jobs/jobs.svelte.ts';
@@ -37,12 +37,14 @@
 		});
 	});
 
-	async function analyse() {
-		const { side } = training;
-		if (!(await changeAnalysis(analyze, { kind: 'openPuzzle' }))) return;
-		analyze.orientation = side;
-		await goto('/analyze');
+	/** Tries again, whatever didn't work. */
+	function look() {
+		jobs.error = null;
+		void packs.load();
 	}
+
+	const analyse = () =>
+		void openAnalysis(analyze, { kind: 'openPuzzle' }, training.side, () => goto('/analyze'));
 </script>
 
 <svelte:head>
@@ -50,7 +52,7 @@
 </svelte:head>
 
 {#if training.puzzle}
-	<PuzzleScreen {training} onanalyse={() => void analyse()} offline={network.settings?.offline} />
+	<PuzzleScreen {training} onanalyse={analyse} offline={network.settings?.offline} />
 {:else if training.error}
 	<EmptyScreen title={m.training_not_opened()} text={training.error}>
 		{#snippet actions()}
@@ -65,7 +67,7 @@
 		{now}
 		offline={network.settings?.offline}
 		ondownload={(pack) => void packs.download(pack)}
-		onlook={() => void packs.load()}
+		onlook={look}
 		onjob={(job, change) => void jobs.change(job, change)}
 	/>
 {:else}

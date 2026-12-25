@@ -9,7 +9,7 @@
 	import { grouped, percentSolved, themeName, type ThemeResults } from './themes.ts';
 
 	interface Props {
-		/** Every theme that there is. */
+		/** Every theme of the pack, and those that the player met in another one. */
 		themes: readonly ThemeResults[];
 		chosen: readonly string[];
 		onchoose: (themes: string[]) => void;
@@ -46,6 +46,7 @@
 						<Checkbox
 							{id}
 							aria-describedby="{id}-results"
+							disabled={!results.isInPack}
 							checked={chosen.includes(results.theme)}
 							onCheckedChange={() => toggle(results.theme)}
 						/>

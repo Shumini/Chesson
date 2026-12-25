@@ -91,6 +91,8 @@
 	/** With the solution, which has the most to say. */
 	const playPuzzle = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
 		const verdict = canvasElement.querySelector('[data-slot=puzzle-verdict]')!;
+		// The opponent moves first.
+		await waitFor(() => expect(canvasElement.querySelector('ol li')).toBeVisible());
 		await userEvent.click(within(canvasElement).getAllByRole('button')[1]!);
 		await waitFor(() => expect(verdict.querySelector('[data-slot=rating-change]')).toBeVisible());
 	};
