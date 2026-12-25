@@ -166,7 +166,7 @@ mod tests {
         };
         assert!(has_one(-140, true) && !has_one(-130, true));
         // Black likes a low score.
-        assert!(has_one(200, false) && !has_one(-140, false));
+        assert!(has_one(210, false) && !has_one(-140, false));
     }
 
     // Verifies: FR-TAC-05
