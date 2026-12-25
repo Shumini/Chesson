@@ -1,6 +1,6 @@
 [package]
 name = "chesson-training"
-description = "Training logic for Chesson, starting with the puzzle rating. Pure maths, no I/O."
+description = "Training logic for Chesson, so far for puzzles: solving them, and the puzzle rating. No I/O."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+chesson-core.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]

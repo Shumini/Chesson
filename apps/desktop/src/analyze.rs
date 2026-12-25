@@ -30,6 +30,7 @@ use crate::{
     commands::{AppError, MoveDto, StatusDto, run_blocking},
     library::GameId,
     store::SharedStore,
+    training::Training,
     watch::{Page, Waker, follow, lock},
 };
 
@@ -64,6 +65,8 @@ struct Desk {
     engine: Mutex<EngineDesk>,
     /// Makes room for the engine here while it thinks.
     reviewer: Reviewer,
+    /// Has the puzzle that the player wants to look at more closely.
+    training: Training,
     analysis: Mutex<Work>,
     /// The game that is reviewed, with the moves that the player tried in it.
     review: Mutex<Work>,
@@ -110,7 +113,12 @@ struct Saved {
 }
 
 impl Analyze {
-    pub(crate) fn new(store: SharedStore, program: Program, reviewer: Reviewer) -> Self {
+    pub(crate) fn new(
+        store: SharedStore,
+        program: Program,
+        reviewer: Reviewer,
+        training: Training,
+    ) -> Self {
         let (changed, wakes) = Waker::new();
         let desk = Arc::new(Desk {
             store,
@@ -119,6 +127,7 @@ impl Analyze {
             page: Arc::default(),
             engine: Mutex::default(),
             reviewer,
+            training,
             analysis: Mutex::default(),
             review: Mutex::default(),
             saving: Mutex::default(),
@@ -338,10 +347,13 @@ impl Desk {
             _ => None,
         };
         // One board at a time is locked.
-        let reviewed = match &change {
-            StudyChangeDto::OpenReview { .. } => {
-                Some(self.work(BoardDto::Review).study.tree().clone())
+        let copied = match &change {
+            StudyChangeDto::OpenReview { from } => {
+                let tree = self.work(BoardDto::Review).study.tree().clone();
+                // The same move has the same number in the copy.
+                Some((tree, MoveId(*from)))
             }
+            StudyChangeDto::OpenPuzzle => Some(self.training.solution()?),
             _ => None,
         };
         let mut work = self.work(board);
@@ -400,12 +412,11 @@ impl Desk {
                 }
                 MoveId::START
             }
-            StudyChangeDto::OpenReview { from } => {
-                if let Some(tree) = reviewed {
-                    // The same move has the same number in the copy.
+            StudyChangeDto::OpenReview { .. } | StudyChangeDto::OpenPuzzle => {
+                copied.map_or(at, |(tree, begin)| {
                     study.load(at, tree);
-                }
-                MoveId(from)
+                    begin
+                })
             }
         };
         work.at = at;
@@ -655,6 +666,8 @@ pub(crate) enum StudyChangeDto {
     OpenReview {
         from: u32,
     },
+    /// Opens the puzzle in Train with its solution, once the attempt counts (FR-TAC-10).
+    OpenPuzzle,
 }
 
 impl StudyChangeDto {
@@ -662,7 +675,11 @@ impl StudyChangeDto {
     fn replaces_all(&self) -> bool {
         matches!(
             self,
-            Self::Clear | Self::Load { .. } | Self::Open { .. } | Self::OpenReview { .. }
+            Self::Clear
+                | Self::Load { .. }
+                | Self::Open { .. }
+                | Self::OpenReview { .. }
+                | Self::OpenPuzzle
         )
     }
 }
@@ -1191,7 +1208,13 @@ mod tests {
         let library = Library::for_test(folder, Client::new(), Keychain::in_memory());
         let reviewer = Reviewer::new(chesson_review::testing::Scripted::default());
         let store = library.store.clone();
-        app.manage(Analyze::new(store, Program::new(engine), reviewer));
+        let training = library.training.clone();
+        app.manage(Analyze::new(
+            store,
+            Program::new(engine),
+            reviewer,
+            training,
+        ));
         app.manage(library);
         app
     }
@@ -1236,6 +1259,38 @@ mod tests {
         assert!(study_pgn(app.state()).contains("1. e4 c5 { Sicilian }"));
         let (cleared, at) = change(&app, c5, StudyChangeDto::Clear);
         assert_eq!((sans(&cleared), at, cleared.can_undo), (vec![""], 0, true));
+    }
+
+    // Verifies: FR-TAC-10
+    #[test]
+    fn a_puzzle_is_opened_with_its_solution() {
+        use crate::training::{PuzzleActionDto, act_on_puzzle, open_training};
+        use chesson_puzzles::{PackName, testing};
+
+        let folder = tempfile::tempdir().unwrap();
+        let packs = folder.path().join("packs");
+        std::fs::create_dir(&packs).unwrap();
+        let file = packs.join("puzzles-starter-2026-12-01.sqlite");
+        let puzzle = testing::PUZZLES[2];
+        testing::write_pack(&file, PackName::Starter, testing::VERSION, &[puzzle]);
+        let app = start(folder.path(), "not-used");
+        play(&app, 0, "e4");
+
+        block_on(open_training(app.state())).unwrap();
+        // Before the attempt counts, the solution stays hidden, and the analysis as it was.
+        let open = || {
+            let puzzle = StudyChangeDto::OpenPuzzle;
+            block_on(change_study(app.state(), BoardDto::Analysis, 0, puzzle))
+        };
+        assert!(open().is_err());
+        block_on(act_on_puzzle(app.state(), PuzzleActionDto::ShowSolution)).unwrap();
+        let StudyAnswerDto::Changed { study, at, .. } = open().unwrap() else {
+            panic!("it is refused");
+        };
+        assert_eq!(study.moves[0].fen, puzzle.1);
+        assert_eq!(sans(&study), ["", "Qd6", "Rd8", "Qxd8+", "Bxd8"]);
+        assert_eq!(study.moves[1].id, at);
+        assert!(study.can_undo);
     }
 
     // Verifies: FR-APP-11

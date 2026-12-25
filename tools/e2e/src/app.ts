@@ -3,7 +3,7 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,6 +12,8 @@ import { Key, Session, until, type Element } from './webdriver.ts';
 
 const root = join(import.meta.dirname, '../../..');
 const APP = process.env['CHESSON_APP'] ?? join(root, 'target/debug/chesson-desktop');
+/** A small puzzle pack, as the app has it once it is installed. */
+const PACKS = join(root, 'target/e2e/packs');
 /** Where a failed test leaves a picture of the window. CI uploads this folder. */
 const FAILURES = join(import.meta.dirname, '../failures');
 
@@ -166,12 +168,17 @@ async function freePorts(): Promise<[number, number]> {
 	return ports as [number, number];
 }
 
-/** A test with an app of its own, which is thrown away afterwards. It starts with no settings and no library. */
-export function appTest(name: string, body: (app: App) => Promise<void>): void {
+/**
+ * A test with an app of its own, which is thrown away afterwards. It starts with no settings and no library, and with
+ * puzzles only if the test wants them.
+ */
+export function appTest(name: string, body: (app: App) => Promise<void>, { puzzles = false } = {}): void {
 	void test(name, { timeout: 120_000 }, async () => {
 		if (!existsSync(APP)) throw new Error(`${APP} is missing; \`pnpm e2e\` builds it`);
 		const home = await mkdtemp(join(tmpdir(), 'chesson-e2e-'));
 		const data = join(home, 'data');
+		// The folder has the identifier of the app in `tauri.conf.json`.
+		if (puzzles) await cp(PACKS, join(data, 'app.chesson.desktop/packs'), { recursive: true });
 		const [port, nativePort] = await freePorts();
 		const driver = spawn('tauri-driver', ['--port', `${port}`, '--native-port', `${nativePort}`], {
 			stdio: 'inherit',

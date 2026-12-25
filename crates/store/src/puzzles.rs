@@ -47,6 +47,18 @@ pub struct RatedAttempt {
     pub change: f64,
 }
 
+/// How the player's rated puzzles went so far.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PuzzleHistory {
+    /// How many attempts there were.
+    pub attempts: u64,
+    /// How many of them solved the puzzle.
+    pub solved: u64,
+    /// The rating after each attempt, the first one first. Only some of them if there are many, evenly spread, with the
+    /// first and the last.
+    pub ratings: Vec<RatedAttempt>,
+}
+
 /// How the player does at the puzzles with one theme.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ThemeResults {
@@ -115,16 +127,28 @@ impl Store {
         rating(&self.conn)
     }
 
-    /// The rating after each rated attempt, the first one first.
+    /// How the rated puzzles went, with at most `most` ratings, which is 2 or more.
     ///
     /// # Errors
     /// Fails on database errors.
-    pub fn puzzle_ratings(&self) -> Result<Vec<RatedAttempt>, StoreError> {
+    pub fn puzzle_history(&self, most: u32) -> Result<PuzzleHistory, StoreError> {
+        let count = |sql: &str| -> rusqlite::Result<i64> {
+            self.conn
+                .prepare_cached(sql)?
+                .query_row([RATED], |row| row.get(0))
+        };
+        let attempts = count("SELECT count(*) FROM puzzle_attempts WHERE mode = ?1")?;
+        let solved = count("SELECT count(*) FROM puzzle_attempts WHERE mode = ?1 AND solved")?;
+        // An attempt is taken when a step ends at it. Of 5 attempts in 2 steps, those are the first, third and fifth.
+        let steps = i64::from(most.max(2)) - 1;
         let mut stmt = self.conn.prepare_cached(
-            "SELECT rating, deviation, volatility, finished_at, rating_change FROM puzzle_attempts
-             WHERE mode = ?1 ORDER BY number",
+            "SELECT rating, deviation, volatility, finished_at, rating_change FROM (
+                 SELECT *, row_number() OVER (ORDER BY number) - 1 AS place FROM puzzle_attempts WHERE mode = ?1
+             )
+             WHERE place = 0 OR ?2 <= ?3 OR place * ?3 / (?2 - 1) > (place - 1) * ?3 / (?2 - 1)
+             ORDER BY place",
         )?;
-        let mut rows = stmt.query([RATED])?;
+        let mut rows = stmt.query(params![RATED, attempts, steps])?;
         let mut ratings = Vec::new();
         while let Some(row) = rows.next()? {
             ratings.push(RatedAttempt {
@@ -133,7 +157,12 @@ impl Store {
                 change: row.get(4)?,
             });
         }
-        Ok(ratings)
+        let number = |count| u64::try_from(count).unwrap_or(0);
+        Ok(PuzzleHistory {
+            attempts: number(attempts),
+            solved: number(solved),
+            ratings,
+        })
     }
 
     /// The results for each theme that the player has met, by its name.
@@ -262,7 +291,35 @@ mod tests {
             assert_eq!(rated.change > 0.0, solved);
             history.push(rated);
         }
-        assert_eq!(store.puzzle_ratings().unwrap(), history);
+        let expected = PuzzleHistory {
+            attempts: 4,
+            solved: 2,
+            ratings: history,
+        };
+        assert_eq!(store.puzzle_history(4).unwrap(), expected);
+    }
+
+    // Verifies: FR-TAC-02
+    #[test]
+    fn a_long_history_is_thinned_out_evenly() {
+        let mut store = Store::open_in_memory().unwrap();
+        assert_eq!(store.puzzle_history(5).unwrap(), PuzzleHistory::default());
+        for (attempts, places) in [
+            (1, vec![1]),
+            (5, vec![1, 2, 3, 4, 5]),
+            (6, vec![1, 3, 4, 5, 6]),
+            (9, vec![1, 3, 5, 7, 9]),
+            (100, vec![1, 26, 51, 76, 100]),
+        ] {
+            while store.puzzle_history(2).unwrap().attempts < attempts {
+                let mut attempt = attempt("a", &[], true);
+                attempt.finished_at = store.puzzle_history(2).unwrap().attempts.cast_signed() + 1;
+                store.rate_puzzle(&attempt).unwrap();
+            }
+            let history = store.puzzle_history(5).unwrap();
+            let shown: Vec<i64> = history.ratings.iter().map(|r| r.finished_at).collect();
+            assert_eq!(shown, places, "{attempts}");
+        }
     }
 
     // Verifies: FR-TAC-03

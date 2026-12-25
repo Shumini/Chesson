@@ -44,7 +44,9 @@ impl From<PackError> for AppError {
     fn from(error: PackError) -> Self {
         let message = error.to_string();
         match error {
-            PackError::Disk(_) | PackError::NoRoom(_) => Self::Library(message),
+            PackError::Disk(_) | PackError::NoRoom(_) | PackError::Unreadable(_) => {
+                Self::Library(message)
+            }
             _ => Self::Online(message),
         }
     }

@@ -55,6 +55,7 @@ fn app() -> App<MockRuntime> {
             store,
             chesson_engine::Program::new("not-used"),
             reviewer,
+            library.training.clone(),
         ))
         .manage(library)
         .invoke_handler(crate::specta_builder().invoke_handler())

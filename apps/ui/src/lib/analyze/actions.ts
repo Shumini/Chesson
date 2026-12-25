@@ -32,6 +32,7 @@ function lossOf({ isBlank, moves }: Analyze, change: Change): string | null {
 		case 'load':
 		case 'open':
 		case 'openReview':
+		case 'openPuzzle':
 			return isBlank ? null : m.analysis_loaded();
 		default:
 			return null;

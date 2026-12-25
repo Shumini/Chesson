@@ -43,6 +43,10 @@
 	import { mockSettings } from './mock-settings.ts';
 	import { GAME, GAME_STUDY, REVIEW } from './reviewed-game.ts';
 	import { FULL_OFFER, STARTER, STARTER_OFFER } from './puzzle-packs.ts';
+	import PuzzleScreen from '#lib/training/PuzzleScreen.svelte';
+	import { Training, training as sharedTraining } from '#lib/training/training.svelte.ts';
+	import TrainPage from '../routes/train/+page.svelte';
+	import { mockTraining } from './mock-training.ts';
 	import SettingsDemo from './SettingsDemo.svelte';
 	import { SIDE_LINES } from './studies.ts';
 
@@ -65,6 +69,31 @@
 			}
 		}
 	});
+
+	let training = $state.raw(new Training());
+	const withPuzzle = async () => {
+		const cleanUp = mockTraining();
+		training = new Training();
+		await training.open();
+		return cleanUp;
+	};
+	const withoutPuzzles = () => {
+		sharedTraining.state = null;
+		return mockTraining({ empty: true });
+	};
+	/** Opens a tab by its place, and waits for what is on it. */
+	const playTab =
+		(place: number, shows: string) =>
+		async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+			await userEvent.click(within(canvasElement).getAllByRole('tab')[place]!);
+			await waitFor(() => expect(canvasElement.querySelector(shows)).toBeVisible());
+		};
+	/** With the solution, which has the most to say. */
+	const playPuzzle = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+		const verdict = canvasElement.querySelector('[data-slot=puzzle-verdict]')!;
+		await userEvent.click(within(canvasElement).getAllByRole('button')[1]!);
+		await waitFor(() => expect(verdict.querySelector('[data-slot=rating-change]')).toBeVisible());
+	};
 
 	const games = Array.from({ length: 30 }, (_, i): Game => ({
 		id: i,
@@ -449,6 +478,14 @@
 	/>
 {/snippet}
 
+{#snippet puzzle()}
+	<div class="h-screen bg-background"><PuzzleScreen {training} onanalyse={fn()} /></div>
+{/snippet}
+
+{#snippet noPuzzles()}
+	<div class="h-screen overflow-y-auto bg-background"><TrainPage /></div>
+{/snippet}
+
 {#snippet choose()}
 	<ImportDialog open state={{ kind: 'idle' }} mine={[]} {...actions} />
 {/snippet}
@@ -610,6 +647,38 @@
 	template={analysis}
 	play={playSetup}
 />
+<Story name="Puzzle, phone" globals={phone} beforeEach={withPuzzle} template={puzzle} play={playPuzzle} />
+<Story
+	name="Themes of puzzles, phone"
+	globals={phone}
+	beforeEach={withPuzzle}
+	template={puzzle}
+	play={playTab(1, '[role=checkbox]')}
+/>
+<Story
+	name="Progress at puzzles, phone"
+	globals={phone}
+	beforeEach={withPuzzle}
+	template={puzzle}
+	play={playTab(2, '[data-slot=rating-chart]')}
+/>
+<Story name="No puzzles yet, phone" globals={phone} beforeEach={withoutPuzzles} template={noPuzzles} />
+<Story name="Puzzle, desktop" globals={desktop} beforeEach={withPuzzle} template={puzzle} play={playPuzzle} />
+<Story
+	name="Themes of puzzles, desktop"
+	globals={desktop}
+	beforeEach={withPuzzle}
+	template={puzzle}
+	play={playTab(1, '[role=checkbox]')}
+/>
+<Story
+	name="Progress at puzzles, desktop"
+	globals={desktop}
+	beforeEach={withPuzzle}
+	template={puzzle}
+	play={playTab(2, '[data-slot=rating-chart]')}
+/>
+<Story name="No puzzles yet, desktop" globals={desktop} beforeEach={withoutPuzzles} template={noPuzzles} />
 <Story name="Settings, phone" globals={phone} template={settings} />
 <Story name="Settings, desktop" globals={desktop} template={settings} />
 <Story name="Index of Settings, phone" globals={phone} beforeEach={mockSettings}>

@@ -4,7 +4,7 @@ import { sections, type SectionId } from '#lib/settings/sections.ts';
 import { destinations, type Destination } from '#lib/shell/navigation.ts';
 import { m } from '#lib/paraglide/messages.js';
 
-export type Group = 'goTo' | 'games' | 'settings' | 'moves' | 'board' | 'app';
+export type Group = 'goTo' | 'games' | 'settings' | 'moves' | 'training' | 'board' | 'app';
 
 /** The names of the groups. */
 export const GROUPS: Record<Group, string> = {
@@ -12,6 +12,7 @@ export const GROUPS: Record<Group, string> = {
 	games: m.action_group_games(),
 	settings: m.action_group_settings(),
 	moves: m.action_group_moves(),
+	training: m.action_group_training(),
 	board: m.action_group_board(),
 	app: m.action_group_app()
 };
@@ -45,6 +46,10 @@ export type ActionId =
 	| 'best-move'
 	| 'back-to-game'
 	| 'undo-move'
+	| 'puzzle-hint'
+	| 'puzzle-retry'
+	| 'puzzle-solution'
+	| 'puzzle-next'
 	| 'flip-board'
 	| 'toggle-engine'
 	| 'show-threat'
@@ -160,6 +165,30 @@ export const catalogue: Readonly<Record<ActionId, ActionInfo>> = {
 		shortcut: 'Mod+Z',
 		repeats: true,
 		keywords: words(m.action_undo_move_keywords())
+	},
+	'puzzle-hint': {
+		label: m.action_puzzle_hint(),
+		group: 'training',
+		shortcut: 'T',
+		keywords: words(m.action_puzzle_hint_keywords())
+	},
+	'puzzle-retry': {
+		label: m.action_puzzle_retry(),
+		group: 'training',
+		shortcut: 'R',
+		keywords: words(m.action_puzzle_retry_keywords())
+	},
+	'puzzle-solution': {
+		label: m.action_puzzle_solution(),
+		group: 'training',
+		shortcut: 'S',
+		keywords: words(m.action_puzzle_solution_keywords())
+	},
+	'puzzle-next': {
+		label: m.action_puzzle_next(),
+		group: 'training',
+		shortcut: 'P',
+		keywords: words(m.action_puzzle_next_keywords())
 	},
 	'flip-board': {
 		label: m.action_flip_board(),

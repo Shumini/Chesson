@@ -40,7 +40,7 @@ pub use identity::plain_name;
 pub use jobs::SavedJob;
 pub use names::MyNames;
 pub use open_analysis::OpenAnalysis;
-pub use puzzles::{PuzzleAttempt, RatedAttempt, RatedPuzzle, ThemeResults};
+pub use puzzles::{PuzzleAttempt, PuzzleHistory, RatedAttempt, RatedPuzzle, ThemeResults};
 pub use reviews::{MadeWith, StoredReview};
 
 /// How long a connection waits for another one to finish writing.

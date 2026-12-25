@@ -43,6 +43,7 @@ use crate::{
     commands::{AppError, open_outside, run_blocking},
     review::Reviews,
     store::SharedStore,
+    training::Training,
     watch::{Page, Waker, follow},
 };
 
@@ -60,6 +61,7 @@ pub(crate) struct Library {
     pub(crate) accounts: Arc<Accounts>,
     pub(crate) background: Arc<Background>,
     pub(crate) packs: Packs,
+    pub(crate) training: Training,
 }
 
 /// What the import window shows.
@@ -132,6 +134,7 @@ impl Library {
             },
         );
         let store = SharedStore::new(path, jobs.clone());
+        let shared = store.clone();
         let offers = import_changed.clone();
         let imports = Arc::new(Imports {
             offer: Session::new(move |_| offers.wake()),
@@ -167,6 +170,7 @@ impl Library {
             imports,
             accounts,
             background,
+            training: Training::new(shared, packs.clone()),
             packs,
         }
     }
@@ -327,7 +331,8 @@ pub(crate) fn set_up<R: Runtime>(app: &tauri::App<R>) -> Result<(), Box<dyn std:
     library.background.games_changed.wake();
     let store = library.store.clone();
     app.manage(Reviews::new(store.clone(), reviewer.clone()));
-    app.manage(Analyze::new(store, engine, reviewer));
+    let training = library.training.clone();
+    app.manage(Analyze::new(store, engine, reviewer, training));
     app.manage(library);
     Ok(())
 }

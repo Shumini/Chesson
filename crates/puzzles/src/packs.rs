@@ -51,6 +51,9 @@ pub enum PackError {
     /// The folder can't be read or written.
     #[error("The puzzles can't be stored: {0}")]
     Disk(#[from] io::Error),
+    /// An installed pack can't be read.
+    #[error("The puzzles can't be read. Delete them in Settings and download them again. ({0})")]
+    Unreadable(#[from] rusqlite::Error),
 }
 
 impl From<NetError> for PackError {

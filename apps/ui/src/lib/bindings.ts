@@ -140,6 +140,18 @@ export const commands = {
 	downloadPack: (pack: PackNameDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("download_pack", { pack }, options),
 	/** Removes a puzzle pack from this computer, and a download of it that isn't finished. */
 	deletePack: (pack: PackNameDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_pack", { pack }, options),
+	/** The puzzle as the player left it, or a first one. The player's time runs from now on. */
+	openTraining: (options?: InvokeOptions) => __TAURI_INVOKE<TrainingDto_Serialize>("open_training", undefined, options),
+	/** The player goes to another screen, so their time stands still. */
+	leaveTraining: (options?: InvokeOptions) => __TAURI_INVOKE<null>("leave_training", undefined, options),
+	/** Plays a move, helps, or goes on to the next puzzle. */
+	actOnPuzzle: (action: PuzzleActionDto, options?: InvokeOptions) => __TAURI_INVOKE<TrainingDto_Serialize>("act_on_puzzle", { action }, options),
+	/** Chooses the themes of the puzzles to come. None of them is for puzzles of every kind. */
+	choosePuzzleThemes: (themes: string[], options?: InvokeOptions) => __TAURI_INVOKE<TrainingDto_Serialize>("choose_puzzle_themes", { themes }, options),
+	/** How the player's puzzles went so far, and which themes there are. */
+	puzzleProgress: (options?: InvokeOptions) => __TAURI_INVOKE<PuzzleProgressDto>("puzzle_progress", undefined, options),
+	/** Opens the game that the puzzle comes from in the player's browser, once the attempt counts (FR-TAC-10). */
+	openPuzzleGame: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_puzzle_game", undefined, options),
 	/**
 	 * How much bigger than normal the system draws text, or nothing where it doesn't say. From then on the page applies
 	 * it, not the webview. Sync, because GTK answers on the main thread only.
@@ -1023,6 +1035,115 @@ export type ProgressDto = {
 	of: number,
 };
 
+/**  What the player does with the puzzle. */
+export type PuzzleActionDto = { kind: "play"; uciOrSan: string } | 
+/**  Shows which piece has to move. The attempt counts as failed then. */
+{ kind: "hint" } | 
+/**  Takes a wrong move back. */
+{ kind: "retry" } | 
+/**  The attempt counts as failed then. */
+{ kind: "showSolution" } | 
+/**  Goes on to another puzzle, once the attempt counts. */
+{ kind: "next" };
+
+/**  The puzzle on the board. */
+export type PuzzleDto = PuzzleDto_Serialize | PuzzleDto_Deserialize;
+
+/**  The puzzle on the board. */
+export type PuzzleDto_Deserialize = {
+	/**  Another one for each puzzle. */
+	number: number,
+	/**  The position before the opponent's first move. */
+	start: string,
+	/**  The right moves so far, the opponent's first. Once the puzzle is over, all of them. */
+	moves: PuzzleMoveDto[],
+	stage: PuzzleStageDto_Deserialize,
+	/**  How the attempt counts. `null` until that is known. */
+	result?: PuzzleResultDto | null,
+};
+
+/**  The puzzle on the board. */
+export type PuzzleDto_Serialize = {
+	/**  Another one for each puzzle. */
+	number: number,
+	/**  The position before the opponent's first move. */
+	start: string,
+	/**  The right moves so far, the opponent's first. Once the puzzle is over, all of them. */
+	moves: PuzzleMoveDto[],
+	stage: PuzzleStageDto_Serialize,
+	/**  How the attempt counts. `null` until that is known. */
+	result: PuzzleResultDto | null,
+};
+
+export type PuzzleMoveDto = {
+	san: string,
+	uci: string,
+	/**  The position after it. */
+	fen: string,
+	isCheck: boolean,
+	status: StatusDto,
+};
+
+/**  How the player's rated puzzles went so far (FR-TAC-02, FR-TAC-03). */
+export type PuzzleProgressDto = {
+	attempts: number,
+	solved: number,
+	/**  The rating after the attempts, the first one first. Of many attempts only some, evenly spread. */
+	ratings: RatingPointDto[],
+	/**  Every theme that can be chosen or was met. */
+	themes: ThemeResultsDto[],
+};
+
+/**  How strong the player is at puzzles. */
+export type PuzzleRatingDto = {
+	points: number,
+	/**  Whether it still changes a lot, because there are few attempts. */
+	isProvisional: boolean,
+};
+
+/**  What came of the attempt, and what is told about the puzzle only then. */
+export type PuzzleResultDto = {
+	solved: boolean,
+	/**  By how much the player's rating changed. */
+	change: number,
+	/**  How long the player thought. */
+	seconds: number,
+	/**  The puzzle's own rating. */
+	puzzleRating: number,
+	themes: string[],
+};
+
+/**  Where the player is in the puzzle. */
+export type PuzzleStageDto = PuzzleStageDto_Serialize | PuzzleStageDto_Deserialize;
+
+/**  Where the player is in the puzzle. */
+export type PuzzleStageDto_Deserialize = 
+/**  It is the player's move. */
+{ kind: "solving"; 
+/**  The square of the piece that has to move, if they asked for a hint. */
+hint?: string | null } | 
+/**  This move of the player was wrong. */
+{ kind: "wrong"; played: PuzzleMoveDto } | { kind: "solved" } | 
+/**  The player has looked at the solution. */
+{ kind: "shown" };
+
+/**  Where the player is in the puzzle. */
+export type PuzzleStageDto_Serialize = 
+/**  It is the player's move. */
+{ kind: "solving"; 
+/**  The square of the piece that has to move, if they asked for a hint. */
+hint: string | null } | 
+/**  This move of the player was wrong. */
+{ kind: "wrong"; played: PuzzleMoveDto } | { kind: "solved" } | 
+/**  The player has looked at the solution. */
+{ kind: "shown" };
+
+export type RatingPointDto = {
+	/**  When the attempt ended, in Unix time in milliseconds. */
+	at: number,
+	rating: number,
+};
+
 /**  Why a text can't be loaded. */
 export type RefusalDto = 
 /**  It is a position that breaks these rules. */
@@ -1192,7 +1313,9 @@ export type StudyChangeDto =
 /**  Opens a game of the library. */
 { kind: "open"; game: GameId } | 
 /**  Goes on in the analysis with the game that is reviewed, from this move of it. */
-{ kind: "openReview"; from: number };
+{ kind: "openReview"; from: number } | 
+/**  Opens the puzzle in Train with its solution, once the attempt counts (FR-TAC-10). */
+{ kind: "openPuzzle" };
 
 /**  The moves on a board as they are. */
 export type StudyDto = StudyDto_Serialize | StudyDto_Deserialize;
@@ -1358,6 +1481,13 @@ export type TacticDto = {
 	isNew: boolean,
 };
 
+export type ThemeResultsDto = {
+	/**  As Lichess writes it, such as `mateIn2`. */
+	theme: string,
+	attempts: number,
+	solved: number,
+};
+
 export type TimeCountsDto = {
 	/**  Also those whose time control is not known. */
 	all: number,
@@ -1387,6 +1517,27 @@ export type TotalsDto = {
 
 /**  What is won, and for what. */
 export type TradeDto = "queenForRook" | "queenForBishop" | "queenForKnight" | "rookForBishop" | "rookForKnight";
+
+/**  The puzzle screen. */
+export type TrainingDto = TrainingDto_Serialize | TrainingDto_Deserialize;
+
+/**  The puzzle screen. */
+export type TrainingDto_Deserialize = {
+	/**  `null` if there is no puzzle pack on this computer. */
+	puzzle?: PuzzleDto_Deserialize | null,
+	rating: PuzzleRatingDto,
+	/**  The themes that the player chose, as Lichess writes them. Empty for puzzles of every kind. */
+	themes: string[],
+};
+
+/**  The puzzle screen. */
+export type TrainingDto_Serialize = {
+	/**  `null` if there is no puzzle pack on this computer. */
+	puzzle: PuzzleDto_Serialize | null,
+	rating: PuzzleRatingDto,
+	/**  The themes that the player chose, as Lichess writes them. Empty for puzzles of every kind. */
+	themes: string[],
+};
 
 export type UnreadableDto = {
 	path: string,

@@ -101,10 +101,12 @@ export const formatPlayers = (game: Names): string =>
 export const formatSource = (source: string): string => SOURCES[source] ?? source;
 
 // `1 Dec 2026` reads the same everywhere, unlike the American `Dec 1, 2026`.
-const dates = new Intl.DateTimeFormat(getLocale() === 'en' ? 'en-GB' : getLocale(), {
-	dateStyle: 'medium',
-	timeZone: 'UTC'
-});
+const dateLocale = getLocale() === 'en' ? 'en-GB' : getLocale();
+const dates = new Intl.DateTimeFormat(dateLocale, { dateStyle: 'medium', timeZone: 'UTC' });
+const localDates = new Intl.DateTimeFormat(dateLocale, { dateStyle: 'medium' });
+
+/** The day of a moment, where the player is. The moment is in Unix time in milliseconds. */
+export const formatDay = (time: number): string => localDates.format(time);
 
 /** `2026-12-01` as `1 Dec 2026`. A day that doesn't exist, such as 31 February, stays as it is written. */
 export function formatDate(day: string): string {

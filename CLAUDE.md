@@ -96,8 +96,9 @@ While fixing failures, re-run only the failing crate or test file; run the full 
 - `crates/logs` writes the log files, without tokens or keys
 - `crates/jobs` runs imports, syncs and reviews in the background: pause, resume, cancel, retry, and going on
   after a restart
-- `crates/training` puzzle rating with Glicko-2 (pure, no I/O)
-- `crates/puzzles` the puzzle packs on this computer: their format, the signed list, download and installing (ADR 0030)
+- `crates/training` puzzle rating with Glicko-2, and solving a puzzle (pure, no I/O)
+- `crates/puzzles` the puzzle packs on this computer: their format, the signed list, download, installing, and
+  choosing a puzzle (ADR 0030)
 - `crates/puzzle-pack` builds and signs the puzzle packs from the Lichess database; a maintainer's tool, not part
   of the app
 - `apps/desktop` Tauri shell, commands, capabilities, bindings exporter

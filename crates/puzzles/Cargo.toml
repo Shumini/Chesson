@@ -28,5 +28,15 @@ zstd = { version = "0.13.6", default-features = false }
 chesson-net = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
 
+# Needs a pack to choose from, which only `testing` can make.
+[[test]]
+name = "choosing"
+required-features = ["testing"]
+
+# The pack of the end-to-end tests.
+[[example]]
+name = "test_pack"
+required-features = ["testing"]
+
 [lints]
 workspace = true

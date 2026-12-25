@@ -697,6 +697,7 @@ dependencies = [
  "chesson-review",
  "chesson-secrets",
  "chesson-store",
+ "chesson-training",
  "gtk",
  "notify-rust",
  "open",
@@ -879,6 +880,7 @@ dependencies = [
 name = "chesson-training"
 version = "0.1.0"
 dependencies = [
+ "chesson-core",
  "proptest",
  "skillratings",
  "thiserror 2.0.21",

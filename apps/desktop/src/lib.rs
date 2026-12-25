@@ -24,6 +24,7 @@ mod puzzles;
 mod review;
 mod store;
 mod text_scale;
+mod training;
 mod watch;
 
 use tauri_specta::{Builder, collect_commands};
@@ -95,6 +96,12 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         puzzles::offered_packs,
         puzzles::download_pack,
         puzzles::delete_pack,
+        training::open_training,
+        training::leave_training,
+        training::act_on_puzzle,
+        training::choose_puzzle_themes,
+        training::puzzle_progress,
+        training::open_puzzle_game,
         commands::take_over_text_scale::<R>,
         commands::set_window_theme::<R>,
         commands::copy_text::<R>,

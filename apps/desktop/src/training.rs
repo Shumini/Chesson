@@ -1,0 +1,820 @@
+//! The commands of the puzzle screen in Train (FR-TAC-01 to 04, 10 and 12).
+
+use std::{
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
+
+use chesson_core::{GameTree, MoveId, PlayedMove};
+use chesson_puzzles::{Packs, Puzzle, Wish};
+use chesson_store::{PuzzleAttempt, RatedAttempt, RatedPuzzle, Store, StoreError};
+use chesson_training::{
+    rating::Rating,
+    solving::{Solving, SolvingError, Stage},
+};
+use serde::{Deserialize, Serialize};
+use specta::Type;
+use tauri::State;
+use time::OffsetDateTime;
+
+use crate::{
+    commands::{AppError, StatusDto, open_outside, run_blocking},
+    library::Library,
+    store::SharedStore,
+    watch::lock,
+};
+
+/// The themes that the player chose, by their name in the library.
+const THEMES: &str = "puzzle_themes";
+/// How many ratings the chart gets. It is hardly wider in pixels.
+const MOST_RATINGS: u32 = 300;
+
+/// The puzzle that the player is at. It belongs to the app, so it is as it was after a look at another screen.
+#[derive(Clone)]
+pub(crate) struct Training(Arc<Desk>);
+
+struct Desk {
+    store: SharedStore,
+    packs: Packs,
+    current: Mutex<Current>,
+}
+
+#[derive(Default)]
+struct Current {
+    open: Option<Open>,
+    /// How many puzzles were opened since the start of the app.
+    number: u32,
+}
+
+struct Open {
+    puzzle: Puzzle,
+    solving: Solving,
+    clock: Clock,
+    /// The attempt as it is in the library, once it counts.
+    rated: Option<(RatedAttempt, Duration)>,
+}
+
+/// How long the player thinks. It stands still while they are on another screen.
+#[derive(Default)]
+struct Clock {
+    before: Duration,
+    since: Option<Instant>,
+}
+
+impl Clock {
+    fn run(&mut self) {
+        self.since.get_or_insert_with(Instant::now);
+    }
+
+    fn stop(&mut self) {
+        self.before = self.time();
+        self.since = None;
+    }
+
+    fn time(&self) -> Duration {
+        self.before + self.since.map_or(Duration::ZERO, |since| since.elapsed())
+    }
+}
+
+impl From<SolvingError> for AppError {
+    fn from(error: SolvingError) -> Self {
+        match error {
+            SolvingError::Chess(error) => error.into(),
+            SolvingError::NotNow => Self::InvalidInput("No move can be played now.".to_owned()),
+            SolvingError::NoSolution => {
+                Self::Internal("This puzzle has no solution. Please report it.".to_owned())
+            }
+        }
+    }
+}
+
+impl Training {
+    pub(crate) fn new(store: SharedStore, packs: Packs) -> Self {
+        Self(Arc::new(Desk {
+            store,
+            packs,
+            current: Mutex::default(),
+        }))
+    }
+
+    /// The puzzle with its solution as a line, and the move where the player begins (FR-TAC-10).
+    pub(crate) fn solution(&self) -> Result<(GameTree, MoveId), AppError> {
+        let current = lock(&self.0.current);
+        let open = current.finished()?;
+        let mut tree = GameTree::from_fen(open.solving.start())?;
+        let mut at = MoveId::START;
+        let mut first = MoveId::START;
+        for mv in open.solving.line() {
+            at = tree.play(at, &mv.uci)?;
+            if first == MoveId::START {
+                first = at;
+            }
+        }
+        Ok((tree, first))
+    }
+}
+
+impl Current {
+    /// The puzzle, if the attempt counts already. Before that, nothing about the solution may get out.
+    fn finished(&self) -> Result<&Open, AppError> {
+        let open = self.open.as_ref().filter(|open| open.rated.is_some());
+        open.ok_or_else(|| AppError::InvalidInput("Solve the puzzle first.".to_owned()))
+    }
+}
+
+impl Desk {
+    /// Puts the next puzzle on the board. Nothing is on it if there is no pack.
+    fn next(&self, current: &mut Current) -> Result<(), AppError> {
+        let last = current.open.take();
+        let Some(pack) = self.packs.open()? else {
+            return Ok(());
+        };
+        let known = pack.themes()?;
+        let puzzle = self.store.with(|store| {
+            let mut themes = chosen_themes(store)?;
+            // An older version of the pack may have had more.
+            themes.retain(|theme| known.contains(theme));
+            let wish = Wish {
+                rating: store.puzzle_rating()?.points(),
+                themes: &themes,
+                last: last.as_ref().map(|open| open.puzzle.id.as_str()),
+            };
+            Ok(pack.choose(&wish, |id| store.has_tried(id).map_err(AppError::from)))
+        })??;
+        if let Some(puzzle) = puzzle {
+            let solving = Solving::new(&puzzle.fen, &puzzle.moves)?;
+            let mut clock = Clock::default();
+            clock.run();
+            current.number += 1;
+            current.open = Some(Open {
+                puzzle,
+                solving,
+                clock,
+                rated: None,
+            });
+        }
+        Ok(())
+    }
+
+    /// The puzzle as the player left it, or a first one. The time runs from now on.
+    fn open(&self) -> Result<TrainingDto, AppError> {
+        let mut current = lock(&self.current);
+        if self.packs.installed().is_empty() {
+            current.open = None;
+        } else if let Some(open) = &mut current.open {
+            open.clock.run();
+        } else {
+            self.next(&mut current)?;
+        }
+        self.answer(&current)
+    }
+
+    fn act(&self, action: PuzzleActionDto) -> Result<TrainingDto, AppError> {
+        let mut current = lock(&self.current);
+        if let PuzzleActionDto::Next = action {
+            // Nobody can skip the ones that are hard.
+            current.finished()?;
+            self.next(&mut current)?;
+            return self.answer(&current);
+        }
+        let Some(open) = &mut current.open else {
+            return Err(AppError::InvalidInput("There is no puzzle.".to_owned()));
+        };
+        // Only a copy is changed until the library has the attempt. If that fails, the player can do the same again.
+        let mut solving = open.solving.clone();
+        match action {
+            PuzzleActionDto::Play { uci_or_san } => solving.play(&uci_or_san)?,
+            PuzzleActionDto::Hint => solving.show_hint(),
+            PuzzleActionDto::Retry => solving.retry(),
+            PuzzleActionDto::ShowSolution => solving.show_solution(),
+            PuzzleActionDto::Next => {}
+        }
+        if let (None, Some(solved)) = (&open.rated, solving.result()) {
+            let duration = open.clock.time();
+            let puzzle = &open.puzzle;
+            let attempt = PuzzleAttempt {
+                puzzle: RatedPuzzle {
+                    id: &puzzle.id,
+                    rating: puzzle.rating.into(),
+                    deviation: puzzle.deviation.into(),
+                    themes: &puzzle.themes,
+                },
+                solved,
+                finished_at: now(),
+                duration,
+            };
+            let rated = self.store.with(|store| store.rate_puzzle(&attempt))?;
+            open.rated = Some((rated, duration));
+        }
+        open.solving = solving;
+        self.answer(&current)
+    }
+
+    fn leave(&self) {
+        if let Some(open) = &mut lock(&self.current).open {
+            open.clock.stop();
+        }
+    }
+
+    /// A puzzle that the player hasn't finished stays if it has one of the themes.
+    fn choose_themes(&self, themes: &[String]) -> Result<TrainingDto, AppError> {
+        let mut current = lock(&self.current);
+        let known = match self.packs.open()? {
+            Some(pack) => pack.themes()?,
+            None => Vec::new(),
+        };
+        if let Some(unknown) = themes.iter().find(|theme| !known.contains(theme)) {
+            return Err(AppError::InvalidInput(format!(
+                "There are no puzzles with the theme {unknown}."
+            )));
+        }
+        // No name has a space in it.
+        let chosen = themes.join(" ");
+        self.store
+            .with(|store| store.set_setting(THEMES, &chosen))?;
+        let is_misplaced = current.open.as_ref().is_some_and(|open| {
+            open.rated.is_none()
+                && !themes.is_empty()
+                && !themes
+                    .iter()
+                    .any(|theme| open.puzzle.themes.contains(theme))
+        });
+        if is_misplaced {
+            self.next(&mut current)?;
+        }
+        self.answer(&current)
+    }
+
+    fn progress(&self) -> Result<PuzzleProgressDto, AppError> {
+        let known = match self.packs.open()? {
+            Some(pack) => pack.themes()?,
+            None => Vec::new(),
+        };
+        let (history, mut results) = self
+            .store
+            .with(|store| Ok((store.puzzle_history(MOST_RATINGS)?, store.puzzle_themes()?)))?;
+        for theme in known {
+            if !results.iter().any(|result| result.theme == theme) {
+                results.push(chesson_store::ThemeResults {
+                    theme,
+                    attempts: 0,
+                    solved: 0,
+                });
+            }
+        }
+        Ok(PuzzleProgressDto {
+            attempts: history.attempts,
+            solved: history.solved,
+            ratings: history
+                .ratings
+                .iter()
+                .map(|rated| RatingPointDto {
+                    at: rated.finished_at,
+                    rating: shown(rated.rating.points()),
+                })
+                .collect(),
+            themes: results
+                .into_iter()
+                .map(|result| ThemeResultsDto {
+                    theme: result.theme,
+                    attempts: result.attempts,
+                    solved: result.solved,
+                })
+                .collect(),
+        })
+    }
+
+    fn answer(&self, current: &Current) -> Result<TrainingDto, AppError> {
+        let (rating, themes) = self
+            .store
+            .with(|store| Ok((store.puzzle_rating()?, chosen_themes(store)?)))?;
+        Ok(TrainingDto {
+            puzzle: current
+                .open
+                .as_ref()
+                .map(|open| PuzzleDto::of(current.number, open)),
+            rating: PuzzleRatingDto::of(rating),
+            themes,
+        })
+    }
+}
+
+fn chosen_themes(store: &Store) -> Result<Vec<String>, StoreError> {
+    let chosen = store.setting(THEMES)?.unwrap_or_default();
+    Ok(chosen.split_whitespace().map(str::to_owned).collect())
+}
+
+/// The time now, in Unix time in milliseconds.
+fn now() -> i64 {
+    let now = OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000;
+    i64::try_from(now).unwrap_or(i64::MAX)
+}
+
+/// A rating as the player sees it.
+#[allow(
+    clippy::cast_possible_truncation,
+    reason = "ratings stay between -10,000 and 10,000"
+)]
+fn shown(points: f64) -> i32 {
+    points.round() as i32
+}
+
+/// The address of a puzzle's game. `None` if it could lead to anything else than a game.
+fn game_address(game: &str) -> Option<String> {
+    let is_game = |c: char| c.is_ascii_alphanumeric() || matches!(c, '/' | '#');
+    (!game.starts_with('/') && game.chars().all(is_game))
+        .then(|| format!("https://lichess.org/{game}"))
+}
+
+/// The puzzle screen.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TrainingDto {
+    /// `null` if there is no puzzle pack on this computer.
+    puzzle: Option<PuzzleDto>,
+    rating: PuzzleRatingDto,
+    /// The themes that the player chose, as Lichess writes them. Empty for puzzles of every kind.
+    themes: Vec<String>,
+}
+
+/// How strong the player is at puzzles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PuzzleRatingDto {
+    points: i32,
+    /// Whether it still changes a lot, because there are few attempts.
+    is_provisional: bool,
+}
+
+impl PuzzleRatingDto {
+    /// Lichess shows a question mark above this deviation.
+    const SETTLED: f64 = 110.0;
+
+    fn of(rating: Rating) -> Self {
+        Self {
+            points: shown(rating.points()),
+            is_provisional: rating.deviation() > Self::SETTLED,
+        }
+    }
+}
+
+/// The puzzle on the board.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PuzzleDto {
+    /// Another one for each puzzle.
+    number: u32,
+    /// The position before the opponent's first move.
+    start: String,
+    /// The right moves so far, the opponent's first. Once the puzzle is over, all of them.
+    moves: Vec<PuzzleMoveDto>,
+    stage: PuzzleStageDto,
+    /// How the attempt counts. `null` until that is known.
+    result: Option<PuzzleResultDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PuzzleMoveDto {
+    san: String,
+    uci: String,
+    /// The position after it.
+    fen: String,
+    is_check: bool,
+    status: StatusDto,
+}
+
+impl From<&PlayedMove> for PuzzleMoveDto {
+    fn from(mv: &PlayedMove) -> Self {
+        Self {
+            san: mv.san.clone(),
+            uci: mv.uci.clone(),
+            fen: mv.fen_after.clone(),
+            is_check: mv.is_check,
+            status: mv.status.into(),
+        }
+    }
+}
+
+/// Where the player is in the puzzle.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub(crate) enum PuzzleStageDto {
+    /// It is the player's move.
+    Solving {
+        /// The square of the piece that has to move, if they asked for a hint.
+        hint: Option<String>,
+    },
+    /// This move of the player was wrong.
+    Wrong {
+        played: PuzzleMoveDto,
+    },
+    Solved,
+    /// The player has looked at the solution.
+    Shown,
+}
+
+/// What came of the attempt, and what is told about the puzzle only then.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PuzzleResultDto {
+    solved: bool,
+    /// By how much the player's rating changed.
+    change: i32,
+    /// How long the player thought.
+    seconds: u32,
+    /// The puzzle's own rating.
+    puzzle_rating: u32,
+    themes: Vec<String>,
+}
+
+impl PuzzleDto {
+    fn of(number: u32, open: &Open) -> Self {
+        let solving = &open.solving;
+        Self {
+            number,
+            start: solving.start().to_owned(),
+            moves: solving.moves().iter().map(Into::into).collect(),
+            stage: match solving.stage() {
+                Stage::Solving => PuzzleStageDto::Solving {
+                    hint: solving.hint().map(str::to_owned),
+                },
+                Stage::Wrong(played) => PuzzleStageDto::Wrong {
+                    played: played.into(),
+                },
+                Stage::Solved => PuzzleStageDto::Solved,
+                Stage::Shown => PuzzleStageDto::Shown,
+            },
+            result: solving
+                .result()
+                .zip(open.rated.as_ref())
+                .map(|(solved, (rated, duration))| {
+                    let after = rated.rating.points();
+                    PuzzleResultDto {
+                        solved,
+                        // The difference of what the player sees.
+                        change: shown(after) - shown(after - rated.change),
+                        seconds: u32::try_from(duration.as_secs()).unwrap_or(u32::MAX),
+                        puzzle_rating: open.puzzle.rating,
+                        themes: open.puzzle.themes.clone(),
+                    }
+                }),
+        }
+    }
+}
+
+/// What the player does with the puzzle.
+#[derive(Debug, Clone, Deserialize, Type)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub(crate) enum PuzzleActionDto {
+    Play {
+        uci_or_san: String,
+    },
+    /// Shows which piece has to move. The attempt counts as failed then.
+    Hint,
+    /// Takes a wrong move back.
+    Retry,
+    /// The attempt counts as failed then.
+    ShowSolution,
+    /// Goes on to another puzzle, once the attempt counts.
+    Next,
+}
+
+/// How the player's rated puzzles went so far (FR-TAC-02, FR-TAC-03).
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PuzzleProgressDto {
+    #[specta(type = specta_typescript::Number)]
+    attempts: u64,
+    #[specta(type = specta_typescript::Number)]
+    solved: u64,
+    /// The rating after the attempts, the first one first. Of many attempts only some, evenly spread.
+    ratings: Vec<RatingPointDto>,
+    /// Every theme that can be chosen or was met.
+    themes: Vec<ThemeResultsDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RatingPointDto {
+    /// When the attempt ended, in Unix time in milliseconds.
+    #[specta(type = specta_typescript::Number)]
+    at: i64,
+    rating: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ThemeResultsDto {
+    /// As Lichess writes it, such as `mateIn2`.
+    theme: String,
+    #[specta(type = specta_typescript::Number)]
+    attempts: u64,
+    #[specta(type = specta_typescript::Number)]
+    solved: u64,
+}
+
+/// The puzzle as the player left it, or a first one. The player's time runs from now on.
+#[tauri::command]
+pub(crate) async fn open_training(library: State<'_, Library>) -> Result<TrainingDto, AppError> {
+    let desk = Arc::clone(&library.training.0);
+    run_blocking(move || desk.open()).await?
+}
+
+/// The player goes to another screen, so their time stands still.
+#[tauri::command]
+pub(crate) async fn leave_training(library: State<'_, Library>) -> Result<(), AppError> {
+    let desk = Arc::clone(&library.training.0);
+    run_blocking(move || desk.leave()).await
+}
+
+/// Plays a move, helps, or goes on to the next puzzle.
+#[tauri::command]
+pub(crate) async fn act_on_puzzle(
+    library: State<'_, Library>,
+    action: PuzzleActionDto,
+) -> Result<TrainingDto, AppError> {
+    let desk = Arc::clone(&library.training.0);
+    run_blocking(move || desk.act(action)).await?
+}
+
+/// Chooses the themes of the puzzles to come. None of them is for puzzles of every kind.
+#[tauri::command]
+pub(crate) async fn choose_puzzle_themes(
+    library: State<'_, Library>,
+    themes: Vec<String>,
+) -> Result<TrainingDto, AppError> {
+    let desk = Arc::clone(&library.training.0);
+    run_blocking(move || desk.choose_themes(&themes)).await?
+}
+
+/// How the player's puzzles went so far, and which themes there are.
+#[tauri::command]
+pub(crate) async fn puzzle_progress(
+    library: State<'_, Library>,
+) -> Result<PuzzleProgressDto, AppError> {
+    let desk = Arc::clone(&library.training.0);
+    run_blocking(move || desk.progress()).await?
+}
+
+/// Opens the game that the puzzle comes from in the player's browser, once the attempt counts (FR-TAC-10).
+#[tauri::command]
+pub(crate) async fn open_puzzle_game(library: State<'_, Library>) -> Result<(), AppError> {
+    let desk = Arc::clone(&library.training.0);
+    run_blocking(move || {
+        let address = game_address(&lock(&desk.current).finished()?.puzzle.game)
+            .ok_or_else(|| AppError::InvalidInput("This puzzle names no game.".to_owned()))?;
+        open_outside(address.as_ref()).map_err(|e| {
+            AppError::Internal(format!(
+                "The browser could not be opened for {address}: {e}"
+            ))
+        })
+    })
+    .await?
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use chesson_net::Client;
+    use chesson_puzzles::{
+        PackName,
+        testing::{PUZZLES, VERSION, write_pack},
+    };
+    use chesson_secrets::Keychain;
+    use tauri::{App, Manager, async_runtime::block_on, test::MockRuntime, test::mock_app};
+
+    use super::*;
+
+    /// The app with the four puzzles of the test pack.
+    fn start(folder: &Path) -> App<MockRuntime> {
+        let packs = folder.join("packs");
+        std::fs::create_dir_all(&packs).unwrap();
+        let file = packs.join(format!("{}-{VERSION}.sqlite", PackName::Starter));
+        if !file.exists() {
+            write_pack(&file, PackName::Starter, VERSION, &PUZZLES);
+        }
+        start_without_pack(folder)
+    }
+
+    fn start_without_pack(folder: &Path) -> App<MockRuntime> {
+        let app = mock_app();
+        app.manage(Library::for_test(
+            folder,
+            Client::new(),
+            Keychain::in_memory(),
+        ));
+        app
+    }
+
+    fn open(app: &App<MockRuntime>) -> TrainingDto {
+        block_on(open_training(app.state())).unwrap()
+    }
+
+    fn act(app: &App<MockRuntime>, action: PuzzleActionDto) -> TrainingDto {
+        block_on(act_on_puzzle(app.state(), action)).unwrap()
+    }
+
+    fn progress(app: &App<MockRuntime>) -> PuzzleProgressDto {
+        block_on(puzzle_progress(app.state())).unwrap()
+    }
+
+    fn play(mv: &str) -> PuzzleActionDto {
+        PuzzleActionDto::Play {
+            uci_or_san: mv.to_owned(),
+        }
+    }
+
+    /// The moves of the player that solve it.
+    fn solution(training: &TrainingDto) -> impl Iterator<Item = &'static str> + use<> {
+        let start = &training.puzzle.as_ref().unwrap().start;
+        let puzzle = PUZZLES.iter().find(|puzzle| puzzle.1 == start).unwrap();
+        puzzle.2.split(' ').skip(1).step_by(2)
+    }
+
+    fn result(training: &TrainingDto) -> Option<&PuzzleResultDto> {
+        training.puzzle.as_ref().unwrap().result.as_ref()
+    }
+
+    // Verifies: FR-TAC-04, FR-TAC-12
+    #[test]
+    fn an_attempt_counts_once_and_as_what_it_was() {
+        type Help = fn(&App<MockRuntime>, &TrainingDto) -> TrainingDto;
+        let helps: [(&str, Option<Help>); 4] = [
+            ("solved", None),
+            (
+                "wrong",
+                Some(|app, training| {
+                    let wrong = act(app, play(&wrong_move(training)));
+                    act(app, PuzzleActionDto::Retry);
+                    wrong
+                }),
+            ),
+            ("hint", Some(|app, _| act(app, PuzzleActionDto::Hint))),
+            (
+                "shown",
+                Some(|app, _| act(app, PuzzleActionDto::ShowSolution)),
+            ),
+        ];
+        for (name, help) in helps {
+            let folder = tempfile::tempdir().unwrap();
+            let app = start(folder.path());
+            let mut training = open(&app);
+            assert!(result(&training).is_none());
+            assert_eq!(training.rating.points, 1500);
+            if let Some(help) = help {
+                // A second time it doesn't count again.
+                for _ in 0..2 {
+                    training = help(&app, &training);
+                    assert_eq!(result(&training).map(|r| r.solved), Some(false), "{name}");
+                }
+            }
+            if name != "shown" {
+                for mv in solution(&training) {
+                    training = act(&app, play(mv));
+                }
+            }
+            let is_solved = name == "solved";
+            let result = result(&training).unwrap().clone();
+            assert_eq!(result.solved, is_solved, "{name}");
+            assert_eq!(result.change > 0, is_solved, "{name}: {}", result.change);
+            assert_eq!(training.rating.points, 1500 + result.change);
+            assert!(training.rating.is_provisional);
+            let progress = progress(&app);
+            assert_eq!((progress.attempts, progress.solved), (1, is_solved.into()));
+            assert_eq!(progress.ratings.len(), 1);
+            assert_eq!(progress.ratings[0].rating, training.rating.points);
+        }
+    }
+
+    /// A legal move that doesn't solve the puzzle.
+    fn wrong_move(training: &TrainingDto) -> String {
+        let puzzle = training.puzzle.as_ref().unwrap();
+        let right = solution(training).next().unwrap();
+        let moves = chesson_core::legal_moves(&puzzle.moves[0].fen).unwrap();
+        let wrong = moves.into_iter().find(|mv| mv.uci != right).unwrap();
+        wrong.uci
+    }
+
+    // Verifies: FR-TAC-01, FR-TAC-10
+    #[test]
+    fn the_puzzle_stays_until_it_counts() {
+        let folder = tempfile::tempdir().unwrap();
+        let app = start(folder.path());
+        let first = open(&app).puzzle.unwrap();
+        block_on(leave_training(app.state())).unwrap();
+        let training = open(&app);
+        assert_eq!(training.puzzle.as_ref().unwrap().number, first.number);
+        assert_eq!(training.puzzle.as_ref().unwrap().moves.len(), 1);
+        // Neither can it be skipped, nor its solution or its game be looked up.
+        assert!(block_on(act_on_puzzle(app.state(), PuzzleActionDto::Next)).is_err());
+        assert!(block_on(open_puzzle_game(app.state())).is_err());
+        let library = app.state::<Library>();
+        assert!(library.training.solution().is_err());
+
+        act(&app, PuzzleActionDto::ShowSolution);
+        let (tree, at) = library.training.solution().unwrap();
+        let line = tree.line_to(*tree.main_line().last().unwrap()).unwrap();
+        let known = PUZZLES.iter().find(|puzzle| puzzle.1 == first.start);
+        assert_eq!(line.join(" "), known.unwrap().2);
+        assert_eq!(tree.get(at).unwrap().fen, first.moves[0].fen);
+
+        let next = act(&app, PuzzleActionDto::Next).puzzle.unwrap();
+        assert_eq!(next.number, first.number + 1);
+        assert_ne!(next.start, first.start);
+    }
+
+    // Verifies: FR-TAC-03
+    #[test]
+    fn puzzles_have_the_themes_that_the_player_chose() {
+        let folder = tempfile::tempdir().unwrap();
+        let app = start(folder.path());
+        let choose = |themes: &[&str]| {
+            let themes = themes.iter().map(|&theme| theme.to_owned()).collect();
+            block_on(choose_puzzle_themes(app.state(), themes))
+        };
+        choose(&["rookEndgame"]).unwrap();
+        let training = open(&app);
+        assert_eq!(training.themes, ["rookEndgame"]);
+        assert_eq!(training.puzzle.as_ref().unwrap().start, PUZZLES[1].1);
+        // One that has the new theme too stays.
+        let same = choose(&["endgame", "hangingPiece"])
+            .unwrap()
+            .puzzle
+            .unwrap();
+        assert_eq!(same.number, 1);
+        let other = choose(&["hangingPiece"]).unwrap().puzzle.unwrap();
+        assert_eq!(other.start, PUZZLES[3].1);
+        assert!(choose(&["unheardOf"]).is_err());
+
+        let shown = act(&app, PuzzleActionDto::ShowSolution);
+        assert_eq!(result(&shown).unwrap().themes, PUZZLES[3].5);
+        // The result stays to be read, whatever is chosen for later.
+        let shown = choose(&["rookEndgame"]).unwrap().puzzle.unwrap();
+        assert_eq!(shown.number, other.number);
+        let themes = progress(&app).themes;
+        assert_eq!(themes.len(), 8);
+        for theme in themes {
+            let was_met = PUZZLES[3].5.contains(&theme.theme.as_str());
+            assert_eq!((theme.attempts, theme.solved), (was_met.into(), 0));
+        }
+        // After a restart the choice is the same.
+        drop(app);
+        assert_eq!(open(&start(folder.path())).themes, ["rookEndgame"]);
+    }
+
+    // Verifies: FR-DAT-02
+    #[test]
+    fn without_a_pack_there_is_no_puzzle() {
+        let folder = tempfile::tempdir().unwrap();
+        let app = start_without_pack(folder.path());
+        assert!(open(&app).puzzle.is_none());
+        assert_eq!(progress(&app).themes.len(), 0);
+
+        let app = start(folder.path());
+        assert!(open(&app).puzzle.is_some());
+        block_on(crate::puzzles::delete_pack(
+            app.state(),
+            crate::puzzles::PackNameDto::Starter,
+        ))
+        .unwrap();
+        assert!(open(&app).puzzle.is_none());
+    }
+
+    #[test]
+    fn the_time_stands_still_on_other_screens() {
+        let mut clock = Clock::default();
+        assert_eq!(clock.time(), Duration::ZERO);
+        clock.run();
+        std::thread::sleep(Duration::from_millis(2));
+        clock.run();
+        clock.stop();
+        let time = clock.time();
+        assert!(time >= Duration::from_millis(2));
+        std::thread::sleep(Duration::from_millis(2));
+        assert_eq!(clock.time(), time);
+        clock.run();
+        std::thread::sleep(Duration::from_millis(2));
+        assert!(clock.time() > time);
+    }
+
+    #[test]
+    fn only_games_of_lichess_are_opened() {
+        assert_eq!(
+            game_address("game/787zsVup/black#48").unwrap(),
+            "https://lichess.org/game/787zsVup/black#48"
+        );
+        for game in ["/evil.example", "a?b", "a b", "a@b.example", "a:b", "../a"] {
+            assert_eq!(game_address(game), None, "{game}");
+        }
+    }
+}

@@ -471,7 +471,9 @@ mod tests {
         let reviewer = Reviewer::new(searcher);
         let store = library.store.clone();
         app.manage(Reviews::new(store.clone(), reviewer.clone()));
-        app.manage(Analyze::new(store, Program::new("not-used"), reviewer));
+        let training = library.training.clone();
+        let program = Program::new("not-used");
+        app.manage(Analyze::new(store, program, reviewer, training));
         app.manage(library);
         app
     }
