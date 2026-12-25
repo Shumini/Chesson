@@ -43,6 +43,11 @@ const HASH_MB: &str = "engine_hash_mb";
 const TIME_LIMIT: &str = "engine_time_limit_seconds";
 /// How long the engine may think about one position, to choose from.
 const TIME_LIMITS_SECONDS: [u32; 5] = [10, 30, 60, 300, 900];
+/// How long it thinks unless the player chooses something else (FR-ANA-01). Longer hardly changes what it says, and keeps
+/// the computer warm.
+const USUAL_TIME_LIMIT_SECONDS: u32 = 30;
+/// How the library keeps that there is no limit, because nothing there means that nobody chose.
+const NO_TIME_LIMIT: u32 = 0;
 /// How long after a change the analysis is written to the library. Who plays through a game quickly makes it write once.
 const KEEP_AFTER: Duration = Duration::from_millis(300);
 
@@ -474,8 +479,14 @@ fn settings(store: &Store, machine: Machine) -> Result<Settings, StoreError> {
 
 /// How long the engine may think about a position. `None` is without an end.
 fn time_limit(store: &Store) -> Result<Option<Duration>, StoreError> {
-    let seconds = chosen(store, TIME_LIMIT)?.filter(|limit| TIME_LIMITS_SECONDS.contains(limit));
-    Ok(seconds.map(|seconds| Duration::from_secs(seconds.into())))
+    let chosen = chosen(store, TIME_LIMIT)?;
+    if chosen == Some(NO_TIME_LIMIT) {
+        return Ok(None);
+    }
+    let seconds = chosen
+        .filter(|limit| TIME_LIMITS_SECONDS.contains(limit))
+        .unwrap_or(USUAL_TIME_LIMIT_SECONDS);
+    Ok(Some(Duration::from_secs(seconds.into())))
 }
 
 /// `None` if the player left the choice to the app.
@@ -1141,7 +1152,7 @@ pub(crate) async fn set_engine_settings(
             for (name, value) in [
                 (THREADS, choice.threads),
                 (HASH_MB, choice.hash_mb),
-                (TIME_LIMIT, limit),
+                (TIME_LIMIT, Some(limit.unwrap_or(NO_TIME_LIMIT))),
             ] {
                 let value = value.map(|value| value.to_string());
                 store.set_setting(name, value.as_deref().unwrap_or_default())?;
@@ -1491,7 +1502,7 @@ mod tests {
         assert!(!block_on(start_analysis(app.state(), order(4, check, true))).unwrap());
     }
 
-    // Verifies: FR-APP-09, NFR-SAFE-01
+    // Verifies: FR-ANA-01, FR-APP-09, NFR-SAFE-01
     #[test]
     fn what_the_engine_may_use_is_kept() {
         let folder = tempfile::tempdir().unwrap();
@@ -1501,8 +1512,9 @@ mod tests {
         assert_eq!((before.threads, before.hash_mb), (None, None));
         assert!(before.hash_sizes_mb.contains(&before.automatic_hash_mb));
         assert_eq!(
-            before.time_limit_seconds, None,
-            "it thinks until told to stop"
+            before.time_limit_seconds,
+            Some(30),
+            "it rests after a while unless told otherwise"
         );
         let set = |app: &App<MockRuntime>, threads, hash_mb, time_limit_seconds| {
             let choice = EngineChoiceDto {
@@ -1521,6 +1533,8 @@ mod tests {
         let last = read(&app);
         assert_eq!((last.threads, last.time_limit_seconds), (None, None));
         assert!(set(&app, None, None, Some(31)).is_err());
+        let app = start(folder.path(), "not-used");
+        assert_eq!(read(&app).time_limit_seconds, None, "no limit is a choice");
     }
 
     // Verifies: FR-APP-09
