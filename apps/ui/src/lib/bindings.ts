@@ -150,8 +150,16 @@ export const commands = {
 	choosePuzzleThemes: (themes: string[], options?: InvokeOptions) => __TAURI_INVOKE<TrainingDto_Serialize>("choose_puzzle_themes", { themes }, options),
 	/** How the player's puzzles went so far, and which themes there are. */
 	puzzleProgress: (options?: InvokeOptions) => __TAURI_INVOKE<PuzzleProgressDto>("puzzle_progress", undefined, options),
-	/** Opens the game that the puzzle comes from in the player's browser, once the attempt counts (FR-TAC-10). */
-	openPuzzleGame: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_puzzle_game", undefined, options),
+	/** Opens the game that a finished puzzle comes from in the player's browser (FR-TAC-10). */
+	openPuzzleGame: (puzzle: FinishedPuzzleDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_puzzle_game", { puzzle }, options),
+	/** The best scores, and the run as it is now. It is over if its time ran out meanwhile. */
+	openRush: (options?: InvokeOptions) => __TAURI_INVOKE<RushDto_Serialize>("open_rush", undefined, options),
+	/** Begins a run. */
+	startRush: (kind: RushKindDto, options?: InvokeOptions) => __TAURI_INVOKE<RushDto_Serialize>("start_rush", { kind }, options),
+	/** Plays a move in the puzzle on the board. After the last right one, or a wrong one, the next puzzle comes. */
+	playInRush: (uciOrSan: string, options?: InvokeOptions) => __TAURI_INVOKE<RushDto_Serialize>("play_in_rush", { uciOrSan }, options),
+	/** Ends the run. Its score counts. */
+	stopRush: (options?: InvokeOptions) => __TAURI_INVOKE<RushDto_Serialize>("stop_rush", undefined, options),
 	/**
 	 * How much bigger than normal the system draws text, or nothing where it doesn't say. From then on the page applies
 	 * it, not the webview. Sync, because GTK answers on the main thread only.
@@ -516,6 +524,13 @@ export type FiltersDto_Serialize = {
 	/**  The last day. */
 	to: string | null,
 };
+
+/**  Which of the finished puzzles is meant. */
+export type FinishedPuzzleDto = 
+/**  The rated puzzle on the board. */
+{ kind: "rated" } | 
+/**  The one with this number, of the last run of a rush. */
+{ kind: "rush"; number: number };
 
 /**  What a line of the engine wins. */
 export type GainDto = GainDto_Serialize | GainDto_Deserialize;
@@ -1059,7 +1074,7 @@ export type PuzzleDto_Deserialize = {
 	moves: PuzzleMoveDto[],
 	stage: PuzzleStageDto_Deserialize,
 	/**  How the attempt counts. `null` until that is known. */
-	result?: PuzzleResultDto | null,
+	result?: PuzzleResultDto_Deserialize | null,
 };
 
 /**  The puzzle on the board. */
@@ -1072,7 +1087,7 @@ export type PuzzleDto_Serialize = {
 	moves: PuzzleMoveDto[],
 	stage: PuzzleStageDto_Serialize,
 	/**  How the attempt counts. `null` until that is known. */
-	result: PuzzleResultDto | null,
+	result: PuzzleResultDto_Serialize | null,
 };
 
 export type PuzzleMoveDto = {
@@ -1102,10 +1117,25 @@ export type PuzzleRatingDto = {
 };
 
 /**  What came of the attempt, and what is told about the puzzle only then. */
-export type PuzzleResultDto = {
+export type PuzzleResultDto = PuzzleResultDto_Serialize | PuzzleResultDto_Deserialize;
+
+/**  What came of the attempt, and what is told about the puzzle only then. */
+export type PuzzleResultDto_Deserialize = {
 	solved: boolean,
-	/**  By how much the player's rating changed. */
-	change: number,
+	/**  By how much the player's rating changed. `null` where puzzles don't count for it. */
+	change?: number | null,
+	/**  How long the player thought. */
+	seconds: number,
+	/**  The puzzle's own rating. */
+	puzzleRating: number,
+	themes: string[],
+};
+
+/**  What came of the attempt, and what is told about the puzzle only then. */
+export type PuzzleResultDto_Serialize = {
+	solved: boolean,
+	/**  By how much the player's rating changed. `null` where puzzles don't count for it. */
+	change: number | null,
 	/**  How long the player thought. */
 	seconds: number,
 	/**  The puzzle's own rating. */
@@ -1256,6 +1286,99 @@ export type ReviewedPositionDto_Serialize = {
 /**  A piece, by its letter. */
 export type RoleDto = "p" | "n" | "b" | "r" | "q" | "k";
 
+export type RushBestDto = RushBestDto_Serialize | RushBestDto_Deserialize;
+
+export type RushBestDto_Deserialize = {
+	kind: RushKindDto,
+	/**  How many puzzles were solved. `null` before the first run. */
+	best?: number | null,
+};
+
+export type RushBestDto_Serialize = {
+	kind: RushKindDto,
+	/**  How many puzzles were solved. `null` before the first run. */
+	best: number | null,
+};
+
+/**  The rush screen. */
+export type RushDto = RushDto_Serialize | RushDto_Deserialize;
+
+/**  The rush screen. */
+export type RushDto_Deserialize = {
+	/**  The best score of each kind, the shortest first. */
+	bests: RushBestDto_Deserialize[],
+	/**  Whether there is a pack of puzzles on this computer. */
+	hasPuzzles: boolean,
+	/**  The run that goes on, or the last one since the start of the app. */
+	run?: RushRunDto_Deserialize | null,
+};
+
+/**  The rush screen. */
+export type RushDto_Serialize = {
+	/**  The best score of each kind, the shortest first. */
+	bests: RushBestDto_Serialize[],
+	/**  Whether there is a pack of puzzles on this computer. */
+	hasPuzzles: boolean,
+	/**  The run that goes on, or the last one since the start of the app. */
+	run: RushRunDto_Serialize | null,
+};
+
+/**  Why a run is over. */
+export type RushEndDto = "timeUp" | 
+/**  The third miss. */
+"missed" | 
+/**  The player ended it. */
+"stopped";
+
+/**  How long a run may take. */
+export type RushKindDto = "threeMinutes" | "fiveMinutes" | 
+/**  Until the third miss. */
+"survival";
+
+export type RushRunDto = RushRunDto_Serialize | RushRunDto_Deserialize;
+
+export type RushRunDto_Deserialize = {
+	kind: RushKindDto,
+	/**  How many puzzles were solved, which is the score. */
+	solved: number,
+	missed: number,
+	/**  `null` without a limit. */
+	millisecondsLeft?: number | null,
+	/**  Whether the time runs. It begins with the first move. */
+	isRunning: boolean,
+	/**  `null` while the run goes on. */
+	end?: RushEndDto | null,
+	/**  Whether no run of this kind had a better score, nor the same one. */
+	isBest: boolean,
+	/**  The puzzle on the board. `null` once the run is over. */
+	puzzle?: PuzzleDto_Deserialize | null,
+	/**  The one before it, as the player left it, without the solution. */
+	last?: PuzzleDto_Deserialize | null,
+	/**  All finished ones with their solutions, once the run is over. */
+	done: PuzzleDto_Deserialize[],
+};
+
+export type RushRunDto_Serialize = {
+	kind: RushKindDto,
+	/**  How many puzzles were solved, which is the score. */
+	solved: number,
+	missed: number,
+	/**  `null` without a limit. */
+	millisecondsLeft: number | null,
+	/**  Whether the time runs. It begins with the first move. */
+	isRunning: boolean,
+	/**  `null` while the run goes on. */
+	end: RushEndDto | null,
+	/**  Whether no run of this kind had a better score, nor the same one. */
+	isBest: boolean,
+	/**  The puzzle on the board. `null` once the run is over. */
+	puzzle: PuzzleDto_Serialize | null,
+	/**  The one before it, as the player left it, without the solution. */
+	last: PuzzleDto_Serialize | null,
+	/**  All finished ones with their solutions, once the run is over. */
+	done: PuzzleDto_Serialize[],
+};
+
 /**  An evaluation, positive if it is good for White. */
 export type ScoreDto = 
 /**  In hundredths of a pawn. */
@@ -1314,8 +1437,8 @@ export type StudyChangeDto =
 { kind: "open"; game: GameId } | 
 /**  Goes on in the analysis with the game that is reviewed, from this move of it. */
 { kind: "openReview"; from: number } | 
-/**  Opens the puzzle in Train with its solution, once the attempt counts (FR-TAC-10). */
-{ kind: "openPuzzle" };
+/**  Opens a finished puzzle of Train with its solution (FR-TAC-10). */
+{ kind: "openPuzzle"; puzzle: FinishedPuzzleDto };
 
 /**  The moves on a board as they are. */
 export type StudyDto = StudyDto_Serialize | StudyDto_Deserialize;

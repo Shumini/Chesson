@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
 	import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
-	import { onMount, tick, untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { offerActions } from '#lib/actions/registry.svelte.ts';
 	import { shortcuts } from '#lib/actions/shortcuts.svelte.ts';
 	import { Announcer } from '#lib/analyze/announcer.svelte.ts';
@@ -13,7 +13,6 @@
 	import { commands } from '#lib/bindings.ts';
 	import MoveInput from '#lib/board/MoveInput.svelte';
 	import DescribeDialog from '#lib/chess/DescribeDialog.svelte';
-	import San from '#lib/chess/San.svelte';
 	import Sentence from '#lib/chess/Sentence.svelte';
 	import { inSentence } from '#lib/chess/sentence.ts';
 	import { sanToSpeech } from '#lib/chess/speech.ts';
@@ -24,9 +23,12 @@
 	import BoardScreen from '#lib/layout/BoardScreen.svelte';
 	import { listed } from '#lib/locale.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import ModeHeading from './ModeHeading.svelte';
 	import PuzzleBoard from './PuzzleBoard.svelte';
+	import PuzzleMoves from './PuzzleMoves.svelte';
 	import RatingProgress from './RatingProgress.svelte';
-	import { changeText, movesOf, spokenChange, timeText } from './format.ts';
+	import { aboutPuzzle, changeText, spokenChange, timeText } from './format.ts';
+	import { MODES } from './mode.svelte.ts';
 	import ThemePicker from './ThemePicker.svelte';
 	import { themeName } from './themes.ts';
 	import type { Action, Training } from './training.svelte.ts';
@@ -41,7 +43,8 @@
 
 	let { training, onanalyse, offline = false }: Props = $props();
 
-	const puzzle = $derived(training.puzzle);
+	const { board } = $derived(training);
+	const puzzle = $derived(board.puzzle);
 	const result = $derived(puzzle?.result ?? null);
 	const kind = $derived(puzzle?.stage.kind ?? 'solving');
 	const rating = $derived(training.state?.rating ?? null);
@@ -51,7 +54,7 @@
 
 	/** What happens now, in a few words, and what the player can do about it. */
 	const verdict = $derived.by((): { title: string; text: string } => {
-		const isWhite = training.side === 'w';
+		const isWhite = board.side === 'w';
 		const failed = m.training_counts_as_failed();
 		switch (kind) {
 			case 'solving':
@@ -75,25 +78,13 @@
 		}
 	});
 	/** The themes would give the move away while there is still something to find. */
-	const about = $derived.by(() => {
-		if (!result || !training.isOver) return null;
-		const themes = result.themes.map(themeName);
-		const words = { rating: result.puzzleRating };
-		return themes.length > 0
-			? m.training_about({ ...words, themes: listed(themes) })
-			: m.training_about_without_themes(words);
-	});
-
-	/** Those that were on the board. Once the puzzle is over, all of them. */
-	const moves = $derived(
-		puzzle ? movesOf(puzzle.start, training.isOver ? puzzle.moves : puzzle.moves.slice(0, training.at)) : []
-	);
+	const about = $derived(result && board.isOver ? aboutPuzzle(result) : null);
 
 	/** What a screen reader is told: the last move, then what comes of it. */
 	const spoken = $derived.by(() => {
-		if (training.isOver && training.at < (puzzle?.moves.length ?? 0) && training.last)
-			return sanToSpeech(training.last.san);
-		const { hint, last } = training;
+		if (board.isOver && board.at < (puzzle?.moves.length ?? 0) && board.last)
+			return sanToSpeech(board.last.san);
+		const { hint, last } = board;
 		const parts =
 			kind === 'wrong'
 				? [m.training_wrong({ move: sanToSpeech(last?.san ?? '') }), verdict.text]
@@ -106,7 +97,7 @@
 		return parts.filter(Boolean).join(' ');
 	});
 	const announcer = new Announcer(
-		() => [puzzle?.number, training.fen, kind, training.hint].join(),
+		() => [puzzle?.number, board.fen, kind, board.hint].join(),
 		() => spoken
 	);
 	// Who comes back to a puzzle has heard it.
@@ -116,19 +107,15 @@
 		// How the attempt counts is told once, after what decided it.
 		if (!result || !rating || announced === puzzle!.number) return;
 		announced = puzzle!.number;
-		counted = spokenChange(result.change, rating.points);
+		if (result.change !== null) counted = spokenChange(result.change, rating.points);
 	});
 
 	let tab = $state('puzzle');
 	let describing = $state(false);
-	let heading = $state<HTMLElement>();
+	let heading = $state<ModeHeading>();
 	let input = $state<HTMLElement>();
 	/** The last move was typed, so the field for moves keeps the focus. */
 	let isTyping = false;
-
-	const focusHeading = () => heading?.focus({ preventScroll: true });
-	// The keys of the board work from here, and a screen reader begins here.
-	onMount(focusHeading);
 
 	$effect(() => {
 		// What the player has done since changes the numbers.
@@ -143,7 +130,7 @@
 		if (document.activeElement !== document.body) return;
 		const field = isTyping ? input?.querySelector('input') : null;
 		if (field) field.focus();
-		else focusHeading();
+		else heading?.focus();
 	}
 
 	async function playTyped(uci: string) {
@@ -151,7 +138,7 @@
 		await training.play(uci);
 		await tick();
 		// The field goes with the last move, and the way on is the next puzzle.
-		if (training.isOver) focusHeading();
+		if (board.isOver) heading?.focus();
 	}
 
 	const canAct = $derived(tab === 'puzzle' && puzzle !== null);
@@ -160,8 +147,8 @@
 		disabled: () => !canAct || !enabled()
 	});
 	const stepTo = (step: Step) => ({
-		run: () => training.go(step),
-		disabled: () => training.target(step) === null
+		run: () => board.go(step),
+		disabled: () => board.target(step) === null
 	});
 	offerActions({
 		'first-move': stepTo('first'),
@@ -170,14 +157,14 @@
 		'last-move': stepTo('last'),
 		'puzzle-hint': run({ kind: 'hint' }, () => kind === 'solving'),
 		'puzzle-retry': run({ kind: 'retry' }, () => kind === 'wrong'),
-		'puzzle-solution': run({ kind: 'showSolution' }, () => !training.isOver),
-		'puzzle-next': run({ kind: 'next' }, () => training.isOver),
+		'puzzle-solution': run({ kind: 'showSolution' }, () => !board.isOver),
+		'puzzle-next': run({ kind: 'next' }, () => board.isOver),
 		'describe-position': { run: () => (describing = true) }
 	});
 </script>
 
-{#snippet board()}
-	<PuzzleBoard {training} />
+{#snippet position()}
+	<PuzzleBoard {board} play={training.play} onerror={(message) => (training.error = message)} />
 {/snippet}
 
 {#snippet solution()}
@@ -221,7 +208,7 @@
 	<Card.Root size="sm" class="min-h-min flex-1" data-board-keys>
 		<Card.Header>
 			<div class="flex flex-wrap items-start justify-between gap-2">
-				<h1 bind:this={heading} tabindex="-1" class="text-xl font-bold outline-none">{m.training_title()}</h1>
+				<ModeHeading bind:this={heading} now="rated" />
 				{#if rating}
 					<p class="flex items-baseline gap-2 tabular-nums">
 						<span class="text-sm text-muted-foreground">{m.training_rating()}</span>
@@ -257,7 +244,7 @@
 				<div class="grid gap-1 rounded-lg bg-muted p-3" data-slot="puzzle-verdict">
 					<div class="flex flex-wrap items-baseline justify-between gap-x-2">
 						<p class="text-base font-bold"><Sentence text={verdict.title} /></p>
-						{#if result}
+						{#if result && result.change !== null}
 							<p class="text-base font-bold tabular-nums" data-slot="rating-change">
 								{changeText(result.change)}
 							</p>
@@ -266,18 +253,7 @@
 					<p class="text-sm">{verdict.text}</p>
 				</div>
 				{@render answers()}
-				{#if moves.length > 0}
-					<ol dir="ltr" class="flex flex-wrap gap-x-2 text-sm tabular-nums" aria-label={m.training_moves()}>
-						{#each moves as text, i (i)}
-							<li
-								aria-current={i + 1 === training.at ? 'step' : undefined}
-								class={i + 1 === training.at ? 'font-bold' : 'text-muted-foreground'}
-							>
-								<San {text} />
-							</li>
-						{/each}
-					</ol>
-				{/if}
+				<PuzzleMoves {board} />
 				{#if about}
 					<p class="text-sm text-muted-foreground">{about}</p>
 				{/if}
@@ -304,8 +280,8 @@
 
 		{#if tab === 'puzzle'}
 			<Card.Footer class="flex-col items-stretch gap-3">
-				{#if training.isOver}
-					<StepButtons analyze={training} />
+				{#if board.isOver}
+					<StepButtons analyze={board} />
 					<Button
 						variant="ghost"
 						title={m.training_game_help()}
@@ -326,7 +302,7 @@
 					<div bind:this={input}>
 						<MoveInput
 							isSecondary={kind === 'wrong'}
-							fen={training.question}
+							fen={board.question}
 							suggest={commands.suggestMoves}
 							onplay={playTyped}
 						/>
@@ -337,6 +313,6 @@
 	</Card.Root>
 {/snippet}
 
-<DescribeDialog bind:open={describing} fen={training.fen} />
+<DescribeDialog bind:open={describing} fen={board.fen} />
 
-<BoardScreen {board} {panel} panelLabel={m.training_title()} />
+<BoardScreen board={position} {panel} panelLabel={MODES.rated} />

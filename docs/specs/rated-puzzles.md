@@ -184,7 +184,7 @@ Settings lists the packs in **Your data**. Opening it asks GitHub for the list o
 - **An attempt is one row** in `puzzle_attempts`: the puzzle, how it went, when, how long the player thought, and the
   puzzle rating afterwards. It is written once, when the result is known, in one transaction with the new rating.
 - **It keeps what it needs of the puzzle**, with rating, deviation and themes, because the pack can be deleted.
-- **The puzzle rating is that of the last attempt.** It is stored nowhere else, so the two can't disagree.
+- **The puzzle rating is that of the last rated attempt.** It is stored nowhere else, so the two can't disagree.
 - **It has a random id**, so that the libraries of two devices can be put together later (FR-SYN). The ratings are then
   calculated again from all attempts, in the order of their dates.
 
@@ -264,7 +264,8 @@ The board is seen from the player's side. Nothing covers it but the seal of a wr
 
 ## Out of scope
 
-- Rush and puzzles from the player's own mistakes: [#95](https://github.com/Shumini/Chesson/issues/95).
+- Puzzle rush: [its own spec](puzzle-rush.md).
+- Puzzles from the player's own mistakes: [#95](https://github.com/Shumini/Chesson/issues/95).
 
 ## Plan
 
@@ -281,5 +282,5 @@ The board is seen from the player's side. Nothing covers it but the seal of a wr
 - `apps/desktop`: `puzzles.rs` the packs, `training.rs` the puzzle that is open.
 - Commands: `installed_packs`, `offered_packs`, `download_pack`, `delete_pack`; `open_training`, `leave_training`,
   `act_on_puzzle`, `choose_puzzle_themes`, `puzzle_progress`, `open_puzzle_game`.
-- Components: `PuzzlePacksCard`; `PuzzleScreen`, `PuzzleBoard`, `ThemePicker`, `RatingProgress`, `RatingChart` and
+- Components: `PuzzlePacksCard`; `PuzzleScreen`, `PuzzleBoard`, `PuzzleMoves`, `ThemePicker`, `RatingProgress`, `RatingChart` and
   `NoPuzzles` in `apps/ui/src/lib/training`.

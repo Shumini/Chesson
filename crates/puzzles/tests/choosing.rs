@@ -58,6 +58,8 @@ fn a_puzzle_is_chosen_in_time() {
             let themes = wishes[round % wishes.len()].iter().map(|&t| t.to_owned());
             let wish = Wish {
                 rating,
+                // As for rated puzzles, and as in a rush.
+                within: if round % 2 == 0 { 100.0 } else { 20.0 },
                 themes: &themes.collect::<Vec<_>>(),
                 last: None,
             };

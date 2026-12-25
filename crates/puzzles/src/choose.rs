@@ -4,9 +4,9 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, Row, types::FromSql};
 
 use crate::packs::{PackError, Packs};
 
-/// How far from the player's rating a puzzle may be, tried one after the other until there is one. More than 150 points
-/// only when the player has solved everything nearer.
-const DISTANCES: [f64; 6] = [100.0, 150.0, 300.0, 600.0, 1200.0, f64::INFINITY];
+/// How far from the rating a puzzle may be if there is none [as near as wished](Wish::within), tried one after the other
+/// until there is one. More than 150 points only when the player has solved everything nearer.
+const DISTANCES: [f64; 5] = [150.0, 300.0, 600.0, 1200.0, f64::INFINITY];
 
 /// A puzzle as it is in a pack.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,8 +30,10 @@ pub struct Puzzle {
 /// Which puzzle the player wants.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Wish<'a> {
-    /// The player's rating.
+    /// The rating it should have, for example the player's.
     pub rating: f64,
+    /// How far from that it may be, up to 150 points. If there is none, it can be further away.
+    pub within: f64,
     /// With one of these themes. All puzzles if there are none.
     pub themes: &'a [String],
     /// The id of the puzzle before, which comes again only if there is no other.
@@ -80,7 +82,7 @@ impl Pack {
         Ok(names.collect::<Result<_, _>>()?)
     }
 
-    /// Chooses a puzzle at random among those near the player's rating. The ones that the player has tried come again
+    /// Chooses a puzzle at random among those near the wished rating. The ones that the player has tried come again
     /// only when there are no others. `None` if the pack is empty, or has none of the themes.
     ///
     /// # Errors
@@ -96,7 +98,7 @@ impl Pack {
         let is_any = |_: &str| Ok(true);
         let rounds: [Check<'_, E>; 3] = [&is_new, &is_other, &is_any];
         for is_good in rounds {
-            for distance in DISTANCES {
+            for distance in [wish.within].into_iter().chain(DISTANCES) {
                 let Some(near) = self.near(wish.rating, distance)? else {
                     continue;
                 };
@@ -281,6 +283,7 @@ mod tests {
     fn wish(rating: f64, themes: &[String]) -> Wish<'_> {
         Wish {
             rating,
+            within: 100.0,
             themes,
             last: None,
         }
@@ -317,6 +320,33 @@ mod tests {
         }
     }
 
+    // Verifies: FR-TAC-07
+    #[test]
+    fn puzzles_get_harder_if_they_have_to_be_near() {
+        // Rated 1000 to 1599.
+        let (_dir, pack) = pack(3000);
+        for start in [1000, 1010] {
+            let mut last = 0;
+            for rating in (start..1600).step_by(40) {
+                let wish = Wish {
+                    within: 20.0,
+                    ..wish(rating.into(), &[])
+                };
+                let puzzle = pack.choose(&wish, not_tried).unwrap().unwrap();
+                assert!(puzzle.rating.abs_diff(rating) <= 20, "{rating}: {puzzle:?}");
+                assert!(puzzle.rating >= last);
+                last = puzzle.rating;
+            }
+        }
+        // Rather an easier one than none.
+        let wish = Wish {
+            within: 20.0,
+            ..wish(1900.0, &[])
+        };
+        let puzzle = pack.choose(&wish, not_tried).unwrap().unwrap();
+        assert!(puzzle.rating >= 1300);
+    }
+
     // Verifies: FR-TAC-03
     #[test]
     fn every_chosen_theme_gets_its_turn() {
@@ -351,6 +381,7 @@ mod tests {
             for last in ["0000D", "00008"] {
                 let wish = Wish {
                     rating: 1500.0,
+                    within: 100.0,
                     themes: &themes,
                     last: Some(last),
                 };

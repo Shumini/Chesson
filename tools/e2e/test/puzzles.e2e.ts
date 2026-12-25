@@ -1,4 +1,4 @@
-// Rated puzzles in the real app: Rust chooses them from a pack of four, judges the moves and keeps the rating.
+// Puzzles in the real app: Rust chooses them from a pack of four, judges the moves, and keeps the rating and the scores.
 import assert from 'node:assert/strict';
 import { appTest, message, type App } from '../src/app.ts';
 import { until } from '../src/webdriver.ts';
@@ -23,9 +23,9 @@ async function textOf(app: App, slot: string): Promise<string> {
 const rating = async (app: App) => parseInt(await textOf(app, 'puzzle-rating'), 10);
 const change = async (app: App) => Number((await textOf(app, 'rating-change')).replace('−', '-'));
 
-/** Waits for a new puzzle, and says how it goes. */
-async function puzzle(app: App) {
-	await app.see(message('training_find_best'));
+/** Waits for a new puzzle, and says how it goes. `text` is what the player is told to do. */
+async function puzzle(app: App, text = message('training_find_best')) {
+	await app.see(text);
 	const first = await until("the opponent's move", async () => {
 		const [move] = await app.session.find(`//ol[@aria-label="${message('training_moves')}"]/li`);
 		return (await move?.text())?.trim();
@@ -106,6 +106,40 @@ appTest(
 			const rows = await app.session.find(`//ol[@aria-label="${message('analysis_moves')}"]/li`);
 			return rows.length > 1;
 		});
+	},
+	{ puzzles: true }
+);
+
+/** Opens the Train screen with a puzzle rush. */
+async function openRush(app: App): Promise<void> {
+	await (await app.get('link', message('screen_train'))).click();
+	await press(app, 'training_mode_rated');
+	await (await app.get('menuitemradio', message('training_mode_rush'))).click();
+	await app.see(message('rush_rules'));
+}
+
+// Verifies: FR-TAC-07, FR-TAC-12, UF-05
+appTest(
+	'a rush ends with the third mistake, and its best score is there after a restart',
+	async (app) => {
+		await openRush(app);
+		const none = `${message('rush_three_minutes')} ${message('rush_no_best')}`;
+		await (await app.get('button', none)).click();
+
+		const first = await puzzle(app, message('rush_time_starts'));
+		await solve(app, first.player);
+		for (let mistake = 1; mistake <= 3; mistake += 1) {
+			const { wrong } = await puzzle(app);
+			await app.typeMove(wrong);
+			if (mistake < 3) await app.see(message('rush_mistakes_of', { mistakes: `${mistake}`, most: '3' }));
+		}
+		await app.see(`${message('rush_over_missed')}. ${message('rush_new_best')}`);
+		await app.see('1 puzzle solved');
+
+		await app.restart();
+		await openRush(app);
+		const best = `${message('rush_three_minutes')} ${message('rush_best', { score: '1' })}`;
+		await app.get('button', best);
 	},
 	{ puzzles: true }
 );

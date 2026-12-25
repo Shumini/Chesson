@@ -4,6 +4,7 @@
 	import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
 	import ActionCenter from '#lib/actions/ActionCenter.svelte';
 	import type { JobDto_Serialize as Job } from '#lib/bindings.ts';
+	import { mode } from '#lib/training/mode.svelte.ts';
 	import PuzzleScreen from '#lib/training/PuzzleScreen.svelte';
 	import { Training, training as shared } from '#lib/training/training.svelte.ts';
 	import TrainPage from '../routes/train/+page.svelte';
@@ -46,6 +47,8 @@
 		(mock: Parameters<typeof mockTraining>[0] = {}) =>
 		() => {
 			shared.state = null;
+			shared.board.lay(null);
+			mode.now = 'rated';
 			shared.progress = null;
 			return mockTraining(mock);
 		};
@@ -140,7 +143,7 @@
 		await expect(canvas.getByText('1690')).toBeVisible();
 		await expect(canvas.getByText(/^The puzzle's rating is 1913\. Themes: /)).toBeVisible();
 		await waitFor(() => expect(mark(canvasElement)).toBe('good'));
-		await expect(canvas.getByRole('heading', { name: 'Puzzles' })).toHaveFocus();
+		await expect(canvas.getByRole('heading', { name: 'Rated puzzles' })).toHaveFocus();
 		await expect(canvas.queryByRole('combobox')).toBeNull();
 	}}
 />
@@ -346,7 +349,7 @@
 		await userEvent.click(await canvas.findByRole('button', { name: 'Download 22 MB' }));
 		await expect(asked).toHaveBeenCalledWith('download_pack', { pack: 'starter' });
 		installPack();
-		await expect(await canvas.findByRole('heading', { name: 'Puzzles' })).toBeVisible();
+		await expect(await canvas.findByRole('heading', { name: 'Rated puzzles' })).toBeVisible();
 	}}
 />
 
