@@ -38,7 +38,7 @@ code and shows the licence of everything in the app. It closes [#27](https://git
 
 ## Out of scope
 
-- Phones: the list isn't in their packages yet, and the source code doesn't open there. Phase 3:
+- Phones: the list isn't in their packages yet, and the source code doesn't open there. Phase 4:
   [#108](https://github.com/Shumini/Chesson/issues/108).
 - Version and licence of a puzzle pack: they are shown where packs are chosen
   ([#94](https://github.com/Shumini/Chesson/issues/94)).

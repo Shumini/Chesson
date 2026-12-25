@@ -149,8 +149,8 @@ describe('the baseline in docs/requirements', () => {
 		expect(problems).toEqual([]);
 	});
 
-	it('defines 179 functional and 82 non-functional requirements and 16 user flows (version 1.7)', () => {
-		expect(count('functional')).toBe(179);
+	it('defines 182 functional and 82 non-functional requirements and 16 user flows (version 1.8)', () => {
+		expect(count('functional')).toBe(182);
 		expect(count('non-functional')).toBe(82);
 		expect(count('user flow')).toBe(16);
 	});

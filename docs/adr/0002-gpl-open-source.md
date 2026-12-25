@@ -1,11 +1,12 @@
-# ADR 0002: GPL-3.0-or-later, sold once for 5 euro per store
+# ADR 0002: GPL-3.0-or-later, with paid official builds
 
-Date: 2026-12-17. Status: accepted.
+Date: 2026-12-17, how it is sold changed 2026-12-25. Status: accepted.
 
 ## Decision
 
-The project is open source under GPL-3.0-or-later. Official signed builds cost a
-one-time 5 euro per store family (desktop key, App Store, Google Play).
+The project is open source under GPL-3.0-or-later. For computers, the
+official signed build has a one-time licence (FR-LIC-01). On phones, the app is free and training needs a
+subscription from the store (FR-LIC-03). Sales start at the end of phase 4.
 
 ## Consequences
 

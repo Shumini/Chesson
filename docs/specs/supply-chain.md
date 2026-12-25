@@ -78,6 +78,6 @@ An exception names one version or advisory, says why in a comment beside it, and
 
 ## Out of scope
 
-- SBOMs for the Android and iOS apps, which have no release until Phase 3: #57.
+- SBOMs for the Android and iOS apps, which have no release until Phase 4: #57.
 - Checking that every package in the built UI bundle is a production dependency: the licence check
   (`docs/specs/licences.md`).

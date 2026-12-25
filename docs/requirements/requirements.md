@@ -8,7 +8,7 @@
 > [CHANGELOG.md](CHANGELOG.md). IDs never change, and a dropped requirement is marked Withdrawn. How code, tests, specs
 > and pull requests cite IDs: [README.md](README.md).
 
-Chesson is specified here as 179 functional and 82 non-functional requirements, each with a stable ID, a priority, a target phase, a verification method and testable acceptance criteria. Delivery follows a spec-driven, phase-gated iterative method (section 3), and 16 user flows cover every core journey with its error paths (section 7). Questions only Mush can answer are listed at the end.
+Chesson is specified here as 182 functional and 82 non-functional requirements, each with a stable ID, a priority, a target phase, a verification method and testable acceptance criteria. Delivery follows a spec-driven, phase-gated iterative method (section 3), and 16 user flows cover every core journey with its error paths (section 7). Questions only Mush can answer are listed at the end.
 
 ## 1. About this document
 
@@ -18,20 +18,21 @@ Chesson is specified here as 179 functional and 82 non-functional requirements, 
 
 **Standards followed.** Requirement wording and quality rules follow ISO/IEC/IEEE 29148:2018. Non-functional requirements are grouped by the ISO/IEC 25010:2023 product quality model (nine characteristics, including Safety, added in 2023). Accessibility targets WCAG 2.2 AA.
 
-**Version.** 1.7, 25 December 2026 (1.0 approved 18 December 2026). Changes go through the change process in section 3.6 and are listed in [CHANGELOG.md](CHANGELOG.md).
+**Version.** 1.8, 25 December 2026 (1.0 approved 18 December 2026). Changes go through the change process in section 3.6 and are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ### 1.1 Scope
 
 | In scope for v1 | Out of scope for v1 |
 | --- | --- |
 | Desktop app for Windows, macOS and Linux (phases 1 and 2) | Online play against people, matchmaking, leaderboards |
-| iOS and Android apps with device-to-device sync (phase 3) | Any Chesson server, account or cloud storage |
+| Several player profiles in one installation (phase 3) | Any feature that forces an account, except sync and moving a subscription to another device |
+| iOS and Android apps, optional sign-in and sync between devices (phase 4) | Game storage in the cloud that anyone but the player can read |
 | Game import from Chess.com, Lichess, PGN files, folders and clipboard | Beginner content: rules, board setup, piece guides |
 | Game review, player report, daily plan | Novelty mini-games, Elo calculator, chess clock |
 | Tactics, Woodpecker, openings, endgames, bots, vision drills | Chessigma’s brand, wording, labels, course text or benchmark data |
 | Analysis board, personal games database, opening explorer | Browser extension and public developer API |
-| One-time 5 euro licence per store family | Subscriptions, ads, feature gates, telemetry |
-| Coach chat grounded in engine facts (phase 4) | Cloud-only AI features with message caps |
+| One-time licence for computers; free phone apps with a subscription for training (phase 4) | Ads, telemetry, a subscription on computers |
+| Coach chat grounded in engine facts (phase 3) | Cloud-only AI features with message caps |
 
 ### 1.2 How to read a requirement
 
@@ -42,7 +43,7 @@ Every requirement has the fields below. IDs never change once published; a dropp
 | ID | `FR-<area>-<nn>` for functional, `NFR-<quality>-<nn>` for non-functional, `UF-<nn>` for user flows. Areas are listed in section 4. |
 | Statement | One testable “shall” sentence. No “and/or”, no “user-friendly”, no unmeasurable words. |
 | Priority | MoSCoW: **M** must (release blocked without it), **S** should (ship without it only with Mush’s approval), **C** could (nice to have), **W** won’t in v1 (recorded so it is not forgotten). |
-| Phase | 1 desktop MVP and public beta, 2 desktop v1.0 and sale, 3 mobile and sync, 4 coach and extras. |
+| Phase | 1 desktop MVP and public beta, 2 training on the desktop, 3 profiles, coach and extras, 4 phones, sync and sale (v1.0). |
 | Verify | **T** automated test, **D** demonstration on a real build, **I** inspection of code, docs or settings, **A** analysis or measurement. |
 | Acceptance | Given/When/Then criteria, or a measurable threshold, that decide pass or fail. |
 | Trace | The plan feature (`P-nn`, section 6) the requirement comes from. |
@@ -87,7 +88,7 @@ Players who want to improve today stitch together four or five tools. They revie
 
 ### 2.2 Product goals
 
-| ID | Goal | How we will know (target at desktop v1.0) |
+| ID | Goal | How we will know (target at v1.0) |
 | --- | --- | --- |
 | G-1 | Turn the player’s own games into a clear diagnosis | Report available after 20 analysed games; each of its findings links to the games and moves behind it |
 | G-2 | Turn the diagnosis into daily practice that fits in 15 to 30 minutes | Today plan generated in under 1 s; every task states why it was chosen |
@@ -132,13 +133,13 @@ A fourth group matters for accessibility: blind and low-vision players (any rati
 | External, system | GitHub Releases | Installers, update manifest and data packs |
 | External, system | OS keychain, OS notifications, file system | Secret storage, alerts, files and watched folders |
 | External, system | iroh relays | Fallback path for device-to-device sync when no direct path exists |
-| External, system | LLM provider or local model (phase 4) | Optional coach chat; never a source of chess facts |
+| External, system | LLM provider or local model (phase 3) | Optional coach chat; never a source of chess facts |
 
 ### 2.5 Constraints
 
 - **C-1** Core logic in Rust (1.100, edition 2024) in crates; Tauri commands only validate input, call a crate and map the result; the UI only renders and forwards intent. UI stack: Tauri 2, Svelte 5, SvelteKit 3 as a static app, Tailwind CSS 4 tokens, shadcn-svelte on Bits UI, chessground with Chesson’s own keyboard and screen-reader layer. Decided.
 - **C-2** Licensed GPL-3.0-or-later; every dependency and asset must be GPL-compatible (`deny.toml` enforces the allow-list for code).
-- **C-3** No Chesson server, accounts, telemetry, ads, subscriptions or feature gates. Network use is limited to imports, data packs, updates, one-time licence validation, sync between the player’s own devices, and a model provider the player configures.
+- **C-3** Chesson works without an account and without a Chesson server. Only the optional sign-in, sync and the check of a licence or subscription may use one. No telemetry and no ads. The only subscription is the one for training on phones. Network use is limited to imports, data packs, updates, licence and subscription checks, the optional sign-in, sync between the player’s own devices, and a model provider the player configures.
 - **C-4** iOS forbids spawning processes and long background work, so the iPhone build links Stockfish as a library and excludes user UCI engines, overnight bulk analysis, watched folders and the local LLM (Android parity: Q-17).
 - **C-5** One builder (Claude) and one reviewer (Mush), who judges behaviour rather than reading every line. Process overhead must be near zero and automated verification is preferred for every requirement.
 - **C-6** Seller is the project owner as an individual in the EU: EU consumer, VAT and trader-disclosure rules apply; Windows signing is limited to SignPath Foundation or an individual certificate.
@@ -153,12 +154,12 @@ A fourth group matters for accessibility: blind and low-vision players (any rati
 
 Each assumption holds until the question it names is answered.
 
-- **A-1** Hardware. Floor: a 2020 laptop with 4 cores and 8 GB RAM. Reference desktop: a 2022 mid-range laptop with 8 cores (for example Apple M2 or Ryzen 7 6800U), 16 GB RAM and an NVMe SSD, on mains power. Reference phones (phase 3): iPhone 13 and a 2022 mid-range Android with 6 GB RAM. Exact machines: Q-11.
+- **A-1** Hardware. Floor: a 2020 laptop with 4 cores and 8 GB RAM. Reference desktop: a 2022 mid-range laptop with 8 cores (for example Apple M2 or Ryzen 7 6800U), 16 GB RAM and an NVMe SSD, on mains power. Reference phones (phase 4): iPhone 13 and a 2022 mid-range Android with 6 GB RAM. Exact machines: Q-11.
 - **A-2** Chess.com and Lichess keep their public game-export and tablebase APIs available on roughly current terms.
 - **A-3** Players are online at least once to download data packs; after that the app is fully usable offline.
 - **A-4** Most players have at least 20 online games to import; those with fewer still get puzzles and openings while the report waits for data.
 - **A-5** Players know the rules and standard algebraic notation; no rules teaching is needed.
-- **A-6** One player profile per installation in phases 1 to 3, with several online accounts and OTB names linked to it (Q-13).
+- **A-6** One player profile per installation in phases 1 and 2, and several from phase 3 (FR-APP-19, Q-13). Each can have several online accounts and OTB names linked to it.
 - **A-7** The plan’s day starts at 04:00 local time, so late-evening sessions count for the same day (Q-14).
 - **A-8** A new puzzle rating starts at Glicko-2 1500, deviation 350, volatility 0.06, unless seeded from imported online ratings (decided at build time).
 - **A-9** The puzzle rating has stalled, and Woodpecker is offered, when it gained 25 points or fewer over the last 150 rated attempts.
@@ -186,7 +187,7 @@ Each assumption holds until the question it names is answered.
 | D-12 | OS keychains: Windows Credential Manager, Apple Keychain, Secret Service, Android Keystore | Secret storage | Tokens cannot be kept |
 | D-13 | Code signing: Apple Developer Program; SignPath Foundation or an individual certificate; a GPG key | Signed installers and updates | Security warnings (Q-19) |
 | D-14 | Merchant of record: Polar, Paddle as fallback | Desktop sales and keys | Sales stop; the app keeps working |
-| D-15 | App Store and Google Play accounts in Mush’s name | Phone release | Phase 3 blocked |
+| D-15 | App Store and Google Play accounts in Mush’s name | Phone release | Phase 4 blocked |
 | D-16 | iroh 1.x and its relays | Sync | Sync files remain the fallback (FR-SYN-08) |
 | D-17 | llama.cpp bindings or mistral.rs with a small model, or a provider the player chooses | Coach chat | Deterministic explanations remain |
 | D-18 | Mush’s time for reviews, device tests and release approval | Every release | Releases slow down |
@@ -277,7 +278,7 @@ The functional requirements are grouped into 18 areas that follow the five tabs,
 
 | Code | Area | Tab | Requirements |
 | --- | --- | --- | --- |
-| APP | Shell, first run, navigation, settings | All | 18 |
+| APP | Shell, first run, navigation, settings | All | 19 |
 | IMP | Game import | History (background) | 14 |
 | REV | Game review and bulk analysis | Review, History | 25 |
 | RPT | Player report | History | 13 |
@@ -290,9 +291,9 @@ The functional requirements are grouped into 18 areas that follow the five tabs,
 | ANA | Analysis board | Analyze | 9 |
 | DB | Personal games database and explorer | Analyze | 6 |
 | DAT | Data packs, backup, export, privacy controls | Settings | 9 |
-| SYN | Device-to-device sync | Settings | 8 |
+| SYN | Optional sign-in and sync between devices | Settings | 10 |
 | LIC | Purchase, licence and updates | Settings | 7 |
-| COA | Coach and phase 4 extras | Review, Train | 5 |
+| COA | Coach and phase 3 extras | Review, Train | 5 |
 | ACC | Board accessibility | All | 6 |
 | UI | Visual and interaction rules from the art direction | All | 11 |
 
@@ -318,6 +319,7 @@ The functional requirements are grouped into 18 areas that follow the five tabs,
 | FR-APP-16 | Every board in the app shall support drag and drop, click-click, touch and keyboard moves, legal-move hints, last-move and check highlights, a promotion chooser, board flipping, coordinates, and drawn arrows and circles. | M | 1 | T | An illegal drop returns the piece and changes nothing; promotion offers the queen first; right-drag (desktop) or long press (touch) draws arrows and circles and one command clears them. | P-19 |
 | FR-APP-17 | On macOS, the menu bar shall hold the standard Mac menus and every action of the app that is not tied to one item on screen. | M | 1 | T | Settings… (Cmd+,) is in the app menu, Import games… (Cmd+O) in File, the five tabs in View, and the keyboard shortcuts in Help; a test finds every action of the command palette (FR-APP-04) in the menu with the same name and shortcut; an action that cannot be used now is greyed out, not hidden; a shortcut runs its action once. | Apple guidelines check, P-19 |
 | FR-APP-18 | Settings shall have one “Your profile” section that holds the player’s name, their linked Chess.com and Lichess accounts and the names they play under at clubs and tournaments. An account is linked by its name only, without a login, and a profile can hold several. | M | 1 | T | Each account shows its site beside its name; the club and tournament names say that they are for games from files, and need no site; the player’s name, an account’s name and a club name each show the player’s side in games (FR-IMP-10); all of them survive a restart. | P-19, P-02 |
+| FR-APP-19 | One installation shall hold several player profiles, for example for the members of a family. Each profile shall have its own name, linked accounts, games, training progress and settings, and the user shall be able to add, switch, rename and delete profiles. | M | 3 | T | Games, progress and settings of one profile never show in another; switching needs no restart; deleting a profile asks first and changes nothing in the others; with a single profile, the app never asks which one to use. | P-19 |
 
 ### 4.2 IMP: game import
 
@@ -383,7 +385,7 @@ The functional requirements are grouped into 18 areas that follow the five tabs,
 | FR-RPT-09 | The report shall show conversion (share of games reaching win% 80 or more that were won) and defence (share of games reaching win% 20 or less that were saved). | M | 2 | T | Values match the analysis crate on fixtures. | P-03, P-08 |
 | FR-RPT-10 | When clock data exists, the report shall show time spent by game phase, how often the user enters time trouble, and their error rate in time trouble versus otherwise. | S | 2 | T | Values match fixtures with known clocks. | P-03, P-23 |
 | FR-RPT-11 | A “this year” view shall summarise a calendar year: games, peak rating, most played openings, best game by accuracy, and most improved area. No personality cards or real people’s names. | C | 2 | T | View renders for any year with at least one game. | P-03 |
-| FR-RPT-12 | The user may export the report as a printable PDF. | C | 4 | D | PDF prints on A4 and Letter without clipped content. | P-17 |
+| FR-RPT-12 | The user may export the report as a printable PDF. | C | 3 | D | PDF prints on A4 and Letter without clipped content. | P-17 |
 | FR-RPT-13 | The report shall be deterministic: the same games, analyses and versions always produce the same numbers. | M | 2 | T | Two runs on the same fixture produce byte-identical report data. | P-03 |
 
 ### 4.5 TOD: daily plan
@@ -503,40 +505,42 @@ The functional requirements are grouped into 18 areas that follow the five tabs,
 | FR-DAT-08 | A Network page in Settings shall list every host the app can contact and why, and an Offline switch shall block all network use. | S | 1 | T | With Offline on, a test proxy records zero connections across a full E2E run. | P-20 |
 | FR-DAT-09 | All of a profile’s data shall live in one SQLite file in the OS app-data folder, whose path and size Settings shows, with a button to open its folder. | M | 1 | T | User data is stored nowhere else except keychain secrets, the settings mirror, data packs, logs and backups (inspection of the store crate). | P-20 |
 
-### 4.14 SYN: device-to-device sync
+### 4.14 SYN: optional sign-in and sync between devices
 
 | ID | Requirement | Pri | Ph | Ver | Acceptance criteria | Trace |
 | --- | --- | --- | --- | --- | --- | --- |
-| FR-SYN-01 | Devices shall pair by scanning a QR code or typing a short code, with no account. | M | 3 | D | Desktop and phone pair in under 1 minute on the same network. | P-21 |
-| FR-SYN-02 | Sync shall carry games, analyses, attempts, cards, repertoires, plans and shared settings; data packs and device-only settings are not synced. | M | 3 | T | After sync, both devices’ exported JSON (minus device-only fields) is identical. | P-21 |
-| FR-SYN-03 | Changes made offline on several devices shall merge deterministically into the same state, with no conflict dialogs. | M | 3 | T | Property test: random edit sequences on 3 simulated devices converge to identical state in any merge order. | P-21 |
-| FR-SYN-04 | A device on an older sync protocol shall be asked to update and shall not merge. | M | 3 | T | Version mismatch stops sync with an “Update to sync” message; no data changes. | P-21 |
-| FR-SYN-05 | Settings shall show paired devices, last sync time and pending changes, and let the user unpair a device, revoking its key. | M | 3 | T | An unpaired device can no longer connect. | P-21 |
-| FR-SYN-06 | The app shall say when sync uses a public relay, and let the user turn relays off or set their own relay. | S | 3 | T | With relays off, sync works only on direct paths and says so. | P-21 |
-| FR-SYN-07 | A phone may hand deep analysis to a paired desktop; results return by sync. | S | 3 | D | A game queued on the phone is analysed on the desktop and appears analysed on the phone. | P-21, P-14 |
-| FR-SYN-08 | When devices never meet, the user may move data through a sync file (for example in a cloud drive folder) that merges like a live sync. | S | 3 | T | Export bundle on device A, import on device B: same result as live sync. | P-21 |
+| FR-SYN-01 | Devices shall sync once the user has signed in on each of them (FR-SYN-09) and has confirmed the new device on one that syncs already, by scanning a QR code or typing a short code. | M | 4 | D | Desktop and phone, both signed in, are confirmed and syncing in under 1 minute; a device that was not confirmed gets no data. | P-21 |
+| FR-SYN-02 | Sync shall carry games, analyses, attempts, cards, repertoires, plans and shared settings; data packs and device-only settings are not synced. | M | 4 | T | After sync, both devices’ exported JSON (minus device-only fields) is identical. | P-21 |
+| FR-SYN-03 | Changes made offline on several devices shall merge deterministically into the same state, with no conflict dialogs. | M | 4 | T | Property test: random edit sequences on 3 simulated devices converge to identical state in any merge order. | P-21 |
+| FR-SYN-04 | A device on an older sync protocol shall be asked to update and shall not merge. | M | 4 | T | Version mismatch stops sync with an “Update to sync” message; no data changes. | P-21 |
+| FR-SYN-05 | Settings shall show paired devices, last sync time and pending changes, and let the user unpair a device, revoking its key. | M | 4 | T | An unpaired device can no longer connect. | P-21 |
+| FR-SYN-06 | The app shall say when sync uses a public relay, and let the user turn relays off or set their own relay. | S | 4 | T | With relays off, sync works only on direct paths and says so. | P-21 |
+| FR-SYN-07 | A phone may hand deep analysis to a paired desktop; results return by sync. | S | 4 | D | A game queued on the phone is analysed on the desktop and appears analysed on the phone. | P-21, P-14 |
+| FR-SYN-08 | Without signing in, the user may move data through a sync file (for example in a cloud drive folder) that merges like a live sync. | S | 4 | T | Export bundle on device A, import on device B: same result as live sync. | P-21 |
+| FR-SYN-09 | The user may sign in with Google or with Apple. Signing in shall be optional, and only sync and using a purchase on another device shall need it. | M | 4 | T | Without signing in, every other feature works, a subscription works on the phone it was bought on, and no screen asks for a sign-in before the user starts one of the two. | P-21, P-22 |
+| FR-SYN-10 | A signed-in user shall be able to sign out and to delete their account inside the app. | M | 4 | T | Deleting asks first, removes everything the account holds on a server, and leaves the games and progress on the device unchanged. | P-21 |
 
 ### 4.15 LIC: purchase, licence and updates
 
 | ID | Requirement | Pri | Ph | Ver | Acceptance criteria | Trace |
 | --- | --- | --- | --- | --- | --- | --- |
-| FR-LIC-01 | On desktop, the user may enter a licence key bought through the merchant of record; it is checked once online and then stored. Behaviour without a key follows the answer to question Q-1. | M | 2 | T | A valid key activates; an invalid key shows why; a revoked key is handled per Q-1. | P-22 |
-| FR-LIC-02 | Once activated, the licence shall never require the network again on that device. | M | 2 | T | Activated app runs offline for 365 simulated days without a prompt. | P-22 |
-| FR-LIC-03 | On phones, the app shall be bought through the store (paid download or one unlock, per Q-2). | M | 3 | D | Purchase in TestFlight and Play test track unlocks the app. | P-22 |
-| FR-LIC-04 | On phones, the user may restore a purchase on a new device. | M | 3 | D | Restore works after reinstall on both stores. | P-22 |
+| FR-LIC-01 | On desktop, the user may enter a licence key bought through the merchant of record; it is checked once online and then stored. Behaviour without a key follows the answer to question Q-1. | M | 4 | T | A valid key activates; an invalid key shows why; a revoked key is handled per Q-1. | P-22 |
+| FR-LIC-02 | Once activated, the licence shall never require the network again on that device. | M | 4 | T | Activated app runs offline for 365 simulated days without a prompt. | P-22 |
+| FR-LIC-03 | On phones, the app shall be free, and training shall need a subscription that is bought in the app through the store. | M | 4 | D | Without a subscription, import, review and analysis work; a purchase in TestFlight and in the Play test track opens training; training closes when the subscription ends, and no progress is lost. | P-22 |
+| FR-LIC-04 | On phones, the user may restore a subscription on a new device. | M | 4 | D | Restore works after reinstall on both stores. | P-22 |
 | FR-LIC-05 | The desktop app shall download updates in the background, verify their signature, install on restart, and show what is new; stable and beta channels are offered. | M | 1 | T | A tampered update is rejected; switching to beta receives the next beta build. | P-19 |
 | FR-LIC-06 | The user may postpone or turn off automatic updates; no update is forced, except that sync needs matching protocols (FR-SYN-04). | M | 1 | T | With updates off, the app never downloads an update. | P-19 |
-| FR-LIC-07 | Builds from source shall have no licence check, as the GPL allows. | M | 2 | I | The check is behind a build flag off by default; CI builds both variants. | P-22 |
+| FR-LIC-07 | Builds from source shall have no licence check, as the GPL allows. | M | 4 | I | The check is behind a build flag off by default; CI builds both variants. | P-22 |
 
-### 4.16 COA: coach and phase 4 extras
+### 4.16 COA: coach and phase 3 extras
 
 | ID | Requirement | Pri | Ph | Ver | Acceptance criteria | Trace |
 | --- | --- | --- | --- | --- | --- | --- |
-| FR-COA-01 | An optional coach chat shall answer questions about the user’s games by calling the engine, motif detector and database, and every claim shall cite a game and move. | C | 4 | T | On an evaluation set of 100 questions, no answer contains an uncited chess claim. | P-15 |
-| FR-COA-02 | The coach shall run either a local model (size chosen by a hardware check) or a model reached with the user’s own API key, stored in the keychain; off by default, with the data sent shown before first use. | C | 4 | T | With the coach off, no model is downloaded and no request is made. | P-15 |
-| FR-COA-03 | The coach shall refuse to state chess facts the tools did not return, and deterministic explanations (FR-REV-07) stay available without it. | C | 4 | T | Adversarial prompts in the evaluation set produce refusals, not invented lines. | P-15 |
-| FR-COA-04 | A “guess the move” mode shall replay public-domain master games and score each guess against the engine. | C | 4 | T | Scores match engine win% loss per guess. | P-16 |
-| FR-COA-05 | A time-trouble drill shall replay positions where the user erred under time pressure, with a short clock. | C | 4 | T | Positions come only from moves flagged by FR-REV-14. | P-23 |
+| FR-COA-01 | An optional coach chat shall answer questions about the user’s games by calling the engine, motif detector and database, and every claim shall cite a game and move. | C | 3 | T | On an evaluation set of 100 questions, no answer contains an uncited chess claim. | P-15 |
+| FR-COA-02 | The coach shall run either a local model (size chosen by a hardware check) or a model reached with the user’s own API key, stored in the keychain; off by default, with the data sent shown before first use. | C | 3 | T | With the coach off, no model is downloaded and no request is made. | P-15 |
+| FR-COA-03 | The coach shall refuse to state chess facts the tools did not return, and deterministic explanations (FR-REV-07) stay available without it. | C | 3 | T | Adversarial prompts in the evaluation set produce refusals, not invented lines. | P-15 |
+| FR-COA-04 | A “guess the move” mode shall replay public-domain master games and score each guess against the engine. | C | 3 | T | Scores match engine win% loss per guess. | P-16 |
+| FR-COA-05 | A time-trouble drill shall replay positions where the user erred under time pressure, with a short clock. | C | 3 | T | Positions come only from moves flagged by FR-REV-14. | P-23 |
 
 ### 4.17 ACC: accessibility of the board
 
@@ -614,7 +618,7 @@ Every non-functional requirement has a number and a way to measure it. They are 
 | NFR-PERF-08 | Download size. | The desktop installer includes Stockfish and no data packs; each installer is at most 100 MB, and the Linux AppImage, which carries its own web view, at most 180 MB; phone download under 80 MB. | S | 1 | I |
 | NFR-PERF-09 | Input latency. | Move drop to board update under 50 ms; visible feedback for any action under 100 ms. | M | 1 | A |
 | NFR-PERF-10 | Engine control. | Analysis starts within 100 ms of a position change and stops within 200 ms; app idle CPU under 1% with no jobs. | M | 1 | T |
-| NFR-PERF-11 | Battery on phones and laptops. | On battery, analysis defaults to 2 threads with a time cap and pauses below 20% charge unless the user overrides. | S | 3 | T |
+| NFR-PERF-11 | Battery on phones and laptops. | On battery, analysis defaults to 2 threads with a time cap and pauses below 20% charge unless the user overrides. | S | 4 | T |
 | NFR-PERF-12 | Import throughput. | Local PGN parsed and stored at 2,000 games per second or more on the reference machine. | S | 1 | A |
 
 ### 5.3 COMP: compatibility
@@ -659,7 +663,7 @@ Every non-functional requirement has a number and a way to measure it. They are 
 | NFR-REL-02 | Engine crash isolation. | An engine crash never crashes the app; the job retries once, then shows as failed with the reason. | M | 1 | T |
 | NFR-REL-03 | Data durability. | Zero database corruption across 1,000 forced kills during writes (soak test). | M | 1 | T |
 | NFR-REL-04 | Safe upgrades. | Migration tests from every released schema version pass in CI. | M | 1 | T |
-| NFR-REL-05 | Works offline. | With the network off, everything works except import, pack downloads, updates, online tablebase look-ups and a remote coach; the E2E suite runs offline. | M | 1 | T |
+| NFR-REL-05 | Works offline. | With the network off, everything works except import, pack downloads, updates, online tablebase look-ups, signing in, sync and a remote coach; the E2E suite runs offline. | M | 1 | T |
 | NFR-REL-06 | Resumable work. | Every background job resumes after restart without redoing finished work. | M | 1 | T |
 | NFR-REL-07 | Hostile input. | PGN, FEN, UCI and sync parsers survive 24 CPU-hours of fuzzing per release with zero panics. | M | 1 | T |
 | NFR-REL-08 | Recovery. | At startup an integrity check runs; if it fails, the app offers to restore the latest backup instead of crashing. | M | 1 | T |
@@ -674,10 +678,10 @@ Every non-functional requirement has a number and a way to measure it. They are 
 | NFR-SEC-04 | Signed software. | Windows Authenticode, macOS Developer ID with notarization, GPG-signed Linux packages and checksums, and signed updates; the update key has an offline backup. Exception, decided in Q-19: the first Windows beta is unsigned, with clear install notes, and Windows builds are signed before v1.0. | M | 1 | I |
 | NFR-SEC-05 | Supply chain. | cargo-deny and pnpm audit pass; a CycloneDX SBOM ships with each release; dependency cooldown enforced; no known critical vulnerability at release. | M | 0 | T |
 | NFR-SEC-06 | Downloaded and user-supplied code. | Data packs are hash- and signature-checked; user engines run only after confirmation with validated arguments. | M | 1 | T |
-| NFR-SEC-07 | Sync security. | End-to-end encrypted and mutually authenticated by device keys; pairing codes expire after 5 minutes and work once. | M | 3 | T |
+| NFR-SEC-07 | Sync security. | End-to-end encrypted and mutually authenticated by device keys; pairing codes expire after 5 minutes and work once. | M | 4 | T |
 | NFR-SEC-08 | Vulnerability handling. | `SECURITY.md` names a private channel; critical fixes ship within 7 days of a confirmed report. | S | 1 | I |
 | NFR-PRIV-01 | No telemetry. | No analytics, tracking or crash upload; the only network traffic is listed in FR-DAT-08 and starts from a user setting or action. | M | 1 | T |
-| NFR-PRIV-02 | Data ownership. | All personal data is local, exportable (FR-DAT-05) and erasable (FR-DAT-06). | M | 1 | T |
+| NFR-PRIV-02 | Data ownership. | All personal data is local, exportable (FR-DAT-05) and erasable (FR-DAT-06). What an optional account needs on a server can be deleted in the app (FR-SYN-10). | M | 1 | T |
 | NFR-PRIV-03 | Privacy policy. | Published on the website and in-app; lists every host and what is sent. | M | 1 | I |
 | NFR-PRIV-04 | Logs. | Logs redact tokens and keys, rotate at 10 MB with 5 files kept, and stay local. | M | 1 | T |
 
@@ -701,7 +705,7 @@ Every non-functional requirement has a number and a way to measure it. They are 
 | NFR-FLEX-02 | Installation. | Installs per user without administrator rights; uninstall keeps user data unless the user chooses to remove it. | M | 1 | D |
 | NFR-FLEX-03 | Package formats. | NSIS and MSI, universal DMG, AppImage, deb and rpm; Flatpak after v1. | M | 1 | I |
 | NFR-FLEX-04 | Startup environment check. | On an unsupported OS or webview, the app shows the minimum version and how to update, instead of a broken layout. | M | 1 | T |
-| NFR-FLEX-05 | Data portability. | A backup made on any platform restores on any other. | M | 3 | T |
+| NFR-FLEX-05 | Data portability. | A backup made on any platform restores on any other. | M | 4 | T |
 | NFR-I18N-01 | Externalized strings. | Zero hard-coded user-facing strings (lint). | M | 1 | T |
 | NFR-I18N-02 | Languages and direction. | English in phase 1; French, Spanish and Arabic added in phase 2; in Arabic the layout mirrors and the board does not. | M | 2 | T |
 | NFR-I18N-03 | Locale formats. | Dates, numbers and ratings follow the locale; localized SAN piece letters are optional. | S | 1 | T |
@@ -718,7 +722,7 @@ Every non-functional requirement has a number and a way to measure it. They are 
 | NFR-LEG-01 | GPL-3.0 compliance. | Source for every released build is public and tagged; licences ship in the app; Stockfish source is offered. | M | 1 | I |
 | NFR-LEG-02 | Asset licences. | Every font, piece set, sound and data file is CC0, CC BY 4.0, CC BY-SA 4.0, OFL or otherwise GPL-compatible (NonCommercial licences are banned; the piece-art licence follows art direction decision 4) and listed in `THIRD_PARTY.md`; CI checks the list. | M | 0 | T |
 | NFR-LEG-03 | No third-party brand material. | No Chessigma or Chess.com names, labels, text, pieces or sounds, where ordinary chess words for a move are allowed (C-8); content review before each release. | M | 1 | I |
-| NFR-LEG-04 | Consumer sales rules. | Terms of sale, refund handling through the merchant of record, and trader contact details on store listings are in place before sales open. | M | 2 | I |
+| NFR-LEG-04 | Consumer sales rules. | Terms of sale, refund handling through the merchant of record, and trader contact details on store listings are in place before sales open. | M | 4 | I |
 | NFR-LEG-05 | API terms. | Chess.com and Lichess clients follow each API’s published rules, including serial requests and an identifying User-Agent. | M | 1 | I |
 
 ## 6. Traceability
@@ -745,20 +749,20 @@ Scores are the plan’s usefulness scores (5 core, 4 strong, 3 merged option). P
 | P-12 | Vision: blindfold and coordinates | 4 | 2 | Train | VIS-01 to 03; TAC-11 | UF-05 (variant) | Cl |
 | P-13 | Games database, position search, opening explorer | 4 | 1 and 2 | Analyze | DB-01 to 06; ANA-05 | UF-10 | Co |
 | P-14 | Bulk analysis queue and deep pass | 5 | 1 | History | REV-10 to 12; APP-07; SYN-07 | UF-11 | Co, Cl |
-| P-15 | Coach chat grounded in engine facts | 3 | 4 | Review | COA-01 to 03 | (phase 4) | Cl |
-| P-16 | Guess the move on master games | new | 4 | Train | COA-04 | (phase 4) | Co |
-| P-17 | Printable report | new | 4 | History | RPT-12 | (phase 4) | Co |
+| P-15 | Coach chat grounded in engine facts | 3 | 3 | Review | COA-01 to 03 | (phase 3) | Cl |
+| P-16 | Guess the move on master games | new | 3 | Train | COA-04 | (phase 3) | Co |
+| P-17 | Printable report | new | 3 | History | RPT-12 | (phase 3) | Co |
 | P-18 | PGN annotation saved to file | new | 2 | Analyze | REV-15; ANA-03 | UF-10 | Co |
-| P-19 | Platform: navigation, settings, palette, updates, accessibility | core | 0 to 1 | All | APP-01 to 15; LIC-05, 06; ANA-09; REV-19 | UF-01, UF-15 | All |
+| P-19 | Platform: navigation, settings, palette, updates, accessibility | core | 0 to 1, 3 | All | APP-01 to 19; LIC-05, 06; ANA-09; REV-19 | UF-01, UF-15 | All |
 | P-20 | Data: packs, backup, export, privacy controls | core | 1 | Settings | DAT-01 to 08; APP-14 | UF-16 | All |
-| P-21 | Device-to-device sync | core | 3 | Settings | SYN-01 to 08 | UF-14 | Cm, Cl |
-| P-22 | One-time purchase per store family | core | 2 and 3 | Settings | LIC-01 to 04, 07 | UF-13 | All |
-| P-23 | Training from clock data | new | 2 and 4 | Review, Train | REV-14; RPT-10; COA-05 | UF-03 | Cl, Cm |
+| P-21 | Optional sign-in and sync between devices | core | 4 | Settings | SYN-01 to 10 | UF-14 | Cm, Cl |
+| P-22 | One-time licence on computers, subscription for training on phones | core | 4 | Settings | LIC-01 to 04, 07; SYN-09 | UF-13 | All |
+| P-23 | Training from clock data | new | 2 and 3 | Review, Train | REV-14; RPT-10; COA-05 | UF-03 | Cl, Cm |
 
 ### 6.2 Coverage check
 
-- All 179 functional requirements trace to at least one plan feature, or for FR-UI to the art direction, which serves P-19 (the `Trace` column in section 4).
-- All 23 plan features have at least one Must or Should requirement, except the phase 4 items P-15 to P-17, which are Could by design.
+- All 182 functional requirements trace to at least one plan feature, or for FR-UI to the art direction, which serves P-19 (the `Trace` column in section 4).
+- All 23 plan features have at least one Must or Should requirement, except the phase 3 items P-15 to P-17, which are Could by design.
 - Features cut in the plan (Elo calculator, chess clock, board setup guides, 10 brain games, leaderboards, advent calendar, Chrome extension, public API) have no requirement, on purpose.
 
 ### 6.3 Requirements by phase and priority
@@ -767,12 +771,12 @@ Scores are the plan’s usefulness scores (5 core, 4 strong, 3 merged option). P
 | --- | --- | --- | --- | --- |
 | 0 Foundations (non-functional only) | 7 | 0 | 0 | 7 |
 | 1 Desktop MVP and public beta | 129 | 36 | 2 | 167 |
-| 2 Desktop v1.0 and sale | 37 | 21 | 10 | 68 |
-| 3 Mobile and sync | 9 | 4 | 0 | 13 |
-| 4 Coach and extras | 0 | 0 | 6 | 6 |
-| **Total** | **182** | **61** | **18** | **261** |
+| 2 Training on the desktop | 33 | 21 | 10 | 64 |
+| 3 Profiles, coach and extras | 1 | 0 | 6 | 7 |
+| 4 Phones, sync and sale | 15 | 4 | 0 | 19 |
+| **Total** | **185** | **61** | **18** | **264** |
 
-Functional and non-functional requirements are counted together (261 in total: 179 functional, 82 non-functional). Phase 1 is the heaviest because most non-functional requirements apply from the first public build.
+Functional and non-functional requirements are counted together (264 in total: 182 functional, 82 non-functional). Phase 1 is the heaviest because most non-functional requirements apply from the first public build.
 
 ## 7. User flows
 
@@ -794,8 +798,8 @@ Sixteen flows cover every journey a player takes through Chesson, each with its 
 | UF-10 | Analyse a position and search your games | Co | 1 and 2 | No |
 | UF-11 | Analyse years of games in bulk | Co, Cl | 1 | No |
 | UF-12 | Read the report and act on a weakness | Cl, Co | 2 | Yes (phase 2) |
-| UF-13 | Buy and activate the licence | All | 2 and 3 | Yes (phase 2) |
-| UF-14 | Pair a phone and sync | Cm | 3 | Yes (phase 3) |
+| UF-13 | Buy the licence or the subscription | All | 4 | Yes (phase 4) |
+| UF-14 | Sign in and sync a phone | Cm | 4 | Yes (phase 4) |
 | UF-15 | Update the app | All | 1 | No |
 | UF-16 | Back up, restore and recover | All | 1 | No |
 
@@ -991,26 +995,27 @@ Import, pack download and quick reviews run in the background, so the player is 
 
 **Errors.** E1 Too few games for a section (for example no endgames reached): that section explains what is missing. E2 Mixed engine versions: a banner with the share affected and “Re-analyse”. **Covers** FR-RPT-01 to 11, 13, FR-TOD-10.
 
-### UF-13 Buy and activate the licence
+### UF-13 Buy the licence or the subscription
 
-**Goal.** A buyer activates the official build in under 1 minute. **Trigger.** Settings > Licence, or the About screen.
+**Goal.** A buyer can use what they paid for in under 1 minute. **Trigger.** Settings > Licence, or the About screen.
 
-1. Desktop: “Buy for 5 euro” opens the merchant’s checkout in the browser; the key arrives by email.
+1. Desktop: “Buy” opens the merchant’s checkout in the browser; the key arrives by email.
 2. The user pastes the key; the app checks it once online and stores the activation.
-3. Phones: the purchase is the store’s own flow; “Restore purchase” is in Settings.
+3. Phones: training offers the subscription, the purchase is the store’s own flow, and “Restore purchase” is in Settings.
 
 **Errors.** E1 Offline when activating: the app stores the key and checks it at the next connection, with no loss of function meanwhile (behaviour per Q-1). E2 Key used on too many devices: message with a link to manage activations. E3 Refund: handled by the merchant; the key is revoked, behaviour per Q-1. **Covers** FR-LIC-01 to 04, 07.
 
-### UF-14 Pair a phone and sync
+### UF-14 Sign in and sync a phone
 
-**Goal.** Desktop and phone share games, progress and repertoires with no account. **Trigger.** Settings > Devices > Pair.
+**Goal.** Desktop and phone share games, progress and repertoires. **Trigger.** Settings > Devices > Sync with another device.
 
-1. Desktop shows a QR code and a short code valid for 5 minutes.
-2. The phone scans it; both screens show the other device’s name and ask to confirm.
-3. The first sync runs; progress shows on both; data packs are downloaded separately on the phone.
-4. Later syncs run whenever both are online; Settings shows the last sync time.
+1. The user signs in with Google or Apple in the browser, on the desktop and on the phone.
+2. The desktop shows a QR code and a short code valid for 5 minutes.
+3. The phone scans it; both screens show the other device’s name and ask to confirm.
+4. The first sync runs; progress shows on both; data packs are downloaded separately on the phone.
+5. Later syncs run whenever both are online; Settings shows the last sync time.
 
-**Errors.** E1 Code expired: “Make a new code”. E2 Different app versions: “Update to sync” on the older device. E3 No direct path: sync uses a relay and says so, unless relays are off. E4 Lost phone: “Unpair” on the desktop revokes its key. **Covers** FR-SYN-01 to 08, NFR-SEC-07.
+**Errors.** E1 Code expired: “Make a new code”. E2 Different app versions: “Update to sync” on the older device. E3 No direct path: sync uses a relay and says so, unless relays are off. E4 Lost phone: “Unpair” on the desktop revokes its key. E5 No account wanted: a sync file moves the data instead (FR-SYN-08). **Covers** FR-SYN-01 to 10, NFR-SEC-07.
 
 ### UF-15 Update the app
 
@@ -1052,27 +1057,27 @@ Of these twenty-three questions, the ones marked “Decided” have Mush’s ans
 
 | ID | Question | Options | Recommended default | Blocks |
 | --- | --- | --- | --- | --- |
-| Q-1 | What does an official desktop build do without a licence key? | (a) Works fully; one polite reminder after 14 days, dismissable for good. (b) Works fully, but auto-update needs a key. (c) Trial, then limited. | (a): matches the GPL promise and “no feature gates”; (b) would leave unpaid users on insecure versions | FR-LIC-01, UF-13; needed by phase 2 |
-| Q-2 | How is the phone app sold? | (a) Paid download at 5 euro. (b) Free download with a one-time 5 euro unlock. | (a): no gated features to design, simplest review; (b) only if a free trial matters to you | FR-LIC-03; needed by phase 3 |
+| Q-1 | What does an official desktop build do without a licence key? | (a) Works fully; one polite reminder after 14 days, dismissable for good. (b) Works fully, but auto-update needs a key. (c) Trial, then limited. | Open. It is decided together with the prices; (b) would leave unpaid users on insecure versions | FR-LIC-01, UF-13; needed by phase 4 |
+| Q-2 | How is the phone app sold? | (a) Paid download. (b) Free download with a one-time unlock. (c) Free download with a subscription for training. | Decided 23 December 2026: (c) | FR-LIC-03; needed by phase 4 |
 | Q-3 | How many computers may one desktop key activate? | 3, 5 or unlimited | 5, with self-service deactivation | FR-LIC-01 |
 | Q-4 | Should sub-ratings read as ratings (for example “Endgames 1450”) or as scores out of 100? | Rating-like or 0 to 100 | Rating-like: players rated 800+ think in ratings, and it makes the gap to their overall rating obvious | FR-RPT-02 |
 | Q-5 | Should phone-to-desktop sync use public relays when no direct path exists? | On by default, or off by default | On, clearly disclosed, with a switch to turn it off or use your own relay | FR-SYN-06 |
-| Q-6 | What are the minimum phone OS versions? | For example iOS 17 or 18; Android 10 or 12 | Decide at phase 3 kick-off from Tauri’s mobile support and store data at that time | NFR-FLEX-01 |
+| Q-6 | What are the minimum phone OS versions? | For example iOS 17 or 18; Android 10 or 12 | Decide at phase 4 kick-off from Tauri’s mobile support and store data at that time | NFR-FLEX-01 |
 | Q-7 | Who checks chess content (explanations, openings, endgames, bot personas)? | Mush, a recruited strong player, or both | Decided 22 December 2026: Claude drafts, Mush spot-checks, and one player rated 1900 or more settles disputes | NFR-FUNC-05, FR-OPN-07 |
 | Q-8 | Can you recruit 5 usability testers for phase 1 and about 15 beta testers? | Friends, club members, a chess forum or Discord | Start asking at the end of phase 0 | NFR-USE-02, phase 1 gate |
 | Q-9 | Who builds the label benchmark (300+ games with expert labels)? | Community labelling, a paid titled player, or Claude plus your review | Decided 22 December 2026: Claude drafts labels from multi-engine consensus, Mush spot-checks, and one player rated 1900 or more settles disputed moves | NFR-FUNC-02 |
 | Q-10 | Do you approve the delivery method in section 3, including a limit of 2 pull requests waiting for you and a weekly beta? | Approve, or change the limit or cadence | Decided 22 December 2026: approved, with a one-page spec per slice, at most 2 pull requests waiting for Mush, who merges each one, and a weekly test build once online import works | Section 3 |
-| Q-11 | Which machines are the reference machines for timings (one desktop, one iPhone, one Android phone)? | Your own machines of that class, or named models we buy | Your 2022-class laptop (8 cores, 16 GB, NVMe) now; an iPhone 13 and a 6 GB 2022 Android in phase 3 | A-1, NFR-PERF |
+| Q-11 | Which machines are the reference machines for timings (one desktop, one iPhone, one Android phone)? | Your own machines of that class, or named models we buy | Your 2022-class laptop (8 cores, 16 GB, NVMe) now; an iPhone 13 and a 6 GB 2022 Android in phase 4 | A-1, NFR-PERF |
 | Q-12 | Should Chess960 or other variants ever be supported? | Never; later phase; phase 2 | Decided 22 December 2026: skip them at import and show how many were skipped; Chess960 stays optional for phase 2 (FR-IMP-14) | FR-IMP, A-5 |
-| Q-13 | Does one installation need several player profiles (for example a shared family computer)? | One profile; several profiles in phase 3 | Decided 22 December 2026: one profile until phase 3, then decide from beta feedback | A-6, FR-APP |
+| Q-13 | Does one installation need several player profiles (for example a shared family computer)? | One profile; several profiles in phase 3 | Decided 23 December 2026: several profiles, as the first work after phase 2 | A-6, FR-APP-19 |
 | Q-14 | When does a training day start? | Local midnight; 04:00; user setting | Decided 22 December 2026: 04:00 local, so late-evening sessions count for that day | A-7, FR-TOD |
 | Q-15 | Do the blunder-check rule (lose 20 win% points, as a Blunder does; 300 ms search) and the won-position rule (80% or more) feel right? Screenshots of Chessigma’s signed-in Blunder Shield and Conversion Trainer would help, without copying them. | Keep, or set other thresholds | Keep both; tune after beta | FR-PLY-05, A-10, FR-PLY-04 |
 | Q-16 | What is the final product name? It changes the User-Agent, the link scheme, app identifiers and store listings. | Keep Chesson after a trademark search, or pick another | Decide before the phase 1 beta; I can run the trademark and store-name search | C-7, FR-APP, FR-LIC |
-| Q-17 | Does Android keep features iPhone must drop (user UCI engines, watched folders, local LLM, overnight bulk analysis)? | Same cuts as iPhone; keep them on Android | Same cuts as iPhone in phase 3 for one codebase; revisit later | C-4, FR-SYN |
-| Q-18 | Is the phase placement of features the plan does not place right: deep links and OS integration phase 1; watched folders, user engines, PGN annotations and multiple windows phase 2; time-trouble drills phase 4? | Approve or move items | Decided 22 December 2026: approved, with the phase changes of version 1.2 | Section 6.3 |
+| Q-17 | Does Android keep features iPhone must drop (user UCI engines, watched folders, local LLM, overnight bulk analysis)? | Same cuts as iPhone; keep them on Android | Same cuts as iPhone in phase 4 for one codebase; revisit later | C-4, FR-SYN |
+| Q-18 | Is the phase placement of features the plan does not place right: deep links and OS integration phase 1; watched folders, user engines, PGN annotations and multiple windows phase 2; time-trouble drills phase 4 (phase 3 since version 1.8)? | Approve or move items | Decided 22 December 2026: approved, with the phase changes of version 1.2 | Section 6.3 |
 | Q-19 | How do Windows beta builds ship before SignPath Foundation approval, which needs a public release first? | Unsigned beta with SmartScreen warning; buy an individual certificate | Decided 22 December 2026: the first Windows beta is unsigned, with clear install notes; SignPath before v1.0, paid certificate as fallback | NFR-SEC, D-13 |
-| Q-20 | Who writes the privacy policy and terms of sale, and is a lawyer review wanted? | I draft both, you approve; plus a lawyer review | Decided 22 December 2026: Claude drafts both from the no-telemetry design and Mush approves them; a one-off lawyer review before sales start in phase 2 | NFR-LEG, FR-LIC |
-| Q-21 | Do tablets get their own layout or the phone layout? | Phone layout; desktop-like layout; own layout | Decided 22 December 2026: no separate tablet layout. The window rules decide, so a tablet gets the board on top in portrait and beside the panel in landscape (NFR-USE-06) | NFR-FLEX, phase 3 |
+| Q-20 | Who writes the privacy policy and terms of sale, and is a lawyer review wanted? | I draft both, you approve; plus a lawyer review | Decided 22 December 2026: Claude drafts both from the no-telemetry design and Mush approves them; a one-off lawyer review before sales start in phase 4 | NFR-LEG, FR-LIC |
+| Q-21 | Do tablets get their own layout or the phone layout? | Phone layout; desktop-like layout; own layout | Decided 22 December 2026: no separate tablet layout. The window rules decide, so a tablet gets the board on top in portrait and beside the panel in landscape (NFR-USE-06) | NFR-FLEX, phase 4 |
 | Q-22 | Should bot games count in the report? | Excluded by default; included | Excluded by default with a setting to include them | A-13, FR-PLY-06, FR-RPT |
 | Q-23 | Windows 10 reached end of support in October 2025. Does it stay a supported target, and for how long? | Drop it; keep 22H2 through v1; keep until 2028 | Decided 22 December 2026: keep 22H2 through v1 and review in 2028, since Microsoft updates WebView2 on it until at least October 2028 | NFR-FLEX-01 |
 
@@ -1090,7 +1095,7 @@ These need no decision from Mush; each closes with a spec change or an issue by 
 | DI-4 | Tuning defaults in A-12, confirmed or changed after beta feedback | Each gate | A-12 |
 | DI-5 | Rating range Maia-2 supports and the size of the bot ladder | Phase 2 | FR-PLY |
 | DI-6 | Oldest iOS, Android and WebKitGTK versions tested in CI against the CSS the UI really uses | Phase 1 (Linux), 3 (phones) | NFR-FLEX-01 |
-| DI-7 | A master-games source whose licence allows redistribution | Phase 4 | FR-COA |
+| DI-7 | A master-games source whose licence allows redistribution | Phase 3 | FR-COA |
 | DI-8 | The time of a quick review on the reference and floor machines; its node count is set since 1.7 ([#91](https://github.com/Shumini/Chesson/issues/91)) | Phase 1 | FR-REV-01, NFR-PERF-02, NFR-FUNC-02 |
 
 #### Mapping from the earlier draft
@@ -1107,11 +1112,11 @@ These take days to weeks outside our control, so each starts one phase before it
 | Phase 1 beta | Apple Developer Program enrolment (macOS signing and notarization) | Mush | Days |
 | Phase 1 beta | Final name, trademark search and domain | Mush | Weeks |
 | Phase 1 beta | Privacy policy and website | Claude drafts, Mush approves | Days |
-| Phase 2 sale | Windows signing before v1.0: SignPath Foundation needs a public release first, so apply after the first beta, which is unsigned on Windows (Q-19); a paid individual certificate is the fallback | Mush, Claude prepares | Weeks |
-| Phase 2 sale | Merchant of record account (Polar), terms of sale and refund policy | Mush | Days to weeks |
-| Phase 2 sale | Trader contact details (address, phone, email) for EU listings | Mush | Days |
-| Phase 3 | Google Play developer account; new personal accounts must run a closed test before production (12 testers opted in for 14 days, per [Google Play’s](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en)[ rule](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en)) | Mush and testers | 3 weeks or more |
-| Phase 3 | App Store listing and first review | Mush and Claude | 1 to 2 weeks |
+| Phase 2 | Windows signing before v1.0: SignPath Foundation needs a public release first, so apply after the first beta, which is unsigned on Windows (Q-19); a paid individual certificate is the fallback | Mush, Claude prepares | Weeks |
+| Phase 4 sale | Merchant of record account, terms of sale and refund policy | Mush | Days to weeks |
+| Phase 4 sale | Trader contact details (address, phone, email) for EU listings | Mush | Days |
+| Phase 4 | Google Play developer account; new personal accounts must run a closed test before production (12 testers opted in for 14 days, per [Google Play’s](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en)[ rule](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en)) | Mush and testers | 3 weeks or more |
+| Phase 4 | App Store listing and first review | Mush and Claude | 1 to 2 weeks |
 
 ### 8.3 Requirement risks
 

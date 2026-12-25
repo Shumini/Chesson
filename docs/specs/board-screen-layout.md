@@ -71,7 +71,7 @@ Reference boards, without navigation or an eval bar:
 ## Out of scope
 
 - The phone portrait layout: a full-width board with no frame, a 48 px move strip and the action row. Tracked in
-  [#16](https://github.com/Shumini/Chesson/issues/16), Phase 3.
+  [#16](https://github.com/Shumini/Chesson/issues/16), Phase 4.
 - Navigation (FR-APP-01): see [app-shell.md](app-shell.md). It takes its width or height out of the box this
   component lays out.
 - Text size and density (FR-APP-09), and target sizes (NFR-A11Y-06): see [app-shell.md](app-shell.md).

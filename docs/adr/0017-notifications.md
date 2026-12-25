@@ -15,7 +15,7 @@ Without a grant, each start of the app would end in a refused call.
 - `crates/jobs` decides which job deserves a notice and what it says.
 - The shell shows it with **`notify-rust`** directly, from a thread of its own (`apps/desktop/src/notices.rs`). The page
   gets no new permission.
-- Phones are left out. They need a permission from the player and native code, which come with Phase 3.
+- Phones are left out. They need a permission from the player and native code, which come with Phase 4.
 
 ## Alternatives
 

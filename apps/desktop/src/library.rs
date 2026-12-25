@@ -284,7 +284,7 @@ pub(crate) fn set_up<R: Runtime>(app: &tauri::App<R>) -> Result<(), Box<dyn std:
         reviewer: reviewer.clone(),
     };
     let library = Library::new(&folder, tools, Keychain::new(), move |notice| {
-        // Phones have no one who listens yet (Phase 3).
+        // Phones have no one who listens yet (Phase 4).
         let _ = sender.send(notice);
     });
     #[cfg(desktop)]

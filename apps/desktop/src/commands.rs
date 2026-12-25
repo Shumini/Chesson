@@ -166,7 +166,7 @@ pub(crate) fn open_outside(what: &std::ffi::OsStr) -> std::io::Result<()> {
     open::that_detached(what)
 }
 
-/// Phones have their own ways, which come with Phase 3: <https://github.com/Shumini/Chesson/issues/108>.
+/// Phones have their own ways, which come with Phase 4: <https://github.com/Shumini/Chesson/issues/108>.
 #[cfg(mobile)]
 pub(crate) fn open_outside(_: &std::ffi::OsStr) -> std::io::Result<()> {
     Err(std::io::ErrorKind::Unsupported.into())
