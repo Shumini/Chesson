@@ -57,6 +57,20 @@
 		cancelled: ['resume', m.common_retry()],
 		done: null
 	};
+	const kindOf = ({ work }: Job): string => {
+		switch (work.kind) {
+			case 'sync':
+				return formatSource(work.site);
+			case 'review':
+				return m.screen_review();
+			case 'download':
+				return m.puzzles_title();
+			case 'import':
+				return m.jobs_import();
+		}
+	};
+	const hasDetails = ({ work, state }: Job) =>
+		(work.kind === 'import' || work.kind === 'sync') && (state.kind === 'done' || state.kind === 'failed');
 	const isOver = ({ state }: Job) => ['done', 'failed', 'cancelled'].includes(state.kind);
 
 	/** The button in the navigation that opened the panel goes once nothing runs. The focus then goes to the screen's link. */
@@ -91,12 +105,7 @@
 					{#each jobs as job (job.id)}
 						{@const { work, state, progress } = job}
 						{@const name = title(job, work.kind === 'sync' ? accounts.get(work.account) : undefined)}
-						{@const kind =
-							work.kind === 'sync'
-								? formatSource(work.site)
-								: work.kind === 'review'
-									? m.screen_review()
-									: m.jobs_import()}
+						{@const kind = kindOf(job)}
 						{@const first = FIRST[state.kind]}
 						{@const last = isOver(job) ? m.common_remove() : m.common_cancel()}
 						<li class="grid gap-2 p-4">
@@ -140,7 +149,7 @@
 								>
 									{last}
 								</Button>
-								{#if work.kind !== 'review' && (state.kind === 'done' || state.kind === 'failed')}
+								{#if hasDetails(job)}
 									<Button
 										variant="ghost"
 										size="xs"

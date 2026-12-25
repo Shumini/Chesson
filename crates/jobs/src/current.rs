@@ -77,6 +77,7 @@ impl Schedule {
 mod tests {
     use chesson_net::{Client, Site};
     use chesson_online::{Filters, link};
+    use chesson_puzzles::{Packs, PublicKey};
     use chesson_review::{Reviewer, testing::Scripted};
 
     use super::*;
@@ -99,6 +100,7 @@ mod tests {
         let tools = Tools {
             client,
             reviewer: Reviewer::new(Scripted::default()),
+            packs: Packs::new(dir.path().join("packs"), PublicKey::CHESSON),
         };
         let jobs = Jobs::new(move || Store::open(&path), tools, |_| {});
         let mut schedule = Schedule::default();
@@ -141,6 +143,7 @@ mod tests {
             let tools = Tools {
                 client,
                 reviewer: Reviewer::new(Scripted::default()),
+                packs: Packs::new(dir.path().join("packs"), PublicKey::CHESSON),
             };
             let path = path.clone();
             let jobs = Jobs::new(move || Store::open(&path), tools, |_| {});

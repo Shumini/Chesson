@@ -11,7 +11,7 @@ use std::{
     time::Duration,
 };
 
-use crate::{Client, Site};
+use crate::{Client, Origins, Site};
 
 /// A request as the server got it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -100,7 +100,11 @@ impl Server {
                         let answer = reply(&request);
                         thread::sleep(answer.delay);
                         open.fetch_sub(1, Ordering::SeqCst);
-                        if answer.status == 0 || write_reply(&stream, &answer).is_err() {
+                        let is_cut = answer
+                            .headers
+                            .iter()
+                            .any(|(name, _)| *name == "content-length");
+                        if answer.status == 0 || write_reply(&stream, &answer).is_err() || is_cut {
                             return;
                         }
                     }
@@ -115,19 +119,24 @@ impl Server {
         &self.origin
     }
 
-    /// A client whose requests to `site` come here, and whose requests to other sites fail.
+    /// A client whose requests to `site` come here, and whose other requests fail.
     pub fn client(&self, site: Site) -> Client {
-        let nowhere = "http://127.0.0.1:1".to_owned();
-        Client::to(
-            Site::ALL.map(|other| {
-                if other == site {
-                    self.origin.clone()
-                } else {
-                    nowhere.clone()
-                }
-            }),
-            false,
-        )
+        let mut origins = Origins::nowhere();
+        origins.sites[site.index()].clone_from(&self.origin);
+        Client::to(origins, false)
+    }
+
+    /// A client that looks here for the files of this project, and whose other requests fail.
+    pub fn client_for_files(&self) -> Client {
+        self.client_with_files_at(self)
+    }
+
+    /// The same, where this server may send the client on to another one.
+    pub fn client_with_files_at(&self, files: &Self) -> Client {
+        let mut origins = Origins::nowhere();
+        origins.github.clone_from(&self.origin);
+        origins.github_files.clone_from(&files.origin);
+        Client::to(origins, false)
     }
 
     /// The requests so far.
@@ -138,6 +147,17 @@ impl Server {
     /// The most requests that were waiting for an answer at the same time.
     pub fn most_at_once(&self) -> usize {
         self.most_at_once.load(Ordering::SeqCst)
+    }
+}
+
+impl Origins {
+    fn nowhere() -> Self {
+        let nowhere = "http://127.0.0.1:1".to_owned();
+        Self {
+            sites: Site::ALL.map(|_| nowhere.clone()),
+            github: nowhere.clone(),
+            github_files: nowhere,
+        }
     }
 }
 
@@ -164,7 +184,12 @@ fn write_reply(mut stream: &TcpStream, reply: &Reply) -> std::io::Result<()> {
     for (name, value) in &reply.headers {
         write!(answer, "{name}: {value}\r\n")?;
     }
-    if reply.status != 304 {
+    // A test can promise more than it sends.
+    let is_told = reply
+        .headers
+        .iter()
+        .any(|(name, _)| *name == "content-length");
+    if reply.status != 304 && !is_told {
         write!(answer, "content-length: {}\r\n", reply.body.len())?;
     }
     answer.extend_from_slice(b"\r\n");

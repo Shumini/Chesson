@@ -74,7 +74,7 @@ Settings shows its index and one section at a time.
 | Keyboard shortcuts | `/settings/shortcuts` | Every action with its shortcut, and the way to change it |
 | Engine | `/settings/engine` | Threads, memory, thinking time |
 | Network and background | `/settings/network` | Offline, the list of sites, background work, automatic reviews, notifications ([online-import.md](online-import.md), [game-review.md](game-review.md)) |
-| Your data | `/settings/data` | The data file and its folder |
+| Your data | `/settings/data` | The data file and its folder, the puzzle packs ([rated-puzzles.md](rated-puzzles.md)) |
 | About Chesson | `/settings/about` | Versions, the source code and all licences ([about.md](about.md)) |
 
 - **Beside each other** in windows from 600 px wide, if the screen has 33.5 rem: 11 rem for the index and 22.5 rem for

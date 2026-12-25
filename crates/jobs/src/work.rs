@@ -3,6 +3,7 @@
 use chesson_import::{Cancel, End, Source, import};
 use chesson_net::{Client, Site};
 use chesson_online::{OnlineError, Sync, SyncReport, SystemClock};
+use chesson_puzzles::{Download, PackError, PackName, Packs};
 use chesson_review::{NewestReport, ReviewError, Reviewer, review_newest};
 use chesson_store::{Account, Store};
 use serde::{Deserialize, Serialize};
@@ -17,6 +18,8 @@ pub struct Tools {
     pub client: Client,
     /// Reviews them.
     pub reviewer: Reviewer,
+    /// Where puzzle packs are installed.
+    pub packs: Packs,
 }
 
 /// Something the app does in the background.
@@ -39,6 +42,11 @@ pub enum Work {
     },
     /// Reviews the newest games that have no review yet.
     Review,
+    /// Downloads the newest version of a puzzle pack and installs it.
+    Download {
+        /// Which pack.
+        pack: PackName,
+    },
 }
 
 /// What was done so far.
@@ -54,6 +62,8 @@ pub enum WorkReport {
     Sync(SyncReport),
     /// Of the reviews.
     Review(NewestReport),
+    /// Of a download.
+    Download(Download),
 }
 
 impl Work {
@@ -64,6 +74,11 @@ impl Work {
             site: account.site.clone(),
         }
     }
+
+    /// Whether it can't be done offline.
+    pub(crate) fn needs_network(&self) -> bool {
+        matches!(self, Self::Sync { .. } | Self::Download { .. })
+    }
 }
 
 impl WorkReport {
@@ -72,7 +87,7 @@ impl WorkReport {
         let totals = match self {
             Self::Import(report) => report.totals,
             Self::Sync(report) => report.totals,
-            Self::Review(_) | Self::Nothing => return false,
+            Self::Review(_) | Self::Download(_) | Self::Nothing => return false,
         };
         totals.stored > 0 || totals.continued > 0
     }
@@ -88,12 +103,13 @@ impl Task for Work {
             // A site gets one request at a time, so its accounts take turns.
             Self::Sync { site, .. } => Site::from_id(site).map_or("unknown site", Site::id),
             Self::Review => "review",
+            Self::Download { .. } => "download",
         }
     }
 
     /// Nothing is fetched while the player has the app offline.
     fn is_possible(&self, tools: &Tools) -> bool {
-        !matches!(self, Self::Sync { .. }) || !tools.client.is_offline()
+        !self.needs_network() || !tools.client.is_offline()
     }
 
     fn progress(&self, report: &WorkReport) -> Option<Progress> {
@@ -104,7 +120,8 @@ impl Task for Work {
             (Self::Import { games, .. }, _) => (0, *games),
             (Self::Sync { .. }, WorkReport::Sync(report)) => (report.done, report.of?),
             (Self::Review, WorkReport::Review(report)) => (report.done, report.of),
-            (Self::Sync { .. } | Self::Review, _) => return None,
+            (Self::Download { .. }, WorkReport::Download(report)) => (report.done, report.of),
+            (Self::Sync { .. } | Self::Review | Self::Download { .. }, _) => return None,
         };
         // There can be more by now than were counted.
         (of > 0).then(|| Progress {
@@ -187,6 +204,25 @@ impl Task for Work {
                     Err(ReviewError::Cancelled) => Finish::Stopped,
                     Err(e) => {
                         warn!("reviews: {e}");
+                        Finish::Failed(e.to_string())
+                    }
+                }
+            }
+            Self::Download { pack } => {
+                let mut download = Download::default();
+                let end = tools.packs.install(
+                    *pack,
+                    &tools.client,
+                    &mut download,
+                    &|| cancel.is_cancelled(),
+                    &mut |so_far| on_progress(&WorkReport::Download(*so_far)),
+                );
+                *report = WorkReport::Download(download);
+                match end {
+                    Ok(()) => Finish::Done,
+                    Err(PackError::Stopped | PackError::Offline) => Finish::Stopped,
+                    Err(e) => {
+                        warn!("download: {e}");
                         Finish::Failed(e.to_string())
                     }
                 }

@@ -57,6 +57,13 @@
 			state: { kind: 'running' },
 			progress: { done: 3, of: 20 },
 			secondsLeft: 95
+		},
+		{
+			id: 10,
+			work: { kind: 'download', pack: 'starter', waitingUntil: null },
+			state: { kind: 'running' },
+			progress: { done: 11_000_000, of: 22_000_000 },
+			secondsLeft: 20
 		}
 	];
 	const ended: Job[] = [
@@ -119,6 +126,7 @@
 			view.getByRole('progressbar', { name: 'Progress of club-championship-2026.pgn and 2 more' })
 		).toHaveValue(6400);
 		await expect(view.getByText('Reviewed 3 of 20 games, about 2 minutes left')).toBeVisible();
+		await expect(view.getByText('11 MB of 22 MB, less than a minute left')).toBeVisible();
 		await userEvent.click(view.getByRole('button', { name: 'Pause Pasted games, Import' }));
 		await expect(onchange).toHaveBeenLastCalledWith(jobs[1], 'pause');
 		await userEvent.click(view.getByRole('button', { name: 'Resume anna_l77, Lichess' }));
@@ -212,8 +220,18 @@
 	args={{
 		offline: false,
 		hosts: [
-			{ host: 'api.chess.com', site: 'chesscom', purpose: 'Fetches the games of the accounts you add.' },
-			{ host: 'lichess.org', site: 'lichess', purpose: 'Fetches the games of the accounts you add.' }
+			{ host: 'api.chess.com', name: 'Chess.com', purpose: 'Fetches the games of the accounts you add.' },
+			{ host: 'lichess.org', name: 'Lichess', purpose: 'Fetches the games of the accounts you add.' },
+			{
+				host: 'github.com',
+				name: 'GitHub',
+				purpose: 'Says which puzzle packs there are, and where to download them.'
+			},
+			{
+				host: 'release-assets.githubusercontent.com',
+				name: 'GitHub',
+				purpose: 'Sends the puzzle packs that you download.'
+			}
 		],
 		onoffline: fn()
 	} as ComponentProps<typeof NetworkCard>}
@@ -221,6 +239,7 @@
 		const view = within(canvasElement);
 		await expect(view.getByText('api.chess.com')).toBeVisible();
 		await expect(view.getByText('lichess.org')).toBeVisible();
+		await expect(view.getByText('github.com')).toBeVisible();
 		view.getByRole('switch', { name: 'Stay offline' }).focus();
 		await userEvent.keyboard(' ');
 		await expect(args.onoffline).toHaveBeenLastCalledWith(true);

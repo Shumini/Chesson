@@ -693,6 +693,7 @@ dependencies = [
  "chesson-logs",
  "chesson-net",
  "chesson-online",
+ "chesson-puzzles",
  "chesson-review",
  "chesson-secrets",
  "chesson-store",
@@ -751,6 +752,7 @@ dependencies = [
  "chesson-import",
  "chesson-net",
  "chesson-online",
+ "chesson-puzzles",
  "chesson-review",
  "chesson-store",
  "serde",
@@ -802,13 +804,32 @@ name = "chesson-puzzle-pack"
 version = "0.1.0"
 dependencies = [
  "chesson-core",
+ "chesson-puzzles",
  "proptest",
  "rusqlite",
+ "rustls-pki-types",
  "serde",
  "serde_json",
  "sha2",
  "tempfile",
  "thiserror 2.0.21",
+ "zstd",
+]
+
+[[package]]
+name = "chesson-puzzles"
+version = "0.1.0"
+dependencies = [
+ "aws-lc-rs",
+ "chesson-net",
+ "fs4",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "time",
+ "tracing",
  "zstd",
 ]
 
@@ -1550,6 +1571,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
 dependencies = [
  "percent-encoding",
+]
+
+[[package]]
+name = "fs4"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77ef21c1191fc66f6f0b6d38ce4b22d589e42980abb4e27bb6c94e4ff4076d5a"
+dependencies = [
+ "rustix",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]

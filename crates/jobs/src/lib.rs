@@ -1,4 +1,4 @@
-//! Runs long work in the background: imports, syncs, reviews and, later, downloads (FR-APP-07).
+//! Runs long work in the background: imports, syncs, reviews and downloads (FR-APP-07).
 //!
 //! [`Jobs`] keeps the list of jobs and runs them, each kind in a lane of its own. Within a lane, one runs after the
 //! other. A job can be paused, resumed, cancelled and retried. Unfinished ones are saved in the library, so they go on

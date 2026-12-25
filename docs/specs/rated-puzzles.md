@@ -26,10 +26,10 @@ Lichess puzzle database (CC0), as a pack that is downloaded once. This is slice 
 1. **The pack builder**: in this version of the spec.
 2. **The puzzle rating**: in this version of the spec.
 3. **The attempts in the library**: in this version of the spec.
-4. **Downloading packs**: next, as a background job (ADR 0016).
+4. **Downloading packs**: in this version of the spec.
 5. **The puzzle screen in Train**: last.
 
-Parts 4 and 5 add their screens, states and tests here before their code is written.
+Part 5 adds its screen, states and tests here before its code is written.
 
 ## Requirements covered
 
@@ -40,8 +40,13 @@ Parts 4 and 5 add their screens, states and tests here before their code is writ
 | NFR-MNT-02 | `training` has 90% line coverage or more, and no surviving mutants in changed code | The CI jobs of `docs/specs/test-strength.md` |
 | FR-TAC-12 | An attempt creates one record with date, duration, result, mode, rating change and themes | `crates/store/src/puzzles.rs`; from the screen on in part 5 |
 | FR-TAC-03 | The statistics of a theme equal the attempts filtered by it | `crates/store/src/puzzles.rs`; choosing themes in part 5 |
-| FR-DAT-01, FR-DAT-02, NFR-SAFE-02, NFR-SEC-06 | | Part 4 |
-| FR-TAC-02 (chart), FR-TAC-01, 04, 10, NFR-PERF-04 | | Part 5 |
+| FR-DAT-01 | A corrupted download is rejected and tried again; one that breaks off goes on where it was; a half-downloaded pack is never listed; the size is shown before the download | `crates/puzzles/src/install/tests.rs`, `crates/net/src/tests.rs`, `puzzle-packs.stories.svelte` |
+| FR-DAT-02 | Settings lists each pack with size and version, and updates or deletes it; deleting frees the space | `apps/desktop/src/puzzles.rs`, `crates/puzzles/src/install/tests.rs`, `apps/ui/src/lib/puzzles/format.test.ts`, `puzzle-packs.stories.svelte`; the empty state in Train in part 5 |
+| FR-APP-07, UF-01 (E3) | A download is a job with progress; it pauses while offline and goes on when the network is back | `crates/jobs/src/work/tests.rs`, `crates/jobs/src/network.rs`, `apps/ui/src/lib/jobs/format.test.ts`, `jobs.stories.svelte` |
+| FR-DAT-08, NFR-SEC-02 | The Network page lists the two hosts of GitHub; requests go nowhere else | `apps/desktop/src/background.rs`, `crates/net/src/tests.rs` |
+| NFR-SAFE-02 | A download starts only if 1 GB stays free after it | `crates/puzzles/src/install/tests.rs` |
+| NFR-SEC-06 | A list with a wrong signature is refused, and so is a pack with another hash than in the list | `crates/puzzles/src/catalogue.rs`, `crates/puzzles/src/install/tests.rs`, `crates/puzzle-pack/tests/publish.rs` |
+| FR-TAC-02 (chart), FR-TAC-01, 04, 10, FR-APP-06, NFR-PERF-04 | | Part 5 |
 
 ## The pack
 
@@ -61,8 +66,8 @@ A pack is an SQLite file, compressed with Zstandard (ADR 0023).
 ## Building a pack
 
 A maintainer starts the workflow **Puzzle packs** in the Actions tab, for the starter pack or for all puzzles. A pull
-request that changes the builder runs it too. The workflow publishes nothing: it keeps three files for 30 days, as an
-artifact of the run.
+request that changes the builder runs it too. The workflow keeps three files for 30 days, as an artifact of the run. It
+publishes them only if the maintainer ticks that ([Publishing a pack](#publishing-a-pack)).
 
 | File | What it is |
 | --- | --- |
@@ -99,6 +104,59 @@ Lichess has fewer than 200 puzzles in some combinations of theme and band. There
 FR-TAC-09 allows, and the report shows where. The first count is in
 [#94](https://github.com/Shumini/Chesson/issues/94).
 
+## Publishing a pack
+
+Publishing is for the project owner to decide, each time.
+
+1. Start the workflow **Puzzle packs** on `main` with **Sign the pack and publish it for every player** ticked.
+2. It builds the pack again from today's database, signs the new list and uploads both to the release `puzzle-packs`.
+   This release is no version of the app and is never shown as the latest one.
+
+**The list**, `catalogue.json`, names the newest version of each pack with its size and SHA-256. It is signed with
+Ed25519, and the app has the public key (`PublicKey::CHESSON`). So the packs are safe even if somebody else could change
+the files of the release (ADR 0030).
+
+**A version is never changed** once it is published, because players who have it would not get the new one. A build with a
+corrected builder waits for the next database, which Lichess publishes once a month.
+
+**If uploading the list breaks off**, the next run stops and says so. The list of each run is kept as an artifact of the
+run for 90 days, to upload it by hand.
+
+**The private key** is with the project owner and in the secret `PUZZLE_PACK_KEY` of the environment `puzzle-packs`,
+which only runs on `main` can use. Only the step that signs gets it. If it is lost or stolen, a new pair is made, and an
+update of the app brings the new public key.
+
+## Downloading a pack
+
+| Offered | On its way | Installed |
+| --- | --- | --- |
+| ![A pack with its sizes](../screenshots/puzzle-packs-offered-light.png) | ![A download under way](../screenshots/puzzle-packs-download-light.png) | ![An installed pack in the dark](../screenshots/puzzle-packs-installed-dark.png) |
+
+Settings lists the packs in **Your data**. Opening it asks GitHub for the list of packs, unless Chesson is offline.
+
+| State | What the player sees | What they can do |
+| --- | --- | --- |
+| Asking GitHub | "Looking for puzzles" | |
+| Offered | Number of puzzles, size of the download and on the computer | Download |
+| On its way | How much is here, the time left, a progress bar | Cancel; pause it in the jobs panel |
+| Waiting for GitHub | Seconds until the next try | Cancel |
+| Offline is switched on | "Waiting until you turn off Stay offline", or how to download if nothing was started | Cancel |
+| Failed | The reason, such as how much space to free | Retry, Cancel |
+| Installed | Day of the database, size | Delete |
+| Newer version | The same, and the size of the new one | Update, Delete |
+| GitHub not reached | The reason. Installed packs are listed all the same | Retry |
+
+**What happens, in order** (`crates/puzzles/src/install.rs`):
+
+1. The list is fetched and its signature checked. Offers in a format that this version can't read are left out.
+2. The download starts if the pack fits, compressed and unpacked, and 1 GB stays free.
+3. It goes to a file named `.download`. If it breaks off, the next try asks only for the rest. After 14 tries in a row
+   without a byte, over about half an hour, the job fails.
+4. Size and SHA-256 are compared with the list. A damaged file is deleted and downloaded once more.
+5. The pack is unpacked to a file named `.unpacked`, and opened to see whether it is the pack that was promised.
+6. It is renamed to `<pack>-<version>.sqlite` in the folder `packs` beside the library. Only files with such a name are
+   packs, so nothing that is half done is ever used. Then the version from before is deleted.
+
 ## The puzzle rating
 
 `chesson_training::rating` is Glicko-2 as in Glickman's paper
@@ -127,14 +185,17 @@ FR-TAC-09 allows, and the report shows where. The first count is in
 
 ## Edge cases
 
+- **Chesson closes during a download**: the job goes on after the next start, with what is here already.
+- **A download is cancelled**: what is here already is deleted. A paused or failed one keeps it.
+- **A connection that is refused**, such as one with a wrong certificate, fails at once instead of waiting.
+- **A newer pack is published during a download**: the job goes on with the newer one from the start.
+- **A pack is deleted during its download**: the download ends too.
 - **A theme that Lichess adds** is in the next pack without a change to the builder.
 - **The same puzzle twice** in the database: the first one counts.
 - **A player far above or below a puzzle**: the rating still moves, but hardly more than for a puzzle 800 points away.
 
 ## Out of scope
 
-- Publishing a pack, and the key that signs it. Both are for the project owner to decide. Signing comes with the check of
-  the signature, in part 4.
 - Rush and puzzles from the player's own mistakes: [#95](https://github.com/Shumini/Chesson/issues/95).
 
 ## Plan
@@ -143,5 +204,10 @@ FR-TAC-09 allows, and the report shows where. The first count is in
   the report. `build.rs` puts them together.
 - `crates/training`: `rating.rs`.
 - `crates/store`: `puzzles.rs`, and two tables in the schema.
+- `crates/puzzles`: `format.rs` the format of a pack, `catalogue.rs` the signed list, `packs.rs` what is installed and
+  offered, `install.rs` the download.
+- `crates/net`: `Client::download`, for the files of the release. `crates/jobs`: `Work::Download`.
+- `crates/puzzle-pack`: `publish.rs` and the program `publish-puzzle-pack`.
 - `.github/workflows/puzzle-packs.yml`.
-- No command or component yet.
+- Commands: `installed_packs`, `offered_packs`, `download_pack`, `delete_pack`.
+- Components: `PuzzlePacksCard`.

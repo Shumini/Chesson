@@ -25,6 +25,7 @@ use chesson_jobs::{
 };
 use chesson_net::Client;
 use chesson_online::LichessToken;
+use chesson_puzzles::{Packs, PublicKey};
 use chesson_review::Reviewer;
 use chesson_secrets::Keychain;
 use chesson_store::{
@@ -58,6 +59,7 @@ pub(crate) struct Library {
     imports: Arc<Imports>,
     pub(crate) accounts: Arc<Accounts>,
     pub(crate) background: Arc<Background>,
+    pub(crate) packs: Packs,
 }
 
 /// What the import window shows.
@@ -79,6 +81,7 @@ impl Library {
     ) -> Self {
         let path = folder.join(FILE_NAME);
         let client = tools.client.clone();
+        let packs = tools.packs.clone();
         let (import_changed, import_wakes) = Waker::new();
         let (accounts_changed, account_wakes) = Waker::new();
         let (jobs_changed, job_wakes) = Waker::new();
@@ -112,7 +115,7 @@ impl Library {
                         match &*job.task {
                             Work::Import { .. } => imports.wake(),
                             Work::Sync { .. } => syncs.wake(),
-                            Work::Review => {}
+                            Work::Review | Work::Download { .. } => {}
                         }
                         if !job.state.is_active() && job.report.has_new_games() {
                             new_games.wake();
@@ -164,6 +167,7 @@ impl Library {
             imports,
             accounts,
             background,
+            packs,
         }
     }
 }
@@ -172,9 +176,29 @@ impl Library {
 impl Library {
     /// A library with an engine that isn't one, and no one who hears of notices.
     pub(crate) fn for_test(folder: &Path, client: Client, keychain: Keychain) -> Self {
-        let reviewer = Reviewer::new(chesson_review::testing::Scripted::default());
-        Self::new(folder, Tools { client, reviewer }, keychain, drop)
+        let packs = packs(folder);
+        Self::with_packs(folder, client, keychain, packs)
     }
+
+    /// The same, with packs that a test signs.
+    pub(crate) fn with_packs(
+        folder: &Path,
+        client: Client,
+        keychain: Keychain,
+        packs: Packs,
+    ) -> Self {
+        let tools = Tools {
+            client,
+            reviewer: Reviewer::new(chesson_review::testing::Scripted::default()),
+            packs,
+        };
+        Self::new(folder, tools, keychain, drop)
+    }
+}
+
+/// The puzzle packs are beside the library, because they are no data of the player (FR-DAT-09).
+fn packs(folder: &Path) -> Packs {
+    Packs::new(folder.join("packs"), PublicKey::CHESSON)
 }
 
 fn is_import(work: &Work) -> bool {
@@ -282,6 +306,7 @@ pub(crate) fn set_up<R: Runtime>(app: &tauri::App<R>) -> Result<(), Box<dyn std:
     let tools = Tools {
         client: Client::new(),
         reviewer: reviewer.clone(),
+        packs: packs(&folder),
     };
     let library = Library::new(&folder, tools, Keychain::new(), move |notice| {
         // Phones have no one who listens yet (Phase 3).

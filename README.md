@@ -24,7 +24,8 @@ devices. Open source under the GPL-3.0.
 | `crates/secrets` | Keeps tokens in the system's keychain. |
 | `crates/logs` | Writes the app's log to small files on this computer, without tokens or keys. |
 | `crates/training` | Training logic, starting with the Glicko-2 puzzle rating. Pure, no I/O. |
-| `crates/puzzle-pack` | Builds the puzzle packs from the Lichess puzzle database. Not part of the app. |
+| `crates/puzzles` | The puzzle packs on the player's computer: the signed list, download and installing. |
+| `crates/puzzle-pack` | Builds and signs the puzzle packs from the Lichess puzzle database. Not part of the app. |
 | `apps/desktop` | Tauri 2 shell. Thin commands that call the crates; exports typed TS bindings. |
 | `apps/ui` | Svelte 5 + SvelteKit 3 single-page UI with an accessible board. |
 | `docs/adr` | Architecture decision records. |

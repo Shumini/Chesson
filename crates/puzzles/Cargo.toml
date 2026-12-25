@@ -1,0 +1,32 @@
+[package]
+name = "chesson-puzzles"
+description = "Puzzle packs: which there are, downloading, checking and installing them."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Lets the tests of other crates make and offer small packs of their own.
+testing = ["chesson-net/testing", "dep:tempfile"]
+
+[dependencies]
+aws-lc-rs = { version = "1.20", default-features = false, features = ["aws-lc-sys"] }
+chesson-net.workspace = true
+fs4 = { version = "1.1.1", default-features = false, features = ["sync"] }
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile = { workspace = true, optional = true }
+thiserror.workspace = true
+time.workspace = true
+tracing.workspace = true
+zstd = { version = "0.13.6", default-features = false }
+
+[dev-dependencies]
+chesson-net = { workspace = true, features = ["testing"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

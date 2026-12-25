@@ -29,6 +29,7 @@
 	import GamesScreen from '#lib/library/GamesScreen.svelte';
 	import ImportDialog from '#lib/library/ImportDialog.svelte';
 	import ProfileCard from '#lib/profile/ProfileCard.svelte';
+	import PuzzlePacksCard from '#lib/puzzles/PuzzlePacksCard.svelte';
 	import SoundsCard from '#lib/sounds/SoundsCard.svelte';
 	import AppShell from '#lib/shell/AppShell.svelte';
 	import TodayPage from '../routes/+page.svelte';
@@ -41,6 +42,7 @@
 	import { mockLibrary } from './mock-library.ts';
 	import { mockSettings } from './mock-settings.ts';
 	import { GAME, GAME_STUDY, REVIEW } from './reviewed-game.ts';
+	import { FULL_OFFER, STARTER, STARTER_OFFER } from './puzzle-packs.ts';
 	import SettingsDemo from './SettingsDemo.svelte';
 	import { SIDE_LINES } from './studies.ts';
 
@@ -362,6 +364,16 @@
 			}}
 			onopen={() => {}}
 		/>
+		<PuzzlePacksCard
+			installed={[STARTER]}
+			offers={[{ ...STARTER_OFFER, version: '2027-01-02' }, FULL_OFFER]}
+			jobs={[]}
+			now={0}
+			ondownload={fn()}
+			ondelete={fn()}
+			onlook={fn()}
+			onjob={fn()}
+		/>
 		<AboutCard
 			info={{ version: '0.1.0', scoringVersion: 2 }}
 			engine="Stockfish 19"
@@ -385,7 +397,7 @@
 		<NetworkCard
 			offline
 			hosts={[
-				{ host: 'api.chess.com', site: 'chesscom', purpose: 'Fetches the games of the accounts you add.' }
+				{ host: 'api.chess.com', name: 'Chess.com', purpose: 'Fetches the games of the accounts you add.' }
 			]}
 			onoffline={fn()}
 		/>

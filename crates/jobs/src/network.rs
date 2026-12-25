@@ -16,7 +16,7 @@ pub fn is_offline(store: &Store) -> Result<bool, StoreError> {
 }
 
 /// Turns the network off or on, also for the next start of the app. The requests that are under way end at once, and
-/// their syncs wait. They go on when the network is back, and so do those that failed.
+/// their jobs wait. They go on when the network is back, and so do those that failed.
 ///
 /// # Errors
 /// Fails on database errors, and then changes nothing.
@@ -30,10 +30,7 @@ pub fn set_offline(
     client.set_offline(offline);
     if !offline {
         for job in jobs.list() {
-            if matches!(
-                (&*job.task, &job.state),
-                (Work::Sync { .. }, State::Failed(_))
-            ) {
+            if job.task.needs_network() && matches!(job.state, State::Failed(_)) {
                 jobs.resume(job.id);
             }
         }
@@ -58,6 +55,7 @@ mod tests {
         testing::{Reply, Server},
     };
     use chesson_online::{Filters, link};
+    use chesson_puzzles::{Packs, PublicKey};
     use chesson_review::{Reviewer, testing::Scripted};
 
     use super::*;
@@ -77,6 +75,7 @@ mod tests {
         let tools = Tools {
             client: client.clone(),
             reviewer: Reviewer::new(Scripted::default()),
+            packs: Packs::new(dir.path().join("packs"), PublicKey::CHESSON),
         };
         let jobs = Jobs::new(move || Store::open(&library), tools, |_| {});
 
@@ -115,6 +114,7 @@ mod tests {
         let tools = Tools {
             client: client.clone(),
             reviewer: Reviewer::new(Scripted::default()),
+            packs: Packs::new(dir.path().join("packs"), PublicKey::CHESSON),
         };
         let jobs = Jobs::new(move || Store::open(&path), tools, |_| {});
         jobs.add(Work::sync(&account), WorkReport::Nothing).unwrap();

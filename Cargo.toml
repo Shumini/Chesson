@@ -38,10 +38,11 @@ chesson-store = { may-use = ["chesson-core", "chesson-analysis", "chesson-traini
 chesson-import = { may-use = ["chesson-core", "chesson-store"] }
 chesson-online = { may-use = ["chesson-core", "chesson-net", "chesson-secrets", "chesson-store", "chesson-import"] }
 chesson-review = { may-use = ["chesson-core", "chesson-analysis", "chesson-engine", "chesson-store"] }
-chesson-jobs = { may-use = ["chesson-core", "chesson-net", "chesson-store", "chesson-import", "chesson-online", "chesson-review"] }
-chesson-puzzle-pack = { may-use = ["chesson-core"] }
+chesson-jobs = { may-use = ["chesson-core", "chesson-net", "chesson-store", "chesson-import", "chesson-online", "chesson-puzzles", "chesson-review"] }
+chesson-puzzles = { may-use = ["chesson-net"] }
+chesson-puzzle-pack = { may-use = ["chesson-core", "chesson-puzzles"] }
 chesson-training = { may-use = [], pure = true }
-chesson-desktop = { may-use = ["chesson-core", "chesson-analysis", "chesson-engine", "chesson-net", "chesson-store", "chesson-import", "chesson-online", "chesson-jobs", "chesson-logs", "chesson-review", "chesson-secrets"] }
+chesson-desktop = { may-use = ["chesson-core", "chesson-analysis", "chesson-engine", "chesson-net", "chesson-store", "chesson-import", "chesson-online", "chesson-jobs", "chesson-logs", "chesson-puzzles", "chesson-review", "chesson-secrets"] }
 
 [workspace.package]
 version = "0.1.0"
@@ -60,6 +61,7 @@ chesson-jobs = { path = "crates/jobs" }
 chesson-logs = { path = "crates/logs" }
 chesson-net = { path = "crates/net" }
 chesson-online = { path = "crates/online" }
+chesson-puzzles = { path = "crates/puzzles" }
 chesson-review = { path = "crates/review" }
 chesson-secrets = { path = "crates/secrets" }
 chesson-store = { path = "crates/store" }

@@ -188,7 +188,7 @@ others. When a test fails, an issue is opened, or the open one stays. No player'
 
 - Reviews of the 20 newest games after an import (UF-02 step 3): the review slice.
 - The welcome screen (UF-01): the first-run slice. It uses the same account fields.
-- Puzzle downloads: the puzzle slice, with the client and the jobs of this one.
+- Puzzle downloads: [rated-puzzles.md](rated-puzzles.md), with the client and the jobs of this one.
 
 ## Plan
 

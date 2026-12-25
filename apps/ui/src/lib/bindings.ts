@@ -132,6 +132,14 @@ export const commands = {
 	setNotifications: (wanted: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_notifications", { wanted }, options),
 	/** Changes how many of the newest games are reviewed without being asked for, and starts with those that are missing. */
 	setAutomaticReviews: (games: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_automatic_reviews", { games }, options),
+	/** The puzzle packs that are ready for use. */
+	installedPacks: (options?: InvokeOptions) => __TAURI_INVOKE<InstalledPackDto[]>("installed_packs", undefined, options),
+	/** The puzzle packs that can be downloaded. Asks GitHub. */
+	offeredPacks: (options?: InvokeOptions) => __TAURI_INVOKE<PackOfferDto[]>("offered_packs", undefined, options),
+	/** Downloads the newest version of a puzzle pack in the background. */
+	downloadPack: (pack: PackNameDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("download_pack", { pack }, options),
+	/** Removes a puzzle pack from this computer, and a download of it that isn't finished. */
+	deletePack: (pack: PackNameDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_pack", { pack }, options),
 	/**
 	 * How much bigger than normal the system draws text, or nothing where it doesn't say. From then on the page applies
 	 * it, not the webview. Sync, because GTK answers on the main thread only.
@@ -647,7 +655,8 @@ export type GameSortDto = "date" | "white" | "black" | "result" | "speed" | "ope
 
 export type HostDto = {
 	host: string,
-	site: SiteDto,
+	/**  What people call the site. */
+	name: string,
 	purpose: string,
 };
 
@@ -681,6 +690,16 @@ export type ImportStateDto = ImportStateDto_Serialize | ImportStateDto_Deseriali
 export type ImportStateDto_Deserialize = { kind: "idle" } | { kind: "counting" } | { kind: "ready"; offer: OfferDto } | { kind: "importing"; offer: OfferDto; totals: TotalsDto } | { kind: "done"; offer: OfferDto; report: ReportDto_Deserialize };
 
 export type ImportStateDto_Serialize = { kind: "idle" } | { kind: "counting" } | { kind: "ready"; offer: OfferDto } | { kind: "importing"; offer: OfferDto; totals: TotalsDto } | { kind: "done"; offer: OfferDto; report: ReportDto_Serialize };
+
+/**  A puzzle pack on this computer. */
+export type InstalledPackDto = {
+	pack: PackNameDto,
+	/**  The day of the Lichess database that it was made from, such as `2026-12-01`. */
+	version: string,
+	puzzles: number,
+	/**  How much room it takes. */
+	bytes: number,
+};
 
 /**  What the player can do with a job. */
 export type JobChangeDto = "pause" | 
@@ -899,6 +918,23 @@ export type PaceCountDto = {
 	/**  As a PGN `TimeControl` tag: `180`, `180+2` or `1/86400`. */
 	pace: string,
 	games: number,
+};
+
+export type PackNameDto = 
+/**  The best of every theme and strength. */
+"starter" | 
+/**  All that Lichess has. */
+"full";
+
+/**  A puzzle pack that can be downloaded. */
+export type PackOfferDto = {
+	pack: PackNameDto,
+	version: string,
+	puzzles: number,
+	/**  How much is downloaded. */
+	downloadBytes: number,
+	/**  How much room it takes then. */
+	bytes: number,
 };
 
 export type PgnGameDto = {
@@ -1367,11 +1403,19 @@ export type WorkDto = WorkDto_Serialize | WorkDto_Deserialize;
 
 export type WorkDto_Deserialize = { kind: "import"; offer: OfferDto; totals: TotalsDto } | { kind: "sync"; account: AccountId; site: SiteDto; report: SyncSoFarDto_Deserialize } | 
 /**  Reviews the newest games. */
-{ kind: "review" };
+{ kind: "review" } | 
+/**  Downloads a puzzle pack. */
+{ kind: "download"; pack: PackNameDto; 
+/**  When GitHub is asked again, in milliseconds of Unix time, while the download waits for that. */
+waitingUntil?: number | null };
 
 export type WorkDto_Serialize = { kind: "import"; offer: OfferDto; totals: TotalsDto } | { kind: "sync"; account: AccountId; site: SiteDto; report: SyncSoFarDto_Serialize } | 
 /**  Reviews the newest games. */
-{ kind: "review" };
+{ kind: "review" } | 
+/**  Downloads a puzzle pack. */
+{ kind: "download"; pack: PackNameDto; 
+/**  When GitHub is asked again, in milliseconds of Unix time, while the download waits for that. */
+waitingUntil: number | null };
 
 /* Tauri Specta runtime */
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;

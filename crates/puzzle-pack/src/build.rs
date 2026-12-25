@@ -4,6 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use chesson_puzzles::{Offer, PackName, Version, format::FORMAT};
 use serde::Serialize;
 use thiserror::Error;
 
@@ -75,35 +76,21 @@ impl Size {
     /// The starter pack that FR-TAC-09 asks for.
     pub const STARTER: Self = Self::Starter(300_000);
 
-    /// The pack's name, which stays the same in every version.
-    pub fn pack_name(self) -> &'static str {
+    /// Which pack that is.
+    pub fn pack(self) -> PackName {
         match self {
-            Self::Starter(_) => "puzzles-starter",
-            Self::Full => "puzzles-full",
+            Self::Starter(_) => PackName::Starter,
+            Self::Full => PackName::Full,
         }
     }
 }
 
-/// What the app has to know about a pack before it downloads it.
+/// What a pack is and where it comes from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct Manifest {
-    /// The pack's name: `puzzles-starter` or `puzzles-full`.
-    pub pack: &'static str,
-    /// The date of the database it was made from.
-    pub version: String,
-    /// The version of its tables ([`FORMAT`](crate::FORMAT)).
-    pub format: i32,
-    /// How many puzzles it has.
-    pub puzzles: usize,
-    /// The name of the file to download: an SQLite file, compressed with Zstandard.
-    pub file: String,
-    /// The size of that file in bytes.
-    pub size: u64,
-    /// The SHA-256 of that file.
-    pub sha256: String,
-    /// The size in bytes once unpacked.
-    pub unpacked_size: u64,
+    /// What the app has to know before it downloads it.
+    #[serde(flatten)]
+    pub offer: Offer,
     /// Where the puzzles come from.
     pub source: Source,
 }
@@ -144,9 +131,7 @@ pub struct Built {
 /// # Errors
 /// Returns an error if the database can't be read or is not what it should be, or if a file can't be written.
 pub fn build(database: &Path, version: &str, size: Size, out: &Path) -> Result<Built, BuildError> {
-    if !is_date(version) {
-        return Err(BuildError::Version(version.to_owned()));
-    }
+    let version = Version::new(version).ok_or_else(|| BuildError::Version(version.to_owned()))?;
     let (database, sha256) = read(database)?;
     let chosen = match size {
         Size::Starter(puzzles) => choose(&database, puzzles),
@@ -157,7 +142,7 @@ pub fn build(database: &Path, version: &str, size: Size, out: &Path) -> Result<B
         }
     };
 
-    let name = format!("{}-{version}", size.pack_name());
+    let name = format!("{}-{version}", size.pack());
     let failed = |path: &Path| {
         let path = path.to_owned();
         move |error| BuildError::Write { path, error }
@@ -165,7 +150,7 @@ pub fn build(database: &Path, version: &str, size: Size, out: &Path) -> Result<B
     fs::create_dir_all(out).map_err(failed(out))?;
     let scratch = tempfile::tempdir_in(out).map_err(failed(out))?;
     let unpacked = scratch.path().join("pack.sqlite");
-    pack::write(&unpacked, size, version, &database, &chosen)?;
+    pack::write(&unpacked, size, &version, &database, &chosen)?;
 
     let file = format!("{name}.sqlite.zst");
     let built = Built {
@@ -176,14 +161,16 @@ pub fn build(database: &Path, version: &str, size: Size, out: &Path) -> Result<B
     let (packed_size, packed_sha256) =
         compress(&unpacked, &built.pack).map_err(failed(&built.pack))?;
     let manifest = Manifest {
-        pack: size.pack_name(),
-        version: version.to_owned(),
-        format: pack::FORMAT,
-        puzzles: chosen.len(),
-        file,
-        size: packed_size,
-        sha256: packed_sha256,
-        unpacked_size: fs::metadata(&unpacked).map_err(failed(&unpacked))?.len(),
+        offer: Offer {
+            pack: size.pack(),
+            version,
+            format: FORMAT,
+            puzzles: u32::try_from(chosen.len()).unwrap_or(u32::MAX),
+            file,
+            size: packed_size,
+            sha256: packed_sha256,
+            unpacked_size: fs::metadata(&unpacked).map_err(failed(&unpacked))?.len(),
+        },
         source: Source {
             url: Source::URL,
             sha256,
@@ -237,20 +224,4 @@ fn compress(from: &Path, to: &Path) -> io::Result<(u64, String)> {
     let mut file = encoder.finish()?;
     file.flush()?;
     Ok(file.finish())
-}
-
-/// Whether the text is a date like `2026-12-01`. It becomes part of file names.
-fn is_date(text: &str) -> bool {
-    let parts: Vec<&str> = text.split('-').collect();
-    let number = |text: &str, digits: usize| {
-        (text.len() == digits && text.bytes().all(|b| b.is_ascii_digit()))
-            .then(|| text.parse::<u32>().ok())
-            .flatten()
-    };
-    let [year, month, day] = parts[..] else {
-        return false;
-    };
-    number(year, 4).is_some()
-        && number(month, 2).is_some_and(|month| (1..=12).contains(&month))
-        && number(day, 2).is_some_and(|day| (1..=31).contains(&day))
 }

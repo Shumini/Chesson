@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use chesson_jobs::{Job, Jobs, State as JobState, Work, WorkReport};
-use chesson_net::{Client, Site};
+use chesson_net::{CONTACTS, Client, Site};
 use chesson_online::SyncReport;
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -17,6 +17,7 @@ use crate::{
     accounts::{AccountId, SiteDto, SyncReportDto},
     commands::{AppError, run_blocking},
     library::{Library, OfferDto, TotalsDto, capitalized, count, import_totals},
+    puzzles::PackNameDto,
     store::SharedStore,
     watch::{Page, Waker},
 };
@@ -57,10 +58,10 @@ impl Background {
                 chesson_review::automatic_reviews(store)?,
             ))
         })?;
-        let hosts = Site::ALL.map(|site| HostDto {
-            host: site.host().to_owned(),
-            site: site.into(),
-            purpose: site.purpose().to_owned(),
+        let hosts = CONTACTS.map(|contact| HostDto {
+            host: contact.host.to_owned(),
+            name: contact.name.to_owned(),
+            purpose: contact.purpose.to_owned(),
         });
         Ok(BackgroundSettingsDto {
             offline,
@@ -89,7 +90,11 @@ pub(crate) struct JobDto {
 }
 
 #[derive(Debug, Clone, Serialize, Type)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub(crate) enum WorkDto {
     Import {
         offer: OfferDto,
@@ -102,6 +107,13 @@ pub(crate) enum WorkDto {
     },
     /// Reviews the newest games.
     Review,
+    /// Downloads a puzzle pack.
+    Download {
+        pack: PackNameDto,
+        /// When GitHub is asked again, in milliseconds of Unix time, while the download waits for that.
+        #[specta(type = Option<specta_typescript::Number>)]
+        waiting_until: Option<i64>,
+    },
 }
 
 /// What a sync did so far, without the list of its problems, which can be long.
@@ -179,7 +191,8 @@ pub(crate) struct BackgroundSettingsDto {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct HostDto {
     pub(crate) host: String,
-    pub(crate) site: SiteDto,
+    /// What people call the site.
+    pub(crate) name: String,
     pub(crate) purpose: String,
 }
 
@@ -202,6 +215,13 @@ impl JobDto {
                 .into(),
             },
             Work::Review => WorkDto::Review,
+            Work::Download { pack } => WorkDto::Download {
+                pack: (*pack).into(),
+                waiting_until: match &job.report {
+                    WorkReport::Download(report) => report.waiting_until,
+                    _ => None,
+                },
+            },
         };
         Some(Self {
             id: JobId(job.id),
@@ -240,13 +260,20 @@ pub(crate) async fn change_job(
     change: JobChangeDto,
 ) -> Result<(), AppError> {
     let background = Arc::clone(&library.background);
+    let packs = library.packs.clone();
     run_blocking(move || {
         let Background { store, jobs, .. } = &*background;
+        let job = jobs.list().into_iter().find(|job| job.id == id.0);
         match change {
             JobChangeDto::Pause => jobs.pause(id.0),
             JobChangeDto::Resume => jobs.resume(id.0),
             JobChangeDto::Cancel => store.with(|store| chesson_jobs::cancel(store, jobs, id.0))?,
             JobChangeDto::Remove => store.with(|store| chesson_jobs::remove(store, jobs, id.0))?,
+        }
+        if let Some(Work::Download { pack }) = job.as_ref().map(|job| &*job.task)
+            && matches!(change, JobChangeDto::Cancel | JobChangeDto::Remove)
+        {
+            packs.delete_unfinished(*pack)?;
         }
         Ok(())
     })
@@ -382,7 +409,7 @@ mod tests {
         let settings = block_on(background_settings(app.state())).unwrap();
         assert!(settings.offline && !settings.notifications);
         let hosts = settings.hosts.iter().map(|host| host.host.as_str());
-        assert!(hosts.eq(Site::ALL.map(Site::host)));
+        assert!(hosts.eq(CONTACTS.map(|contact| contact.host)));
         assert_eq!(server.received().len(), 0);
 
         block_on(set_offline(app.state(), false)).unwrap();

@@ -41,11 +41,14 @@ impl Notice {
             }
             (Work::Review, None) => "Games reviewed".to_owned(),
             (Work::Review, Some(_)) => "Reviews stopped".to_owned(),
+            (Work::Download { .. }, None) => "Puzzles downloaded".to_owned(),
+            (Work::Download { .. }, Some(_)) => "Puzzles not downloaded".to_owned(),
         };
         let body = failed.cloned().unwrap_or_else(|| match &job.report {
             WorkReport::Import(report) => added(report.totals),
             WorkReport::Sync(report) => added(report.totals),
             WorkReport::Review(report) => reviewed(report.done),
+            WorkReport::Download(_) => "They are ready in Train.".to_owned(),
             WorkReport::Nothing => added(Totals::default()),
         });
         Some(Self { title, body })
@@ -108,6 +111,7 @@ mod tests {
     use std::sync::Arc;
 
     use chesson_online::SyncReport;
+    use chesson_puzzles::{Download, PackName};
 
     use super::*;
 
@@ -175,6 +179,21 @@ mod tests {
         assert_eq!(
             reviews(State::Failed(reason), 1),
             notice("Reviews stopped", "No engine.")
+        );
+        let download = |state| {
+            Notice::of(&Job {
+                task: Arc::new(Work::Download {
+                    pack: PackName::Starter,
+                }),
+                report: WorkReport::Download(Download::default()),
+                ..job(state, Some(31))
+            })
+        };
+        let ready = notice("Puzzles downloaded", "They are ready in Train.");
+        assert_eq!(download(State::Done), ready);
+        assert_eq!(
+            download(State::Failed("No room.".to_owned())),
+            notice("Puzzles not downloaded", "No room.")
         );
         // It failed before the app was started.
         assert_eq!(told(State::Failed("No.".to_owned()), None), None);
