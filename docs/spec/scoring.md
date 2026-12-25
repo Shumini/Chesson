@@ -290,15 +290,17 @@ instead of two (needs half as much again), runs of 32 positions or a whole game 
 
 ### How long it takes
 
-Measured with ten of the reference games, 1,277 moves, on a cloud computer with 4 cores and 3 engines:
+Measured with ten of the reference games, 1,277 moves, one after the other on a cloud computer with 4 cores and 3
+engines:
 
-| | Version 4 | Version 5 |
-| --- | --- | --- |
-| Seconds for a game of 40 moves | 4.8 to 6.2 | 1.4 to 1.9 |
-| Processor time for all ten games | 265 s | 77 s |
+| | Version 4 | Version 5 | |
+| --- | --- | --- | --- |
+| Nodes for a game of 40 moves | 16.2 million | 4.3 million | 3.8 times fewer |
+| Seconds for a game of 40 moves | 4.3 | 1.3 | 3.3 times faster |
+| Processor time for a game of 40 moves | 13.0 s | 3.6 s | 3.6 times less |
 
-The budget is 10 seconds on a computer with 4 cores and 4 seconds on one with 8 (NFR-PERF-02). The reference machines
-are still to be measured ([#91](https://github.com/Shumini/Chesson/issues/91)).
+The budget is 10 seconds on a computer with 4 cores and 4 seconds on one with 8 (NFR-PERF-02). The reference machines are
+still to be measured ([#91](https://github.com/Shumini/Chesson/issues/91)).
 
 ## Changes
 
