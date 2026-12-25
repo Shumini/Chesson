@@ -169,10 +169,10 @@
 		<span class="flex flex-wrap items-baseline gap-x-2">
 			{KINDS[kind]}
 			{#if kind === 'survival' && isExplained}
-				<span class="font-normal text-muted-foreground">{m.rush_survival_help()}</span>
+				<span class="font-normal">{m.rush_survival_help()}</span>
 			{/if}
 		</span>
-		<span class="font-normal text-muted-foreground tabular-nums">
+		<span class="font-normal tabular-nums">
 			{score === null ? m.rush_no_best() : m.rush_best({ score })}
 		</span>
 	</Button>
