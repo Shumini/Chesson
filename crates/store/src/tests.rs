@@ -463,11 +463,13 @@ fn a_second_writer_waits_for_the_first() {
 
 mod migrations {
     use super::*;
+    use crate::migrate::Step;
 
     const NEXT: &str = "ALTER TABLE games ADD COLUMN note TEXT;";
 
-    fn open(path: &Path, more: &[&str]) -> Result<Store, StoreError> {
-        let steps = [migrate::STEPS, more].concat();
+    fn open(path: &Path, more: &[&'static str]) -> Result<Store, StoreError> {
+        let more: Vec<_> = more.iter().copied().map(Step::Sql).collect();
+        let steps = [migrate::STEPS, &more].concat();
         Store::init(Connection::open(path).unwrap(), Some(path), &steps)
     }
 

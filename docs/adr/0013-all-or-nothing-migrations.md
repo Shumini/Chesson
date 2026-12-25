@@ -21,3 +21,16 @@ that holds data to `backups/` beside it with `VACUUM INTO`. If the copy fails, n
 - A step can't use statements that don't work inside a transaction, such as `VACUUM`.
 - Migration 1 sets SQLite's `application_id`. A library from a newer version, or a database of another program, is refused before anything in it changes.
 - An upgrade needs free disk space for one copy of the library. One backup is kept per schema version.
+
+## Addition of 25 December 2026
+
+Migration 1 was changed in place after builds of `main` were in use, so libraries with different schemas carried the
+same number ([#135](https://github.com/Shumini/Chesson/issues/135)). Two rules follow:
+
+- **A step that is on `main` never changes.** Every change of the schema is a new step. A test compares the files in
+  `crates/store/migrations` with their checksums.
+- **A step is SQL, or a Rust function** for what SQL can't do, such as adding a column only if it is missing. It runs in
+  the same transaction. Step 2 is the first: it completes libraries of version 1
+  ([game-library.md](../specs/game-library.md), "Libraries from older versions").
+
+A step that makes a table again needs room for that table on top of the copy.
