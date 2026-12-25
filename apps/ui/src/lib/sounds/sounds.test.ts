@@ -67,7 +67,7 @@ describe.each(Object.entries({ move, capture, check }))('the sound %s', (_name, 
 	const { rate, samples } = readWav(file);
 
 	it('is short, and neither too loud nor cut off', () => {
-		expect(rate).toBe(44_100);
+		expect(rate).toBe(48_000);
 		expect(samples.length / rate).toBeLessThan(0.5);
 		const loudest = samples.reduce((most, sample) => Math.max(most, Math.abs(sample)), 0);
 		expect(loudest).toBeGreaterThan(0.3);

@@ -747,7 +747,7 @@
 	"sounds_capture": "Captures",
 	"sounds_capture_help": "Two pieces touch. When off, a capture sounds like any move.",
 	"sounds_check": "Checks",
-	"sounds_check_help": "A soft note. When off, a check sounds like any move or capture.",
+	"sounds_check_help": "Two firm knocks. When off, a check sounds like any move or capture.",
 	"display_title": "Display",
 	"display_theme": "Colour theme",
 	"display_theme_help": "System follows your computer. High contrast is light or dark as your computer is.",

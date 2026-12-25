@@ -21,7 +21,8 @@ Copyright 2026 the Chesson authors.
 
 The sounds of the beta, `apps/ui/src/lib/sounds/*.wav`, are under
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (SPDX `CC0-1.0`) instead, as FR-UI-08 asks: anyone may
-use them for anything. `design/sounds/make_sounds.py` computes them, without recordings.
+use them for anything. `design/sounds/make_sounds.py` cuts them out of recordings that are CC0 themselves;
+[`sounds/README.md`](sounds/README.md) lists those.
 
 CC BY-SA 4.0 is one-way compatible with GPLv3 (see the
 [Creative Commons compatibility list](https://creativecommons.org/share-your-work/licensing-considerations/compatible-licenses/)),
