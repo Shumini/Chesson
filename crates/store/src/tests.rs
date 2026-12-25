@@ -564,7 +564,7 @@ mod migrations {
         assert_eq!(version, CURRENT);
     }
 
-    /// What a test version of the app left, with two tables, a view and an index.
+    /// What a test version of the app left, with some tables, a view and an index.
     fn old_library(dir: &TempDir) -> PathBuf {
         let path = dir.0.join("old.sqlite");
         Connection::open(&path)
@@ -575,6 +575,8 @@ mod migrations {
                  CREATE INDEX games_players ON games (pgn);
                  CREATE VIEW counted_games AS SELECT * FROM games;
                  INSERT INTO games (pgn) VALUES ('1. e4 *');
+                 CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+                 INSERT INTO kv VALUES ('offline', '1'), ('last_review', '1');
                  INSERT INTO \"odd \"\"name\" VALUES (1);
                  PRAGMA application_id = 0x4368736e;
                  PRAGMA user_version = 2;",
@@ -596,6 +598,9 @@ mod migrations {
         let mut store = Store::open(&path).unwrap();
         assert_eq!(store.schema_version().unwrap(), CURRENT);
         assert_eq!(store.games(&all(10)).unwrap().games.len(), 0);
+        // The player still wants the app offline. What named a game is gone with the games.
+        assert_eq!(store.setting("offline").unwrap().as_deref(), Some("1"));
+        assert_eq!(store.setting("last_review").unwrap(), None);
         assert_eq!(insert_new(&mut store, PGN), 1);
         let schema = |conn: &Connection| {
             conn.prepare("SELECT name, sql FROM sqlite_schema ORDER BY name")

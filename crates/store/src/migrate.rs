@@ -95,11 +95,16 @@ fn apply_missing(
         _ => None,
     };
     let apply = || {
-        if from < FIRST_VERSION {
-            clear(&tx)?;
-        }
+        let kept = if (1..FIRST_VERSION).contains(&from) {
+            clear(&tx)?
+        } else {
+            Vec::new()
+        };
         for step in &steps[(from + 1).saturating_sub(FIRST_VERSION)..] {
             tx.execute_batch(step)?;
+        }
+        for (key, value) in kept {
+            tx.execute("INSERT INTO kv (key, value) VALUES (?1, ?2)", (key, value))?;
         }
         if tx.prepare("PRAGMA foreign_key_check")?.exists([])? {
             return Err(rusqlite::Error::SqliteFailure(
@@ -120,7 +125,14 @@ fn apply_missing(
 
 /// Removes everything from a library that a test version of the app made, for the current schema to take its place. The
 /// player's games are in the backup, and can be imported again.
-fn clear(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+///
+/// Returns the settings that go on: whether the app stays offline (FR-DAT-08), and that there is a token in the
+/// keychain, which could otherwise not be removed any more.
+fn clear(tx: &Transaction<'_>) -> rusqlite::Result<Vec<(String, String)>> {
+    let kept = tx
+        .prepare("SELECT key, value FROM kv WHERE key IN ('offline', 'lichess_token')")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<Result<_, _>>()?;
     // Indexes go with their tables. The tables of SQLite itself stay.
     let drop: Vec<String> = tx
         .prepare(
@@ -130,7 +142,8 @@ fn clear(tx: &Transaction<'_>) -> rusqlite::Result<()> {
         )?
         .query_map([], |row| row.get(0))?
         .collect::<Result<_, _>>()?;
-    tx.execute_batch(&drop.join(";"))
+    tx.execute_batch(&drop.join(";"))?;
+    Ok(kept)
 }
 
 /// Copies the database to `backups/<name>-v<version>.<extension>`. An older copy of the same version is replaced

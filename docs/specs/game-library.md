@@ -169,7 +169,8 @@ Statistics read the view `counted_games`, which has neither deleted nor excluded
 
 Until Chesson launches, the schema is changed in place, and nothing carries over from one test version to the next. A
 library of an earlier test version is copied to `backups` beside it and then starts again, empty, in one transaction.
-The player imports the games again or syncs the accounts. A backup opens in the version of the app that made it.
+Only two settings stay: that the app is offline, and that there is a token in the keychain. The player imports the games
+again or syncs the accounts. A backup opens in the version of the app that made it.
 
 From the launch on, a library is updated instead and keeps everything
 ([ADR 0013](../adr/0013-all-or-nothing-migrations.md), [#149](https://github.com/Shumini/Chesson/issues/149)).
