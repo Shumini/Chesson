@@ -1,75 +1,106 @@
-"""Makes the sounds of the app (FR-UI-08): python3 design/sounds/make_sounds.py
+"""Makes the sounds of the app (FR-UI-08) from recordings: python3 design/sounds/make_sounds.py
 
-Each sound is computed here, from decaying sine waves and noise, and nothing in it is recorded or taken from elsewhere.
-A piece that is put on a wooden board makes a few tones of the wood, which fade at different speeds, and a very short
-noise when both touch. The numbers below are those tones: (frequency in Hz, loudness, seconds until it is a third).
+The recordings are single knocks of real chess pieces on a real board, cut out of longer files and otherwise unchanged;
+README.md says where they come from. Here the rumble of the room is taken out, each knock is cut to where it starts and
+faded out, and all sounds get the loudness that suits them. Nothing is computed or added.
 """
 
 import math
-import random
 import struct
 import wave
 from pathlib import Path
 
-RATE = 44_100
-OUT = Path(__file__).parents[2] / "apps/ui/src/lib/sounds"
+RATE = 48_000
+HERE = Path(__file__).parent
+OUT = HERE.parents[1] / "apps/ui/src/lib/sounds"
 
-# Laptop speakers play little below 300 Hz, so most of the loudness is above.
-BOARD = [(238, 0.7, 0.030), (523, 1.0, 0.022), (1130, 0.6, 0.012), (2240, 0.3, 0.007), (3650, 0.14, 0.004)]
-PIECES = [(1480, 0.55, 0.010), (2710, 0.42, 0.007), (4260, 0.22, 0.004)]
-# A bar of a marimba: its second tone is two octaves above the first.
-BAR = [(659.3, 1.0, 0.110), (2637, 0.18, 0.028), (6060, 0.05, 0.008)]
-
-
-def silence(seconds):
-    return [0.0] * round(RATE * seconds)
-
-
-def add(sound, at, level, tones, noise=0.0, attack=0.0006):
-    """Adds one knock or note to `sound`, `at` seconds after its start."""
-    chance = random.Random(round(at * 1000) + len(tones))
-    first = round(at * RATE)
-    smooth = 0.0
-    for i in range(len(sound) - first):
-        t = i / RATE
-        rise = 1 - math.exp(-t / attack)
-        value = sum(a * math.exp(-t / fade) * math.sin(2 * math.pi * f * t) for f, a, fade in tones)
-        # Noise without its highest part, which would hiss.
-        smooth += 0.35 * (chance.uniform(-1, 1) - smooth)
-        value += noise * math.exp(-t / 0.0025) * smooth
-        sound[first + i] += level * rise * value
+# Each sound: its loudness in LUFS, its length in ms, and its knocks as (recording, start in ms, level, length in ms).
+SOUNDS = {
+    # A piece is put on the board.
+    "move": (-21, 240, [("put-down", 0, 1.0, 240)]),
+    # Two pieces touch, and then the one that takes is put down.
+    "capture": (-20, 300, [("touch", 0, 0.6, 160), ("put-down-hard", 68, 1.0, 230)]),
+    # Two firm knocks, to look up.
+    "check": (-21, 420, [("knock-1", 0, 0.6, 200), ("knock-2", 125, 1.0, 260)]),
+}
 
 
-def write(name, sound, peak=0.7):
+def samples_of(milliseconds):
+    return round(milliseconds / 1000 * RATE)
+
+
+def filtered(sound, b, a):
+    """The sound after a filter with two poles and two zeros."""
+    out = []
+    x1 = x2 = y1 = y2 = 0.0
+    for x in sound:
+        y = b[0] * x + b[1] * x1 + b[2] * x2 - a[0] * y1 - a[1] * y2
+        x1, x2, y1, y2 = x, x1, y, y1
+        out.append(y)
+    return out
+
+
+def without_rumble(sound, cutoff=70):
+    """Takes out what is below `cutoff` Hz, once in each direction, so that the knock keeps its shape."""
+    k = math.tan(math.pi * cutoff / RATE)
+    norm = 1 / (1 + math.sqrt(2) * k + k * k)
+    b = (norm, -2 * norm, norm)
+    a = (2 * (k * k - 1) * norm, (1 - math.sqrt(2) * k + k * k) * norm)
+    return filtered(filtered(sound, b, a)[::-1], b, a)[::-1]
+
+
+def loudness(sound):
+    """The loudest 100 ms in LUFS, weighted by ear as in ITU-R BS.1770."""
+    heard = filtered(sound, (1.53512485958697, -2.69169618940638, 1.19839281085285), (-1.69065929318241, 0.73248077421585))
+    heard = filtered(heard, (1, -2, 1), (-1.99004745483398, 0.99007225036621))
+    window = samples_of(100)
+    total = loudest = 0.0
+    for i, value in enumerate(heard):
+        total += value * value
+        if i >= window:
+            total -= heard[i - window] ** 2
+        loudest = max(loudest, total)
+    return -0.691 + 10 * math.log10(loudest / window)
+
+
+def knock(name, milliseconds):
+    """A recording from just before it is heard, as loud as it can be, with its end faded out."""
+    with wave.open(str(HERE / "recordings" / f"{name}.wav"), "rb") as file:
+        if (file.getnchannels(), file.getsampwidth(), file.getframerate()) != (1, 2, RATE):
+            raise ValueError(f"{name}.wav must have one channel of 16 bits at {RATE} Hz")
+        count = file.getnframes()
+        sound = [value / 32768 for value in struct.unpack(f"<{count}h", file.readframes(count))]
+    sound = without_rumble(sound)
     loudest = max(map(abs, sound))
-    fade = round(0.02 * RATE)
-    samples = []
-    for i, value in enumerate(sound):
-        end = min(1.0, (len(sound) - 1 - i) / fade)
-        samples.append(round(32767 * peak * end * value / loudest))
+    first = next(i for i, value in enumerate(sound) if abs(value) > 0.06 * loudest)
+    first = max(0, first - samples_of(1.5))
+    sound = [value / loudest for value in sound[first : first + samples_of(milliseconds)]]
+    rise, fade = samples_of(1), round(0.6 * len(sound))
+    for i in range(rise):
+        sound[i] *= i / rise
+    for i in range(fade):
+        sound[len(sound) - fade + i] *= 0.5 * (1 + math.cos(math.pi * i / (fade - 1)))
+    return sound
+
+
+def write(name, target, milliseconds, knocks):
+    sound = [0.0] * samples_of(milliseconds)
+    for recording, at, level, length in knocks:
+        for i, value in enumerate(knock(recording, length), samples_of(at)):
+            if i < len(sound):
+                sound[i] += level * value
+    gain = 10 ** ((target - loudness(sound)) / 20)
+    peak = gain * max(map(abs, sound))
+    if peak > 0.89:
+        raise ValueError(f"{name} would be cut off: its peak is {peak:.2f}")
     with wave.open(str(OUT / f"{name}.wav"), "wb") as file:
         file.setnchannels(1)
         file.setsampwidth(2)
         file.setframerate(RATE)
-        file.writeframes(struct.pack(f"<{len(samples)}h", *samples))
+        file.writeframes(struct.pack(f"<{len(sound)}h", *(round(32767 * gain * value) for value in sound)))
+    print(f"{name}: {target} LUFS, peak {peak:.2f}, {milliseconds} ms")
 
 
-# The piece touches the board with its edge, and a moment later it stands.
-move = silence(0.16)
-add(move, 0, 1.0, BOARD, noise=0.9)
-add(move, 0.011, 0.28, BOARD, noise=0.3)
-write("move", move)
-
-# Two pieces touch, and then the one that takes is put down.
-capture = silence(0.22)
-add(capture, 0, 0.75, PIECES, noise=1.2)
-add(capture, 0.052, 1.0, BOARD, noise=1.0)
-add(capture, 0.064, 0.3, BOARD, noise=0.3)
-write("capture", capture)
-
-# A move with a soft note, to look up.
-check = silence(0.42)
-add(check, 0, 0.8, BOARD, noise=0.8)
-add(check, 0.045, 0.85, BAR, attack=0.002)
-# A note sounds louder than a knock of the same height.
-write("check", check, peak=0.42)
+if __name__ == "__main__":
+    for name, (target, milliseconds, knocks) in SOUNDS.items():
+        write(name, target, milliseconds, knocks)

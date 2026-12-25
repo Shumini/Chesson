@@ -5,7 +5,6 @@ Chesson's own art is not third-party material, but it is listed here because it 
 | Component | Author | Licence | Used for |
 | --- | --- | --- | --- |
 | Chesson Regular piece set, board themes and piece palettes (`design/pieces/chesson-regular`, `apps/ui/static/pieces/chesson-regular`) | The Chesson authors | CC-BY-SA-4.0, see [`design/LICENSE.md`](design/LICENSE.md) | Default pieces and boards |
-| Sounds (`apps/ui/src/lib/sounds`), computed by `design/sounds/make_sounds.py` | The Chesson authors | CC0-1.0, see [`design/LICENSE.md`](design/LICENSE.md) | Sounds of a move, a capture and a check in the beta |
 | App icon (`design/app-icon`, `apps/desktop/icons`), a close-up of the Chesson Regular knight | The Chesson authors | CC-BY-SA-4.0, see [`design/LICENSE.md`](design/LICENSE.md) | App icon on every system |
 | Seals of moves (`apps/ui/src/lib/review/seals.ts`, `Seal.svelte`) | The Chesson authors | CC-BY-SA-4.0, see [`design/LICENSE.md`](design/LICENSE.md) | The kinds of moves in a review |
 
@@ -21,6 +20,7 @@ No NonCommercial piece set (such as the Lichess sets under CC BY-NC-SA) is shipp
 | Stockfish 19 (`chesson-stockfish` in the installers, unchanged; [source](https://github.com/official-stockfish/Stockfish/tree/sf_19), commit `edb0d9d`) | The Stockfish developers | GPL-3.0-or-later | Analysis engine (ADR 0021) |
 | Google Sans Flex typeface (`@fontsource-variable/google-sans-flex`, bundled with the UI) | The Google Sans Flex Project Authors; packaged by Fontsource | OFL-1.1 | UI typeface |
 | Names of openings (`crates/chess-core/data/openings`), copied unchanged from [chess-openings](https://github.com/lichess-org/chess-openings) at commit `48a8c0e` | The Lichess team and contributors | CC0-1.0 | Opening names and codes (FR-REV-13) |
+| Sounds (`apps/ui/src/lib/sounds`), cut from [Chess Pieces Move (Close)](https://freesound.org/people/JJTaynos/sounds/733927/) and [Chess Pieces Move (Far)](https://freesound.org/people/JJTaynos/sounds/733932/) by `design/sounds/make_sounds.py` | JJTaynos, via Freesound | CC0-1.0 | Sounds of a move, a capture and a check in the beta |
 | Lucide icons (`@lucide/svelte`) | Lucide Icons and contributors | ISC | UI icons |
 | shadcn-svelte components (copied into `apps/ui/src/lib/components/ui`) and `shadcn-svelte/tailwind.css` | Hunter Johnston and contributors | MIT | UI components, adapted to Chesson's tokens |
 | Bits UI (`bits-ui`) | Hunter Johnston | MIT | Accessible component primitives |

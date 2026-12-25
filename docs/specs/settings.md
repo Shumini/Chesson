@@ -127,9 +127,9 @@ FR-UI-07 fixes the durations of the app. They are those of Normal, which everyon
   is loaded are silent.
 - Settings has one switch for all of them, the volume, and a switch for each. What is turned on, and a new volume, are
   heard at once. At first all are on, at 60%.
-- The sounds are our own and CC0: `design/sounds/make_sounds.py` computes them from the tones of a piece on a wooden
-  board. They are part of the code, because the page may fetch nothing, and the app reads them itself, so it needs no
-  codec of the system.
+- The sounds are recordings of chess pieces on a board, under CC0: `design/sounds/make_sounds.py` cuts single knocks out
+  of them and gives them their loudness, and `design/sounds/README.md` says where each comes from. They are part of the
+  code, because the page may fetch nothing, and the app reads them itself, so it needs no codec of the system.
 - After each sound the audio output rests, so the app doesn't keep a computer awake.
 
 ### Keyboard shortcuts
@@ -205,6 +205,7 @@ in the library: the engine's threads, memory and time.
 - `apps/ui/src/lib/design`: the colour theme in `appearance.svelte.ts`, and the rows of settings.
 - `apps/ui/src/lib/actions`: `shortcuts.svelte.ts` has the shortcuts as they are now, `keys.ts` reads new ones, and
   `ShortcutsCard` is the section that changes them.
-- `apps/ui/src/lib/sounds`: the sounds, `player.ts` and the card. `design/sounds` has the script that makes them.
+- `apps/ui/src/lib/sounds`: the sounds, `player.ts` and the card. `design/sounds` has the recordings and the
+  script that makes them.
 - `apps/desktop`: `set_window_theme` for the frame of the window, `data_file` and `open_data_folder`. `crates/engine`
   ends a search when its time is up.
