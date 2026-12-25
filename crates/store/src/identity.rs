@@ -142,7 +142,7 @@ fn is_lichess_id(id: &str) -> bool {
 
 /// The 128-bit FNV-1a hash. It is stored, so it has to give the same value in every version of the app, which the
 /// hashers of the standard library don't promise.
-struct Fnv128(u128);
+pub(crate) struct Fnv128(pub(crate) u128);
 
 impl Default for Fnv128 {
     fn default() -> Self {
@@ -159,7 +159,7 @@ impl Fnv128 {
     }
 
     /// The length comes first, so that two fields never read as one.
-    fn field(&mut self, bytes: &[u8]) {
+    pub(crate) fn field(&mut self, bytes: &[u8]) {
         self.write(&(bytes.len() as u64).to_le_bytes());
         self.write(bytes);
     }

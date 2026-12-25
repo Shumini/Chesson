@@ -9,12 +9,27 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use rusqlite::{Connection, TransactionBehavior};
+use rusqlite::{Connection, Transaction, TransactionBehavior};
 
 use crate::StoreError;
 
-/// The schema, one step per version. Steps are only ever added: a released step is never changed.
-pub(crate) const STEPS: &[&str] = &[include_str!("../migrations/0001_initial.sql")];
+mod version_1;
+
+/// What brings a library from one version to the next.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Step {
+    /// Statements, from a file in `migrations`.
+    Sql(&'static str),
+    /// For what SQL alone can't do.
+    Rust(fn(&Transaction<'_>) -> rusqlite::Result<()>),
+}
+
+/// The schema, one step per version. Steps are only ever added: one that is on `main` is never changed, because
+/// libraries went through it. A test compares the files with their checksums.
+pub(crate) const STEPS: &[Step] = &[
+    Step::Sql(version_1::SCHEMA),
+    Step::Rust(version_1::complete),
+];
 
 /// Marks a database as ours, in SQLite's `application_id`. Migration 1 sets it. The letters are `Chsn`.
 const APPLICATION_ID: i64 = 0x4368_736e;
@@ -46,7 +61,7 @@ pub(crate) fn version(conn: &Connection) -> Result<usize, StoreError> {
 pub(crate) fn migrate(
     conn: &mut Connection,
     path: Option<&Path>,
-    steps: &[&str],
+    steps: &[Step],
 ) -> Result<(), StoreError> {
     // Most opens have nothing to do, and needn't wait for a connection that is writing. The transaction makes both
     // reads see the same state.
@@ -63,7 +78,7 @@ pub(crate) fn migrate(
 fn apply_missing(
     conn: &mut Connection,
     path: Option<&Path>,
-    steps: &[&str],
+    steps: &[Step],
 ) -> Result<(), StoreError> {
     // The write lock comes first: another connection may be migrating the same file.
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -77,13 +92,19 @@ fn apply_missing(
     if from == steps.len() {
         return Ok(());
     }
+    if from == 1 {
+        version_1::check(&tx)?;
+    }
     let backup = match path {
         Some(path) if from > 0 => Some(back_up(path, from)?),
         _ => None,
     };
     let apply = || {
         for step in &steps[from..] {
-            tx.execute_batch(step)?;
+            match step {
+                Step::Sql(sql) => tx.execute_batch(sql)?,
+                Step::Rust(run) => run(&tx)?,
+            }
         }
         if tx.prepare("PRAGMA foreign_key_check")?.exists([])? {
             return Err(rusqlite::Error::SqliteFailure(

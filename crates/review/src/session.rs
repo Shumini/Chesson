@@ -299,8 +299,17 @@ mod tests {
 
     /// A session, and what it kept.
     fn start(searcher: Scripted) -> (Session, mpsc::Receiver<(i64, GameReview)>) {
+        start_with(searcher, |_| {})
+    }
+
+    /// The same, with what it does with the tactics it keeps.
+    fn start_with(
+        searcher: Scripted,
+        on_insights: impl Fn(&[Insight]) + Send + Sync + 'static,
+    ) -> (Session, mpsc::Receiver<(i64, GameReview)>) {
         let (sender, kept) = mpsc::channel();
-        let save = move |game, _: &MadeWith, review: &GameReview, _: &[Insight]| {
+        let save = move |game, _: &MadeWith, review: &GameReview, insights: &[Insight]| {
+            on_insights(insights);
             sender.send((game, review.clone())).unwrap();
             Ok(true)
         };
@@ -381,14 +390,18 @@ mod tests {
         assert!(session.open(3, "1. e5 *", None).is_err());
     }
 
-    // Verifies: FR-REV-03
+    // Verifies: FR-REV-03, FR-REV-21
     #[test]
     fn a_review_by_older_rules_is_judged_again() {
         let searcher = Scripted::default();
         let asked = searcher.asked();
-        let (session, kept) = start(searcher);
+        let (sender, tactics) = mpsc::channel();
+        let (session, kept) = start_with(searcher, move |insights| {
+            sender.send(insights.to_vec()).unwrap();
+        });
         session.open(1, PGN, None).unwrap();
-        wait_for(&session, |opened| opened.status == Status::Done);
+        let first = wait_for(&session, |opened| opened.status == Status::Done);
+        assert_eq!(tactics.recv().unwrap(), first.insights);
         let (_, review) = kept.recv_timeout(Duration::from_secs(9)).unwrap();
         let mut old = StoredReview {
             made_with: made_with(),
@@ -408,6 +421,9 @@ mod tests {
             kept.recv_timeout(Duration::from_secs(9)).unwrap(),
             (3, review)
         );
+        // The tactics come with it, also for a library from before they were kept.
+        assert_eq!(opened.insights, first.insights);
+        assert_eq!(tactics.recv().unwrap(), first.insights);
         // What the engine found is still right.
         assert_eq!(asked.lock().unwrap().len(), questions);
     }

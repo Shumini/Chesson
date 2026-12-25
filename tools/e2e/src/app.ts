@@ -7,6 +7,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { Key, Session, until, type Element } from './webdriver.ts';
 
@@ -14,6 +15,10 @@ const root = join(import.meta.dirname, '../../..');
 const APP = process.env['CHESSON_APP'] ?? join(root, 'target/debug/chesson-desktop');
 /** Where a failed test leaves a picture of the window. CI uploads this folder. */
 const FAILURES = join(import.meta.dirname, '../failures');
+
+const { identifier: IDENTIFIER } = JSON.parse(
+	readFileSync(join(root, 'apps/desktop/tauri.conf.json'), 'utf8')
+) as { identifier: string };
 
 type Message = string | { match: Record<string, string> }[];
 const messages = JSON.parse(readFileSync(join(root, 'apps/ui/messages/en.json'), 'utf8')) as Record<
@@ -166,11 +171,25 @@ async function freePorts(): Promise<[number, number]> {
 	return ports as [number, number];
 }
 
-/** A test with an app of its own, which starts with no library and no settings and is thrown away afterwards. */
-export function appTest(name: string, body: (app: App) => Promise<void>): void {
+/** Puts a library that an older build wrote where the app looks for it, in the folder of the app's data. */
+async function putLibrary(data: string, name: string): Promise<void> {
+	const folder = join(data, IDENTIFIER);
+	await mkdir(folder, { recursive: true });
+	const library = new DatabaseSync(join(folder, 'library.sqlite'), { enableForeignKeyConstraints: false });
+	library.exec(readFileSync(join(root, 'crates/store/tests/libraries', `${name}.sql`), 'utf8'));
+	library.close();
+}
+
+/**
+ * A test with an app of its own, which is thrown away afterwards. It starts with no settings and no library, or with one
+ * from `crates/store/tests/libraries`.
+ */
+export function appTest(name: string, body: (app: App) => Promise<void>, library?: string): void {
 	void test(name, { timeout: 120_000 }, async () => {
 		if (!existsSync(APP)) throw new Error(`${APP} is missing; \`pnpm e2e\` builds it`);
 		const home = await mkdtemp(join(tmpdir(), 'chesson-e2e-'));
+		const data = join(home, 'data');
+		if (library !== undefined) await putLibrary(data, library);
 		const [port, nativePort] = await freePorts();
 		const driver = spawn('tauri-driver', ['--port', `${port}`, '--native-port', `${nativePort}`], {
 			stdio: 'inherit',
@@ -180,7 +199,7 @@ export function appTest(name: string, body: (app: App) => Promise<void>): void {
 				...process.env,
 				// The app keeps everything below these folders, so the library of whoever runs this is never touched.
 				HOME: home,
-				XDG_DATA_HOME: join(home, 'data'),
+				XDG_DATA_HOME: data,
 				XDG_CONFIG_HOME: join(home, 'config'),
 				XDG_CACHE_HOME: join(home, 'cache')
 			}
