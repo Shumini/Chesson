@@ -21,13 +21,19 @@ const LIMIT: Duration = Duration::from_millis(20);
 
 /// Each of these ratings is asked for once per round.
 const RATINGS: [f64; 4] = [650.0, 1200.0, 1500.0, 2750.0];
+const ROUNDS: usize = 100;
+
+/// Puzzles in the pack when nothing else is asked for: 30 for each rating. Fewer would be faster to write, but the 200
+/// ratings within 150 points of 650 and of 2750 must have `ROUNDS` puzzles with the theme `rare`, one in 60. Otherwise
+/// a player may have solved them all, and then rightly gets one from further away.
+const SMALL: u32 = 66_000;
 
 // Verifies: NFR-PERF-04, FR-TAC-01
 #[test]
 fn a_puzzle_is_chosen_in_time() {
     let size = env::var("CHESSON_PACK_PUZZLES").ok();
     let is_timed = size.is_some();
-    let size: u32 = size.map_or(22_000, |size| size.parse().unwrap());
+    let size: u32 = size.map_or(SMALL, |size| size.parse().unwrap());
     let folder = tempfile::tempdir().unwrap();
     let path = folder
         .path()
@@ -47,7 +53,7 @@ fn a_puzzle_is_chosen_in_time() {
     let mut tried = HashSet::new();
     let mut times = Vec::new();
     let wishes: [&[&str]; 4] = [&[], &["common"], &["rare"], &["rare", "half", "middlegame"]];
-    for round in 0..100 {
+    for round in 0..ROUNDS {
         for rating in RATINGS {
             let themes = wishes[round % wishes.len()].iter().map(|&t| t.to_owned());
             let wish = Wish {
@@ -61,7 +67,8 @@ fn a_puzzle_is_chosen_in_time() {
             let is_tried = |id: &str| Ok::<_, PackError>(tried.contains(id));
             let puzzle = pack.choose(&wish, is_tried).unwrap().unwrap();
             times.push(start.elapsed());
-            assert!((f64::from(puzzle.rating) - rating).abs() <= 150.0);
+            let distance = (f64::from(puzzle.rating) - rating).abs();
+            assert!(distance <= 150.0, "{distance} from {rating}, round {round}");
             assert!(tried.insert(puzzle.id), "it was tried already");
         }
     }
