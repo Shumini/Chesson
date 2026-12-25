@@ -1,5 +1,7 @@
 //! The review of a whole game, from what an engine found in each of its positions.
 
+use std::cmp::min_by;
+
 use chesson_core::{
     CoreError, Exchange, GameStatus, ParsedGame, Phases, exchange, material_won, phases,
 };
@@ -86,11 +88,7 @@ impl Found {
             .into_iter()
             .filter(|line| line.moves.first() != first.as_ref());
         self.lines.extend(others.map(|line| Line {
-            score: if worth(line.score) > worth(score) {
-                score
-            } else {
-                line.score
-            },
+            score: min_by(line.score, score, |&a, &b| worth(a).total_cmp(&worth(b))),
             ..line
         }));
         // The other search may have preferred another move. There are still no more lines than it was asked for.
@@ -761,6 +759,9 @@ mod tests {
         ];
         assert_eq!(looks(text, &all), expected(&[0, 1, 2], &[]));
         assert_eq!(looks(text, &all[..2]), expected(&[0], &[]));
+        // The engine's own move, which loses all the same once it is on the board.
+        let all = [(30, "e2e4"), (-900, "d8h4")];
+        assert_eq!(looks("1. e4 *", &all), expected(&[], &[]));
         assert_eq!(looks(text, &[]), SecondLooks::default());
     }
 
