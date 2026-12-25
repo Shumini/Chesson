@@ -8,7 +8,7 @@ use std::sync::{
 
 use chesson_core::{legal_moves, position_key};
 use chesson_engine::{
-    Answer, Failure, Line, PoolError, Question, Recipe, Score, Searcher, Urgency,
+    Answer, Failure, Line, PoolError, Question, Recipe, Run, Score, Searcher, Urgency,
 };
 
 /// Answers with the first legal moves of each position, and an evaluation that depends on nothing but the position.
@@ -65,13 +65,13 @@ impl Scripted {
 impl Searcher for Scripted {
     fn search(
         &self,
-        questions: Vec<(usize, Question)>,
+        runs: Vec<Run>,
         recipe: Recipe,
         _: Urgency,
         is_cancelled: &dyn Fn() -> bool,
         on_answer: &mut dyn FnMut(usize, Answer),
     ) -> Result<(), PoolError> {
-        for (given, (index, question)) in questions.into_iter().enumerate() {
+        for (given, (index, question)) in runs.into_iter().flatten().enumerate() {
             while !self.gate.as_ref().is_none_or(|gate| gate.pass()) {
                 if is_cancelled() {
                     return Err(PoolError::Cancelled);

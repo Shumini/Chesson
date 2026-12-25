@@ -12,6 +12,8 @@
 //! - `--think-aloud <file>`: the same, and writes each `go` and `stop` to the file.
 //! - `--crash`: `go` writes to the error output and ends the process.
 //! - `--crash-once <file>`: the same, but only if the file isn't there yet. It is there afterwards.
+//! - `--crash-at <numbers> <file>`: writes each `ucinewgame`, `position` and `go` to the file, over all of its processes,
+//!   and crashes at each `go` with one of these numbers, such as `2,6`.
 //! - `--odd-author`: the author's name is not UTF-8.
 //! - `--deaf <address>`: goes on when its input ends, as a badly written engine might, and keeps a connection to the
 //!   address open, so that a test can see when it is gone.
@@ -84,6 +86,26 @@ fn crash_if_asked(args: &[&str]) {
     }
 }
 
+/// Writes a command to the file, and ends the process at the searches with these numbers.
+fn note_or_crash(cmd: &str, numbers: &[usize], file: &str) -> io::Result<()> {
+    if !["ucinewgame", "position", "go"]
+        .iter()
+        .any(|&word| cmd.starts_with(word))
+    {
+        return Ok(());
+    }
+    let mut diary = fs::File::options().create(true).append(true).open(file)?;
+    writeln!(diary, "{cmd}")?;
+    let is_search = |line: &&str| line.starts_with("go");
+    if cmd.starts_with("go")
+        && numbers.contains(&fs::read_to_string(file)?.lines().filter(is_search).count())
+    {
+        eprintln!("out of ideas");
+        process::exit(3);
+    }
+    Ok(())
+}
+
 fn engine(args: &[&str]) -> io::Result<()> {
     let stdin = io::stdin();
     let mut out = io::stdout().lock();
@@ -94,6 +116,14 @@ fn engine(args: &[&str]) -> io::Result<()> {
         ["--think-aloud", file] => (true, Some(fs::File::create(file)?)),
         _ => (false, None),
     };
+    let crash_at = match args {
+        ["--crash-at", numbers, file] => {
+            let numbers = numbers.split(',').map(str::parse);
+            let numbers = numbers.collect::<Result<Vec<usize>, _>>();
+            Some((numbers.map_err(io::Error::other)?, *file))
+        }
+        _ => None,
+    };
     let mut ignore_stop = false;
     let mut searching = false;
     for line in stdin.lock().lines() {
@@ -103,6 +133,9 @@ fn engine(args: &[&str]) -> io::Result<()> {
             && (cmd == "stop" || cmd.starts_with("go"))
         {
             writeln!(diary, "{cmd}")?;
+        }
+        if let Some((numbers, file)) = &crash_at {
+            note_or_crash(cmd, numbers, file)?;
         }
         if cmd == "uci" {
             writeln!(out, "id name FakeFish 1")?;

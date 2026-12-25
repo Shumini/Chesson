@@ -12,6 +12,18 @@ Section 3.6 of the requirements sets the rules:
 
 ## 1.7 (2026-12-25)
 
+The project owner asked on 23 December 2026 for reviews that are far more efficient at the same quality, and for an
+engine that doesn't run without an end ([#119](https://github.com/Shumini/Chesson/issues/119)).
+
+- Must change: FR-REV-02 asks for one engine line on every move, and for the top three only where the player made a
+  mistake. Approved by the project owner on the same day.
+- Must change: FR-ANA-01 has a time for each position, 30 seconds unless the player chooses another or none. Approved by
+  the project owner on the same day.
+- Must change: by the acceptance criterion of FR-REV-01, the node count of a quick review is the smallest that keeps the
+  quality of the labels, and no longer the largest that fits into the time budget. Approved by
+  the project owner on 25 December 2026 (decision card in the project thread: "Same quality, 4 times less work").
+- DI-8 is now only the time of a review on the reference and floor machines, since the node count is set.
+
 The project owner asked on 25 December 2026, in the project thread, to call the list of games History, and to have a
 section of its own for the game that is being reviewed, with a way back to it from History.
 
@@ -35,8 +47,8 @@ window in front of the review, and seals of wax.
   art direction. `docs/spec/scoring.md` says what a Book move is.
 
 A tester compared reviews with those of Chess.com on 24 December 2026 and asked for labels that agree with them, for a
-button that shows the best move, for explanations in chess words, and for arrows that show what a move leads to. This
-still needs the project owner's approval, with the pull request that brings it:
+button that shows the best move, for explanations in chess words, and for arrows that show what a move leads to. The
+project owner approved all of it on 25 December 2026 (decision card in the project thread: "Yes, merge as it is"):
 
 - New Should requirements for phase 1, which now has 166 requirements: FR-REV-23, a button that shows the best move, and
   FR-REV-24, arrows for what an explanation says, which the player can hide.

@@ -138,12 +138,7 @@ impl Session {
                 ..same
             }
         } else {
-            let (next, judged_again) = Open::new(id, pgn, stored)?;
-            if let Some(made_with) = judged_again {
-                self.0
-                    .keep(id, &made_with, &next.opened.review, &next.opened.insights);
-            }
-            next
+            Open::new(id, pgn, stored)?
         };
         if let Some(before) = open.replace(next) {
             before.is_unwanted.store(true, Ordering::Relaxed);
@@ -167,35 +162,21 @@ impl Session {
 }
 
 impl Open {
-    /// A game that was opened. If the rules for the labels have changed since its review was made, the moves are judged
-    /// again by what the engine found then, and what the review is now made with comes along, so that it can be kept.
-    fn new(
-        id: i64,
-        pgn: &str,
-        stored: Option<StoredReview>,
-    ) -> Result<(Self, Option<MadeWith>), ReviewError> {
+    /// A game that was opened. A review by another version of the scoring doesn't count.
+    fn new(id: i64, pgn: &str, stored: Option<StoredReview>) -> Result<Self, ReviewError> {
         let sheet = Sheet::new(pgn)?;
         let game = sheet.game();
         let theory = theory(game.keys());
         let of = sheet.positions();
-        let mut judged_again = None;
         let (review, done, status) = match stored {
-            Some(StoredReview { made_with, review }) if review.positions.len() == of => {
-                let review = if made_with.scoring_version == SCORING_VERSION {
-                    review
-                } else {
-                    judged_again = Some(MadeWith {
-                        scoring_version: SCORING_VERSION,
-                        ..made_with
-                    });
-                    let found = review.positions.into_iter().map(|position| position.found);
-                    chesson_analysis::review(game, &found.collect::<Vec<_>>())?
-                };
+            Some(StoredReview { made_with, review })
+                if made_with.scoring_version == SCORING_VERSION && review.positions.len() == of =>
+            {
                 (review, of, Status::Done)
             }
             _ => (sheet.review()?, sheet.done(), Status::Reviewing),
         };
-        let open = Self {
+        Ok(Self {
             opened: Opened {
                 id,
                 known_plies: theory.known_plies,
@@ -210,8 +191,7 @@ impl Open {
             pgn: pgn.to_owned(),
             sheet,
             is_unwanted: Arc::default(),
-        };
-        Ok((open, judged_again))
+        })
     }
 }
 
@@ -299,17 +279,8 @@ mod tests {
 
     /// A session, and what it kept.
     fn start(searcher: Scripted) -> (Session, mpsc::Receiver<(i64, GameReview)>) {
-        start_with(searcher, |_| {})
-    }
-
-    /// The same, with what it does with the tactics it keeps.
-    fn start_with(
-        searcher: Scripted,
-        on_insights: impl Fn(&[Insight]) + Send + Sync + 'static,
-    ) -> (Session, mpsc::Receiver<(i64, GameReview)>) {
         let (sender, kept) = mpsc::channel();
-        let save = move |game, _: &MadeWith, review: &GameReview, insights: &[Insight]| {
-            on_insights(insights);
+        let save = move |game, _: &MadeWith, review: &GameReview, _: &[Insight]| {
             sender.send((game, review.clone())).unwrap();
             Ok(true)
         };
@@ -317,13 +288,13 @@ mod tests {
     }
 
     fn made_with() -> MadeWith {
-        let recipe = crate::QUICK;
+        let method = crate::QUICK;
         MadeWith {
             scoring_version: SCORING_VERSION,
             engine: String::new(),
-            nodes: recipe.nodes,
-            lines: recipe.lines,
-            hash_mb: recipe.hash_mb,
+            nodes: method.nodes(),
+            lines: method.lines(),
+            hash_mb: method.first.hash_mb,
         }
     }
 
@@ -390,42 +361,25 @@ mod tests {
         assert!(session.open(3, "1. e5 *", None).is_err());
     }
 
-    // Verifies: FR-REV-03, FR-REV-21
+    // Verifies: FR-REV-03
     #[test]
-    fn a_review_by_older_rules_is_judged_again() {
-        let searcher = Scripted::default();
-        let asked = searcher.asked();
-        let (sender, tactics) = mpsc::channel();
-        let (session, kept) = start_with(searcher, move |insights| {
-            sender.send(insights.to_vec()).unwrap();
-        });
+    fn a_review_by_other_rules_is_made_again() {
+        let (session, kept) = start(Scripted::default());
         session.open(1, PGN, None).unwrap();
-        let first = wait_for(&session, |opened| opened.status == Status::Done);
-        assert_eq!(tactics.recv().unwrap(), first.insights);
         let (_, review) = kept.recv_timeout(Duration::from_secs(9)).unwrap();
-        let mut old = StoredReview {
+        let mut stored = StoredReview {
             made_with: made_with(),
             review: review.clone(),
         };
-        old.review.positions[1].played.as_mut().unwrap().label = Label::Brilliant;
-        let questions = asked.lock().unwrap().len();
+        stored.review.positions[1].played.as_mut().unwrap().label = Label::Brilliant;
 
         // By the same rules, it stays as it is.
-        session.open(2, PGN, Some(old.clone())).unwrap();
-        assert_eq!(session.opened().unwrap().review, old.review);
-        old.made_with.scoring_version -= 1;
-        session.open(3, PGN, Some(old)).unwrap();
-        let opened = session.opened().unwrap();
-        assert_eq!((opened.status, &opened.review), (Status::Done, &review));
-        assert_eq!(
-            kept.recv_timeout(Duration::from_secs(9)).unwrap(),
-            (3, review)
-        );
-        // The tactics come with it, also for a library from before they were kept.
-        assert_eq!(opened.insights, first.insights);
-        assert_eq!(tactics.recv().unwrap(), first.insights);
-        // What the engine found is still right.
-        assert_eq!(asked.lock().unwrap().len(), questions);
+        session.open(2, PGN, Some(stored.clone())).unwrap();
+        assert_eq!(session.opened().unwrap().review, stored.review);
+        stored.made_with.scoring_version -= 1;
+        session.open(3, PGN, Some(stored)).unwrap();
+        let again = kept.recv_timeout(Duration::from_secs(9)).unwrap();
+        assert_eq!(again, (3, review));
     }
 
     // Verifies: FR-REV-07
@@ -453,23 +407,29 @@ mod tests {
     // Verifies: NFR-REL-02, UF-03
     #[test]
     fn a_review_that_stopped_goes_on_where_it_was() {
-        let searcher = Scripted::stopping_after(4);
+        // The second run of positions begins after 16 of them.
+        let pgn = "1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6 8. c3 O-O 9. h3 Nb8 10. d4 *";
+        let searcher = Scripted::stopping_after(18);
         let asked = searcher.asked();
         let (session, kept) = start(searcher);
-        session.open(1, PGN, None).unwrap();
+        session.open(1, pgn, None).unwrap();
         let stopped = |opened: &Opened| matches!(opened.status, Status::Stopped { .. });
         let half = wait_for(&session, stopped);
-        assert_eq!((half.done, half.review.positions.len()), (4, 4));
+        assert_eq!((half.done, half.review.positions.len()), (18, 18));
         let Status::Stopped { last_words, .. } = half.status else {
             unreachable!();
         };
         assert_eq!(last_words, ["out of ideas"]);
         assert!(kept.try_recv().is_err());
 
-        session.open(1, PGN, None).unwrap();
+        session.open(1, pgn, None).unwrap();
         let done = wait_for(&session, |opened| opened.status == Status::Done);
-        assert_eq!(done.done, 6);
-        assert_eq!(asked.lock().unwrap().len(), 6);
+        assert_eq!(done.done, 20);
+        // It goes on with the whole second run, and not with the first one.
+        let asked = asked.lock().unwrap();
+        let plies = asked[18..22].iter().map(|question| question.moves.len());
+        assert_eq!(plies.collect::<Vec<_>>(), [16, 17, 18, 19]);
+        assert!(asked[22..].iter().all(|question| question.moves.len() < 19));
     }
 
     // Verifies: FR-REV-20

@@ -32,10 +32,10 @@ appTest('settings work at once and survive a restart', async (app) => {
 	});
 	await maple.click();
 	await openSettings(app, 'engine_title');
-	await choose(app, message('engine_time_limit'), message('engine_no_time_limit'), '30 seconds');
+	await choose(app, message('engine_time_limit'), '30 seconds', '1 minute');
 	await app.get(
 		'button',
-		`${message('common_name_of_setting', { name: message('engine_time_limit') })} 30 seconds`
+		`${message('common_name_of_setting', { name: message('engine_time_limit') })} 1 minute`
 	);
 
 	const onMaple = () =>
@@ -53,7 +53,7 @@ appTest('settings work at once and survive a restart', async (app) => {
 	await (await app.get('link', message('screen_settings'))).click();
 	await app.get(
 		'button',
-		`${message('common_name_of_setting', { name: message('engine_time_limit') })} 30 seconds`
+		`${message('common_name_of_setting', { name: message('engine_time_limit') })} 1 minute`
 	);
 });
 

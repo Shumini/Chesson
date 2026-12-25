@@ -41,6 +41,7 @@ have been better. The newest games are reviewed by themselves after an import. T
 | --- | --- | --- |
 | FR-REV-01 | After an import, the 20 newest games show their accuracy; the number can be changed | Job tests with a scripted engine, `background.rs` |
 | FR-REV-02, NFR-FUNC-04 | 50 reference games give exactly the stored values at a fixed node count | `crates/review/tests/reference_games.rs`, with Stockfish in CI |
+| FR-REV-02 | One line for every position, three before a mistake, and two where a move may be the only good one | `crates/review/src/lib.rs`, tests of `chesson-analysis` and of the engine pool |
 | FR-REV-03 | Labels follow `scoring.md`, Brilliant and Great included; each review names the versions and settings | Tests of `chesson-analysis`, store test. The agreement of NFR-FUNC-02 needs TD-6 ([#36](https://github.com/Shumini/Chesson/issues/36)) |
 | FR-REV-04 | The worked examples of `scoring.md` pass | Tests of `chesson-analysis` |
 | FR-REV-05 | A click or a key on the graph selects that move; its marks are those of the move list | Stories of the graph and the screen |
@@ -86,8 +87,8 @@ have been better. The newest games are reviewed by themselves after an import. T
 4. The board marks the squares of the last move and shows its seal. If the move could have been better, arrows show what
    the explanation says (FR-REV-24). A red one is the other side's best answer, with a red circle around each piece that
    it goes for. A blue one is the better move. Where the player only missed a chance, there is no red one. The
-   explanation names both moves in words, so nobody has to tell the colours apart. A button under the graph and the key A
-   hide all arrows. The app remembers the choice, which is the same as the one in the engine's menu on Analyze.
+   explanation names both moves in words, so nobody has to tell the colours apart. A button under the graph and the key
+   A hide all arrows. The app remembers the choice, which is the same as the one in the engine's menu on Analyze.
 5. A move on the board that wasn't played begins a side line. The live engine thinks about it, and **Back to game**
    returns to the move where the player left. The live engine also shows what the opponent threatens (FR-REV-08).
 6. The menu copies the PGN with the marks and evaluations or the FEN, saves the board as PNG or SVG, and describes the
@@ -123,10 +124,15 @@ board or in the panel beside it (WCAG 2.1.4).
 ## The review
 
 **What the engine does.** `chesson-engine` keeps a pool of Stockfish processes with one thread each: as many as there
-are physical cores but one, at most eight, and only as many as fit into a quarter of the memory. Each position is
-searched on its own, from an empty hash table, with three lines and a fixed number of nodes. So a review is the same on
-every computer and in every order (NFR-FUNC-04), which one search with many threads never is. While the live engine
-thinks, the reviews in the background keep to one process.
+are physical cores but one, at most eight, and only as many as fit into a quarter of the memory. They share a game in
+runs of 16 positions, each from an empty hash table and with a fixed number of nodes. So a review is the same on every
+computer and in every order (NFR-FUNC-04), which one search with many threads never is. While the live engine thinks,
+the reviews in the background keep to one process.
+
+**How many lines.** The first look has one line for every position. Then the engine looks closer: for two lines where
+the best move was played and may be Brilliant or Great, and for three before an Inaccuracy, a Mistake, a Miss or a
+Blunder. A mark for a Brilliant or Great move therefore comes at the end of a review, a moment after the rest ([ADR
+0028](../adr/0028-review-in-two-looks.md)).
 
 **What comes of it.** `chesson-analysis` turns the lines into labels, accuracy, rating, phases and moments, by
 [`scoring.md`](../spec/scoring.md). It reads no file and starts no program.

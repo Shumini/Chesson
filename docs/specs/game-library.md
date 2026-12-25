@@ -181,8 +181,7 @@ older schemas or the complete one. Step 2 looks at what the library has, and add
 - If `opening` was missing, the opening and its code are found from the stored positions, as for a new game. Before,
   the code came from the PGN.
 - A complete library stays as it is.
-- Reviews from before the tactics were kept are judged again when they are opened, because the scoring version has
-  changed since.
+- A game whose review has another scoring version is reviewed again when it is opened.
 
 A library that lacks anything else is refused before it is touched, and the message says what to do. No build that could
 import games made one like that.

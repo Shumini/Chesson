@@ -41,7 +41,7 @@ spec](your-profile.md).
 | FR-APP-05, NFR-A11Y-02 | Each action's shortcut can be changed and put back; it persists, works at once and shows in the sheet and the palette; one that another action has is refused, with that action's name | `shortcuts.test.ts`, `keys.test.ts`, `action-center.stories.svelte`, "Changed shortcuts" |
 | FR-APP-05, FR-APP-09, NFR-A11Y-02 | The section itself has every action with its shortcut, by group; the focus stays with the action; the sheet and the palette lead there | `action-center.stories.svelte`, "Shortcuts in Settings"; `settings-screen.stories.svelte`, "From the shortcuts sheet" and "From the command palette" |
 | FR-UI-08, FR-APP-09 | Only sounds for a move, a capture and a check; each has a switch, and so have all together; volume; CC0 | `sounds.test.ts`, `sounds.stories.svelte`, `analyze-screen.stories.svelte`, "Sounds" |
-| FR-APP-09, FR-ANA-01 | A time limit for the engine, kept for the next start; without one it thinks until it is stopped | `crates/engine/tests/live.rs`, `analyze.rs`, `engine-settings.stories.svelte`, `analyze-screen.stories.svelte`, "Time limit reached" |
+| FR-APP-09, FR-ANA-01 | A time limit for the engine, 30 seconds unless the player chooses another or none, kept for the next start | `crates/engine/tests/live.rs`, `analyze.rs`, `engine-settings.stories.svelte`, `analyze-screen.stories.svelte`, "Time limit reached" |
 | FR-DAT-09, FR-APP-09 | The path and size of the one file with all data, and a button that opens its folder | `library.rs`, `crates/store/src/tests.rs`, `data-file.stories.svelte`, `tools/e2e/test/settings.e2e.ts` |
 | FR-UI-07 | A captured piece fades and shrinks to 90% in 100 ms while the other one glides for 150 ms, both from tokens | `chessboard.stories.svelte`, "Capture" |
 | FR-UI-07, FR-ACC-06, NFR-A11Y-05 | With reduced motion every animation is instant | `.storybook/motion.ts`, after every story in the high-contrast run |
@@ -155,7 +155,8 @@ of the old ones. Keys that work only while the board has the focus say so under 
 ### Thinking time
 
 Engine has the budget of an analysis: how long the engine thinks about a position. It is 10 or 30 seconds, 1,
-5 or 15 minutes, or No limit, which everyone starts with (FR-ANA-01). A new choice holds from the next position on.
+5 or 15 minutes, or No limit. Everyone starts with 30 seconds (FR-ANA-01), because an engine without a limit keeps the
+computer busy for as long as a position is on the board. A new choice holds from the next position on.
 When the time is up, the engine rests, what it found stays, and the panel says so. **Think longer** gives it the same
 time again, and it goes on from what it remembers.
 

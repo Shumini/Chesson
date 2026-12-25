@@ -37,7 +37,7 @@ const engine: EngineSettings = {
 	automaticHashMb: 256,
 	maxThreads: 8,
 	hashSizesMb: [64, 256, 1024],
-	timeLimitSeconds: null,
+	timeLimitSeconds: 30,
 	timeLimitsSeconds: [10, 30, 60, 300, 900]
 };
 const background: BackgroundSettingsDto = {

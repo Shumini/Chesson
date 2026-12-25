@@ -1,5 +1,7 @@
 //! The review of a whole game, from what an engine found in each of its positions.
 
+use std::cmp::min_by;
+
 use chesson_core::{
     CoreError, Exchange, GameStatus, ParsedGame, Phases, exchange, material_won, phases,
 };
@@ -18,6 +20,8 @@ const LOST: f64 = 100.0 - DECIDED;
 const BETTER: f64 = 52.0;
 /// How much worse the second-best move has to be for the best one to be Great: as much as a Mistake.
 const ONLY_MOVE_GAP: f64 = 10.0;
+/// How much worse the second-best move has to be by a first look at it, so that it is worth a closer one.
+const NEARLY_ONLY_MOVE_GAP: f64 = 6.0;
 /// How many pawns' worth of material a Brilliant move gives up at least, and a Great move doesn't simply win.
 const SACRIFICE: i32 = 2;
 /// How far the engine's line is followed to see whether what was given up comes back: the capture and two moves by each
@@ -65,6 +69,38 @@ impl Found {
             score,
             lines: Vec::new(),
         })
+    }
+
+    /// Adds lines of another search behind the best one, which stays, because the search that found it went deeper. None
+    /// of them can be better than it. They keep their own evaluations: to move them by what the two searches say about
+    /// the best move was tried, and finds fewer of the Great moves that a much deeper search finds.
+    pub fn add_others(&mut self, lines: Vec<Line>, is_white_to_move: bool) {
+        let Some(best) = self.lines.first() else {
+            return;
+        };
+        let (first, score) = (best.moves.first().cloned(), best.score);
+        let worth = |score: Eval| {
+            let white = score.to_cp(is_white_to_move);
+            if is_white_to_move { white } else { -white }
+        };
+        let most = lines.len();
+        self.lines.truncate(1);
+        let others = lines
+            .into_iter()
+            .filter(|line| line.moves.first() != first.as_ref());
+        self.lines.extend(others.map(|line| Line {
+            score: min_by(line.score, score, |&a, &b| worth(a).total_cmp(&worth(b))),
+            ..line
+        }));
+        // The other search may have preferred another move. There are still no more lines than it was asked for.
+        self.lines.truncate(most.max(1));
+    }
+
+    /// Whether the best line leaves the second one so far behind that the best move could be the only good one. A look with
+    /// few nodes asks for a little less than a Great move needs.
+    pub fn may_have_one_good_move(&self, is_white_to_move: bool) -> bool {
+        let win = |line: &Line| chance(line.score, is_white_to_move);
+        matches!(&self.lines[..], [best, other, ..] if win(best) - win(other) >= NEARLY_ONLY_MOVE_GAP)
     }
 
     /// What the engine's lines say. `None` without a line.
@@ -153,35 +189,19 @@ pub fn review(game: &ParsedGame, found: &[Found]) -> Result<GameReview, CoreErro
     let is_white_first = fens.first().is_none_or(|fen| fen.contains(" w "));
     let is_white_to_move = |ply: usize| ply.is_multiple_of(2) == is_white_first;
     let elo = known_ratings(game);
-    let mut positions: Vec<ReviewedPosition> = Vec::with_capacity(found.len());
-    let mut before: Option<Exchange> = None;
-    for (ply, here) in found.iter().enumerate().take(fens.len()) {
-        let played = match ply.checked_sub(1) {
-            None => None,
-            Some(from) => {
-                let uci = &game.moves[from].uci;
-                let captures = exchange(&fens[from], uci)?;
-                let takes_back = before.is_some_and(|b| b.taken > 0 && b.to == captures.to);
-                let played = Played {
-                    uci,
-                    is_white: is_white_to_move(from),
-                    rating: elo.of(is_white_to_move(from)),
-                    is_sacrifice: is_sacrifice(&captures, &fens[ply], here)?,
-                    // What anyone would do.
-                    is_plain: takes_back
-                        || captures.balance() >= SACRIFICE
-                        || here.score == Eval::Mate(0),
-                };
-                before = Some(captures);
-                Some(played.judge(&found[from], here))
-            }
-        };
-        positions.push(ReviewedPosition {
+    let played = plays(game, &fens, found)?;
+    let positions: Vec<ReviewedPosition> = found
+        .iter()
+        .zip(&fens)
+        .enumerate()
+        .map(|(ply, (here, _))| ReviewedPosition {
             white_win: here.score.white_win_percent(is_white_to_move(ply)),
             found: here.clone(),
-            played,
-        });
-    }
+            played: ply
+                .checked_sub(1)
+                .map(|from| played[from].judge(&found[from], here)),
+        })
+        .collect();
     let scores: Vec<Eval> = positions.iter().map(|p| p.found.score).collect();
     let accuracy = game_accuracy(&scores, is_white_first);
     let plies = positions.len().saturating_sub(1);
@@ -207,6 +227,84 @@ pub fn review(game: &ParsedGame, found: &[Found]) -> Result<GameReview, CoreErro
     };
     review.look_at_what_was_lost(game, elo)?;
     Ok(review)
+}
+
+/// The moves between the positions of `found`, with what the labels need to know about them.
+fn plays<'a>(
+    game: &'a ParsedGame,
+    fens: &[String],
+    found: &[Found],
+) -> Result<Vec<Played<'a>>, CoreError> {
+    let elo = known_ratings(game);
+    let mut before: Option<Exchange> = None;
+    let mut plays = Vec::with_capacity(game.moves.len());
+    for ((played, here), pair) in game
+        .moves
+        .iter()
+        .zip(found.iter().skip(1))
+        .zip(fens.windows(2))
+    {
+        let uci = &played.uci;
+        let is_white = pair[0].contains(" w ");
+        let captures = exchange(&pair[0], uci)?;
+        let takes_back = before.is_some_and(|b| b.taken > 0 && b.to == captures.to);
+        plays.push(Played {
+            uci,
+            is_white,
+            rating: elo.of(is_white),
+            is_sacrifice: is_sacrifice(&captures, &pair[1], here)?,
+            // What anyone would do.
+            is_plain: takes_back || captures.balance() >= SACRIFICE || here.score == Eval::Mate(0),
+        });
+        before = Some(captures);
+    }
+    Ok(plays)
+}
+
+/// Where one line of the engine doesn't say enough.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SecondLooks {
+    /// The positions where the engine's best move was played, and is Brilliant or Great if every other move is bad
+    /// enough.
+    pub rivals: Vec<usize>,
+    /// The positions before and after each move that could be Brilliant. Before it, a small distance to the other moves
+    /// is enough, and after it, the material may come back when the other side takes.
+    pub sacrifices: Vec<usize>,
+    /// The positions before each Inaccuracy, Mistake, Miss and Blunder.
+    pub lapses: Vec<usize>,
+}
+
+/// Finds out where it takes more than the best line, which is all that `found` needs to have (FR-REV-02).
+///
+/// # Errors
+/// Fails if a move of the game is not legal, which never happens in a game that was read.
+pub fn second_looks(game: &ParsedGame, found: &[Found]) -> Result<SecondLooks, CoreError> {
+    let plays = plays(game, &game.fens(), found)?;
+    let mut looks = SecondLooks::default();
+    for (from, played) in plays.iter().enumerate() {
+        // As if every other move lost.
+        let (verdict, is_best) = played.verdict(&found[from], &found[from + 1]);
+        let Some(label) = played.special(verdict, is_best, 0.0) else {
+            continue;
+        };
+        if is_best {
+            looks.rivals.push(from);
+        }
+        if label == Label::Brilliant {
+            looks.sacrifices.extend(is_best.then_some(from));
+            // Where the game is over nobody takes.
+            let is_on = !found[from + 1].lines.is_empty();
+            looks.sacrifices.extend(is_on.then_some(from + 1));
+        }
+    }
+    let labels = review(game, found)?;
+    let played = labels.positions.iter().skip(1).enumerate();
+    let lapses = played.filter_map(|(from, position)| {
+        let played = position.played.as_ref()?;
+        (played.label >= Label::Inaccuracy).then_some(from)
+    });
+    looks.lapses = lapses.collect();
+    Ok(looks)
 }
 
 /// The ratings that the game names. The other player's says more than nothing where only one is known.
@@ -273,7 +371,8 @@ fn is_worse_by_a_piece(before: &Found, after: &Found) -> bool {
 }
 
 impl Played<'_> {
-    fn judge(&self, before: &Found, after: &Found) -> ReviewedMove {
+    /// How much the move lost, and whether the engine would have played it.
+    fn verdict(&self, before: &Found, after: &Found) -> (MoveVerdict, bool) {
         let best = before.lines.first().and_then(|line| line.moves.first());
         let is_best = best.is_none_or(|best| best == self.uci);
         let verdict = judge_move(
@@ -284,27 +383,30 @@ impl Played<'_> {
             is_best,
             Thresholds::CURRENT,
         );
+        (verdict, is_best)
+    }
+
+    fn judge(&self, before: &Found, after: &Found) -> ReviewedMove {
+        let (verdict, is_best) = self.verdict(before, after);
+        // Without another move there was nothing to find.
+        let other = before
+            .lines
+            .iter()
+            .find(|line| line.moves.first().is_some_and(|first| first != self.uci));
+        let special = other.and_then(|line| {
+            let win = chance(line.score, self.is_white);
+            self.special(verdict, is_best, win)
+        });
+        let best = before.lines.first().and_then(|line| line.moves.first());
         ReviewedMove {
-            label: self
-                .special(before, verdict, is_best)
-                .unwrap_or(verdict.label),
+            label: special.unwrap_or(verdict.label),
             accuracy: verdict.accuracy,
             best: best.map_or(self.uci, String::as_str).to_owned(),
         }
     }
 
-    /// Brilliant or Great, if the move is.
-    fn special(&self, before: &Found, verdict: MoveVerdict, is_best: bool) -> Option<Label> {
-        let win = |line: &Line| {
-            let white = line.score.white_win_percent(self.is_white);
-            if self.is_white { white } else { 100.0 - white }
-        };
-        // Without another move there was nothing to find.
-        let other = before
-            .lines
-            .iter()
-            .find(|line| line.moves.first().is_some_and(|first| first != self.uci))
-            .map(win)?;
+    /// Brilliant or Great, if the move is. `other` is the chance to win with the best of the other moves.
+    fn special(&self, verdict: MoveVerdict, is_best: bool, other: f64) -> Option<Label> {
         if other >= DECIDED || verdict.loss >= Thresholds::CURRENT.excellent {
             return None;
         }
@@ -320,6 +422,12 @@ impl Played<'_> {
         }
         (gap >= ONLY_MOVE_GAP && verdict.win_after > LOST && !self.is_plain).then_some(Label::Great)
     }
+}
+
+/// The chance to win of the side that is to move, by the curve that is the same for everyone.
+fn chance(score: Eval, is_white: bool) -> f64 {
+    let white = score.white_win_percent(is_white);
+    if is_white { white } else { 100.0 - white }
 }
 
 impl GameReview {
@@ -573,6 +681,115 @@ mod tests {
         let check = "[SetUp \"1\"]\n[FEN \"4k3/8/8/8/8/2n5/3B4/R3K2q w - - 0 1\"]\n\n1. Kf2 *";
         let lines = [(300, "e1f2"), (-300, "a2a4")];
         assert_eq!(last_label(check, &lines, 300), Label::Great);
+    }
+
+    // Verifies: FR-REV-02
+    #[test]
+    fn other_lines_stand_behind_the_best_one() {
+        let first_moves = |found: &Found| -> Vec<(Eval, String)> {
+            let lines = found.lines.iter();
+            lines
+                .map(|line| (line.score, line.moves[0].clone()))
+                .collect()
+        };
+        let lines = |all: &[(i32, &str)]| found(all).lines;
+        let expected = |all: &[(i32, &str)]| -> Vec<(Eval, String)> {
+            let lines = all.iter();
+            lines
+                .map(|&(cp, mv)| (Eval::Cp(cp), mv.to_owned()))
+                .collect()
+        };
+        // The best move keeps its evaluation, and none is better than it.
+        let mut white = found(&[(30, "e2e4")]);
+        white.add_others(lines(&[(50, "d2d4"), (20, "e2e4"), (10, "c2c4")]), true);
+        assert_eq!(
+            first_moves(&white),
+            expected(&[(30, "e2e4"), (30, "d2d4"), (10, "c2c4")])
+        );
+        assert_eq!(white.score, Eval::Cp(30));
+        let mut black = found(&[(-30, "e7e5")]);
+        black.add_others(lines(&[(-50, "c7c5"), (10, "e7e6"), (20, "a7a6")]), false);
+        // Three were asked for.
+        assert_eq!(
+            first_moves(&black),
+            expected(&[(-30, "e7e5"), (-30, "c7c5"), (10, "e7e6")])
+        );
+        // A later look takes the place of an earlier one.
+        black.add_others(lines(&[(-28, "e7e5"), (90, "c7c5")]), false);
+        assert_eq!(
+            first_moves(&black),
+            expected(&[(-30, "e7e5"), (90, "c7c5")])
+        );
+        assert!(black.may_have_one_good_move(false));
+        assert!(!black.may_have_one_good_move(true));
+        assert!(!white.may_have_one_good_move(true));
+        assert!(!found(&[(30, "e2e4")]).may_have_one_good_move(true));
+
+        // Where the game is over there is nothing to add.
+        let mut over = Found::at_the_end(GameStatus::Checkmate).unwrap();
+        over.add_others(lines(&[(0, "e2e4")]), true);
+        assert_eq!(over.lines, []);
+    }
+
+    // Verifies: FR-REV-02, FR-REV-03
+    #[test]
+    fn a_second_look_goes_where_it_can_change_or_explain_a_label() {
+        let looks = |text: &str, all: &[(i32, &str)]| {
+            let found: Vec<Found> = all.iter().map(|&line| found(&[line])).collect();
+            second_looks(&game(text), &found).unwrap()
+        };
+        let expected = |rivals: &[usize], lapses: &[usize]| SecondLooks {
+            rivals: rivals.to_vec(),
+            sacrifices: Vec::new(),
+            lapses: lapses.to_vec(),
+        };
+        // The first move was the best. The second one was not, but good enough. The third one was a mistake.
+        let text = "1. e4 e5 2. g4 *";
+        let all = [(30, "e2e4"), (30, "c7c5"), (35, "g1f3"), (-150, "d7d5")];
+        assert_eq!(looks(text, &all), expected(&[0], &[2]));
+        // No move saves a lost position, but the other side has something to throw away.
+        let all = [
+            (-900, "e2e4"),
+            (-900, "e7e5"),
+            (-900, "g2g4"),
+            (-900, "d7d5"),
+        ];
+        assert_eq!(looks(text, &all), expected(&[1], &[]));
+        // Taking back needs no look, and a review that has only begun is no problem.
+        let text = "1. e4 d5 2. exd5 Qxd5 *";
+        let all = [
+            (20, "e2e4"),
+            (20, "d7d5"),
+            (20, "e4d5"),
+            (20, "d8d5"),
+            (20, "b1c3"),
+        ];
+        assert_eq!(looks(text, &all), expected(&[0, 1, 2], &[]));
+        assert_eq!(looks(text, &all[..2]), expected(&[0], &[]));
+        // The engine's own move, which loses all the same once it is on the board.
+        let all = [(30, "e2e4"), (-900, "d8h4")];
+        assert_eq!(looks("1. e4 *", &all), expected(&[], &[]));
+        assert_eq!(looks(text, &[]), SecondLooks::default());
+    }
+
+    // Verifies: FR-REV-02, FR-REV-03
+    #[test]
+    fn a_second_look_goes_to_both_sides_of_a_sacrifice() {
+        let looks = |text: &str, found: &[Found]| {
+            let looks = second_looks(&game(text), found).unwrap();
+            (looks.rivals, looks.sacrifices)
+        };
+        let greek = "[SetUp \"1\"]\n[FEN \"rnbq1rk1/pppnbppp/4p3/3pP3/3P4/2NB1N2/PPP2PPP/R1BQK2R w KQ - 0 1\"]\n\n1. Bxh7+ *";
+        let best = [found(&[(250, "d3h7")]), found(&[(240, "g8h7")])];
+        assert_eq!(looks(greek, &best), (vec![0], vec![0, 1]));
+        // Where another move is a little better, only what follows can tell.
+        let nearly = [found(&[(150, "e1g1")]), found(&[(140, "g8h7")])];
+        assert_eq!(looks(greek, &nearly), (vec![], vec![1]));
+        // The bishop takes the last pawn. Nobody takes it, because the game is over: a draw.
+        let last = "[SetUp \"1\"]\n[FEN \"8/8/8/3k4/4p3/8/2B5/K7 w - - 0 1\"]\n\n1. Bxe4+ *";
+        let over = Found::at_the_end(GameStatus::InsufficientMaterial).unwrap();
+        let all = [found(&[(0, "c2e4")]), over];
+        assert_eq!(looks(last, &all), (vec![0], vec![0]));
     }
 
     // Verifies: FR-REV-03

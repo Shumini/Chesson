@@ -533,7 +533,7 @@ mod tests {
         }
     }
 
-    // Verifies: FR-REV-01, FR-REV-13, FR-DB-01
+    // Verifies: FR-REV-01, FR-REV-02, FR-REV-13, FR-DB-01
     #[test]
     fn a_game_is_opened_reviewed_and_kept() {
         let folder = tempfile::tempdir().unwrap();
@@ -553,7 +553,6 @@ mod tests {
         let positions = review["positions"].as_array().unwrap();
         assert_eq!(positions.len(), 6);
         assert_eq!(positions[0]["played"], Value::Null);
-        assert_eq!(positions[0]["lines"].as_array().unwrap().len(), 3);
         assert_eq!(
             positions[1]["played"]["best"],
             positions[0]["lines"][0]["first"]
@@ -574,6 +573,9 @@ mod tests {
             .collect();
         assert_eq!(labels[..3], ["book"; 3]);
         assert!(!labels[3..].contains(&"book"));
+        // Nobody made a mistake, so the best line is enough everywhere (FR-REV-02).
+        let has_one_line = |position: &Value| position["lines"].as_array().unwrap().len() == 1;
+        assert!(positions.iter().all(has_one_line));
 
         // It is in the library from now on.
         let again = open(&app, id).unwrap();
@@ -609,19 +611,18 @@ mod tests {
     #[test]
     fn a_review_that_stopped_shows_what_is_done_and_goes_on() {
         let folder = tempfile::tempdir().unwrap();
-        let app = start(folder.path(), Scripted::stopping_after(3));
-        let id = insert(&app, PGN);
+        // An engine takes 16 positions at a time, and the game has 20.
+        let app = start(folder.path(), Scripted::stopping_after(18));
+        let pgn = "1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6 8. c3 O-O 9. h3 Nb8 10. d4 *";
+        let id = insert(&app, pgn);
         let next = follow(&app);
         open(&app, id).unwrap();
         let review = next("stopped");
-        assert_eq!(review["positions"].as_array().unwrap().len(), 3);
+        assert_eq!(review["positions"].as_array().unwrap().len(), 18);
         assert_eq!(review["status"]["lastWords"], json!(["out of ideas"]));
-        assert_eq!(
-            review["status"]["reason"],
-            "The engine stopped twice at the same position"
-        );
+        assert_eq!(review["status"]["reason"], "The engine stopped twice");
         open(&app, id).unwrap();
-        assert_eq!(next("done")["done"], 6);
+        assert_eq!(next("done")["done"], 20);
     }
 
     // Verifies: FR-REV-09
