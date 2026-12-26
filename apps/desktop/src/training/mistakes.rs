@@ -5,7 +5,10 @@ use std::{sync::Arc, time::Duration};
 use chesson_analysis::Kind;
 use chesson_review::Lesson;
 use chesson_store::{OwnMistake, PuzzleAttempt};
-use chesson_training::solving::{Solving, Stage};
+use chesson_training::{
+    plan::Task,
+    solving::{Solving, Stage},
+};
 use serde::Serialize;
 use specta::Type;
 use tauri::State;
@@ -35,6 +38,11 @@ struct Open {
 }
 
 impl Mistakes {
+    /// Makes room for another one, if this one is over.
+    pub(super) fn put_away(&mut self) {
+        self.0.take_if(|open| open.kept.is_some());
+    }
+
     /// The puzzle, if the attempt counts already. Before that, nothing about the solution may get out.
     pub(super) fn finished(&self) -> Result<Finished, AppError> {
         let open = self.0.as_ref().filter(|open| open.kept.is_some());
@@ -130,6 +138,7 @@ impl Desk {
                 solved,
                 finished_at: now(),
                 duration,
+                task: self.task_of(|task| *task == Task::Mistakes),
             };
             let themes = open.lesson.themes();
             self.store
