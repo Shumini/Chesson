@@ -592,7 +592,9 @@ mod migrations {
         path
     }
 
-    // Verifies: FR-DAT-07
+    // No schema is released before the launch. From then on there is a test for each one:
+    // https://github.com/Shumini/Chesson/issues/149
+    // Verifies: FR-DAT-07, NFR-REL-04
     #[test]
     fn a_library_of_a_test_version_starts_again_and_is_kept_as_a_backup() {
         let dir = TempDir::new("test-version");

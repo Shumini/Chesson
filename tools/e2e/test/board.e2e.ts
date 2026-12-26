@@ -142,7 +142,7 @@ appTest('Copy FEN puts the position on the clipboard', async (app) => {
 	await until('the pasted position', async () => (await field.property('value')) === fen);
 });
 
-// Verifies: FR-ANA-01
+// Verifies: FR-ANA-01, UF-10
 appTest('Stockfish says what it thinks of the position', async (app) => {
 	await app.openBoard();
 	const best = `//ol[@aria-label=${JSON.stringify(message('engine_best_lines'))}]/li`;

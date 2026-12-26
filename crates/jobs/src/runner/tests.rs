@@ -192,7 +192,7 @@ fn nothing_is_saved_in_a_library_that_was_given_up() {
     assert_eq!(after[1].id, queued);
 }
 
-// Verifies: FR-APP-07
+// Verifies: FR-APP-07, NFR-USE-07
 #[test]
 fn a_job_is_paused_resumed_cancelled_and_retried_where_it_was() {
     let setup = Setup::new();
