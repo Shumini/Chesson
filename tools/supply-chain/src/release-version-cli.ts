@@ -1,11 +1,18 @@
 // `pnpm release:version [--tag <tag>]`: fails unless tauri.conf.json, the Cargo workspace and the UI's package.json
-// carry the same major.minor.patch version and, with --tag, the tag is `v` followed by it. On success it prints
+// carry the same major.minor.patch version, the app can say what is new in it and, with --tag, the tag is `v`
+// followed by it. On success it prints
 // `version=<version>`, the line the release workflow appends to $GITHUB_OUTPUT.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { inheritsWorkspaceVersion, jsonVersion, releaseProblems, tomlTableValue } from './release-version.ts';
+import {
+	hasNews,
+	inheritsWorkspaceVersion,
+	jsonVersion,
+	releaseProblems,
+	tomlTableValue
+} from './release-version.ts';
 
 const { values } = parseArgs({ options: { tag: { type: 'string' } } });
 const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
@@ -26,6 +33,10 @@ if (!inheritsWorkspaceVersion(read('apps/desktop/Cargo.toml'))) {
 	problems.push(
 		'apps/desktop/Cargo.toml must take its version from the workspace (version.workspace = true)'
 	);
+}
+
+if (appVersion !== undefined && !hasNews(read('apps/ui/src/lib/updates/news.ts'), appVersion)) {
+	problems.push(`apps/ui/src/lib/updates/news.ts doesn't say what is new in ${appVersion}`);
 }
 
 if (problems.length > 0 || appVersion === undefined) {

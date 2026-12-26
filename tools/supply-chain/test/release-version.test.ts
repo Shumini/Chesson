@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	hasNews,
 	inheritsWorkspaceVersion,
 	jsonVersion,
 	releaseProblems,
@@ -62,6 +63,13 @@ describe('reading versions', () => {
 		expect(jsonVersion('{ "version": 2 }')).toBeUndefined();
 		expect(jsonVersion('{}')).toBeUndefined();
 	});
+});
+
+// Verifies: FR-LIC-05
+it('finds what is new in a version', () => {
+	const news = "{ version: '0.2.0', changes: [m.news_0_2_0_speed()] }";
+	expect(hasNews(news, '0.2.0')).toBe(true);
+	expect(hasNews(news, '0.2.1')).toBe(false);
 });
 
 describe('release problems', () => {

@@ -35,6 +35,10 @@
 	import EraseDialog from '#lib/your-data/EraseDialog.svelte';
 	import ExportCard from '#lib/your-data/ExportCard.svelte';
 	import { yourData } from '#lib/your-data/your-data.svelte.ts';
+	import NewsDialog from '#lib/updates/NewsDialog.svelte';
+	import { allNews } from '#lib/updates/news.ts';
+	import { updates } from '#lib/updates/updates.svelte.ts';
+	import UpdatesCard from '#lib/updates/UpdatesCard.svelte';
 	import type { SectionId } from './sections.ts';
 
 	interface Props {
@@ -45,6 +49,7 @@
 
 	let now = $state(Date.now());
 	let showsLicences = $state(false);
+	let showsNews = $state(false);
 
 	onMount(() => {
 		if (section === 'profile') {
@@ -175,5 +180,21 @@
 			void about.loadLicences();
 		}}
 	/>
+	{#if updates.state}
+		<UpdatesCard
+			state={updates.state}
+			version={about.info?.version}
+			error={updates.error}
+			isRestarting={updates.isRestarting}
+			onlook={updates.look}
+			ondownload={updates.download}
+			onrestart={updates.restart}
+			onautomatic={updates.setAutomatic}
+			onchannel={updates.setChannel}
+			onpage={updates.openDownloadPage}
+			onnews={() => (showsNews = true)}
+		/>
+	{/if}
+	<NewsDialog news={showsNews ? allNews : null} onclose={() => (showsNews = false)} />
 	<LicencesDialog bind:open={showsLicences} licences={about.licences} error={about.licencesError} />
 {/if}

@@ -72,6 +72,8 @@
 	import { BEGUN, DONE, FIRST, withoutPuzzles as needingPack } from './mock-today.ts';
 	import { mockTraining } from './mock-training.ts';
 	import SettingsDemo from './SettingsDemo.svelte';
+	import { UPDATES } from './updates.ts';
+	import UpdatesCard from '#lib/updates/UpdatesCard.svelte';
 	import { SIDE_LINES } from './studies.ts';
 
 	const phone = { viewport: { value: 'phone' } };
@@ -547,6 +549,21 @@
 			/>
 		</ProfileCard>
 		<PlanCard settings={{ minutes: 30, tasks: 3 }} onchange={fn()} />
+		<UpdatesCard
+			state={{
+				...UPDATES,
+				failed: '0.12.10',
+				problem: 'The update is damaged or not from the makers of Chesson. It was deleted.'
+			}}
+			version="0.12.0"
+			onlook={fn()}
+			ondownload={fn()}
+			onrestart={fn()}
+			onautomatic={fn()}
+			onchannel={fn()}
+			onpage={fn()}
+			onnews={fn()}
+		/>
 		<DisplayCard />
 		<BoardCard />
 		<SoundsCard />

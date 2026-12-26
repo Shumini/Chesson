@@ -14,8 +14,8 @@ hold, and they are tracked in #6.
 - **A version tag starts a release.** The tag is `v` followed by the version, and the three version fields
   (`tauri.conf.json`, `[workspace.package]` in `Cargo.toml`, `apps/ui/package.json`) must agree with it. The
   tagged commit must be on `main`. `pnpm release:version` checks the fields.
-- **Plain versions only, for now.** A version is `major.minor.patch`. MSI takes only a number after the `-` and
-  Debian reads it as a revision, so the beta channel in #6 chooses the pre-release scheme.
+- **Plain versions only.** A version is `major.minor.patch`. MSI takes only a number after the `-` and
+  Debian reads it as a revision, so a beta has a plain version too ([ADR 0036](0036-automatic-updates.md)).
 - **The release runs CI, and ships CI's files.** `release.yml` calls `ci.yml` as a reusable workflow on the tagged
   commit. Every check runs again, cargo-deny and `pnpm audit` included, and the installers and SBOMs come from that
   run. With the `release` input, the jobs that build shipped files use no cache.

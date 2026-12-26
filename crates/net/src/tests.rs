@@ -5,6 +5,10 @@ use rustls::pki_types::PrivatePkcs8KeyDer;
 use super::*;
 use crate::testing::{Reply, Server};
 
+const A_FILE: ProjectFile<'_> = ProjectFile {
+    release: "v1",
+    name: "a.zst",
+};
 const JSON: &str = "application/json";
 
 fn never() -> bool {
@@ -174,7 +178,7 @@ fn nothing_is_sent_without_encryption() {
     let server = Server::start(|_| Reply::new(200, ""));
     let client = https_only(server.origin());
     refused(client.get(Request::new(Site::Lichess, "/", JSON), &never));
-    let download = client.download("a", 0, &never, &mut |_, _| true);
+    let download = client.download(A_FILE, 0, &never, &mut |_, _| true);
     assert!(matches!(download, Err(NetError::Refused { .. })));
     assert_eq!(server.received(), []);
 }
@@ -340,7 +344,7 @@ fn part_of(file: &[u8], request: &testing::Received) -> Reply {
 /// Downloads a file from this byte on. Returns the status, and what came with its place.
 fn download(client: &Client, from: u64) -> Result<(u16, Option<u64>, Vec<u8>), NetError> {
     let (mut place, mut content) = (None, Vec::new());
-    let answer = client.download("a.zst", from, &never, &mut |at, bytes| {
+    let answer = client.download(A_FILE, from, &never, &mut |at, bytes| {
         assert_eq!(at, place.unwrap_or(at) + content.len() as u64);
         place.get_or_insert(at);
         content.extend_from_slice(bytes);
@@ -371,7 +375,7 @@ fn a_file_comes_from_the_server_that_github_names_and_from_any_place_on() {
     assert_eq!(download(&client, beyond).unwrap(), (416, None, vec![]));
 
     let asked = github.received();
-    assert_eq!(asked[0].path, address_of("a.zst"));
+    assert_eq!(asked[0].path, A_FILE.path());
     for request in asked.iter().chain(&files.received()) {
         assert_eq!(request.header("authorization"), None);
         assert_eq!(request.header("accept-encoding"), Some("identity"));
@@ -411,14 +415,14 @@ fn a_download_ends_when_it_is_no_longer_wanted() {
     let server = Server::start(|_| Reply::new(200, vec![0; 1_000_000]));
     let client = server.client_for_files();
     let mut taken = 0;
-    let result = client.download("a", 0, &never, &mut |_, bytes| {
+    let result = client.download(A_FILE, 0, &never, &mut |_, bytes| {
         taken += bytes.len();
         false
     });
     assert_eq!(result, Err(NetError::Stopped));
     assert!(taken < 1_000_000);
 
-    let result = client.download("a", 0, &never, &mut |_, _| {
+    let result = client.download(A_FILE, 0, &never, &mut |_, _| {
         client.set_offline(true);
         true
     });
@@ -431,7 +435,7 @@ fn a_file_that_breaks_off_keeps_what_came() {
     let mut content = Vec::new();
     let result = server
         .client_for_files()
-        .download("a", 0, &never, &mut |_, bytes| {
+        .download(A_FILE, 0, &never, &mut |_, bytes| {
             content.extend_from_slice(bytes);
             true
         });

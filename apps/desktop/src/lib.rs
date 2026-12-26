@@ -31,6 +31,7 @@ mod review;
 mod store;
 mod text_scale;
 mod training;
+mod updates;
 mod watch;
 
 use tauri_specta::{Builder, collect_commands};
@@ -78,6 +79,12 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         move_library::choose_library_folder::<R>,
         move_library::first_library_folder,
         move_library::move_library::<R>,
+        updates::watch_updates,
+        updates::set_automatic_updates,
+        updates::set_update_channel,
+        updates::look_for_update,
+        updates::restart_to_update::<R>,
+        updates::news_seen,
         choices::choices,
         choices::keep_choice,
         analyze::watch_analysis,
@@ -182,6 +189,12 @@ pub mod entry {
         let tauri_builder = tauri::Builder::default()
             // First, because the others read files that this may delete.
             .plugin(super::erase::plugin())
+            .plugin(super::log::plugin());
+        // Before anything else, because an update takes the place of the app.
+        #[cfg(desktop)]
+        let tauri_builder = tauri_builder.plugin(tauri_plugin_updater::Builder::new().build());
+        let tauri_builder = tauri_builder
+            .plugin(super::updates::plugin())
             .plugin(tauri_plugin_clipboard_manager::init())
             .plugin(tauri_plugin_dialog::init())
             .on_window_event(super::library::on_window_event);
@@ -195,7 +208,6 @@ pub mod entry {
         tauri_builder
             .invoke_handler(builder.invoke_handler())
             .setup(move |app| {
-                super::log::start(app);
                 builder.mount_events(app)?;
                 super::library::set_up(app)?;
                 #[cfg(all(feature = "devtools", debug_assertions))]

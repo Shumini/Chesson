@@ -10,12 +10,15 @@ import type {
 	BackgroundSettingsDto,
 	DataFileDto,
 	EngineSettingsDto_Serialize as EngineSettings,
-	ProfileDto_Serialize as Profile
+	ProfileDto_Serialize as Profile,
+	UpdateStateDto_Serialize as UpdateState
 } from '#lib/bindings.ts';
 import { network } from '#lib/network/network.svelte.ts';
+import { updates } from '#lib/updates/updates.svelte.ts';
 import { daily } from './backups.ts';
 import { LICENCES } from './licences.ts';
 import { FULL_OFFER, STARTER, STARTER_OFFER } from './puzzle-packs.ts';
+import { UPDATES } from './updates.ts';
 
 const account: Account = {
 	id: 1,
@@ -52,12 +55,12 @@ const background: BackgroundSettingsDto = {
 		{
 			host: 'github.com',
 			name: 'GitHub',
-			purpose: 'Says which puzzle packs there are, and where to download them.'
+			purpose: 'Says which updates and puzzle packs there are, and where to download them.'
 		},
 		{
 			host: 'release-assets.githubusercontent.com',
 			name: 'GitHub',
-			purpose: 'Sends the puzzle packs that you download.'
+			purpose: 'Sends the updates and the puzzle packs.'
 		}
 	]
 };
@@ -94,6 +97,9 @@ export async function mockSettings(): Promise<() => void> {
 			case 'watch_accounts':
 				(args as { events: Channel<Accounts> }).events.onmessage(linked);
 				return null;
+			case 'watch_updates':
+				(args as { events: Channel<UpdateState> }).events.onmessage(UPDATES);
+				return null;
 			case 'plan_settings':
 				return { minutes: 30, tasks: 3 };
 			default:
@@ -101,6 +107,6 @@ export async function mockSettings(): Promise<() => void> {
 		}
 	});
 	// The root layout does this when the app starts.
-	await Promise.all([network.load(), accounts.watch(() => {})]);
+	await Promise.all([network.load(), accounts.watch(() => {}), updates.watch()]);
 	return clearMocks;
 }

@@ -161,6 +161,8 @@ pub enum Kind {
     BeforeRestore,
     /// The latest one of a library that the player deleted.
     BeforeErase,
+    /// The library as the version before this one left it.
+    BeforeUpdate,
 }
 
 /// A backup that the app made by itself.
@@ -311,8 +313,7 @@ impl LibraryFile {
         let folder = self.backups_folder();
         let day = &day[..files::DAY];
         let backup = folder.join(files::DAILY.name(day));
-        let library = self.path();
-        if backup.exists() || chesson_store::holds_nothing(&library)? {
+        if backup.exists() || chesson_store::holds_nothing(&self.path())? {
             return Ok(false);
         }
         fs::create_dir_all(&folder)?;
@@ -321,13 +322,45 @@ impl LibraryFile {
             // Another Chesson makes it.
             return Ok(false);
         }
-        if room(&folder)? < chesson_store::size_on_disk(&library)?.saturating_add(ROOM) {
+        self.back_up_unasked(&backup, now, room)?;
+        files::DAILY.keep(&folder, DAILY, day);
+        Ok(true)
+    }
+
+    /// Keeps the library as the version before this one left it (UF-15). Call it before anything opens the library,
+    /// because that may bring it to a new format. The last one of these backups is kept.
+    ///
+    /// # Errors
+    /// Fails if the library can't be read, or there is no room for the copy.
+    pub fn back_up_before_update(&self, now: i64) -> Result<(), BackupError> {
+        let library = self.path();
+        if !library.exists() || chesson_store::holds_nothing(&library)? {
+            return Ok(());
+        }
+        let folder = self.backups_folder();
+        fs::create_dir_all(&folder)?;
+        let time = chesson_store::local_time(now)?;
+        let backup = folder.join(files::BEFORE_UPDATE.name(&time));
+        self.back_up_unasked(&backup, now, |folder| fs4::available_space(folder))?;
+        files::BEFORE_UPDATE.keep(&folder, 1, &time);
+        Ok(())
+    }
+
+    /// Makes a backup that the player didn't ask for, so it must not fill the disk.
+    fn back_up_unasked(
+        &self,
+        backup: &Path,
+        now: i64,
+        room: impl Fn(&Path) -> io::Result<u64>,
+    ) -> Result<(), BackupError> {
+        let library = self.path();
+        let needed = chesson_store::size_on_disk(&library)?.saturating_add(ROOM);
+        if room(&self.backups_folder())? < needed {
             return Err(BackupError::NoRoom);
         }
-        chesson_store::back_up(&library, &backup, &self.0.app_version, now)?;
-        files::DAILY.keep(&folder, DAILY, day);
+        chesson_store::back_up(&library, backup, &self.0.app_version, now)?;
         info!("backed up the library");
-        Ok(true)
+        Ok(())
     }
 
     /// Copies the library to a file that the player chose. One that is there is replaced.
@@ -372,6 +405,7 @@ impl LibraryFile {
             (Kind::Daily, files::DAILY),
             (Kind::BeforeRestore, files::BEFORE_RESTORE),
             (Kind::BeforeErase, files::BEFORE_ERASE),
+            (Kind::BeforeUpdate, files::BEFORE_UPDATE),
         ];
         let mut backups = Vec::new();
         for (kind, files) in kinds {
@@ -396,9 +430,14 @@ impl LibraryFile {
     /// Fails if there is none.
     pub fn backup(&self, name: &str) -> Result<PathBuf, BackupError> {
         let folder = self.backups_folder();
-        let is_ours = [files::DAILY, files::BEFORE_RESTORE, files::BEFORE_ERASE]
-            .iter()
-            .any(|files| files.list(&folder).iter().any(|file| file == name));
+        let is_ours = [
+            files::DAILY,
+            files::BEFORE_RESTORE,
+            files::BEFORE_ERASE,
+            files::BEFORE_UPDATE,
+        ]
+        .iter()
+        .any(|files| files.list(&folder).iter().any(|file| file == name));
         is_ours.then(|| folder.join(name)).ok_or(BackupError::Gone)
     }
 

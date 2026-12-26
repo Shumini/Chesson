@@ -33,6 +33,7 @@ use chesson_store::{
     GameCounts, GameFilter, GameQuery, GameSort, GameSummary, Outcome, Selection, Side, Store,
     StoreError,
 };
+use chesson_updates::Updates;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::{DragDropEvent, Manager, Runtime, State, Window, WindowEvent, ipc::Channel};
@@ -48,6 +49,7 @@ use crate::{
     review::Reviews,
     store::SharedStore,
     training::Training,
+    updates::Updating,
     watch::{Page, Waker, follow, lock},
 };
 
@@ -124,18 +126,19 @@ impl Listeners {
 impl Library {
     /// Puts the library in place that was prepared for this start, if there is one, or has it moved to another folder. Until
     /// then everyone who needs the library waits. `erased` tells what became of deleting everything, if the player asked
-    /// for that. `on_notice` gets what the player should know when long work ends. `reviews_changed` is woken when a
+    /// for that. `updated` are the updates, if another version used the library before. `on_notice` gets what the player should know when long work ends. `reviews_changed` is woken when a
     /// review of the background is done, or the work stops or goes on.
     pub(crate) fn new(
         file: LibraryFile,
         erased: Option<StartDto>,
+        updated: Option<Updates>,
         tools: Tools,
         keychain: Keychain,
         on_notice: impl Fn(Notice) + Send + Sync + 'static,
         reviews_changed: Waker,
     ) -> Self {
         let held = file.hold_back();
-        let takes_time = file.takes_time();
+        let takes_time = file.takes_time() || updated.is_some();
         let client = tools.client.clone();
         let packs = tools.packs.clone();
         let (import_changed, import_wakes) = Waker::new();
@@ -198,7 +201,7 @@ impl Library {
         let care = Arc::new(Care::new(store.clone(), jobs.clone()));
         let starting = Arc::clone(&care);
         let start = move || {
-            starting.start(erased);
+            starting.start(erased, updated.as_ref());
             drop(held);
         };
         if takes_time {
@@ -251,7 +254,7 @@ impl Library {
             packs,
         };
         let file = LibraryFile::new(folder, "1.2.3");
-        Self::new(file, None, tools, keychain, drop, Waker::new().0)
+        Self::new(file, None, None, tools, keychain, drop, Waker::new().0)
     }
 }
 
@@ -378,9 +381,11 @@ pub(crate) fn set_up<R: Runtime>(app: &tauri::App<R>) -> Result<(), Box<dyn std:
         // Phones have no one who listens yet (Phase 3).
         let _ = sender.send(notice);
     };
+    let updating = app.state::<Updating>();
     let library = Library::new(
         LibraryFile::new(&folder, env!("CARGO_PKG_VERSION")),
         app.state::<Erasure>().take(),
+        updating.if_updated(),
         tools,
         Keychain::new(),
         on_notice,
@@ -402,6 +407,7 @@ pub(crate) fn set_up<R: Runtime>(app: &tauri::App<R>) -> Result<(), Box<dyn std:
         let _ = window.set_focus();
     }
     backup::take_care(Arc::clone(&library.care));
+    updating.keep_current(library.background.client.clone());
     // Opening the library goes on with the jobs that the last run left.
     accounts::keep_current(Arc::clone(&library.accounts));
     accounts::load_token(Arc::clone(&library.accounts));

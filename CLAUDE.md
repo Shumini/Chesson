@@ -105,6 +105,8 @@ While fixing failures, re-run only the failing crate or test file; run the full 
   choosing a puzzle (ADR 0030)
 - `crates/puzzle-pack` builds and signs the puzzle packs from the Lichess database; a maintainer's tool, not part
   of the app
+- `crates/updates` updates of the app: looking for one, download, checking its signature, and when it is installed
+  (ADR 0036). What is new in a version goes into `apps/ui/src/lib/updates/news.ts`
 - `apps/desktop` Tauri shell, commands, capabilities, bindings exporter
 - `apps/ui` SvelteKit SPA; `src/lib` components, `src/routes` screens, `messages` every text
 - `docs/requirements` the requirements baseline and its change log; `docs/specs` one spec per slice

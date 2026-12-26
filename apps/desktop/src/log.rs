@@ -1,11 +1,24 @@
 //! The app's log, in the system's folder for logs (NFR-PRIV-04).
 
 use chesson_identity::NAME;
-use tauri::{App, Manager, Runtime};
+use tauri::{
+    AppHandle, Manager, Runtime,
+    plugin::{Builder, TauriPlugin},
+};
 use tracing::info;
 
+/// Starts the log. A plugin, so that it is there for the ones after it.
+pub(crate) fn plugin<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("log-file")
+        .setup(|app, _| {
+            start(app);
+            Ok(())
+        })
+        .build()
+}
+
 /// Begins with what the app runs on. Without a log the app works as well.
-pub(crate) fn start<R: Runtime>(app: &App<R>) {
+fn start<R: Runtime>(app: &AppHandle<R>) {
     let folder = app.path().app_log_dir();
     let started = folder
         .map_err(|e| e.to_string())

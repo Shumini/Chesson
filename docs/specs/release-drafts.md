@@ -73,8 +73,8 @@ branch before it merges.
   first and fails if it finds one. Delete the old draft, then re-run the workflow.
 - **A failed check or build.** No draft is created, because the draft job needs every CI job.
 - **A pre-release version.** `0.2.0-beta.1` and the like fail the version check. Windows installers (MSI) take
-  only a number after the `-`, and Debian packages read the `-` as a package revision. The beta channel
-  (FR-LIC-05) picks a version scheme that both accept: [#6](https://github.com/Shumini/Chesson/issues/6).
+  only a number after the `-`, and Debian packages read the `-` as a package revision. A beta has a plain version
+  too ([ADR 0036](../adr/0036-automatic-updates.md)).
 - **A version without a tag.** A manual run checks that the version fields agree, and does not draft anything.
 
 ## Out of scope
