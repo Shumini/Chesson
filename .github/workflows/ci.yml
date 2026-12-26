@@ -504,7 +504,12 @@ jobs:
     env:
       APPIMAGE_EXTRACT_AND_RUN: 1
     steps:
-      - run: dnf install --assumeyes ImageMagick xorg-x11-server-Xvfb
+      # From libwayland-client on: what every desktop has, so that an AppImage leaves it to the system, but not this
+      # container.
+      - run: |
+          dnf install --assumeyes ImageMagick xorg-x11-server-Xvfb \
+            libwayland-client libX11-xcb libdrm mesa-dri-drivers mesa-libEGL mesa-libGL mesa-libgbm fontconfig freetype \
+            fribidi harfbuzz gmp libgpg-error google-noto-sans-fonts
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
