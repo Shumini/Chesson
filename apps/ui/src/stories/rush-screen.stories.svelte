@@ -11,6 +11,7 @@
 	import TrainPage from '../routes/train/+page.svelte';
 	import type { RushMock } from './mock-rush.ts';
 	import { asked, mockTraining } from './mock-training.ts';
+	import { mod } from '../../.storybook/keys.ts';
 
 	const desktop = { viewport: { value: 'desktop' } };
 	const small = { viewport: { value: 'small' } };
@@ -310,7 +311,7 @@
 		await expect(await canvas.findByText('How many can you solve?')).toBeVisible();
 		await waitFor(() => expect(asked).toHaveBeenCalledWith('leave_training', expect.anything()));
 		await waitFor(() => expect(canvas.getByRole('heading', { name: 'Puzzle rush' })).toHaveFocus());
-		await userEvent.keyboard('{Control>}k{/Control}');
+		await userEvent.keyboard(mod('k'));
 		await userEvent.type(await screen.findByRole('combobox'), 'rated puzzles{Enter}');
 		await expect(await canvas.findByText('White to move')).toBeVisible();
 	}}

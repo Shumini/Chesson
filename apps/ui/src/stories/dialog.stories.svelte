@@ -67,7 +67,7 @@
 		const trigger = within(canvasElement).getByRole('button', { name: 'Resign' });
 		const dialog = await openDialog(canvasElement);
 		// Focus is trapped in the dialog and starts inside it.
-		await expect(dialog).toContainElement(document.activeElement as HTMLElement);
+		await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement));
 		await userEvent.keyboard('{Escape}');
 		await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 		await expect(trigger).toHaveFocus();

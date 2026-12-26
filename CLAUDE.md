@@ -74,6 +74,7 @@ record decisions.
 | Start, frames and answer to a move, on the reference machine before a release (Linux) | `pnpm measure` (`docs/specs/speed.md`) |
 | Storybook (components, tokens) | `just storybook` (<http://localhost:6006>) |
 | Storybook tests (every story in all four themes and on a touch screen, with axe and target sizes, and every screen with longer texts) | `pnpm --filter @chesson/ui test:storybook`; set `CHROME_PATH` to use an installed Chrome |
+| The same stories in WebKit, which draws the app on Macs and Linux | `pnpm --filter @chesson/ui test:webkit`; needs `playwright install --with-deps webkit` |
 | Build Storybook | `pnpm --filter @chesson/ui build-storybook` |
 | Regenerate TS bindings | `just bindings` |
 | Format all | `just fmt` |

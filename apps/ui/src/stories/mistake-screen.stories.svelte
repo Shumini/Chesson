@@ -11,6 +11,7 @@
 	import TrainPage from '../routes/train/+page.svelte';
 	import { reviewGame, type MistakesMock } from './mock-mistakes.ts';
 	import { asked, mockTraining } from './mock-training.ts';
+	import { mod } from '../../.storybook/keys.ts';
 
 	const desktop = { viewport: { value: 'desktop' } };
 	const small = { viewport: { value: 'small' } };
@@ -251,7 +252,7 @@
 			await expect(await canvas.findByText('5 of 14 solved')).toBeVisible();
 		});
 		await step('and back from the command palette', async () => {
-			await userEvent.keyboard('{Control>}k{/Control}');
+			await userEvent.keyboard(mod('k'));
 			const palette = await body.findByRole('dialog', { name: 'Commands' });
 			await userEvent.type(within(palette).getByRole('combobox'), 'rated puzzles');
 			await userEvent.keyboard('{Enter}');

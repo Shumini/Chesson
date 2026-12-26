@@ -197,6 +197,26 @@ jobs:
         run: pnpm --filter @chesson/ui test:storybook
       - run: pnpm --filter @chesson/ui build-storybook
 
+  # Macs, iPhones and Linux draw the app with WebKit, and Windows and Android with Chromium.
+  webkit:
+    name: Every screen in WebKit
+    runs-on: ubuntu-24.04
+    # The same tests can hang as in the job before.
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @chesson/ui exec playwright install --with-deps webkit
+      # Verifies: NFR-FLEX-01, NFR-A11Y-01
+      - run: pnpm --filter @chesson/ui test:webkit
+
   # The app as a player uses it, from the page to Rust and back: docs/specs/test-strength.md, ADR 0022
   e2e:
     name: End-to-end tests of the desktop app
@@ -352,7 +372,7 @@ jobs:
   # Every system and kind of processor of NFR-FLEX-01, each built on one of its own.
   bundle:
     name: Bundle (${{ matrix.os }})
-    needs: [rust, ui]
+    needs: [rust, ui, webkit]
     strategy:
       fail-fast: false
       matrix:

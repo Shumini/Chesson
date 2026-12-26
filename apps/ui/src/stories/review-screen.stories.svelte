@@ -549,6 +549,7 @@
 
 		await choose('Describe the position in words');
 		const dialog = await screen.findByRole('dialog', { name: 'This position in words' });
+		await animationsSettled(document.body);
 		await expect(within(dialog).getByText(/^White: /)).toBeVisible();
 		await userEvent.keyboard('{Escape}');
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

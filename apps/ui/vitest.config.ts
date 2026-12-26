@@ -17,12 +17,15 @@ interface StorybookProject {
 	touch?: boolean;
 	/** Runs every screen and window (those tagged `screen`) with texts that are 40% longer. */
 	long?: boolean;
+	/** Runs the stories in WebKit, which draws the app on macOS, iOS and Linux, instead of Chromium. */
+	webkit?: boolean;
 }
 
 const storybookProject = ({
 	theme,
 	touch = false,
-	long = false
+	long = false,
+	webkit = false
 }: StorybookProject): TestProjectInlineConfiguration => ({
 	extends: true,
 	plugins: [
@@ -33,14 +36,14 @@ const storybookProject = ({
 		...(long ? [longTexts()] : [])
 	],
 	test: {
-		name: `storybook:${touch ? 'touch' : long ? 'long-texts' : theme}`,
+		name: `${webkit ? 'webkit' : 'storybook'}:${touch ? 'touch' : long ? 'long-texts' : theme}`,
 		// Read by .storybook/preview.ts as the initial theme.
 		env: { VITE_STORYBOOK_THEME: theme, ...(long && { VITE_STORYBOOK_LONG_TEXTS: 'true' }) },
 		browser: {
 			enabled: true,
 			headless: true,
 			provider: playwright({
-				launchOptions: chromePath ? { executablePath: chromePath } : {},
+				launchOptions: chromePath && !webkit ? { executablePath: chromePath } : {},
 				contextOptions: {
 					hasTouch: touch,
 					isMobile: touch,
@@ -48,8 +51,7 @@ const storybookProject = ({
 					reducedMotion: theme === 'high-contrast' ? 'reduce' : 'no-preference'
 				}
 			}),
-			// WebKit as well (macOS, iOS and Linux render with it): https://github.com/Shumini/Chesson/issues/31
-			instances: [{ browser: 'chromium' }]
+			instances: [{ browser: webkit ? 'webkit' : 'chromium' }]
 		}
 	}
 });
@@ -66,7 +68,8 @@ export default mergeConfig(
 				...storybookThemes.map((theme) => storybookProject({ theme })),
 				storybookProject({ theme: 'light', touch: true }),
 				// Verifies: NFR-I18N-04
-				storybookProject({ theme: 'light', long: true })
+				storybookProject({ theme: 'light', long: true }),
+				...storybookThemes.map((theme) => storybookProject({ theme, webkit: true }))
 			]
 		}
 	})

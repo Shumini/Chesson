@@ -63,3 +63,12 @@ export const CAPTURE = {
 	),
 	lastMove: { from: 'd7', to: 'd5' }
 };
+
+/** 1. e4 a6 2. e5 d5: white can take the pawn on d5 en passant. */
+export const EN_PASSANT = {
+	fen: 'rnbqkbnr/1pp1pppp/p7/3pP3/8/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 3',
+	dests: moves(
+		'e5e6 e5d6 a2a3 a2a4 b2b3 b2b4 c2c3 c2c4 d2d3 d2d4 f2f3 f2f4 g2g3 g2g4 h2h3 h2h4 b1a3 b1c3 g1e2 g1f3 g1h3 f1e2 f1d3 f1c4 f1b5 f1a6 d1e2 d1f3 d1g4 d1h5 e1e2'
+	),
+	lastMove: { from: 'd7', to: 'd5' }
+};

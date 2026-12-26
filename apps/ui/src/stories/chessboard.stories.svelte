@@ -8,6 +8,7 @@
 		BLACK_PROMOTION,
 		CAPTURE,
 		CHECK,
+		EN_PASSANT,
 		OPEN_GAME,
 		PROMOTION,
 		PROMOTION_CAPTURE,
@@ -80,6 +81,55 @@
 			Math.max(...boxes.map((box) => box[3]!))
 		]);
 	}
+
+	/** Takes the piece on `square` with the pawn on `from`, up and to the left, and checks how the piece goes. */
+	async function takeAndWatch(canvasElement: HTMLElement, from: string, square: string) {
+		const isStill = matchMedia('(prefers-reduced-motion: reduce)').matches;
+		const board = canvasElement.querySelector('cg-board')!;
+		await waitFor(() => expect(board.querySelectorAll('piece')).not.toHaveLength(0));
+		const taken = [...board.querySelectorAll<HTMLElement & { cgKey?: string }>('piece')].find(
+			(piece) => piece.cgKey === square
+		)!;
+		const { left, top, width } = taken.getBoundingClientRect();
+
+		/** What chessground marks the piece with, and the animations that this starts. */
+		let fading: CSSAnimation[] = [];
+		const watcher = new MutationObserver(() => {
+			if (taken.classList.contains('fading') && fading.length === 0)
+				fading = taken.getAnimations().filter((a): a is CSSAnimation => a instanceof CSSAnimation);
+			// Holds them at their end, to look at it.
+			for (const animation of fading) {
+				animation.pause();
+				animation.currentTime = 100;
+			}
+			if (fading.length > 0) {
+				watcher.disconnect();
+				const box = taken.getBoundingClientRect();
+				end = { left: box.left, top: box.top, width: box.width, opacity: getComputedStyle(taken).opacity };
+			}
+		});
+		let end: { left: number; top: number; width: number; opacity: string } | undefined;
+		watcher.observe(taken, { attributeFilter: ['class'] });
+
+		within(canvasElement)
+			.getByRole('gridcell', { name: new RegExp(`^${from}\\b`) })
+			.focus();
+		await userEvent.keyboard('{Enter}{ArrowUp}{ArrowLeft}{Enter}');
+		await waitFor(() => expect(taken.isConnected).toBe(false));
+		watcher.disconnect();
+
+		if (isStill) return expect(fading).toHaveLength(0);
+		await expect(fading.map(({ animationName }) => animationName).sort()).toEqual([
+			'captured-fade',
+			'captured-shrink'
+		]);
+		for (const { effect } of fading) await expect(effect!.getTiming().duration).toBe(100);
+		await expect(end!.opacity).toBe('0');
+		await expect(end!.width).toBeCloseTo(0.9 * width, 0);
+		// It stays in the middle of its square.
+		await expect(end!.left).toBeCloseTo(left + 0.05 * width, 0);
+		await expect(end!.top).toBeCloseTo(top + 0.05 * width, 0);
+	}
 </script>
 
 {#snippet template(args: ComponentProps<typeof Chessboard>)}
@@ -133,50 +183,23 @@
 	}}
 	{template}
 	play={async ({ args, canvasElement }) => {
-		const isStill = matchMedia('(prefers-reduced-motion: reduce)').matches;
-		const board = canvasElement.querySelector('cg-board')!;
-		await waitFor(() => expect(board.querySelectorAll('piece')).toHaveLength(32));
-		const taken = [...board.querySelectorAll<HTMLElement & { cgKey?: string }>('piece')].find(
-			(piece) => piece.cgKey === 'd5'
-		)!;
-		const { left, top, width } = taken.getBoundingClientRect();
-
-		/** What chessground marks the piece with, and the animations that this starts. */
-		let fading: CSSAnimation[] = [];
-		const watcher = new MutationObserver(() => {
-			if (taken.classList.contains('fading') && fading.length === 0)
-				fading = taken.getAnimations().filter((a): a is CSSAnimation => a instanceof CSSAnimation);
-			// Holds them at their end, to look at it.
-			for (const animation of fading) {
-				animation.pause();
-				animation.currentTime = 100;
-			}
-			if (fading.length > 0) {
-				watcher.disconnect();
-				const box = taken.getBoundingClientRect();
-				end = { left: box.left, top: box.top, width: box.width, opacity: getComputedStyle(taken).opacity };
-			}
-		});
-		let end: { left: number; top: number; width: number; opacity: string } | undefined;
-		watcher.observe(taken, { attributeFilter: ['class'] });
-
-		within(canvasElement).getByRole('gridcell', { name: /^e4\b/ }).focus();
-		await userEvent.keyboard('{Enter}{ArrowUp}{ArrowLeft}{Enter}');
+		await takeAndWatch(canvasElement, 'e4', 'd5');
 		await waitFor(() => expect(args.onmove).toHaveBeenCalledWith('e4', 'd5', undefined));
-		await waitFor(() => expect(taken.isConnected).toBe(false));
-		watcher.disconnect();
+	}}
+/>
 
-		if (isStill) return expect(fading).toHaveLength(0);
-		await expect(fading.map(({ animationName }) => animationName).sort()).toEqual([
-			'captured-fade',
-			'captured-shrink'
-		]);
-		for (const { effect } of fading) await expect(effect!.getTiming().duration).toBe(100);
-		await expect(end!.opacity).toBe('0');
-		await expect(end!.width).toBeCloseTo(0.9 * width, 0);
-		// It stays in the middle of its square.
-		await expect(end!.left).toBeCloseTo(left + 0.05 * width, 0);
-		await expect(end!.top).toBeCloseTo(top + 0.05 * width, 0);
+<!-- Nothing comes to the square of the pawn. Verifies: FR-UI-07 -->
+<Story
+	name="Capture en passant"
+	args={{
+		fen: EN_PASSANT.fen,
+		dests: EN_PASSANT.dests,
+		onmove: fn(() => new Promise((answer) => setTimeout(answer, 500)))
+	}}
+	{template}
+	play={async ({ args, canvasElement }) => {
+		await takeAndWatch(canvasElement, 'e5', 'd5');
+		await waitFor(() => expect(args.onmove).toHaveBeenCalledWith('e5', 'd6', undefined));
 	}}
 />
 

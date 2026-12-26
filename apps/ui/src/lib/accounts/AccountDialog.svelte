@@ -66,8 +66,9 @@
 		event.preventDefault();
 		if (isSaving || name.trim() === '') return;
 		const form = event.currentTarget;
-		// A date that is half filled in counts as invalid too.
-		if (filterError !== null || !form.checkValidity()) {
+		// Not `form.checkValidity()`: WebKit goes on calling a date invalid after the limit that it broke is gone.
+		const hasHalfDate = [...form.querySelectorAll('input')].some((input) => input.validity.badInput);
+		if (filterError !== null || hasHalfDate) {
 			showsFilters = true;
 			await tick();
 			// The browser's own hint would cover the error.

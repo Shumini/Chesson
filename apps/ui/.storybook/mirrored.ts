@@ -25,6 +25,8 @@ function drawn(): Element[] {
 			return false;
 		}
 		if (!element.checkVisibility({ visibilityProperty: true })) return false;
+		// They draw nothing, and WebKit always gives their places from left to right. The cells are compared.
+		if (element.matches('colgroup, col')) return false;
 		// Words for screen readers only.
 		if (element.clientWidth <= 1 && getComputedStyle(element).position === 'absolute') return false;
 		const parent = element.parentElement!;
