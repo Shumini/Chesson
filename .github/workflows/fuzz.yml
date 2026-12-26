@@ -1,0 +1,70 @@
+# Random input for the parsers of PGN, FEN and UCI: 24 hours of processor time for a release, and a minute each on a
+# pull request that changes them. Spec: docs/specs/fuzzing.md.
+name: Fuzzing
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/fuzz.yml
+      - crates/chess-core/**
+      - crates/engine/src/uci.rs
+      - fuzz/**
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: How long each parser is tried, in minutes, on four processors
+        type: number
+        default: 120
+  # By release.yml.
+  workflow_call:
+    inputs:
+      minutes:
+        type: number
+        default: 120
+
+concurrency:
+  group: fuzz-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # Verifies: NFR-REL-07
+  fuzz:
+    name: Random ${{ matrix.input }}
+    strategy:
+      fail-fast: false
+      matrix:
+        input: [pgn, fen, uci]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      # Three parsers on four processors for two hours are the 24 hours that a release needs.
+      MINUTES: ${{ inputs.minutes || 1 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: '1.100.0'
+      - name: Install cargo-fuzz
+        run: cargo install cargo-fuzz --version 0.13.2 --locked
+      # Without a sanitizer it needs no nightly compiler. They find mistakes in unsafe code, which ours has none of.
+      - run: cargo fuzz build --sanitizer none ${{ matrix.input }}
+      - name: Look for an input that breaks the parser
+        run: |
+          mkdir -p "$RUNNER_TEMP/corpus"
+          cargo fuzz run --sanitizer none ${{ matrix.input }} "$RUNNER_TEMP/corpus" fuzz/seeds/${{ matrix.input }} -- \
+            -fork=4 -max_total_time=$((MINUTES * 60)) -max_len=20000 -timeout=10
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: broke-${{ matrix.input }}
+          path: fuzz/artifacts/
+          if-no-files-found: ignore
+          retention-days: 30

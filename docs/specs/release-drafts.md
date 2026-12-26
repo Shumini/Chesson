@@ -26,7 +26,7 @@ too, the maintainer offers it to those who have the app already. Decisions:
 2. **Push the tag.** The tag is `v` followed by the version, such as `v0.2.0`, on a commit on `main`.
 3. **The workflow checks and builds.** `.github/workflows/release.yml` checks the tag, then runs the whole CI
    workflow on the tagged commit. CI's installers and SBOMs from that run become the release files, with their
-   checksums.
+   checksums. At the same time the parsers get [random input](fuzzing.md) for two hours, which the draft waits for.
 4. **The workflow signs.** Two jobs sign the Mac app, the Linux packages, the updates and the checksums.
 5. **The maintainer publishes.** The workflow creates a draft release with every file and generated notes. The
    maintainer reads the draft and publishes it. Before version 1 GitHub shows it as a pre-release.
