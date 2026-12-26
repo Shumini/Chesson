@@ -129,4 +129,6 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "take_over_text_scale",
     "set_window_theme",
     "copy_text",
+    "watch_menu_bar",
+    "show_menu_bar",
 ];

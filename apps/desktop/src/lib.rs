@@ -23,6 +23,7 @@ mod library;
 mod log;
 #[cfg(desktop)]
 mod main_window;
+mod menu_bar;
 mod move_library;
 #[cfg(desktop)]
 mod notices;
@@ -165,6 +166,8 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         commands::take_over_text_scale::<R>,
         commands::set_window_theme::<R>,
         commands::copy_text::<R>,
+        menu_bar::watch_menu_bar::<R>,
+        menu_bar::show_menu_bar::<R>,
     ])
 }
 
@@ -206,6 +209,10 @@ pub mod entry {
         let tauri_builder = tauri_builder
             .plugin(super::main_window::remember())
             .on_page_load(super::main_window::on_page_load);
+        #[cfg(target_os = "macos")]
+        let tauri_builder = tauri_builder
+            .manage(super::menu_bar::mac::MenuBar::<tauri::Wry>::default())
+            .on_menu_event(super::menu_bar::mac::on_menu_event);
         #[cfg(all(feature = "devtools", debug_assertions))]
         let tauri_builder = tauri_builder.plugin(super::devtools::plugin());
         #[allow(clippy::expect_used)]

@@ -26,6 +26,8 @@
 		"allow-choose-library-folder",
 		"allow-choose-puzzle-themes",
 		"allow-copy-text",
+		"allow-watch-menu-bar",
+		"allow-show-menu-bar",
 		"allow-data-file",
 		"allow-deep-review-choices",
 		"allow-delete-game",

@@ -8,6 +8,8 @@
 	import AccountCenter from '#lib/accounts/AccountCenter.svelte';
 	import { accounts } from '#lib/accounts/accounts.svelte.ts';
 	import ActionCenter from '#lib/actions/ActionCenter.svelte';
+	import MenuBar from '#lib/actions/MenuBar.svelte';
+	import { isMac } from '#lib/actions/keys.ts';
 	import { offerActions } from '#lib/actions/registry.svelte.ts';
 	import { backups } from '#lib/backup/backups.svelte.ts';
 	import { recovery } from '#lib/backup/recovery.svelte.ts';
@@ -93,6 +95,7 @@
 <!-- Menus and scroll bars don't read the page's direction. -->
 <BitsConfig dir={getTextDirection()}>
 	<Messages />
+	{#if isMac()}<MenuBar />{/if}
 	<HelpCenter path={page.url.pathname} />
 
 	{#if recovery.isPreparing}

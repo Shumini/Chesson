@@ -275,6 +275,10 @@ export const commands = {
 	setWindowTheme: (theme: WindowThemeDto | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_window_theme", { theme }, options),
 	/** Puts text on the system's clipboard. The page can't do it itself while an engine runs (ADR 0027). */
 	copyText: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("copy_text", { text }, options),
+	/** Tells the page which of its actions the player chose in the menu bar, by its id. */
+	watchMenuBar: (chosen: Channel<string>, options?: InvokeOptions) => __TAURI_INVOKE<void>("watch_menu_bar", { chosen }, options),
+	/** Puts these menus in the menu bar. */
+	showMenuBar: (menus: MenuDto_Deserialize[], options?: InvokeOptions) => __TAURI_INVOKE<null>("show_menu_bar", { menus }, options),
 };
 
 /** Built-in Tauri events */
@@ -1205,6 +1209,55 @@ export type LineDto = {
 	sans: string[],
 };
 
+/**  A menu of the menu bar. */
+export type MenuDto = MenuDto_Serialize | MenuDto_Deserialize;
+
+/**  A menu of the menu bar. */
+export type MenuDto_Deserialize = {
+	label: string,
+	role: MenuRoleDto,
+	items: MenuItemDto_Deserialize[],
+};
+
+/**  A menu of the menu bar. */
+export type MenuDto_Serialize = {
+	label: string,
+	role: MenuRoleDto,
+	items: MenuItemDto_Serialize[],
+};
+
+/**  An item of a menu. */
+export type MenuItemDto = MenuItemDto_Serialize | MenuItemDto_Deserialize;
+
+/**  An item of a menu. */
+export type MenuItemDto_Deserialize = { kind: "separator" } | 
+/**  Something that macOS does itself, in every app. */
+{ kind: "standard"; item: StandardItemDto; label: string } | 
+/**  An action of the page. */
+{ kind: "action"; id: string; label: string; 
+/**  Such as `Mod+Shift+C`. Only for one that works everywhere in the app. */
+shortcut?: string | null; enabled: boolean } | 
+/**  A menu in the menu. */
+{ kind: "menu"; label: string; items: MenuItemDto_Deserialize[] };
+
+/**  An item of a menu. */
+export type MenuItemDto_Serialize = { kind: "separator" } | 
+/**  Something that macOS does itself, in every app. */
+{ kind: "standard"; item: StandardItemDto; label: string } | 
+/**  An action of the page. */
+{ kind: "action"; id: string; label: string; 
+/**  Such as `Mod+Shift+C`. Only for one that works everywhere in the app. */
+shortcut: string | null; enabled: boolean } | 
+/**  A menu in the menu. */
+{ kind: "menu"; label: string; items: MenuItemDto_Serialize[] };
+
+/**  What macOS adds to a menu by itself. */
+export type MenuRoleDto = "nothing" | 
+/**  The open windows. */
+"window" | 
+/**  The field that finds items of all menus. */
+"help";
+
 /**  A mistake of the player as a puzzle, with the game that it comes from. */
 export type MistakeDto = MistakeDto_Serialize | MistakeDto_Deserialize;
 
@@ -1987,6 +2040,9 @@ export type SpeedCountDto = {
 };
 
 export type SpeedDto = "bullet" | "blitz" | "rapid" | "classical" | "daily";
+
+/**  What every Mac app has in its menus. */
+export type StandardItemDto = "about" | "services" | "hide" | "hideOthers" | "showAll" | "quit" | "closeWindow" | "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll" | "fullScreen" | "minimize" | "zoom" | "bringAllToFront";
 
 export type StandingDto = "losing" | "worse" | "equal" | "better" | "winning";
 
