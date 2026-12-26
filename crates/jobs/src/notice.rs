@@ -164,7 +164,11 @@ mod tests {
             assert_eq!(told(state, Some(31)), None);
         }
         let reviews = |state, done| {
-            let report = chesson_review::NewestReport { done, of: 20 };
+            let report = chesson_review::QueueReport {
+                done,
+                of: 20,
+                ..Default::default()
+            };
             Notice::of(&Job {
                 task: Arc::new(Work::Review),
                 report: WorkReport::Review(report),

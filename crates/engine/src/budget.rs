@@ -10,9 +10,10 @@ const HASH_SIZES_MB: [u32; 16] = [
 /// and four times as much gets no deeper (ADR 0029).
 const MAX_AUTOMATIC_HASH_MB: u32 = 512;
 /// The memory of the first engine of a pool, with the network that all of them share, and of each further one. Measured
-/// with Stockfish 19 and a hash table of 16 MB.
-const FIRST_ENGINE_MB: u32 = 270;
-const NEXT_ENGINE_MB: u32 = 60;
+/// with Stockfish 19 and a hash table of 16 MB. Half of the engines can get one of 64 MB, for deep reviews (ADR 0031).
+const FIRST_ENGINE_MB: u32 = 270 + DEEP_HASH_MB;
+const NEXT_ENGINE_MB: u32 = 60 + DEEP_HASH_MB / 2;
+const DEEP_HASH_MB: u32 = 64 - 16;
 /// More engines than this hardly shorten the review of one game, which has some 80 positions.
 const MOST_ENGINES: u32 = 8;
 
@@ -150,7 +151,7 @@ mod tests {
             (16, 8, 16_300, 7),
             (4, 4, 7_900, 3),
             (32, 16, 65_000, 8),
-            (8, 8, 2_000, 4),
+            (8, 8, 2_000, 3),
             (8, 8, 1_000, 1),
             (1, 1, 7_900, 1),
         ] {

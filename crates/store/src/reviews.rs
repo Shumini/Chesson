@@ -6,17 +6,86 @@ use chesson_analysis::{
 use chesson_core::{Phases, Placed};
 use rusqlite::{OptionalExtension, Row, TransactionBehavior, params, types::Type};
 
-use crate::{ANALYSIS, Store, StoreError, mistakes};
+use serde::{Deserialize, Serialize};
 
-/// What a review was made with. The same again gives the same review.
+use crate::{Store, StoreError, mistakes, review_queue};
+
+/// The two reviews that a game can have beside each other (FR-REV-10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Pass {
+    /// The one that every game gets.
+    Quick,
+    /// The one that the player asks for.
+    Deep,
+}
+
+impl Pass {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Quick => "quick",
+            Self::Deep => "deep",
+        }
+    }
+}
+
+/// How far the engine searches each position in a deep review.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Effort {
+    /// To this depth, in half-moves.
+    Depth(u32),
+    /// For so many seconds.
+    Seconds(u32),
+}
+
+impl Effort {
+    /// The columns `depth` and `seconds`.
+    pub(crate) fn columns(self) -> (Option<u32>, Option<u32>) {
+        match self {
+            Self::Depth(depth) => (Some(depth), None),
+            Self::Seconds(seconds) => (None, Some(seconds)),
+        }
+    }
+
+    /// What these columns say. `None` if both are empty.
+    pub(crate) fn of(depth: Option<u32>, seconds: Option<u32>) -> Option<Self> {
+        depth
+            .map(Self::Depth)
+            .or_else(|| seconds.map(Self::Seconds))
+    }
+}
+
+/// How each position was searched.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Search {
+    /// As in every quick review.
+    Quick {
+        /// How many nodes.
+        nodes: u64,
+    },
+    /// As the player chose it.
+    Deep(Effort),
+}
+
+impl Search {
+    /// Which of the two reviews it makes.
+    pub fn pass(self) -> Pass {
+        match self {
+            Self::Quick { .. } => Pass::Quick,
+            Self::Deep(_) => Pass::Deep,
+        }
+    }
+}
+
+/// What a review was made with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MadeWith {
     /// The version of the scoring model.
     pub scoring_version: u32,
     /// The engine's name and version.
     pub engine: String,
-    /// How many nodes it searched in each position.
-    pub nodes: u64,
+    /// How far it searched each position.
+    pub search: Search,
     /// How many lines it looked for.
     pub lines: u32,
     /// The size of its hash table, in MB.
@@ -33,8 +102,9 @@ pub struct StoredReview {
 }
 
 impl Store {
-    /// Keeps the review of a game in the place of the one before, with the tactics (FR-REV-21) and the puzzles in it
-    /// (FR-TAC-05). Returns whether it was kept: not if the game is gone or got more moves meanwhile.
+    /// Keeps the review of a game in the place of the one before of the same pass, with the tactics (FR-REV-21) and the
+    /// puzzles in it (FR-TAC-05). A review by other rules goes too, and what the player asked for is no longer open.
+    /// Returns whether it was kept: not if the game is gone or got more moves meanwhile.
     ///
     /// # Errors
     /// Fails on database errors. Then nothing has changed.
@@ -56,20 +126,30 @@ impl Store {
         if plies.map(|plies| plies + 1) != Some(positions) {
             return Ok(false);
         }
-        tx.prepare_cached("DELETE FROM reviews WHERE game_id = ?1")?
-            .execute([game])?;
+        let pass = made_with.search.pass();
+        tx.prepare_cached(
+            "DELETE FROM reviews WHERE game_id = ?1 AND (pass = ?2 OR scoring_version <> ?3)",
+        )?
+        .execute(params![game, pass.as_str(), made_with.scoring_version])?;
+        let (nodes, (depth, seconds)) = match made_with.search {
+            Search::Quick { nodes } => (Some(nodes.cast_signed()), (None, None)),
+            Search::Deep(effort) => (None, effort.columns()),
+        };
         let id: i64 = tx
             .prepare_cached(
-                "INSERT INTO reviews (game_id, scoring_version, engine, nodes, lines, hash_mb, white_accuracy,
-                    black_accuracy, white_rating, black_rating, middlegame_ply, endgame_ply)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12) RETURNING id",
+                "INSERT INTO reviews (game_id, pass, scoring_version, engine, nodes, depth, seconds, lines, hash_mb,
+                    white_accuracy, black_accuracy, white_rating, black_rating, middlegame_ply, endgame_ply)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15) RETURNING id",
             )?
             .query_row(
                 params![
                     game,
+                    pass.as_str(),
                     made_with.scoring_version,
                     made_with.engine,
-                    made_with.nodes.cast_signed(),
+                    nodes,
+                    depth,
+                    seconds,
                     made_with.lines,
                     made_with.hash_mb,
                     review.accuracy.white,
@@ -128,27 +208,36 @@ impl Store {
         }
         drop(insert);
         mistakes::save(&tx, id, review.is_white_first, insights)?;
+        review_queue::close(&tx, game, made_with.search)?;
         tx.commit()?;
         Ok(true)
     }
 
-    /// The review of a game, or `None` if there is none.
+    /// This review of a game, or `None` if there is none.
     ///
     /// # Errors
     /// Fails on database errors.
-    pub fn review(&self, game: i64) -> Result<Option<StoredReview>, StoreError> {
+    pub fn review(&self, game: i64, pass: Pass) -> Result<Option<StoredReview>, StoreError> {
         let mut head = self.conn.prepare_cached(
             "SELECT reviews.id, scoring_version, engine, nodes, lines, hash_mb, white_accuracy, black_accuracy,
-                white_rating, black_rating, middlegame_ply, endgame_ply, start_fen LIKE '% w %'
-             FROM reviews JOIN games ON games.id = game_id WHERE game_id = ?1 AND deleted_at IS NULL",
+                white_rating, black_rating, middlegame_ply, endgame_ply, start_fen LIKE '% w %', depth, seconds
+             FROM reviews JOIN games ON games.id = game_id
+             WHERE game_id = ?1 AND pass = ?2 AND deleted_at IS NULL",
         )?;
         let found = head
-            .query_row([game], |row| {
+            .query_row(params![game, pass.as_str()], |row| {
+                let nodes: Option<i64> = row.get(3)?;
+                let effort = Effort::of(row.get(13)?, row.get(14)?);
                 let stored = StoredReview {
                     made_with: MadeWith {
                         scoring_version: row.get(1)?,
                         engine: row.get(2)?,
-                        nodes: row.get::<_, i64>(3)?.cast_unsigned(),
+                        search: effort.map_or(
+                            Search::Quick {
+                                nodes: nodes.unwrap_or_default().cast_unsigned(),
+                            },
+                            Search::Deep,
+                        ),
                         lines: row.get(4)?,
                         hash_mb: row.get(5)?,
                     },
@@ -186,21 +275,15 @@ impl Store {
         Ok(Some(stored))
     }
 
-    /// The games without a review among the newest `newest` in the library, newest first. A game without moves and an
-    /// analysis of the player don't count: there is nothing to judge.
+    /// The review that counts, as in the view `shown_reviews`: the deep one if there is one.
     ///
     /// # Errors
     /// Fails on database errors.
-    pub fn unreviewed(&self, newest: u32) -> Result<Vec<i64>, StoreError> {
-        // In the order of the games list.
-        let mut rows = self.conn.prepare_cached(
-            "SELECT id FROM (
-                SELECT id FROM games WHERE deleted_at IS NULL AND source <> ?1 AND ply_count > 0
-                ORDER BY played_on DESC NULLS LAST, started_at DESC NULLS LAST, id DESC LIMIT ?2
-             ) AS newest WHERE NOT EXISTS (SELECT 1 FROM reviews WHERE game_id = newest.id)",
-        )?;
-        let ids = rows.query_map(params![ANALYSIS, newest], |row| row.get(0))?;
-        Ok(ids.collect::<Result<_, _>>()?)
+    pub fn shown_review(&self, game: i64) -> Result<Option<StoredReview>, StoreError> {
+        match self.review(game, Pass::Deep)? {
+            None => self.review(game, Pass::Quick),
+            deep => Ok(deep),
+        }
     }
 }
 
@@ -210,7 +293,7 @@ fn named(piece: Placed) -> String {
 }
 
 /// One line per row, as `cp 31 e2e4 e7e5` or `mate -2 ...`.
-fn written(lines: &[Line]) -> String {
+pub(crate) fn written(lines: &[Line]) -> String {
     let rows: Vec<String> = lines
         .iter()
         .map(|line| {
@@ -224,7 +307,7 @@ fn written(lines: &[Line]) -> String {
     rows.join("\n")
 }
 
-fn read(lines: &str) -> Option<Vec<Line>> {
+pub(crate) fn read(lines: &str) -> Option<Vec<Line>> {
     let line = |row: &str| {
         let mut words = row.split(' ');
         let (kind, value) = (words.next()?, words.next()?.parse().ok()?);
@@ -240,11 +323,13 @@ fn read(lines: &str) -> Option<Vec<Line>> {
     lines.lines().map(line).collect()
 }
 
+/// The error for a text in this column that this version of the app doesn't write.
+pub(crate) fn unreadable(column: usize) -> rusqlite::Error {
+    let error = "not as this version writes it".into();
+    rusqlite::Error::FromSqlConversionFailure(column, Type::Text, error)
+}
+
 fn position(row: &Row<'_>) -> rusqlite::Result<ReviewedPosition> {
-    let unreadable = |column: usize| {
-        let error = "not as this version writes it".into();
-        rusqlite::Error::FromSqlConversionFailure(column, Type::Text, error)
-    };
     let score = match row.get(0)? {
         Some(cp) => Eval::Cp(cp),
         None => Eval::Mate(row.get(1)?),
@@ -265,22 +350,19 @@ fn position(row: &Row<'_>) -> rusqlite::Result<ReviewedPosition> {
     })
 }
 
+/// Games with reviews.
 #[cfg(test)]
-mod tests {
-    use chesson_analysis::{MotifRecord, Outcome};
-    use chesson_core::{
-        GameStatus, GameTree, Motif, ParsedGame, Tactic,
-        shakmaty::{Role, Square},
-    };
+pub(crate) mod testing {
+    use chesson_core::{GameStatus, GameTree, ParsedGame};
 
     use super::*;
-    use crate::{GameQuery, GameSort, Inserted, NewGame};
+    use crate::{Inserted, NewGame};
 
     fn parsed(pgn: &str) -> ParsedGame {
         GameTree::from_pgn(pgn).unwrap().tree.to_game().unwrap().1
     }
 
-    fn insert(store: &mut Store, pgn: &str) -> i64 {
+    pub(crate) fn insert(store: &mut Store, pgn: &str) -> i64 {
         let parsed = &parsed(pgn);
         let source = "pgn";
         match store
@@ -296,18 +378,18 @@ mod tests {
         }
     }
 
-    fn made_with() -> MadeWith {
+    pub(crate) fn made_with() -> MadeWith {
         MadeWith {
             scoring_version: 3,
             engine: "Stockfish 19".to_owned(),
-            nodes: 200_000,
+            search: Search::Quick { nodes: 200_000 },
             lines: 3,
             hash_mb: 16,
         }
     }
 
     /// A review of the game with these evaluations, each with the move that comes next as the best.
-    fn reviewed(pgn: &str, scores: &[Eval]) -> GameReview {
+    pub(crate) fn reviewed(pgn: &str, scores: &[Eval]) -> GameReview {
         let game = parsed(pgn);
         let found: Vec<Found> = scores
             .iter()
@@ -330,28 +412,40 @@ mod tests {
         chesson_analysis::review(&game, &found).unwrap()
     }
 
-    const MATE: &str =
+    pub(crate) const MATE: &str =
         "[White \"Ann\"]\n[Black \"Ben\"]\n[Date \"2026.12.01\"]\n\n1. f3 e5 2. g4 Qh4# 0-1";
-    const SCORES: [Eval; 5] = [
+    pub(crate) const SCORES: [Eval; 5] = [
         Eval::Cp(20),
         Eval::Cp(-70),
         Eval::Cp(-60),
         Eval::Mate(-1),
         Eval::Mate(0),
     ];
+}
+
+#[cfg(test)]
+mod tests {
+    use chesson_analysis::{MotifRecord, Outcome};
+    use chesson_core::{
+        Motif, Tactic,
+        shakmaty::{Role, Square},
+    };
+
+    use super::{testing::*, *};
+    use crate::{GameQuery, GameSort};
 
     // Verifies: FR-REV-02, FR-REV-03, FR-DB-01
     #[test]
     fn a_review_comes_back_as_it_was() {
         let mut store = Store::open_in_memory().unwrap();
         let game = insert(&mut store, MATE);
-        assert_eq!(store.review(game).unwrap(), None);
+        assert_eq!(store.review(game, Pass::Quick).unwrap(), None);
         let accuracy = store.summary(game).unwrap().unwrap().accuracy;
         assert_eq!(accuracy, BothSides::default());
 
         let review = reviewed(MATE, &SCORES);
         assert!(store.save_review(game, &made_with(), &review, &[]).unwrap());
-        let stored = store.review(game).unwrap().unwrap();
+        let stored = store.review(game, Pass::Quick).unwrap().unwrap();
         assert_eq!(stored.made_with, made_with());
         assert_eq!(stored.review, review);
         assert_eq!(
@@ -366,13 +460,68 @@ mod tests {
             ..made_with()
         };
         assert!(store.save_review(game, &other, &review, &[]).unwrap());
-        assert_eq!(store.review(game).unwrap().unwrap().made_with, other);
+        assert_eq!(
+            store.review(game, Pass::Quick).unwrap().unwrap().made_with,
+            other
+        );
 
         // Only a whole review is kept, and only of a game that is there.
         let mut part = review.clone();
         part.positions.pop();
         assert!(!store.save_review(game, &other, &part, &[]).unwrap());
         assert!(!store.save_review(99, &other, &review, &[]).unwrap());
+    }
+
+    // Verifies: FR-REV-10
+    #[test]
+    fn a_deep_review_is_kept_beside_the_quick_one_and_counts() {
+        let mut store = Store::open_in_memory().unwrap();
+        let game = insert(&mut store, MATE);
+        let quick = reviewed(MATE, &SCORES);
+        let mut scores = SCORES;
+        scores[1] = Eval::Cp(-30);
+        let deep = reviewed(MATE, &scores);
+        assert_ne!(quick.accuracy, deep.accuracy);
+        let of = |search| MadeWith {
+            search,
+            ..made_with()
+        };
+        let accuracy = |store: &Store| store.summary(game).unwrap().unwrap().accuracy;
+        let search = Search::Deep(Effort::Depth(22));
+        store.save_review(game, &of(search), &deep, &[]).unwrap();
+        store.save_review(game, &made_with(), &quick, &[]).unwrap();
+        assert_eq!(accuracy(&store), deep.accuracy);
+        assert_eq!(
+            store
+                .games(&GameQuery {
+                    limit: 9,
+                    ..GameQuery::default()
+                })
+                .unwrap()
+                .games
+                .len(),
+            1
+        );
+
+        let stored = store.review(game, Pass::Deep).unwrap().unwrap();
+        assert_eq!((stored.made_with, &stored.review), (of(search), &deep));
+        let stored = store.review(game, Pass::Quick).unwrap().unwrap();
+        assert_eq!((stored.made_with, &stored.review), (made_with(), &quick));
+        assert_eq!(store.shown_review(game).unwrap().unwrap().review, deep);
+
+        // Another deep one takes its place, and so does a quick one by newer rules.
+        let search = Search::Deep(Effort::Seconds(5));
+        store.save_review(game, &of(search), &deep, &[]).unwrap();
+        let stored = store.review(game, Pass::Deep).unwrap().unwrap();
+        assert_eq!(stored.made_with.search, search);
+        let newer = MadeWith {
+            scoring_version: 4,
+            ..made_with()
+        };
+        store.save_review(game, &newer, &quick, &[]).unwrap();
+        assert_eq!(store.review(game, Pass::Deep).unwrap(), None);
+        assert_eq!(store.shown_review(game).unwrap().unwrap().review, quick);
+        assert_eq!(accuracy(&store), quick.accuracy);
     }
 
     // Verifies: FR-REV-21
@@ -445,10 +594,13 @@ mod tests {
         let review = reviewed(MATE, &SCORES);
         store.save_review(game, &made_with(), &review, &[]).unwrap();
         store.delete_game(game).unwrap();
-        assert_eq!(store.review(game).unwrap(), None);
+        assert_eq!(store.review(game, Pass::Quick).unwrap(), None);
         assert_eq!(store.summary(game).unwrap(), None);
         store.restore_game(game).unwrap();
-        assert_eq!(store.review(game).unwrap().unwrap().review, review);
+        assert_eq!(
+            store.review(game, Pass::Quick).unwrap().unwrap().review,
+            review
+        );
 
         // Once it is gone for good, so is the review.
         store.conn.execute("DELETE FROM games", []).unwrap();
@@ -457,27 +609,6 @@ mod tests {
             let left: u32 = store.conn.query_row(&count, [], |row| row.get(0)).unwrap();
             assert_eq!(left, 0, "{table}");
         }
-    }
-
-    // Verifies: FR-REV-01
-    #[test]
-    fn the_newest_games_without_a_review_are_found() {
-        let mut store = Store::open_in_memory().unwrap();
-        let on = |day: u32| MATE.replace("12.01", &format!("12.{day:02}"));
-        let games: Vec<i64> = [3, 5, 4, 1].map(|day| insert(&mut store, &on(day))).into();
-        // Neither counts as one of the newest.
-        insert(&mut store, "[Date \"2026.12.31\"]\n\n*");
-        let tree = GameTree::from_text("1. e4").unwrap().tree;
-        store.save_analysis(None, &tree).unwrap();
-
-        assert_eq!(store.unreviewed(3).unwrap(), [games[1], games[2], games[0]]);
-        assert_eq!(store.unreviewed(0).unwrap(), [0_i64; 0]);
-        let review = reviewed(MATE, &SCORES);
-        store
-            .save_review(games[2], &made_with(), &review, &[])
-            .unwrap();
-        assert_eq!(store.unreviewed(3).unwrap(), [games[1], games[0]]);
-        assert_eq!(store.unreviewed(9).unwrap(), [games[1], games[0], games[3]]);
     }
 
     #[test]
@@ -489,7 +620,7 @@ mod tests {
         let review = reviewed(&short, &SCORES[..2]);
         assert!(store.save_review(game, &made_with(), &review, &[]).unwrap());
         assert_eq!(insert(&mut store, &format!("{tags}1. f3 e5 *")), game);
-        assert_eq!(store.review(game).unwrap(), None);
+        assert_eq!(store.review(game, Pass::Quick).unwrap(), None);
         // One that was made meanwhile comes too late.
         assert!(!store.save_review(game, &made_with(), &review, &[]).unwrap());
     }
@@ -515,8 +646,8 @@ mod tests {
         // Only the player's own accuracy counts: White's here, Black's there.
         for (game, white, black) in [(berlin, 70.0, 99.0), (dutch, 60.0, 80.0)] {
             let accuracy =
-                "INSERT INTO reviews (game_id, scoring_version, engine, nodes, lines, hash_mb,
-                white_accuracy, black_accuracy) VALUES (?1, 3, '', 1, 1, 1, ?2, ?3)";
+                "INSERT INTO reviews (game_id, pass, scoring_version, engine, nodes, lines, hash_mb,
+                white_accuracy, black_accuracy) VALUES (?1, 'quick', 3, '', 1, 1, 1, ?2, ?3)";
             store
                 .conn
                 .execute(accuracy, params![game, white, black])

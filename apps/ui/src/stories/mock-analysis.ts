@@ -5,8 +5,10 @@ import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import { fn } from 'storybook/test';
 import type {
 	AnalysisDto_Serialize as Analysis,
+	DeepChoiceDto as DeepChoice,
 	DraftCheckDto_Serialize as DraftCheck,
 	DraftDto_Serialize as Draft,
+	EffortDto as Effort,
 	GameDto_Serialize as Game,
 	GameQueryDto_Serialize as GameQuery,
 	MoveDto_Serialize as Move,
@@ -48,6 +50,29 @@ export const LINES: Analysis['lines'] = [
 	}
 ];
 
+const depth = (value: number, seconds: number): DeepChoice => ({
+	effort: { kind: 'depth', value },
+	seconds,
+	isDefault: value === 22
+});
+const time = (value: number, seconds: number): DeepChoice => ({
+	effort: { kind: 'seconds', value },
+	seconds,
+	isDefault: false
+});
+/** On a computer with 8 cores. */
+export const DEEP_CHOICES: DeepChoice[] = [
+	depth(18, 24),
+	depth(20, 48),
+	depth(22, 97),
+	depth(24, 195),
+	depth(26, 393),
+	time(1, 36),
+	time(3, 107),
+	time(10, 356),
+	time(30, 1068)
+];
+
 export interface Mock {
 	study?: Study;
 	/** The move and the side from which the player looked at it last. */
@@ -66,6 +91,8 @@ export interface Mock {
 	/** The game that is reviewed, and what is known about it when it is opened. */
 	opened?: Opened;
 	report?: Report;
+	/** The deep reviews that the game can still have. */
+	deepChoices?: DeepChoice[];
 	/** Why a game can't be opened. */
 	notOpened?: string;
 	/** What is wrong with a position. */
@@ -91,6 +118,11 @@ export function mockAnalysis(mock: Mock = {}): () => void {
 	let engine: Channel<Analysis> | undefined;
 	let revision = 1;
 	let reviews: Channel<Report> | undefined;
+	let report = mock.report;
+	const tellReview = (change: Partial<Report>): null => {
+		if (report) reviews?.onmessage((report = { ...report, ...change }));
+		return null;
+	};
 
 	function answer(command: string, args: Record<string, unknown>): unknown {
 		switch (command) {
@@ -124,8 +156,15 @@ export function mockAnalysis(mock: Mock = {}): () => void {
 			}
 			case 'watch_review':
 				reviews = args['events'] as Channel<Report>;
-				if (mock.report) reviews.onmessage(mock.report);
-				return null;
+				return tellReview({});
+			case 'deep_review_choices':
+				return mock.deepChoices ?? DEEP_CHOICES;
+			case 'request_deep_review':
+				return tellReview({ queuedDeep: args['effort'] as Effort });
+			case 'cancel_deep_review':
+				return tellReview({ queuedDeep: null });
+			case 'show_review':
+				return tellReview({ pass: args['pass'] as Report['pass'] });
 			case 'open_review':
 				if (mock.notOpened !== undefined) throw { code: 'notFound', message: mock.notOpened };
 				return opened;

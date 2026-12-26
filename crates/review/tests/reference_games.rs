@@ -10,7 +10,7 @@ use std::fmt::Write;
 use chesson_analysis::{Eval, Label};
 use chesson_core::PgnGames;
 use chesson_engine::{Machine, Pool, Program, Urgency};
-use chesson_review::{QUICK, Reviewer, Sheet};
+use chesson_review::{Method, Reviewer, Sheet};
 
 const GAMES: &str = include_str!("games/reference.pgn");
 const EXPECTED: &str = include_str!("games/reference.reviews.txt");
@@ -25,7 +25,7 @@ fn the_reference_games_are_reviewed_exactly_as_before() {
         return;
     };
     let pool = Pool::new(Program::new(engine), Machine::this().engines());
-    let reviewer = Reviewer::new(pool).with(QUICK.with_percent(PERCENT));
+    let reviewer = Reviewer::new(pool).with(Method::quick_with_percent(PERCENT));
     let mut reviews = String::new();
     let mut games = 0;
     for game in PgnGames::new(GAMES.as_bytes()) {

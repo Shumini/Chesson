@@ -4,11 +4,18 @@
     reason = "Tauri commands receive owned arguments"
 )]
 
-use std::{path::PathBuf, sync::Arc};
+use std::{
+    path::PathBuf,
+    sync::{Arc, mpsc::Receiver},
+};
 
 use chesson_analysis::{Eval, Kind, Label, Line};
 use chesson_core::san_line;
-use chesson_review::{Opened, Reviewer, Session, Status, annotate};
+use chesson_jobs::{Jobs, Work};
+use chesson_review::{
+    DEPTHS, Opened, Reviewer, SECONDS, Session, Status, Stored, annotate, deeper_choices,
+};
+use chesson_store::{Effort, Pass};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::{Runtime, State, ipc::Channel};
@@ -18,7 +25,7 @@ use crate::{
     analyze::{Analyze, ScoreDto, StudyDto},
     commands::{AppError, run_blocking},
     explanation::ExplanationDto,
-    library::{GameId, capitalized, count, no_such_game},
+    library::{GameId, Library, capitalized, count, no_such_game},
     store::SharedStore,
     watch::{Page, Waker, follow},
 };
@@ -32,17 +39,25 @@ pub(crate) struct Reviews(Arc<Desk>);
 
 struct Desk {
     store: SharedStore,
+    jobs: Jobs<Work>,
+    reviewer: Reviewer,
     session: Session,
     page: Page<ReviewDto>,
     changed: Waker,
 }
 
 impl Reviews {
-    pub(crate) fn new(store: SharedStore, reviewer: Reviewer) -> Self {
-        let (changed, wakes) = Waker::new();
+    /// `changed` and `wakes` belong together: the background wakes it as well.
+    pub(crate) fn new(
+        library: &Library,
+        reviewer: Reviewer,
+        changed: Waker,
+        wakes: Receiver<()>,
+    ) -> Self {
+        let (store, jobs) = (library.store.clone(), library.background.jobs.clone());
         let (library, new) = (store.clone(), changed.clone());
         let session = Session::new(
-            reviewer,
+            reviewer.clone(),
             move |game, made_with, review, insights| {
                 library.with(|store| store.save_review(game, made_with, review, insights))
             },
@@ -50,16 +65,97 @@ impl Reviews {
         );
         let desk = Arc::new(Desk {
             store,
+            jobs,
+            reviewer,
             session,
             page: Page::default(),
             changed,
         });
-        follow(wakes, Arc::downgrade(&desk), |desk| {
-            if let Some(opened) = desk.session.opened() {
-                desk.page.tell((&opened).into());
-            }
-        });
+        follow(wakes, Arc::downgrade(&desk), Desk::tell);
         Self(desk)
+    }
+}
+
+impl Desk {
+    /// Sends the review that is shown, with what the background has found meanwhile.
+    fn tell(&self) {
+        let Some(id) = self.session.opened().map(|opened| opened.id) else {
+            return;
+        };
+        let found = self
+            .store
+            .with(|store| Ok((store.review(id, Pass::Deep)?, store.queued_deep_review(id)?)));
+        let (deep, queued) = found.unwrap_or_else(|e| {
+            tracing::warn!("the deep review is not read: {e}");
+            (None, None)
+        });
+        if let Some(deep) = deep
+            && let Err(e) = self.session.take_deep(id, deep)
+        {
+            tracing::warn!("the deep review is not shown: {e}");
+        }
+        if let Some(opened) = self.session.opened() {
+            // Another game may have been opened meanwhile. That woke this again.
+            let queued = queued.filter(|_| opened.id == id);
+            self.page.tell(ReviewDto::of(&opened, queued));
+        }
+    }
+}
+
+/// The two reviews of a game.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum PassDto {
+    /// The one that every game gets.
+    Quick,
+    /// The one that the player asked for.
+    Deep,
+}
+
+impl From<Pass> for PassDto {
+    fn from(pass: Pass) -> Self {
+        match pass {
+            Pass::Quick => Self::Quick,
+            Pass::Deep => Self::Deep,
+        }
+    }
+}
+
+impl From<PassDto> for Pass {
+    fn from(pass: PassDto) -> Self {
+        match pass {
+            PassDto::Quick => Self::Quick,
+            PassDto::Deep => Self::Deep,
+        }
+    }
+}
+
+/// How far a deep review searches each position.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(crate) enum EffortDto {
+    /// To this depth, in half-moves.
+    Depth { value: u32 },
+    /// For so many seconds.
+    Seconds { value: u32 },
+}
+
+impl From<Effort> for EffortDto {
+    fn from(effort: Effort) -> Self {
+        match effort {
+            Effort::Depth(value) => Self::Depth { value },
+            Effort::Seconds(value) => Self::Seconds { value },
+        }
+    }
+}
+
+impl EffortDto {
+    /// `None` for one that a review can't have.
+    fn checked(self) -> Option<Effort> {
+        match self {
+            Self::Depth { value } => DEPTHS.contains(&value).then_some(Effort::Depth(value)),
+            Self::Seconds { value } => SECONDS.contains(&value).then_some(Effort::Seconds(value)),
+        }
     }
 }
 
@@ -68,6 +164,12 @@ impl Reviews {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ReviewDto {
     game: GameId,
+    /// Which of the game's reviews this is.
+    pass: PassDto,
+    /// How far the deep review searched. `null` if there is none.
+    deep: Option<EffortDto>,
+    /// The deep review that the player asked for, until it is made.
+    queued_deep: Option<EffortDto>,
     status: ReviewStatusDto,
     /// How many positions are known, and how many there are.
     done: u32,
@@ -233,13 +335,16 @@ impl ReviewLineDto {
     }
 }
 
-impl From<&Opened> for ReviewDto {
-    fn from(opened: &Opened) -> Self {
+impl ReviewDto {
+    fn of(opened: &Opened, queued_deep: Option<Effort>) -> Self {
         let review = &opened.review;
         let known = review.positions.iter().zip(&opened.insights);
         let positions = known.zip(opened.game.fens()).enumerate();
         Self {
             game: GameId(opened.id),
+            pass: opened.pass.into(),
+            deep: opened.deep.map(Into::into),
+            queued_deep: queued_deep.map(Into::into),
             status: match &opened.status {
                 Status::Reviewing => ReviewStatusDto::Reviewing,
                 Status::Done => ReviewStatusDto::Done,
@@ -326,7 +431,11 @@ pub(crate) async fn open_review(
     run_blocking(move || {
         let (summary, game, review) = desk.store.with(|store| {
             let summary = store.summary(id.0)?;
-            Ok((summary, store.game(id.0)?, store.review(id.0)?))
+            let stored = Stored {
+                quick: store.review(id.0, Pass::Quick)?,
+                deep: store.review(id.0, Pass::Deep)?,
+            };
+            Ok((summary, store.game(id.0)?, stored))
         })?;
         let (Some(summary), Some(game)) = (summary, game) else {
             return Err(no_such_game());
@@ -357,6 +466,89 @@ pub(crate) async fn last_review(
         Ok(last.map(Into::into))
     })
     .await?
+}
+
+/// A deep review that the player can ask for.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DeepChoiceDto {
+    effort: EffortDto,
+    /// How long it takes on this computer, about.
+    seconds: u32,
+    /// What they get if they don't choose.
+    is_default: bool,
+}
+
+/// The deep reviews that the game on the review screen can still have, those by depth first.
+#[tauri::command]
+pub(crate) async fn deep_review_choices(
+    reviews: State<'_, Reviews>,
+) -> Result<Vec<DeepChoiceDto>, AppError> {
+    let desk = Arc::clone(&reviews.0);
+    run_blocking(move || {
+        let opened = desk.session.opened().ok_or_else(no_such_game)?;
+        let plies = count(opened.game.moves.len() as u64);
+        let engines = desk.reviewer.background_engines();
+        let choices = desk
+            .store
+            .with(|store| deeper_choices(store, plies, opened.deep, engines))?;
+        let choices = choices.into_iter().map(|choice| DeepChoiceDto {
+            effort: choice.effort.into(),
+            seconds: count(choice.time.as_secs()),
+            is_default: choice.is_default,
+        });
+        Ok(choices.collect())
+    })
+    .await?
+}
+
+/// Asks for a deep review of a game. It is made in the background, before everything else there.
+#[tauri::command]
+pub(crate) async fn request_deep_review(
+    reviews: State<'_, Reviews>,
+    id: GameId,
+    effort: EffortDto,
+) -> Result<(), AppError> {
+    let desk = Arc::clone(&reviews.0);
+    let effort = effort
+        .checked()
+        .ok_or_else(|| AppError::InvalidInput("This depth or time can't be chosen.".to_owned()))?;
+    run_blocking(move || {
+        let is_open = desk
+            .store
+            .with(|store| chesson_jobs::request_deep_review(store, &desk.jobs, id.0, effort))?;
+        desk.changed.wake();
+        if is_open {
+            Ok(())
+        } else {
+            Err(AppError::InvalidInput(
+                "This game already has a review that is as deep.".to_owned(),
+            ))
+        }
+    })
+    .await?
+}
+
+/// Goes back on [`request_deep_review`].
+#[tauri::command]
+pub(crate) async fn cancel_deep_review(
+    reviews: State<'_, Reviews>,
+    id: GameId,
+) -> Result<(), AppError> {
+    let desk = Arc::clone(&reviews.0);
+    run_blocking(move || {
+        desk.store
+            .with(|store| chesson_jobs::cancel_deep_review(store, &desk.jobs, id.0))?;
+        desk.changed.wake();
+        Ok(())
+    })
+    .await?
+}
+
+/// Shows this review of the game that is open.
+#[tauri::command]
+pub(crate) fn show_review(reviews: State<'_, Reviews>, pass: PassDto) {
+    reviews.0.session.show(pass.into());
 }
 
 /// The game that is reviewed in PGN, with the marks, the evaluations and the better lines, and the moves that the player
@@ -442,11 +634,13 @@ fn file_name(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::{sync::mpsc, time::Duration};
+    use std::{sync::mpsc, thread, time::Duration};
 
     use chesson_engine::Program;
+    use chesson_jobs::{State as JobState, Tools};
     use chesson_net::Client;
-    use chesson_review::testing::Scripted;
+    use chesson_puzzles::{Packs, PublicKey};
+    use chesson_review::testing::{Gate, Scripted};
     use chesson_secrets::Keychain;
     use serde_json::{Value, json};
     use tauri::{
@@ -459,7 +653,8 @@ mod tests {
     use super::*;
     use crate::{
         analyze::{BoardDto, StudyAnswerDto, StudyChangeDto, change_study, study_pgn},
-        library::Library,
+        background::{JobChangeDto, JobId, change_job},
+        library::{delete_game, restore_game},
     };
 
     const PGN: &str =
@@ -467,10 +662,16 @@ mod tests {
 
     fn start(folder: &std::path::Path, searcher: Scripted) -> App<MockRuntime> {
         let app = mock_app();
-        let library = Library::for_test(folder, Client::new(), Keychain::in_memory());
         let reviewer = Reviewer::new(searcher);
+        let tools = Tools {
+            client: Client::new(),
+            reviewer: reviewer.clone(),
+            packs: Packs::new(folder.join("packs"), PublicKey::CHESSON),
+        };
+        let (changed, wakes) = Waker::new();
+        let library = Library::new(folder, tools, Keychain::in_memory(), drop, changed.clone());
         let store = library.store.clone();
-        app.manage(Reviews::new(store.clone(), reviewer.clone()));
+        app.manage(Reviews::new(&library, reviewer.clone(), changed, wakes));
         let training = library.training.clone();
         let program = Program::new("not-used");
         app.manage(Analyze::new(store, program, reviewer, training));
@@ -625,6 +826,82 @@ mod tests {
         assert_eq!(review["status"]["reason"], "The engine stopped twice");
         open(&app, id).unwrap();
         assert_eq!(next("done")["done"], 20);
+    }
+
+    // Verifies: FR-REV-10
+    #[test]
+    fn a_deep_review_is_made_in_the_background_and_shown_beside_the_quick_one() {
+        let folder = tempfile::tempdir().unwrap();
+        let gate = Arc::new(Gate::default());
+        let app = start(folder.path(), Scripted::behind(&gate));
+        assert!(block_on(deep_review_choices(app.state())).is_err());
+        let background = Arc::clone(&app.state::<Library>().background);
+        let id = insert(&app, PGN);
+        let next = follow(&app);
+        gate.open(999);
+        open(&app, id).unwrap();
+        let quick = next("done");
+        assert_eq!(
+            (&quick["pass"], &quick["deep"]),
+            (&json!("quick"), &Value::Null)
+        );
+
+        let choices = block_on(deep_review_choices(app.state())).unwrap();
+        let default = choices.iter().find(|choice| choice.is_default).unwrap();
+        assert_eq!(default.effort, EffortDto::Depth { value: 22 });
+        assert!(default.seconds > 0);
+        gate.close();
+        let ask = |effort| block_on(request_deep_review(app.state(), id, effort));
+        assert!(ask(EffortDto::Depth { value: 99 }).is_err());
+        ask(default.effort).unwrap();
+        let effort = json!({ "kind": "depth", "value": 22 });
+        let until = |is_so: &dyn Fn(&Value) -> bool| loop {
+            let review = next("done");
+            if is_so(&review) {
+                return review;
+            }
+        };
+        until(&|review| review["queuedDeep"] == effort);
+
+        // Cancelled in the jobs panel, and taken up again there.
+        let job = JobId(background.jobs.list()[0].id);
+        let change = |change| block_on(change_job(app.state(), job, change)).unwrap();
+        change(JobChangeDto::Cancel);
+        until(&|review| review["queuedDeep"] == Value::Null);
+        change(JobChangeDto::Resume);
+        until(&|review| review["queuedDeep"] == effort);
+        // Cancelled on the review screen.
+        block_on(cancel_deep_review(app.state(), id)).unwrap();
+        until(&|review| review["queuedDeep"] == Value::Null);
+
+        ask(default.effort).unwrap();
+        gate.open(999);
+        let deep = until(&|review| review["pass"] == "deep");
+        assert_eq!(
+            (&deep["deep"], &deep["queuedDeep"]),
+            (&effort, &Value::Null)
+        );
+        assert!(ask(default.effort).is_err(), "it has one");
+        let choices = block_on(deep_review_choices(app.state())).unwrap();
+        assert!(choices.iter().all(|choice| choice.effort != default.effort));
+        show_review(app.state(), PassDto::Quick);
+        until(&|review| review["pass"] == "quick" && review["deep"] == effort);
+        show_review(app.state(), PassDto::Deep);
+        until(&|review| review["pass"] == "deep");
+
+        // While the game is gone, nothing is searched. If it comes back, that goes on.
+        gate.close();
+        ask(EffortDto::Seconds { value: 30 }).unwrap();
+        let wait_for = |state: &JobState| {
+            while !background.jobs.list().iter().any(|job| job.state == *state) {
+                thread::sleep(Duration::from_millis(5));
+            }
+        };
+        wait_for(&JobState::Running);
+        block_on(delete_game(app.state(), id)).unwrap();
+        wait_for(&JobState::Done);
+        block_on(restore_game(app.state(), id)).unwrap();
+        wait_for(&JobState::Running);
     }
 
     // Verifies: FR-REV-09

@@ -25,6 +25,9 @@ class Jobs {
 	readonly activity = $derived(activity(this.all, network.settings?.offline));
 	readonly percentDone = $derived(percentDone(this.all));
 
+	/** The job that reviews games, if there is one. */
+	readonly reviews = $derived(this.all.find(({ work }) => work.kind === 'review'));
+
 	/** Starts listening. */
 	watch(): Promise<void> {
 		return this.#run(() => commands.watchJobs(new Channel<Job[]>((jobs) => this.#hear(jobs))));
@@ -41,7 +44,8 @@ class Jobs {
 
 	/** How many games were reviewed in the background. */
 	get #reviewed(): number {
-		return this.all.find(({ work }) => work.kind === 'review')?.progress?.done ?? 0;
+		const { work } = this.reviews ?? {};
+		return work?.kind === 'review' ? work.done : 0;
 	}
 
 	/** How many downloads of puzzles are done. */

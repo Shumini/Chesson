@@ -16,6 +16,8 @@ mod work;
 pub use current::{Schedule, set_sync_every, sync_every};
 pub use network::{is_offline, set_offline};
 pub use notice::{Notice, set_wants_notices, wants_notices};
-pub use reviews::{cancel, remove, review_new_games, set_automatic_reviews};
+pub use reviews::{
+    cancel, cancel_deep_review, remove, request_deep_review, resume, review_new_games,
+};
 pub use runner::{Change, Finish, Job, Jobs, Progress, State, Task};
 pub use work::{Tools, Work, WorkReport};

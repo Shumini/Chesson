@@ -1,35 +1,42 @@
 //! Reviews games (FR-REV-01): asks the engines about every position, has the moves judged, and keeps the result.
 //!
-//! A [`Sheet`] is one game with what is known about it so far. A [`Reviewer`] fills it in. [`review_newest`] does that
-//! for the newest games of the library, one after another,
-//! and a [`Session`] for the game that the player has open.
+//! A [`Sheet`] is one game with what is known about it so far. A [`Reviewer`] fills it in. [`review_queue`] does that
+//! for the newest games of the library and those that the player asked for, one after another, and a [`Session`] for the
+//! game that the player has open.
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod annotate;
+mod estimate;
 mod lesson;
 mod method;
-mod newest;
+mod queue;
 mod session;
 mod sheet;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 
 use std::{
+    cell::Cell,
     fmt::{self, Debug, Formatter},
     sync::Arc,
 };
 
+use chesson_analysis::Line;
 use chesson_core::CoreError;
-use chesson_engine::{Answer, Failure, PoolError, Recipe, Run, Searcher, Urgency};
-use chesson_store::StoreError;
+use chesson_engine::{Failure, PoolError, Recipe, Run, Searcher, Urgency};
+use chesson_store::{Look, StoreError};
 use thiserror::Error;
 
 pub use annotate::annotate;
+pub use estimate::{Choice, deeper_choices};
 pub use lesson::Lesson;
-pub use method::{Method, QUICK};
-pub use newest::{NewestReport, automatic_reviews, review_newest, set_automatic_reviews};
-pub use session::{Opened, Session, Status};
+pub use method::{DEPTHS, Method, QUICK, SECONDS};
+pub use queue::{
+    Now, QueueReport, automatic_reviews, leave_reviews, open_reviews, queue_deep_review,
+    review_queue, set_automatic_reviews, take_up_new_games, take_up_reviews,
+};
+pub use session::{Opened, Session, Status, Stored};
 pub use sheet::Sheet;
 
 /// Why a game has no review, or only a part of one.
@@ -99,13 +106,18 @@ impl Reviewer {
         self
     }
 
+    /// How many engines work on the reviews in the background, when nothing else is to do.
+    pub fn background_engines(&self) -> usize {
+        self.searcher.engines(Urgency::Later)
+    }
+
     /// While this is on, the reviews in the background take up only one core, because the live analysis needs the rest.
     pub fn hold_back(&self, is_held_back: bool) {
         self.searcher.hold_back(is_held_back);
     }
 
     /// Finds out what the sheet doesn't know yet: the best line of every position, and then more where that isn't enough
-    /// to judge the move. Calls `on_progress` after each position and each of the closer looks, and `is_cancelled` at
+    /// to judge the move. Calls `on_progress` after each position and each kind of closer look, and `is_cancelled` at
     /// least ten times a second. What was found stays in the sheet whatever happens, so another call goes on from there.
     ///
     /// # Errors
@@ -117,22 +129,57 @@ impl Reviewer {
         is_cancelled: &dyn Fn() -> bool,
         on_progress: &mut dyn FnMut(&Sheet),
     ) -> Result<(), ReviewError> {
+        sheet.use_method(self.method);
+        loop {
+            let is_other_engine = Cell::new(false);
+            let is_over = || is_cancelled() || is_other_engine.get();
+            let work = Fill {
+                reviewer: self,
+                urgency,
+                is_over: &is_over,
+                is_other_engine: &is_other_engine,
+            };
+            let end = work.run(sheet, on_progress);
+            // Then the sheet has forgotten all that came from the engine before.
+            if !is_other_engine.get() {
+                return end;
+            }
+        }
+    }
+}
+
+/// One go at filling a sheet.
+struct Fill<'a> {
+    reviewer: &'a Reviewer,
+    urgency: Urgency,
+    is_over: &'a dyn Fn() -> bool,
+    /// Set when an answer comes from another engine than those before.
+    is_other_engine: &'a Cell<bool>,
+}
+
+impl Fill<'_> {
+    fn run(
+        &self,
+        sheet: &mut Sheet,
+        on_progress: &mut dyn FnMut(&Sheet),
+    ) -> Result<(), ReviewError> {
         let Method {
             first,
             rivals,
             only_moves,
             lapses,
             puzzles,
-        } = self.method;
-        sheet.use_method(self.method);
-        let ask = |runs: Vec<Run>, recipe: Recipe, on_answer: &mut dyn FnMut(usize, Answer)| {
-            self.searcher
-                .search(runs, recipe, urgency, is_cancelled, on_answer)
-        };
-        ask(sheet.open_runs(), first, &mut |ply, answer| {
-            sheet.fill(ply, answer);
-            on_progress(sheet);
-        })?;
+            ..
+        } = self.reviewer.method;
+        let runs = sheet.open_runs();
+        self.ask(
+            sheet,
+            runs,
+            first,
+            Some(Look::First),
+            Sheet::fill,
+            on_progress,
+        )?;
         if sheet.done() < sheet.positions() {
             // An engine whose lines can't be played is no use.
             return Err(ReviewError::EngineStopped {
@@ -143,44 +190,109 @@ impl Reviewer {
             return Ok(());
         }
         let looks = sheet.second_looks()?;
-        let mut look = |sheet: &mut Sheet,
-                        plies: &[usize],
-                        recipe,
-                        note: fn(&mut Sheet, usize, Answer)|
-         -> Result<(), ReviewError> {
-            if !plies.is_empty() {
-                ask(sheet.runs_of(plies), recipe, &mut |ply, answer| {
-                    note(sheet, ply, answer);
-                })?;
-                on_progress(sheet);
-            }
-            Ok(())
-        };
-        look(sheet, &looks.rivals, rivals, Sheet::add_others)?;
-        look(
+        // It takes no time, so it isn't kept.
+        let runs = sheet.runs_of(&looks.rivals);
+        self.ask(sheet, runs, rivals, None, Sheet::add_others, on_progress)?;
+        let one_move = sheet.only_moves(&looks);
+        sheet.expect_closer(one_move.len() + looks.lapses.len());
+        self.look(
             sheet,
-            &sheet.only_moves(&looks),
+            &one_move,
             only_moves,
-            Sheet::add_others,
+            Look::OnlyMove,
+            Sheet::add_searched,
+            on_progress,
         )?;
-        look(sheet, &looks.lapses, lapses, Sheet::add_others)?;
-        look(
+        let Some(puzzles) = puzzles else {
+            self.look(
+                sheet,
+                &looks.lapses,
+                lapses,
+                Look::Lapse,
+                Sheet::check_puzzle,
+                on_progress,
+            )?;
+            sheet.complete();
+            return Ok(());
+        };
+        self.look(
             sheet,
-            &sheet.possible_puzzles()?,
-            puzzles,
-            Sheet::check_puzzle,
+            &looks.lapses,
+            lapses,
+            Look::Lapse,
+            Sheet::add_searched,
+            on_progress,
         )?;
+        let runs = sheet.runs_of(&sheet.possible_puzzles()?);
+        self.ask(sheet, runs, puzzles, None, Sheet::check_puzzle, on_progress)?;
         sheet.complete();
         Ok(())
     }
+
+    /// Looks closer at these positions, unless what that finds is known from before.
+    fn look(
+        &self,
+        sheet: &mut Sheet,
+        plies: &[usize],
+        recipe: Recipe,
+        look: Look,
+        note: Note,
+        on_progress: &mut dyn FnMut(&Sheet),
+    ) -> Result<(), ReviewError> {
+        let mut open = Vec::new();
+        for &ply in plies {
+            match sheet.known(look, ply) {
+                Some(lines) => note(sheet, ply, lines),
+                None => open.push(ply),
+            }
+        }
+        let runs = sheet.runs_of(&open);
+        self.ask(sheet, runs, recipe, Some(look), note, on_progress)
+    }
+
+    fn ask(
+        &self,
+        sheet: &mut Sheet,
+        runs: Vec<Run>,
+        recipe: Recipe,
+        look: Option<Look>,
+        note: Note,
+        on_progress: &mut dyn FnMut(&Sheet),
+    ) -> Result<(), ReviewError> {
+        if runs.is_empty() {
+            return Ok(());
+        }
+        let on_answer = &mut |ply, answer| {
+            if self.is_other_engine.get() {
+                return;
+            }
+            let Some(lines) = sheet.read(look, ply, answer) else {
+                self.is_other_engine.set(true);
+                return;
+            };
+            note(sheet, ply, lines);
+            on_progress(sheet);
+        };
+        let searcher = &self.reviewer.searcher;
+        searcher.search(runs, recipe, self.urgency, self.is_over, on_answer)?;
+        // Also if that was the last answer.
+        if self.is_other_engine.get() {
+            return Err(ReviewError::Cancelled);
+        }
+        Ok(())
+    }
 }
+
+/// What becomes of the lines that were found after so many half-moves.
+type Note = fn(&mut Sheet, usize, Vec<Line>);
 
 #[cfg(test)]
 mod tests {
     use std::sync::Mutex;
 
     use chesson_analysis::Label;
-    use chesson_engine::{Line, Question, Score};
+    use chesson_engine::{Answer, Line, Question, Score, Spent};
+    use chesson_store::{Effort, Search};
 
     use super::*;
 
@@ -203,7 +315,7 @@ mod tests {
             let is_over = ply == self.game.len();
             // From the point of view of the side to move. A closer look finds another score for the best move.
             let best = if is_over { 500 } else { 0 } + if recipe.lines > 1 { 7 } else { 0 };
-            let best = if recipe == QUICK.puzzles {
+            let best = if Some(recipe) == QUICK.puzzles {
                 self.at_last
             } else {
                 best
@@ -226,6 +338,7 @@ mod tests {
                     })
                     .collect(),
                 engine: "Planned 1".to_owned(),
+                spent: Spent::default(),
             }
         }
     }
@@ -249,6 +362,10 @@ mod tests {
         }
 
         fn hold_back(&self, _: bool) {}
+
+        fn engines(&self, _: Urgency) -> usize {
+            1
+        }
     }
 
     // Verifies: FR-REV-02, FR-REV-03
@@ -297,7 +414,7 @@ mod tests {
             .filter(|(_, played)| played.label == Label::Great);
         assert_eq!(great.map(|(from, _)| from).collect::<Vec<_>>(), [9]);
         let made_with = sheet.made_with().unwrap();
-        assert_eq!((made_with.nodes, made_with.lines), (48_000, 3));
+        assert_eq!((made_with.search, made_with.lines), (QUICK.search, 3));
 
         // Nothing is left to ask.
         reviewer
@@ -314,10 +431,11 @@ mod tests {
             0
         );
         // Another method starts again.
-        let half = reviewer.clone().with(QUICK.with_percent(50));
+        let half = reviewer.clone().with(Method::quick_with_percent(50));
         half.fill(&mut sheet, Urgency::Now, &|| false, &mut |_| {})
             .unwrap();
-        assert_eq!(sheet.made_with().unwrap().nodes, 24_000);
+        let search = Search::Quick { nodes: 24_000 };
+        assert_eq!(sheet.made_with().unwrap().search, search);
     }
 
     // Verifies: FR-TAC-05
@@ -344,10 +462,50 @@ mod tests {
             (last, puzzles)
         };
         // The last half-move is the mistake.
-        assert_eq!(look(18, 0), ((QUICK.puzzles, vec![vec![18]]), vec![19]));
+        assert_eq!(
+            look(18, 0),
+            ((QUICK.puzzles.unwrap(), vec![vec![18]]), vec![19])
+        );
         // It decides by its own scores: the best move is not so good after all.
-        assert_eq!(look(18, -300), ((QUICK.puzzles, vec![vec![18]]), vec![]));
+        assert_eq!(
+            look(18, -300),
+            ((QUICK.puzzles.unwrap(), vec![vec![18]]), vec![])
+        );
         // Where another move is nearly as good, there is no puzzle to look at.
         assert_eq!(look(9, 0), ((QUICK.lapses, vec![vec![18]]), vec![]));
+    }
+
+    // Verifies: FR-REV-10
+    #[test]
+    fn a_deep_review_decides_about_a_puzzle_with_its_look_at_the_mistake() {
+        let pgn = "1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Bxc6 dxc6 5. O-O Bg4 6. h3 h5 7. d3 Qf6 8. Nbd2 Ne7 9. Re1 Ng6 10. d4 *";
+        for (only_at, puzzles) in [(18, vec![19]), (9, vec![])] {
+            let mut sheet = Sheet::new(pgn).unwrap();
+            let asked = Arc::default();
+            let method = Method::deep(Effort::Depth(22));
+            let reviewer = Reviewer::new(Planned {
+                game: sheet.game().moves.iter().map(|mv| mv.uci.clone()).collect(),
+                only_at,
+                at_last: 0,
+                asked: Arc::clone(&asked),
+            })
+            .with(method);
+            let mut shares = Vec::new();
+            reviewer
+                .fill(&mut sheet, Urgency::Later, &|| false, &mut |sheet| {
+                    shares.push(sheet.share());
+                })
+                .unwrap();
+            assert!(shares.is_sorted() && shares[0] > 0.0, "{shares:?}");
+            assert!(shares.iter().all(|&share| share < 1.0 + f64::EPSILON));
+            assert!((sheet.share() - 1.0).abs() < f64::EPSILON);
+            let last = asked.lock().unwrap().pop().unwrap();
+            assert_eq!(last, (method.lapses, vec![vec![18]]));
+            let insights = sheet.insights(&sheet.review().unwrap()).unwrap();
+            let found = (0..insights.len()).filter(|&ply| insights[ply].puzzle.is_some());
+            assert_eq!(found.collect::<Vec<_>>(), puzzles);
+            let made_with = sheet.made_with().unwrap();
+            assert_eq!((made_with.search, made_with.hash_mb), (method.search, 64));
+        }
     }
 }

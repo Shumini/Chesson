@@ -194,8 +194,8 @@ in the library: the engine's threads, memory and time.
 - The low-time sound (FR-UI-08): Phase 1 has no clock that could run low. It comes with timed games (FR-PLY-03, Phase
   2): [#102](https://github.com/Shumini/Chesson/issues/102).
 - The budgets of game reviews. How many new games are reviewed by themselves (FR-REV-01) came with the reviews
-  ([game-review.md](game-review.md)). The depth or time of a deep pass (FR-REV-10) comes with that pass, slice 7 of
-  Phase 1.
+  ([game-review.md](game-review.md)). The depth or time of a deep pass (FR-REV-10) is chosen where the player asks for
+  one ([deep-analysis.md](deep-analysis.md)).
 - Moving the data folder: [#103](https://github.com/Shumini/Chesson/issues/103). It comes with slice 12, after backup
   and restore.
 - Commissioned sounds instead of these, before 1.0: [#38](https://github.com/Shumini/Chesson/issues/38).

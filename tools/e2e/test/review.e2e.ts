@@ -86,6 +86,34 @@ appTest('a pasted game is reviewed, and the review is there again after a restar
 	await until('the arrows to come back', async () => (await arrows(app)) > 0);
 });
 
+/** The button that says which review is shown. */
+async function reviewShown(app: App, name: string): Promise<void> {
+	const label = message('common_name_of_setting', { name: message('review_shown') });
+	await app.get('button', `${label} ${name}`);
+}
+
+/** With so few moves, a second for each one is soon over. */
+const SHORT = '[White "Ann"] [Black "Ben"] [Result "0-1"] 1. f3 e5 2. g4 Qh4# 0-1';
+
+// Verifies: FR-REV-10
+appTest('a deeper review is kept beside the quick one, and shown first', async (app) => {
+	const quick = message('review_quick');
+	const label = message('common_name_of_setting', { name: message('review_shown') });
+	await importAndOpen(app, SHORT);
+	await goOn(app);
+	await (await app.get('button', `${label} ${quick}`)).click();
+	await app.choose('menuitem', message('review_deeper'));
+	await (await app.get('radio', '1 second per position')).click();
+	await (await app.get('button', message('review_deeper_start'))).click();
+	await app.see(message('review_deeper_ready'));
+	await reviewShown(app, '1 second per position');
+
+	await app.restart();
+	await (await app.get('button', `${label} 1 second per position`)).click();
+	await app.choose('menuitemradio', quick);
+	await reviewShown(app, quick);
+});
+
 /** White doesn't take the knight back, which only the queen can do. */
 const MISTAKE =
 	'[White "Ann"] [Black "Ben"] [Result "0-1"] 1. e4 e5 2. Nf3 Nc6 3. d4 exd4 4. Nxd4 Nxd4 5. Bc4 Ne6 0-1';
@@ -94,7 +122,7 @@ const MISTAKE =
 async function openMistakes(app: App): Promise<void> {
 	await (await app.get('link', message('screen_train'))).click();
 	await (await app.get('button', message('training_mode_rated'))).click();
-	await (await app.get('menuitemradio', message('training_mode_mistakes'))).click();
+	await app.choose('menuitemradio', message('training_mode_mistakes'));
 }
 
 // Verifies: FR-TAC-05, FR-TAC-12, UF-06

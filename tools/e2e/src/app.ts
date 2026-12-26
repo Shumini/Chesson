@@ -44,6 +44,7 @@ const CANDIDATES = {
 	link: '//a',
 	textbox: '//input | //textarea',
 	combobox: '//input',
+	radio: '//*[@role="radio"]',
 	menuitem: '//*[@role="menuitem"]',
 	menuitemradio: '//*[@role="menuitemradio"]',
 	tab: '//*[@role="tab"]',
@@ -82,6 +83,13 @@ export class App {
 			}
 			return undefined;
 		});
+	}
+
+	/** Chooses from a menu that may still be opening, so WebDriver itself can't click there yet. */
+	async choose(role: 'menuitem' | 'menuitemradio', name: string): Promise<void> {
+		await this.session.point(await this.get(role, name));
+		await this.session.mouseDown();
+		await this.session.mouseUp();
 	}
 
 	/** Waits until something on the page has exactly this text. */

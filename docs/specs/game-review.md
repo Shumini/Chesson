@@ -155,7 +155,8 @@ Blunder. A mark for a Brilliant or Great move therefore comes at the end of a re
 ## Out of scope
 
 - Explanations in words (FR-REV-07, FR-REV-21): slice 6, [`explanations.md`](explanations.md).
-- The deep pass and reviewing many games at once (FR-REV-10, FR-REV-11), and less work on a hot computer: slice 7.
+- The deep pass and reviewing many games at once (FR-REV-10, FR-REV-11), and less work on a hot computer: slice 7,
+  [`deep-analysis.md`](deep-analysis.md).
 - The player's repertoire (FR-REV-13, second half) comes with repertoires (FR-OPN-01).
 - Marking reviews that an older version made (FR-REV-17): Phase 2. The versions are stored from the start.
 

@@ -268,6 +268,53 @@
 	],
 	"review_stopped": "The engine stopped, so this review is not complete.",
 	"review_ready": "The review is ready.",
+	"review_shown": "Review shown",
+	"review_quick": "Quick review",
+	"review_to_depth": "Depth {depth}",
+	"review_for_seconds": [
+		{
+			"declarations": ["input seconds", "local form = seconds: plural", "local n = seconds: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "{n} second per position",
+				"form=*": "{n} seconds per position"
+			}
+		}
+	],
+	"review_deeper": "Analyze deeper…",
+	"review_deeper_cancel": "Cancel deeper analysis",
+	"review_deeper_running": "Deeper, {percent}%",
+	"review_deeper_waiting": "Deeper, waiting",
+	"review_deeper_paused": "Deeper, paused",
+	"review_deeper_stopped": "Deeper, stopped",
+	"review_deeper_title": "Analyze deeper",
+	"review_deeper_about": "The engine searches every position again, for much longer. It does that in the background, and the quick review stays.",
+	"review_deeper_by_depth": "To a depth",
+	"review_deeper_by_time": "For a time per position",
+	"review_deeper_none": "There is nothing deeper to choose. This game has the deepest review already.",
+	"review_deeper_start": "Start",
+	"review_deeper_ready": "The deeper review is ready.",
+	"review_takes_less_than_a_minute": "less than a minute",
+	"review_takes_minutes": [
+		{
+			"declarations": ["input minutes", "local form = minutes: plural", "local n = minutes: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "about {n} minute",
+				"form=*": "about {n} minutes"
+			}
+		}
+	],
+	"review_takes_hours": [
+		{
+			"declarations": ["input hours", "local form = hours: plural", "local n = hours: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "about {n} hour",
+				"form=*": "about {n} hours"
+			}
+		}
+	],
 	"review_summary": "Summary",
 	"review_accuracy": "Accuracy",
 	"review_accuracy_of": "{percent}%",
@@ -1140,7 +1187,7 @@
 	"jobs_notifications": "Notifications",
 	"jobs_notifications_help": "Tells you when long work ends while you do something else.",
 	"jobs_removed_account": "Removed account",
-	"jobs_reviews": "Your newest games",
+	"jobs_reviews": "Your games",
 	"jobs_reviewed": [
 		{
 			"declarations": ["input count", "local form = count: plural", "local n = count: number"],

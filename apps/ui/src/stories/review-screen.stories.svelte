@@ -7,6 +7,9 @@
 	import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
 	import ActionCenter from '#lib/actions/ActionCenter.svelte';
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
+	import type { ReviewDto_Serialize as Report } from '#lib/bindings.ts';
+	import type { Job } from '#lib/jobs/format.ts';
+	import { jobs } from '#lib/jobs/jobs.svelte.ts';
 	import { Review } from '#lib/review/review.svelte.ts';
 	import ReviewScreen from '#lib/review/ReviewScreen.svelte';
 	import ReviewPage from '../routes/review/+page.svelte';
@@ -45,6 +48,7 @@
 		async () => {
 			// Messages belong to the page, not to a story.
 			toast.dismiss();
+			jobs.all = [];
 			onanalyse.mockClear();
 			const cleanUp = mockAnalysis(mock);
 			review = new Review();
@@ -63,6 +67,16 @@
 		toast.dismiss();
 		await waitFor(() => expect(document.querySelector('[data-sonner-toast]')).toBeNull());
 	};
+
+	/** The background reviews the game, so far. */
+	const deeper = (percent: number, state: Job['state'] = { kind: 'running' }): Job => ({
+		id: 1,
+		work: { kind: 'review', done: 0, of: 1, now: { game: GAME.id, pass: 'deep', percent } },
+		state,
+		progress: { done: percent, of: 100 },
+		secondsLeft: null
+	});
+	const DEEP: Report = { ...REVIEW, pass: 'deep', deep: { kind: 'depth', value: 22 } };
 
 	const callsOf = (command: string) =>
 		asked.mock.calls.filter(([name]) => name === command).map(([, args]) => args);
@@ -540,6 +554,101 @@
 		await animationsSettled(document.body);
 		await choose('Open in Analyze');
 		await expect(onanalyse).toHaveBeenCalledOnce();
+	}}
+/>
+
+<!-- Verifies: FR-REV-10 -->
+<Story
+	name="Asking for a deeper review"
+	globals={desktop}
+	template={app}
+	beforeEach={given()}
+	play={async ({ canvasElement, step }) => {
+		const canvas = within(canvasElement);
+		const shown = await canvas.findByRole('button', { name: 'Review shown: Quick review' });
+		await step('The player chooses how deep', async () => {
+			await userEvent.click(shown);
+			await userEvent.click(await screen.findByRole('menuitem', { name: 'Analyze deeper…' }));
+			const dialog = within(await screen.findByRole('dialog', { name: 'Analyze deeper' }));
+			await expect(
+				dialog.getByRole('radio', { name: 'Depth 22', description: 'about 2 minutes' })
+			).toBeChecked();
+			await userEvent.click(dialog.getByRole('radio', { name: '3 seconds per position' }));
+			await userEvent.click(dialog.getByRole('button', { name: 'Start' }));
+			await expect(callsOf('request_deep_review')).toEqual([
+				{ id: GAME.id, effort: { kind: 'seconds', value: 3 } }
+			]);
+			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		});
+		await step('It waits, runs and can be cancelled', async () => {
+			await expect(shown).toHaveTextContent('Deeper, waiting');
+			jobs.all = [deeper(34, { kind: 'paused' })];
+			await waitFor(() => expect(shown).toHaveTextContent('Deeper, paused'));
+			jobs.all = [deeper(34)];
+			await waitFor(() => expect(shown).toHaveTextContent('Deeper, 34%'));
+			await userEvent.click(shown);
+			await userEvent.click(await screen.findByRole('menuitem', { name: 'Cancel deeper analysis' }));
+			await waitFor(() => expect(shown).toHaveTextContent('Quick review'));
+			await expect(screen.queryByText('The deeper review is ready.')).toBeNull();
+		});
+		await animationsSettled(document.body);
+	}}
+/>
+
+<!-- Verifies: FR-REV-10 -->
+<Story
+	name="Choosing the depth"
+	globals={small}
+	template={app}
+	beforeEach={given()}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await userEvent.click(await canvas.findByRole('button', { name: 'Review shown: Quick review' }));
+		await userEvent.click(await screen.findByRole('menuitem', { name: 'Analyze deeper…' }));
+		await screen.findByRole('dialog', { name: 'Analyze deeper' });
+		await animationsSettled(document.body);
+	}}
+/>
+
+<Story
+	name="Nothing deeper to choose"
+	globals={desktop}
+	template={app}
+	beforeEach={given({
+		opened,
+		report: { ...DEEP, deep: { kind: 'seconds', value: 30 } },
+		deepChoices: []
+	})}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		const shown = await canvas.findByRole('button', { name: 'Review shown: 30 seconds per position' });
+		await userEvent.click(shown);
+		await userEvent.click(await screen.findByRole('menuitem', { name: 'Analyze deeper…' }));
+		const dialog = await screen.findByRole('dialog', {
+			description: 'There is nothing deeper to choose. This game has the deepest review already.'
+		});
+		await expect(within(dialog).getByRole('button', { name: 'Start' })).toBeDisabled();
+		await animationsSettled(document.body);
+	}}
+/>
+
+<!-- Verifies: FR-REV-10 -->
+<Story
+	name="Deep review"
+	globals={desktop}
+	template={app}
+	beforeEach={given({ opened, report: DEEP })}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		const shown = await canvas.findByRole('button', { name: 'Review shown: Depth 22' });
+		await userEvent.click(shown);
+		await expect(await screen.findByRole('menuitemradio', { name: 'Depth 22' })).toBeChecked();
+		await userEvent.click(screen.getByRole('menuitemradio', { name: 'Quick review' }));
+		await expect(callsOf('show_review')).toEqual([{ pass: 'quick' }]);
+		await waitFor(() => expect(shown).toHaveTextContent('Quick review'));
+		await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+		await userEvent.click(shown);
+		await animationsSettled(document.body);
 	}}
 />
 

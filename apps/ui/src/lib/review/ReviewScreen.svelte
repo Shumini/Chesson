@@ -44,6 +44,7 @@
 	import { Separator } from '#lib/components/ui/separator/index.ts';
 	import * as Tabs from '#lib/components/ui/tabs/index.ts';
 	import { messageOf } from '#lib/errors.ts';
+	import { jobs } from '#lib/jobs/jobs.svelte.ts';
 	import BoardScreen from '#lib/layout/BoardScreen.svelte';
 	import { remembered } from '#lib/layout/remembered.svelte.ts';
 	import { formatDate, RESULTS } from '#lib/library/format.ts';
@@ -51,10 +52,13 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import EmptyScreen from '#lib/shell/EmptyScreen.svelte';
 	import BoardMark from './BoardMark.svelte';
+	import DeepReviewDialog from './DeepReviewDialog.svelte';
+	import type { DeepChoice } from './depth.ts';
 	import EvaluationGraph from './EvaluationGraph.svelte';
 	import { isAboutBest } from './explain.ts';
 	import { LABELS } from './labels.ts';
 	import type { Review } from './review.svelte.ts';
+	import ReviewDepth from './ReviewDepth.svelte';
 	import ReviewRecap from './ReviewRecap.svelte';
 	import ReviewSummary from './ReviewSummary.svelte';
 	import Seal from './Seal.svelte';
@@ -110,6 +114,9 @@
 	let menu = $state.raw<{ id: number; anchor: HTMLElement } | null>(null);
 	let menuOpen = $state(false);
 	let describing = $state(false);
+	/** The window in which the player chooses how deep the engine goes. */
+	let choosing = $state(false);
+	let choices = $state.raw<DeepChoice[]>([]);
 	let boardBox = $state<HTMLElement>();
 	let heading = $state<HTMLElement>();
 
@@ -144,6 +151,26 @@
 		untrack(() => void (isAsked ? think() : board.stop()));
 	});
 	$effect(() => () => void board.stop());
+
+	async function orTell(command: () => Promise<unknown>) {
+		try {
+			await command();
+		} catch (e) {
+			toast.error(messageOf(e));
+		}
+	}
+
+	async function chooseDepth() {
+		choices = await commands.deepReviewChoices();
+		choosing = true;
+	}
+
+	// It comes minutes after the player asked for it.
+	let deepened = untrack(() => review.deepened);
+	$effect(() => {
+		if (review.deepened > deepened) toast.success(m.review_deeper_ready());
+		deepened = review.deepened;
+	});
 
 	let wasReviewing = false;
 	$effect(() => {
@@ -384,6 +411,16 @@
 					</h1>
 					<p class="text-sm text-muted-foreground tabular-nums">{about}</p>
 				</div>
+				{#if report && report.of > 1}
+					<ReviewDepth
+						{report}
+						job={jobs.reviews}
+						onshow={(pass) => void orTell(() => commands.showReview(pass))}
+						ondeeper={() => void orTell(chooseDepth)}
+						oncancel={() => void orTell(() => commands.cancelDeepReview(report.game))}
+						onjobs={jobs.show}
+					/>
+				{/if}
 			</div>
 			<p role="status" class="sr-only">{announcer.text}</p>
 			{#if error}
@@ -543,6 +580,14 @@
 {/if}
 
 <DescribeDialog bind:open={describing} fen={current.fen} />
+
+{#if report}
+	<DeepReviewDialog
+		bind:open={choosing}
+		{choices}
+		onstart={(effort) => commands.requestDeepReview(report.game, effort)}
+	/>
+{/if}
 
 {#if review.error !== null}
 	<EmptyScreen title={m.review_not_opened()} text={review.error}>

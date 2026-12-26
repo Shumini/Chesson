@@ -23,6 +23,7 @@
 	import NetworkCard from '#lib/network/NetworkCard.svelte';
 	import { GameList } from '#lib/library/games.svelte.ts';
 	import DataCard from '#lib/library/DataCard.svelte';
+	import DeepReviewDialog from '#lib/review/DeepReviewDialog.svelte';
 	import { Review } from '#lib/review/review.svelte.ts';
 	import ReviewScreen from '#lib/review/ReviewScreen.svelte';
 	import LatestGames from '#lib/library/LatestGames.svelte';
@@ -38,7 +39,7 @@
 	import { PROMOTION } from './chessboard-positions.ts';
 	import { animationsSettled } from './helpers.ts';
 	import { LICENCES } from './licences.ts';
-	import { mockAnalysis } from './mock-analysis.ts';
+	import { DEEP_CHOICES, mockAnalysis } from './mock-analysis.ts';
 	import { mockLibrary } from './mock-library.ts';
 	import { mockSettings } from './mock-settings.ts';
 	import { GAME, GAME_STUDY, REVIEW } from './reviewed-game.ts';
@@ -779,6 +780,12 @@
 </Story>
 <Story name="Section of Settings, desktop" globals={desktop} beforeEach={mockSettings}>
 	<SettingsDemo start="/settings/network" />
+</Story>
+<Story name="Analyze deeper, phone" globals={phone} play={() => animationsSettled(document.body)}>
+	<DeepReviewDialog open choices={DEEP_CHOICES} onstart={fn()} />
+</Story>
+<Story name="Analyze deeper, desktop" globals={desktop} play={() => animationsSettled(document.body)}>
+	<DeepReviewDialog open choices={DEEP_CHOICES} onstart={fn()} />
 </Story>
 <Story name="Licences, phone" globals={phone} play={playLicences}>
 	<LicencesDialog open licences={LICENCES} />

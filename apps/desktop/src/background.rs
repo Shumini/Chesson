@@ -6,9 +6,10 @@
 
 use std::sync::Arc;
 
-use chesson_jobs::{Job, Jobs, State as JobState, Work, WorkReport};
+use chesson_jobs::{Job, Jobs, Progress, State as JobState, Work, WorkReport};
 use chesson_net::{CONTACTS, Client, Site};
 use chesson_online::SyncReport;
+use chesson_review::QueueReport;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::{State, ipc::Channel};
@@ -16,8 +17,9 @@ use tauri::{State, ipc::Channel};
 use crate::{
     accounts::{AccountId, SiteDto, SyncReportDto},
     commands::{AppError, run_blocking},
-    library::{Library, OfferDto, TotalsDto, capitalized, count, import_totals},
+    library::{GameId, Library, OfferDto, TotalsDto, capitalized, count, import_totals},
     puzzles::PackNameDto,
+    review::PassDto,
     store::SharedStore,
     watch::{Page, Waker},
 };
@@ -31,6 +33,8 @@ pub(crate) struct Background {
     pub(crate) changed: Waker,
     /// Woken when there may be games to review.
     pub(crate) games_changed: Waker,
+    /// Woken when the game on the review screen may have another review, or wait for one.
+    pub(crate) reviews_changed: Waker,
 }
 
 impl Background {
@@ -105,8 +109,15 @@ pub(crate) enum WorkDto {
         site: SiteDto,
         report: SyncSoFarDto,
     },
-    /// Reviews the newest games.
-    Review,
+    /// Reviews the newest games, and those that the player asked for.
+    #[serde(rename_all = "camelCase")]
+    Review {
+        /// How many games are reviewed, and of how many.
+        done: u32,
+        of: u32,
+        /// The game that is reviewed now.
+        now: Option<ReviewNowDto>,
+    },
     /// Downloads a puzzle pack.
     Download {
         pack: PackNameDto,
@@ -114,6 +125,16 @@ pub(crate) enum WorkDto {
         #[specta(type = Option<specta_typescript::Number>)]
         waiting_until: Option<i64>,
     },
+}
+
+/// How far the review of one game is.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ReviewNowDto {
+    game: GameId,
+    pass: PassDto,
+    /// From 0 to 100.
+    percent: u8,
 }
 
 /// What a sync did so far, without the list of its problems, which can be long.
@@ -160,6 +181,17 @@ pub(crate) enum JobStateDto {
 pub(crate) struct ProgressDto {
     pub(crate) done: u32,
     pub(crate) of: u32,
+}
+
+impl From<Progress> for ProgressDto {
+    /// Smaller numbers with the same proportion, if these are too large for the page.
+    fn from(Progress { done, of }: Progress) -> Self {
+        let scale = of / u64::from(u32::MAX) + 1;
+        Self {
+            done: count(done / scale),
+            of: count(of / scale),
+        }
+    }
 }
 
 /// What the player can do with a job.
@@ -214,7 +246,21 @@ impl JobDto {
                 })
                 .into(),
             },
-            Work::Review => WorkDto::Review,
+            Work::Review => {
+                let report = match &job.report {
+                    WorkReport::Review(report) => *report,
+                    _ => QueueReport::default(),
+                };
+                WorkDto::Review {
+                    done: count(report.done),
+                    of: count(report.of),
+                    now: report.now.map(|now| ReviewNowDto {
+                        game: GameId(now.game),
+                        pass: now.pass.into(),
+                        percent: now.percent,
+                    }),
+                }
+            }
             Work::Download { pack } => WorkDto::Download {
                 pack: (*pack).into(),
                 waiting_until: match &job.report {
@@ -236,10 +282,7 @@ impl JobDto {
                 },
                 JobState::Cancelled => JobStateDto::Cancelled,
             },
-            progress: job.progress().map(|progress| ProgressDto {
-                done: count(progress.done),
-                of: count(progress.of),
-            }),
+            progress: job.progress().map(Into::into),
             seconds_left: job.left.map(|left| count(left.as_secs())),
         })
     }
@@ -266,7 +309,7 @@ pub(crate) async fn change_job(
         let job = jobs.list().into_iter().find(|job| job.id == id.0);
         match change {
             JobChangeDto::Pause => jobs.pause(id.0),
-            JobChangeDto::Resume => jobs.resume(id.0),
+            JobChangeDto::Resume => store.with(|store| chesson_jobs::resume(store, jobs, id.0))?,
             JobChangeDto::Cancel => store.with(|store| chesson_jobs::cancel(store, jobs, id.0))?,
             JobChangeDto::Remove => store.with(|store| chesson_jobs::remove(store, jobs, id.0))?,
         }
@@ -275,6 +318,7 @@ pub(crate) async fn change_job(
         {
             packs.delete_unfinished(*pack)?;
         }
+        background.reviews_changed.wake();
         Ok(())
     })
     .await?
@@ -333,7 +377,7 @@ pub(crate) async fn set_automatic_reviews(
     run_blocking(move || {
         background
             .store
-            .with(|store| chesson_jobs::set_automatic_reviews(store, games))?;
+            .with(|store| chesson_review::set_automatic_reviews(store, games))?;
         background.games_changed.wake();
         Ok(())
     })
@@ -423,6 +467,17 @@ mod tests {
         assert_eq!(background.jobs.list().len(), 0);
     }
 
+    #[test]
+    fn huge_progress_keeps_its_proportion() {
+        let of = |done, of| {
+            let ProgressDto { done, of } = Progress { done, of }.into();
+            (done, of)
+        };
+        assert_eq!(of(3, 4), (3, 4));
+        let (done, whole) = of(30_000_000_000, 40_000_000_000);
+        assert!((f64::from(done) / f64::from(whole) - 0.75).abs() < 1e-6);
+    }
+
     // Verifies: FR-REV-01, FR-APP-07
     #[test]
     fn new_games_are_reviewed_after_an_import() {
@@ -452,11 +507,12 @@ mod tests {
         let wait_for = |games: u32| loop {
             let event = events.recv_timeout(Duration::from_secs(20)).unwrap();
             let mut jobs = event.as_array().unwrap().iter();
-            let progress = json!({ "done": games, "of": games });
+            let work = json!({ "kind": "review", "done": games, "of": games, "now": null });
             if jobs.any(|job| {
-                job["work"]["kind"] == "review"
+                let progress = &job["progress"];
+                job["work"] == work
                     && job["state"]["kind"] == "done"
-                    && job["progress"] == progress
+                    && progress["done"] == progress["of"]
             }) {
                 break;
             }
