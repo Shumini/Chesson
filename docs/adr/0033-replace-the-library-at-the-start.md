@@ -4,7 +4,7 @@ Date: 2026-12-26. Status: accepted.
 
 ## Context
 
-A player can restore a backup (FR-DAT-04), and a damaged library has to give way to one (NFR-REL-08). The library is one
+A player can restore a backup (FR-DAT-04) or delete all data (FR-DAT-06), and a damaged library has to give way to one (NFR-REL-08). The library is one
 SQLite file that is in use all the time: the screens share a connection, every import, sync and review has its own, and
 SQLite keeps the latest changes in a second file beside it. Whoever replaces the file under an open connection destroys
 it. The app or the computer can stop at any moment (NFR-REL-02), and what the player had must not be lost, not even when
@@ -30,6 +30,10 @@ they chose the wrong backup.
   was lost, and after a week the daily backups would be those of the empty one.
 - **The library is read through after the start, not before it.** That takes a few seconds for a gigabyte, and the first
   screen must not wait (NFR-PERF-01). A file that isn't a database any more is noticed at once.
+- **Deleting all data (FR-DAT-06) works the same way.** The app leaves a file, `erase`, and starts again. The next start has
+  the lock alone and deletes everything in the app's folders, before Tauri opens the window, because the web view and
+  the window's size have files there too. That file goes last, or as soon as the library can't be deleted: a later start
+  must never delete what the player has done since.
 - **`crates/backup` knows the files, `crates/store` what is in them.** Everything that opens the library asks the first
   for it.
 

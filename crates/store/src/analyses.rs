@@ -1,10 +1,10 @@
 //! Analyses that the player keeps as games (FR-ANA-08).
 
 use chesson_core::GameTree;
-use rusqlite::{OptionalExtension, TransactionBehavior};
+use rusqlite::{OptionalExtension, Transaction, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 
-use crate::{NewGame, Store, StoreError, identity::Identity};
+use crate::{Inserted, NewGame, Store, StoreError, edit, export, identity::Identity};
 
 /// The [`source`](crate::GameSummary::source) of a saved analysis.
 pub const ANALYSIS: &str = "analysis";
@@ -78,6 +78,41 @@ impl Store {
         )?;
         tx.commit()?;
         Ok((id, key))
+    }
+
+    /// Stores an analysis from an exported file, unless it is there already.
+    pub(crate) fn insert_analysis(
+        tx: &Transaction<'_>,
+        game: &NewGame<'_>,
+        key: [u8; 16],
+    ) -> Result<Inserted, StoreError> {
+        let identity = Identity {
+            site_id: None,
+            content_key: key,
+            ..Identity::of(game.parsed)
+        };
+        edit::forget_same(tx, &identity)?;
+        edit::want_again(tx, &identity)?;
+        let there: Option<i64> = tx
+            .prepare_cached("SELECT id FROM games WHERE source = ?1 AND content_key = ?2")?
+            .query_row((ANALYSIS, key), |row| row.get(0))
+            .optional()?;
+        if let Some(id) = there {
+            return Ok(if edit::restore(tx, id)? {
+                Inserted::New(id)
+            } else {
+                Inserted::AlreadyPresent(id)
+            });
+        }
+        let game = NewGame {
+            source: ANALYSIS,
+            pgn: export::without_mark(game.pgn),
+            parsed: game.parsed,
+        };
+        let id = Self::write_game(tx, None, &game, &identity)?;
+        tx.prepare_cached("UPDATE games SET excluded = 1 WHERE id = ?1")?
+            .execute([id])?;
+        Ok(Inserted::New(id))
     }
 
     /// Whether this analysis is still in the library.

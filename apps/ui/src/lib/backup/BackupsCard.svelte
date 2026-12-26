@@ -21,6 +21,12 @@
 		onlook: (backup: Backup) => void;
 	}
 
+	const KINDS = {
+		daily: m.backup_daily,
+		beforeRestore: m.backup_before_restore,
+		beforeErase: m.backup_before_erase
+	};
+
 	let { made, error = null, isSaving = false, onsave, onchoose, onlook }: Props = $props();
 </script>
 
@@ -45,9 +51,7 @@
 						<div class="min-w-0 flex-1 basis-1/2 tabular-nums">
 							<p class="font-medium wrap-anywhere">{date}</p>
 							<p class="text-muted-foreground">
-								{backup.kind === 'daily'
-									? m.backup_daily({ games: count })
-									: m.backup_before_restore({ games: count })}
+								{KINDS[backup.kind]({ games: count })}
 							</p>
 						</div>
 						<Button

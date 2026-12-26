@@ -4,7 +4,7 @@
 	import { expect, fn, screen, userEvent, within } from 'storybook/test';
 	import BackupsCard from '#lib/backup/BackupsCard.svelte';
 	import RestoreDialog from '#lib/backup/RestoreDialog.svelte';
-	import { BEFORE_RESTORE, daily, OFFERED } from './backups.ts';
+	import { BEFORE_ERASE, BEFORE_RESTORE, daily, OFFERED } from './backups.ts';
 	import { animationsSettled } from './helpers.ts';
 
 	const onsave = fn();
@@ -52,11 +52,12 @@
 <Story name="Before the first one" args={{ made: { backups: [], trouble: null } }} />
 
 <Story
-	name="After restoring"
-	args={{ made: { backups: [BEFORE_RESTORE, daily(0, 1156)], trouble: null } }}
+	name="After restoring and deleting"
+	args={{ made: { backups: [BEFORE_RESTORE, daily(0, 1156), BEFORE_ERASE], trouble: null } }}
 	play={async ({ canvasElement }) => {
-		const text = 'From before you restored a backup, 1 game';
-		await expect(within(canvasElement).getByText(text)).toBeVisible();
+		const card = within(canvasElement);
+		await expect(card.getByText('From before you restored a backup, 1 game')).toBeVisible();
+		await expect(card.getByText('From before you deleted all data, 902 games')).toBeVisible();
 	}}
 />
 

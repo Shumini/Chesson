@@ -44,6 +44,7 @@ const CANDIDATES = {
 	link: '//a',
 	textbox: '//input | //textarea',
 	combobox: '//input',
+	checkbox: '//*[@role="checkbox"]',
 	radio: '//*[@role="radio"]',
 	menuitem: '//*[@role="menuitem"]',
 	menuitemradio: '//*[@role="menuitemradio"]',

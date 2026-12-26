@@ -432,3 +432,172 @@ fn only_a_few_replaced_libraries_are_kept() {
     }
     assert_eq!(library.backups().len(), 1 + REPLACED);
 }
+
+// Verifies: FR-DAT-05
+#[test]
+fn each_export_is_a_file_of_its_own() {
+    let (folder, library) = library(3);
+    let elsewhere = tempdir().unwrap();
+    for (what, count, begins) in [
+        (Export::Games, 3, "[White \"Player 1\"]"),
+        (Export::GameStatistics, 3, "\u{feff}played_on,"),
+        (Export::Everything, 1, "{\"$schema\":"),
+    ] {
+        let name = what.suggested_name(NOW).unwrap();
+        let file = elsewhere.path().join(&name);
+        assert_eq!(library.export(what, &file, NOW).unwrap(), count);
+        let text = fs::read_to_string(&file).unwrap();
+        assert!(text.starts_with(begins), "{name}: {text}");
+        let inside = library.export(what, &folder.path().join(name), NOW);
+        assert!(matches!(inside, Err(BackupError::OwnFolder)));
+    }
+    // No attempt, no file.
+    let nothing = elsewhere.path().join("nothing.csv");
+    let exported = library.export(Export::PuzzleStatistics, &nothing, NOW);
+    assert_eq!(exported.unwrap(), 0);
+    assert_eq!(files_in(elsewhere.path()).len(), 3);
+}
+
+/// What an app leaves in its folders, besides the library.
+fn fill(folder: &Path) {
+    for file in [
+        "packs/starter.sqlite",
+        "logs/chesson.log",
+        "WebKitCache/a/b",
+    ] {
+        let file = folder.join(file);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, "data").unwrap();
+    }
+}
+
+fn erased_at_start(folder: &TempDir, others: &[PathBuf]) -> Option<Result<Erased, BackupError>> {
+    LibraryFile::new(folder.path(), "1.2.3").erase_with(others, NOW, Duration::from_millis(100))
+}
+
+// Verifies: FR-DAT-06, NFR-PRIV-02
+#[test]
+fn nothing_of_the_player_is_left_after_deleting_everything() {
+    let (folder, library) = library(2);
+    let config = tempdir().unwrap();
+    fill(folder.path());
+    fill(config.path());
+    library.back_up_daily(NOW).unwrap();
+    // A folder of the player that only a link leads to is not the app's.
+    let elsewhere = tempdir().unwrap();
+    fs::write(elsewhere.path().join("mine.pgn"), "").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(elsewhere.path(), folder.path().join("link")).unwrap();
+
+    assert!(erased_at_start(&folder, &[]).is_none(), "nobody asked");
+    library.prepare_erase(false).unwrap().confirm().unwrap();
+    assert_eq!(library.games().unwrap(), 2, "the app still runs");
+    drop(library);
+    let others = [config.path().to_owned(), config.path().join("missing")];
+    let erased = erased_at_start(&folder, &others).unwrap().unwrap();
+    assert_eq!(erased.left, [] as [PathBuf; 0]);
+    assert_eq!(files_in(folder.path()), ["library.lock"]);
+    assert_eq!(files_in(config.path()), [] as [String; 0]);
+    assert_eq!(files_in(elsewhere.path()), ["mine.pgn"]);
+    // It is done, and the app starts as if it was new.
+    assert!(erased_at_start(&folder, &others).is_none());
+    let (library, started) = restarted(&folder);
+    assert_eq!(started.unwrap(), Start::Same);
+    assert_eq!(library.games().unwrap(), 0);
+}
+
+// Verifies: FR-DAT-06
+#[test]
+fn the_backups_stay_if_the_player_wants_that() {
+    let (folder, library) = library(2);
+    fill(folder.path());
+    library.back_up_daily(NOW).unwrap();
+    library.prepare_erase(true).unwrap().confirm().unwrap();
+    drop(library);
+    // The folder with the logs can be in the one of the library.
+    erased_at_start(&folder, &[folder.path().join("logs")])
+        .unwrap()
+        .unwrap();
+    assert!(!folder.path().join("packs").exists());
+    assert!(!folder.path().join("logs/chesson.log").exists());
+    let (library, _) = restarted(&folder);
+    assert_eq!(library.games().unwrap(), 0);
+    assert_eq!(library.backups()[0].contents.games, 2);
+    // The daily backups of the new library don't push it out.
+    add_games(&library, 1..=5);
+    for day in 1..=10 {
+        library.back_up_daily(NOW + day * DAY).unwrap();
+    }
+    let kept: Vec<_> = library
+        .backups()
+        .iter()
+        .map(|b| (b.kind, b.contents.games))
+        .collect();
+    assert_eq!(kept.len(), 8);
+    assert_eq!(kept[7], (Kind::BeforeErase, 2));
+}
+
+// Verifies: FR-DAT-06
+#[test]
+fn only_what_the_player_confirmed_is_deleted() {
+    let (folder, library) = library(2);
+    library.back_up_daily(NOW).unwrap();
+    let _ = library.prepare_erase(false).unwrap();
+    assert!(erased_at_start(&folder, &[]).is_none());
+    // Whatever the note says, the backups go only if it says so.
+    fs::write(folder.path().join("erase"), "").unwrap();
+    drop(library);
+    erased_at_start(&folder, &[]).unwrap().unwrap();
+    let (library, _) = restarted(&folder);
+    assert_eq!(library.games().unwrap(), 0);
+    assert_eq!(library.backups()[0].contents.games, 2);
+}
+
+// Verifies: FR-DAT-06
+#[test]
+fn a_library_that_cannot_be_deleted_stays_whole() {
+    let (folder, library) = library(2);
+    library.back_up_daily(NOW).unwrap();
+    // The changes that SQLite keeps beside the library can't get another name, because a folder has it.
+    fs::write(folder.path().join("library.sqlite-wal"), "changes").unwrap();
+    let in_the_way = folder.path().join("erased.sqlite-wal");
+    fs::create_dir(&in_the_way).unwrap();
+    library.prepare_erase(true).unwrap().confirm().unwrap();
+    let before = fs::read(library.path()).unwrap();
+    drop(library);
+    assert!(erased_at_start(&folder, &[]).unwrap().is_err());
+    assert_eq!(fs::read(folder.path().join(FILE_NAME)).unwrap(), before);
+    assert_eq!(
+        fs::read(folder.path().join("library.sqlite-wal")).unwrap(),
+        b"changes"
+    );
+    assert!(erased_at_start(&folder, &[]).is_none());
+}
+
+#[test]
+fn nothing_is_deleted_while_another_chesson_is_open() {
+    let (folder, library) = library(2);
+    assert_eq!(library.start(NOW).unwrap(), Start::Same);
+    library.prepare_erase(false).unwrap().confirm().unwrap();
+    let erased = erased_at_start(&folder, &[]).unwrap();
+    assert!(matches!(erased, Err(BackupError::OpenTwice)));
+    drop(library);
+    // Not later either, when the player has gone on with the library.
+    assert!(erased_at_start(&folder, &[]).is_none());
+    let (library, _) = restarted(&folder);
+    assert_eq!(library.games().unwrap(), 2);
+}
+
+// Verifies: FR-DAT-06
+#[test]
+fn an_interrupted_deletion_goes_on() {
+    let (folder, library) = library(2);
+    fill(folder.path());
+    library.prepare_erase(false).unwrap().confirm().unwrap();
+    // It got as far as this.
+    fs::remove_file(library.path()).unwrap();
+    drop(library);
+    let erased = erased_at_start(&folder, &[]).unwrap().unwrap();
+    assert_eq!(erased.left, [] as [PathBuf; 0]);
+    assert_eq!(files_in(folder.path()), ["library.lock"]);
+}

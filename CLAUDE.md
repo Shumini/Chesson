@@ -88,7 +88,8 @@ While fixing failures, re-run only the failing crate or test file; run the full 
 - `crates/engine` UCI protocol and async engine driver
 - `crates/analysis` scoring model (win %, accuracy, labels), and what was wrong with a move
 - `crates/store` SQLite storage and migrations
-- `crates/backup` knows the library's file: everything opens it here; backups, and putting one in its place (ADR 0033)
+- `crates/backup` knows the library's file: everything opens it here; backups, putting one in its place (ADR 0033),
+  export (ADR 0034), and deleting everything
 - `crates/import` reads PGN files, folders and pasted text into the store
 - `crates/net` the only way out to the network: HTTPS to a fixed list of sites, one request at a time, and Offline
 - `crates/online` fetches games from Chess.com and Lichess into the store

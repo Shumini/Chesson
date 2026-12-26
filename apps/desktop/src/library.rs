@@ -42,8 +42,9 @@ use crate::{
     accounts::{self, Accounts},
     analyze::{Analyze, bundled_engine},
     background::{Background, JobId},
-    backup::{self, Care},
+    backup::{self, Care, StartDto},
     commands::{AppError, open_outside, run_blocking},
+    erase::Erasure,
     review::Reviews,
     store::SharedStore,
     training::Training,
@@ -121,17 +122,20 @@ impl Listeners {
 }
 
 impl Library {
-    /// Puts the library in place that was prepared for this start, if there is one. `on_notice` gets what the player
+    /// Puts the library in place that was prepared for this start, if there is one. `erased` tells what became of deleting
+    /// everything, if the player asked for that. `on_notice` gets what the player
     /// should know when long work ends. `reviews_changed` is woken when a review of the background is done, or the work
     /// stops or goes on.
     pub(crate) fn new(
         file: LibraryFile,
+        erased: Option<StartDto>,
         tools: Tools,
         keychain: Keychain,
         on_notice: impl Fn(Notice) + Send + Sync + 'static,
         reviews_changed: Waker,
     ) -> Self {
-        let started = Care::start(&file);
+        let replaced = Care::start(&file);
+        let started = erased.unwrap_or(replaced);
         let client = tools.client.clone();
         let packs = tools.packs.clone();
         let (import_changed, import_wakes) = Waker::new();
@@ -236,7 +240,7 @@ impl Library {
             packs,
         };
         let file = LibraryFile::new(folder, "1.2.3");
-        Self::new(file, tools, keychain, drop, Waker::new().0)
+        Self::new(file, None, tools, keychain, drop, Waker::new().0)
     }
 }
 
@@ -365,6 +369,7 @@ pub(crate) fn set_up<R: Runtime>(app: &tauri::App<R>) -> Result<(), Box<dyn std:
     };
     let library = Library::new(
         LibraryFile::new(&folder, env!("CARGO_PKG_VERSION")),
+        app.state::<Erasure>().take(),
         tools,
         Keychain::new(),
         on_notice,

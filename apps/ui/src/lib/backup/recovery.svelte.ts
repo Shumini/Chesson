@@ -7,6 +7,7 @@ import {
 	type LibraryStateDto_Serialize as LibraryState
 } from '#lib/bindings.ts';
 import { messageOf } from '#lib/errors.ts';
+import { listed } from '#lib/locale.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 export type { LibraryProblem };
@@ -28,13 +29,20 @@ class Recovery {
 	/** Has the whole library read, which can take a while. */
 	check = () => this.#look(commands.checkLibrary);
 
-	/** Tells what became of a backup that the player restored before this start. */
+	/** Tells what became of restoring a backup or deleting everything, if this start had to do that. */
 	tell(): void {
 		const start = this.#start;
 		if (start.kind === 'replaced' && !this.problem) toast.success(m.backup_restored());
 		if (start.kind === 'inUse') toast.error(m.backup_restore_waits(), { duration: Infinity });
 		if (start.kind === 'failed') {
 			toast.error(m.backup_not_restored({ reason: start.reason }), { duration: Infinity });
+		}
+		if (start.kind === 'erased' && start.left.length === 0) toast.success(m.erase_done());
+		else if (start.kind === 'erased') {
+			toast.warning(m.erase_left({ files: listed(start.left) }), { duration: Infinity });
+		}
+		if (start.kind === 'notErased') {
+			toast.error(m.erase_failed({ reason: start.reason }), { duration: Infinity });
 		}
 	}
 

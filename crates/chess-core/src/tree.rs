@@ -388,9 +388,25 @@ impl GameTree {
 
     /// Writes the `Date` tag, as in `2026.12.31`.
     pub fn set_date(&mut self, date: String) {
-        self.tags
-            .retain(|(name, _)| !name.eq_ignore_ascii_case("Date"));
-        self.tags.push(("Date".to_owned(), date));
+        self.set_tag("Date", date);
+    }
+
+    /// Writes a tag, in the place of the one there was. For the result there is [`Self::set_result`].
+    pub fn set_tag(&mut self, name: &str, value: String) {
+        let tag = (name.to_owned(), value);
+        let mut tags = self.tags.iter_mut();
+        match tags.find(|(before, _)| before.eq_ignore_ascii_case(name)) {
+            Some(before) => *before = tag,
+            None => self.tags.push(tag),
+        }
+    }
+
+    /// Has the game say this result: `1-0`, `0-1`, `1/2-1/2` or `*`. Anything else is ignored.
+    pub fn set_result(&mut self, result: &str) {
+        let known = ["1-0", "0-1", "1/2-1/2", "*"];
+        if let Some(result) = known.into_iter().find(|known| *known == result) {
+            self.result = Some(result);
+        }
     }
 
     /// The tree in PGN, and its main line as a game to store.
@@ -1004,8 +1020,20 @@ mod tests {
             .iter()
             .map(|(name, value)| (name.as_str(), value.as_str()))
             .collect();
-        assert_eq!(tags, [("White", "Ann"), ("Date", "2026.12.31")]);
+        assert_eq!(tags, [("Date", "2026.12.31"), ("White", "Ann")]);
         assert!(!GameTree::default().has_date());
+    }
+
+    #[test]
+    fn tags_and_the_result_can_be_completed() {
+        let mut tree = GameTree::from_pgn("1. e4 *").unwrap().tree;
+        tree.set_tag("WhiteElo", "1500".to_owned());
+        tree.set_result("0-1");
+        tree.set_result("won");
+        let pgn = tree.to_pgn();
+        assert!(pgn.contains("[WhiteElo \"1500\"]\n"), "{pgn}");
+        assert!(pgn.contains("[Result \"0-1\"]\n"), "{pgn}");
+        assert!(pgn.ends_with("1. e4 0-1\n"), "{pgn}");
     }
 
     #[test]

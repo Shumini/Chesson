@@ -18,4 +18,10 @@ export const BEFORE_RESTORE: Backup = {
 	contents: { madeAt: morning + 3_600_000, appVersion: '0.1.0', games: 1 }
 };
 
+export const BEFORE_ERASE: Backup = {
+	name: 'before-erase.sqlite',
+	kind: 'beforeErase',
+	contents: { madeAt: morning - 9 * DAY, appVersion: '0.1.0', games: 902 }
+};
+
 export const OFFERED: OfferedBackup = { id: 1, contents: daily(0, 1156).contents, gamesNow: 1204 };

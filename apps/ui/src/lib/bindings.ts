@@ -68,6 +68,16 @@ export const commands = {
 	 * if they chose no file.
 	 */
 	rescueGames: (options?: InvokeOptions) => __TAURI_INVOKE<number | null>("rescue_games", undefined, options),
+	/**
+	 * Writes it to a file that the player chooses. Returns how many games or attempts are in it, or `None` if they chose no
+	 * file. Without any there is no file.
+	 */
+	exportData: (what: ExportDto, options?: InvokeOptions) => __TAURI_INVOKE<number | null>("export_data", { what }, options),
+	/**
+	 * Deletes everything that the app keeps on this computer, and starts it again. The page has the player confirm it first.
+	 * `leave_token` goes on if the token can't be deleted.
+	 */
+	eraseEverything: (keepBackups: boolean, leaveToken: boolean, options?: InvokeOptions) => __TAURI_INVOKE<EraseDto>("erase_everything", { keepBackups, leaveToken }, options),
 	/** Everything that the player chose so far. The page asks for it before it draws anything. */
 	choices: (options?: InvokeOptions) => __TAURI_INVOKE<ChoiceDto[]>("choices", undefined, options),
 	/** Keeps a choice for the next start. */
@@ -407,7 +417,9 @@ export type BackupKindDto =
 /**  The one of the day. */
 "daily" | 
 /**  What a backup took the place of. */
-"beforeRestore";
+"beforeRestore" | 
+/**  The latest one of what the player deleted. */
+"beforeErase";
 
 /**  Stands for a backup that the app made. */
 export type BackupName = string;
@@ -657,6 +669,13 @@ export type EngineStateDto = { kind: "starting" } | { kind: "thinking" } |
 /**  The last lines the engine wrote about itself. */
 lastWords: string[] };
 
+/**  How far deleting everything got before the app starts again. */
+export type EraseDto = 
+/**  The app starts again now, and deletes everything. */
+{ kind: "restarting" } | 
+/**  Nothing is deleted yet, because the system doesn't let the app delete the Lichess token. */
+{ kind: "tokenStays"; reason: string };
+
 /**  Why a move was an Inaccuracy, a Mistake or a Blunder. */
 export type ExplanationDto = ExplanationDto_Serialize | ExplanationDto_Deserialize;
 
@@ -693,6 +712,17 @@ wasThreatened: boolean } |
 { kind: "misses"; tactic: TacticDto | null; gain: GainDto_Serialize } | 
 /**  Nothing is won or lost, but the player stands worse than before. */
 { kind: "weakens"; was: StandingDto; is: StandingDto };
+
+/**  What the player can take out. */
+export type ExportDto = 
+/**  All games as PGN. */
+"games" | 
+/**  A row per game as CSV. */
+"gameStatistics" | 
+/**  A row per attempt at a puzzle as CSV. */
+"puzzleStatistics" | 
+/**  All data as JSON. */
+"everything";
 
 export type FailureDto = 
 /**  The position is not legal. */
@@ -1915,7 +1945,11 @@ export type StartDto =
 /**  The one that the player chose waits, because Chesson is open twice. */
 { kind: "inUse" } | 
 /**  The one that the player chose could not take its place. */
-{ kind: "failed"; reason: string };
+{ kind: "failed"; reason: string } | 
+/**  Everything was deleted, except for these files and folders. */
+{ kind: "erased"; left: string[] } | 
+/**  The library could not be deleted. It is the same as before. */
+{ kind: "notErased"; reason: string };
 
 export type StatusDto = "ongoing" | "checkmate" | "stalemate" | "insufficientMaterial";
 
