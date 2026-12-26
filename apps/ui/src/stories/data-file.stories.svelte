@@ -132,7 +132,7 @@
 		<MoveDialog
 			folder={{ id: 1, path: '/Volumes/Chess', isSynced: false }}
 			from={file.path}
-			error="There is a Chesson library in this folder already. Choose another one."
+			error="There is a library in this folder already. Choose another one."
 			onmove={onagree}
 			{onclose}
 		/>

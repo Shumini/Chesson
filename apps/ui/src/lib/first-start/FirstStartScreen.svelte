@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import Segments from '#lib/design/Segments.svelte';
 	import { formatBytes, formatTime } from '#lib/locale.ts';
@@ -105,14 +106,14 @@
 		{#if step === 'welcome'}
 			<Pieces />
 			<div class="grid justify-items-center gap-2">
-				{@render title(m.first_start_welcome())}
-				<p class="max-w-md text-balance">{m.first_start_about()}</p>
+				{@render title(m.first_start_welcome({ app: APP_NAME }))}
+				<p class="max-w-md text-balance">{m.first_start_about({ app: APP_NAME })}</p>
 				<p class="max-w-md text-sm text-balance text-muted-foreground">{m.first_start_local()}</p>
 			</div>
 			<Button type="submit" size="lg">{m.first_start_continue()}</Button>
 		{:else if step === 'accounts'}
 			{@render question(1, m.first_start_accounts())}
-			<p class="text-muted-foreground">{m.first_start_accounts_about()}</p>
+			<p class="text-muted-foreground">{m.first_start_accounts_about({ app: APP_NAME })}</p>
 			<div class="grid gap-3">
 				{#each checks as check (check.site)}<NameField {check} />{/each}
 			</div>
@@ -132,7 +133,9 @@
 			/>
 			<Segments label={m.first_start_minutes()} options={times} bind:value={minutes} />
 			<p class="text-sm text-muted-foreground">
-				{hasGames ? m.first_start_downloads_games({ size }) : m.first_start_downloads({ size })}
+				{hasGames
+					? m.first_start_downloads_games({ app: APP_NAME, size })
+					: m.first_start_downloads({ app: APP_NAME, size })}
 			</p>
 			{#if error}<p class="text-destructive" role="alert">{error}</p>{/if}
 			<div class="flex flex-wrap items-center gap-2 pointer-coarse:gap-3">

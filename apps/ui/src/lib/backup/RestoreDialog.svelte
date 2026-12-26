@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import { formatCount, formatMoment } from '#lib/library/format.ts';
@@ -44,9 +45,9 @@
 				<Dialog.Title>{m.backup_preview_title()}</Dialog.Title>
 				<Dialog.Description>
 					{#if shown.gamesNow !== null}
-						{m.backup_preview_replaces({ count: shown.gamesNow })}
+						{m.backup_preview_replaces({ app: APP_NAME, count: shown.gamesNow })}
 					{:else if movedTo !== null}
-						{m.backup_preview_replaces_moved({ folder: movedTo })}
+						{m.backup_preview_replaces_moved({ app: APP_NAME, folder: movedTo })}
 					{:else}
 						{m.backup_preview_replaces_damaged()}
 					{/if}
@@ -55,7 +56,7 @@
 			<dl class="grid grid-cols-names gap-x-4 gap-y-1 rounded-sm border p-3">
 				{#if madeAt !== null}{@render fact(m.backup_made(), formatMoment(madeAt))}{/if}
 				{@render fact(m.backup_games(), formatCount(games))}
-				{#if appVersion !== null}{@render fact(m.backup_version(), appVersion)}{/if}
+				{#if appVersion !== null}{@render fact(m.backup_version({ app: APP_NAME }), appVersion)}{/if}
 			</dl>
 			{#if error}<p class="text-destructive" role="alert">{error}</p>{/if}
 			<Dialog.Footer>

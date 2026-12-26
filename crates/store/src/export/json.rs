@@ -6,7 +6,7 @@ use std::io::Write;
 
 use serde_json::json;
 
-use super::{SCHEMA, not_json, text, write};
+use super::{not_json, schema, text, write};
 use crate::{Store, StoreError};
 
 /// The lists, with a statement that gives each of their members as JSON.
@@ -122,7 +122,7 @@ impl Store {
         let settings: String = tx.query_row(SETTINGS, [], |row| row.get(0))?;
         write(out, b"{")?;
         for (name, value) in [
-            ("$schema", SCHEMA),
+            ("$schema", schema().as_str()),
             ("exportedAt", &exported_at),
             ("appVersion", app_version),
         ] {

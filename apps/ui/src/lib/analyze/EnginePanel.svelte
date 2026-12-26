@@ -7,6 +7,7 @@
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import SwordsIcon from '@lucide/svelte/icons/swords';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import { shortcuts } from '#lib/actions/shortcuts.svelte.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
@@ -50,7 +51,7 @@
 	const LINES = [1, 2, 3, 4, 5];
 	const failures = {
 		illegal: m.engine_failed_illegal(),
-		notStarted: m.engine_failed_not_started(),
+		notStarted: m.engine_failed_not_started({ app: APP_NAME }),
 		crashed: m.engine_failed_crashed(),
 		silent: m.engine_failed_silent()
 	};

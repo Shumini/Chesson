@@ -13,7 +13,7 @@ use std::{
 
 /// What the app's entries are listed under in the keychain.
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
-const SERVICE: &str = "Chesson";
+const SERVICE: &str = chesson_identity::NAME;
 
 /// Why the keychain can't be used. Never has the secret in it.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -169,7 +169,10 @@ mod system {
     use super::KeychainError;
 
     fn missing() -> KeychainError {
-        KeychainError("Chesson doesn't know the one of this device yet".to_owned())
+        KeychainError(format!(
+            "{} doesn't know the one of this device yet",
+            chesson_identity::NAME
+        ))
     }
 
     pub(super) fn get(_: &str) -> Result<Option<String>, KeychainError> {

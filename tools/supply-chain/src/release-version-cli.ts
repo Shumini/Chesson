@@ -5,12 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import {
-	inheritsWorkspaceVersion,
-	jsonVersion,
-	releaseProblems,
-	tomlTableVersion
-} from './release-version.ts';
+import { inheritsWorkspaceVersion, jsonVersion, releaseProblems, tomlTableValue } from './release-version.ts';
 
 const { values } = parseArgs({ options: { tag: { type: 'string' } } });
 const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
@@ -21,7 +16,7 @@ const fields = [
 	{ file: 'apps/desktop/tauri.conf.json', version: appVersion },
 	{
 		file: 'Cargo.toml [workspace.package]',
-		version: tomlTableVersion(read('Cargo.toml'), 'workspace.package')
+		version: tomlTableValue(read('Cargo.toml'), 'workspace.package', 'version')
 	},
 	{ file: 'apps/ui/package.json', version: jsonVersion(read('apps/ui/package.json')) }
 ];

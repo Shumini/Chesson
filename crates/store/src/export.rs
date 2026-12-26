@@ -5,6 +5,7 @@
 
 use std::io::{self, Write};
 
+use chesson_identity::REPOSITORY;
 use rusqlite::{ToSql, types::ValueRef};
 
 use crate::{Store, StoreError, backup::file_error};
@@ -16,8 +17,10 @@ mod pgn;
 pub(crate) use pgn::{analysis_key, without_mark};
 
 /// Where JSON exports say what may be in them. The schema is `docs/spec/export-1.schema.json`.
-const SCHEMA: &str =
-    "https://raw.githubusercontent.com/Shumini/Chesson/main/docs/spec/export-1.schema.json";
+pub(crate) fn schema() -> String {
+    let project = REPOSITORY.trim_start_matches("https://github.com/");
+    format!("https://raw.githubusercontent.com/{project}/main/docs/spec/export-1.schema.json")
+}
 
 impl Store {
     /// Reads rows, and hands each one over. Returns how many there were.

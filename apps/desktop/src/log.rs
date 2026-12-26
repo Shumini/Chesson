@@ -1,5 +1,6 @@
 //! The app's log, in the system's folder for logs (NFR-PRIV-04).
 
+use chesson_identity::NAME;
 use tauri::{App, Manager, Runtime};
 use tracing::info;
 
@@ -14,8 +15,8 @@ pub(crate) fn start<R: Runtime>(app: &App<R>) {
             version = env!("CARGO_PKG_VERSION"),
             system = std::env::consts::OS,
             processor = std::env::consts::ARCH,
-            "Chesson starts"
+            "the app starts"
         ),
-        Err(e) => eprintln!("Chesson runs without a log: {e}"),
+        Err(e) => eprintln!("{NAME} runs without a log: {e}"),
     }
 }

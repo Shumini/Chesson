@@ -6,6 +6,7 @@ import {
 	type LibraryProblemDto_Serialize as LibraryProblem,
 	type LibraryStateDto_Serialize as LibraryState
 } from '#lib/bindings.ts';
+import { APP_NAME } from '#lib/app-name.ts';
 import { messageOf } from '#lib/errors.ts';
 import { listed } from '#lib/locale.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -41,7 +42,8 @@ class Recovery {
 	tell(): void {
 		const start = this.#start;
 		if (start.kind === 'replaced' && !this.problem) toast.success(m.backup_restored());
-		if (start.kind === 'inUse') toast.error(m.backup_restore_waits(), { duration: Infinity });
+		if (start.kind === 'inUse')
+			toast.error(m.backup_restore_waits({ app: APP_NAME }), { duration: Infinity });
 		if (start.kind === 'failed') {
 			toast.error(m.backup_not_restored({ reason: start.reason }), { duration: Infinity });
 		}

@@ -38,6 +38,7 @@ use std::{
     time::SystemTime,
 };
 
+use chesson_identity::NAME;
 pub use chesson_store::Contents;
 use chesson_store::{Store, StoreError};
 use thiserror::Error;
@@ -61,15 +62,15 @@ const ROOM: u64 = 1 << 30;
 #[derive(Debug, Error)]
 pub enum BackupError {
     /// A newer version of the app made it.
-    #[error("this backup was made by a newer version of Chesson. Update Chesson first.")]
+    #[error("this backup was made by a newer version of {NAME}. Update {NAME} first.")]
     Newer,
     /// A test version of the app made it, whose format is gone.
     #[error(
-        "this backup was made by an older test version of Chesson, which this version can't read any more"
+        "this backup was made by an older test version of {NAME}, which this version can't read any more"
     )]
     Older,
     /// It is something else.
-    #[error("this file is not a Chesson backup")]
+    #[error("this file is not a {NAME} backup")]
     NotABackup,
     /// Parts of it can't be read.
     #[error("this backup is damaged. Choose another one.")]
@@ -78,13 +79,13 @@ pub enum BackupError {
     #[error("this backup is no longer there")]
     Gone,
     /// The player chose the folder of the library itself for a file.
-    #[error("this folder belongs to Chesson. Choose another one for your file.")]
+    #[error("this folder belongs to {NAME}. Choose another one for your file.")]
     OwnFolder,
     /// The library is there already.
     #[error("your library is in this folder already")]
     SameFolder,
     /// It is a folder in that of the app.
-    #[error("this folder belongs to Chesson. Choose another one.")]
+    #[error("this folder belongs to {NAME}. Choose another one.")]
     InsideOwnFolder,
     /// SQLite can't protect a library there from two that write at the same time.
     #[error(
@@ -92,13 +93,13 @@ pub enum BackupError {
     )]
     OtherComputer,
     /// A library is never replaced by one that moves.
-    #[error("there is a Chesson library in this folder already. Choose another one.")]
+    #[error("there is a {NAME} library in this folder already. Choose another one.")]
     HasLibrary,
     /// The path is not valid text.
-    #[error("Chesson can't read the name of this folder. Choose another one.")]
+    #[error("{NAME} can't read the name of this folder. Choose another one.")]
     OddName,
     /// Another Chesson uses the library.
-    #[error("Chesson is open twice. Close the other one and try again.")]
+    #[error("{NAME} is open twice. Close the other one and try again.")]
     OpenTwice,
     /// A backup that nobody asked for would fill the disk.
     #[error("there is not enough free space for the daily backup. Free some space.")]

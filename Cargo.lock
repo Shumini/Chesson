@@ -722,6 +722,7 @@ name = "chesson-backup"
 version = "0.1.0"
 dependencies = [
  "chesson-core",
+ "chesson-identity",
  "chesson-store",
  "fs4",
  "tempfile",
@@ -747,6 +748,7 @@ dependencies = [
  "chesson-backup",
  "chesson-core",
  "chesson-engine",
+ "chesson-identity",
  "chesson-import",
  "chesson-jobs",
  "chesson-logs",
@@ -794,6 +796,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "chesson-identity"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "chesson-import"
 version = "0.1.0"
 dependencies = [
@@ -811,6 +820,7 @@ name = "chesson-jobs"
 version = "0.1.0"
 dependencies = [
  "chesson-core",
+ "chesson-identity",
  "chesson-import",
  "chesson-net",
  "chesson-online",
@@ -838,6 +848,7 @@ dependencies = [
 name = "chesson-net"
 version = "0.1.0"
 dependencies = [
+ "chesson-identity",
  "rcgen",
  "rustls",
  "thiserror 2.0.21",
@@ -851,6 +862,7 @@ name = "chesson-online"
 version = "0.1.0"
 dependencies = [
  "chesson-core",
+ "chesson-identity",
  "chesson-import",
  "chesson-net",
  "chesson-secrets",
@@ -884,6 +896,7 @@ name = "chesson-puzzles"
 version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
+ "chesson-identity",
  "chesson-net",
  "fs4",
  "rusqlite",
@@ -917,6 +930,7 @@ name = "chesson-secrets"
 version = "0.1.0"
 dependencies = [
  "apple-native-keyring-store",
+ "chesson-identity",
  "keyring-core",
  "thiserror 2.0.21",
  "windows-native-keyring-store",
@@ -930,6 +944,7 @@ dependencies = [
  "boon",
  "chesson-analysis",
  "chesson-core",
+ "chesson-identity",
  "chesson-training",
  "proptest",
  "rusqlite",

@@ -3,6 +3,7 @@
 	import { defineMeta } from '@storybook/sveltekit';
 	import type { ComponentProps } from 'svelte';
 	import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import RecoveryScreen from '#lib/backup/RecoveryScreen.svelte';
 	import { daily } from './backups.ts';
 	import { animationsSettled } from './helpers.ts';
@@ -132,7 +133,7 @@
 	}}
 	play={async () => {
 		await expect(
-			screen.getByRole('heading', { level: 1, name: "Chesson can't find your library" })
+			screen.getByRole('heading', { level: 1, name: `${APP_NAME} can't find your library` })
 		).toBeVisible();
 		await expect(screen.getByText(/in \/Volumes\/Chess, but it is not there/)).toBeVisible();
 		await expect(mainButtons()).toEqual(['Try again']);
@@ -149,7 +150,7 @@
 	args={{
 		problem: {
 			kind: 'tooNew',
-			reason: 'The library was made by a newer version of Chesson',
+			reason: 'The library was made by a newer version of the app',
 			movedTo: null,
 			latest
 		}

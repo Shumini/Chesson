@@ -129,6 +129,7 @@ pub(crate) async fn erase_everything<R: Runtime>(
 
 #[cfg(test)]
 mod tests {
+    use chesson_identity::NAME;
     use chesson_net::Client;
     use chesson_secrets::Keychain;
     use tempfile::TempDir;
@@ -204,7 +205,7 @@ mod tests {
         assert_eq!(
             StartDto::from(Err::<Erased, _>(BackupError::OpenTwice)),
             StartDto::NotErased {
-                reason: "Chesson is open twice. Close the other one and try again.".to_owned()
+                reason: format!("{NAME} is open twice. Close the other one and try again.")
             }
         );
     }

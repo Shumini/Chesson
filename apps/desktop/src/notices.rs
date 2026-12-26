@@ -60,7 +60,7 @@ fn message(app: &str, notice: &Notice) -> Notification {
     #[cfg(target_os = "linux")]
     {
         let _ = app;
-        message.appname("Chesson").auto_icon();
+        message.appname(chesson_identity::NAME).auto_icon();
     }
     #[cfg(target_os = "windows")]
     if !tauri::is_dev() {
@@ -92,6 +92,8 @@ fn body(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use chesson_identity::IDENTIFIER;
+
     use super::*;
 
     #[test]
@@ -100,7 +102,7 @@ mod tests {
             title: "Import stopped".to_owned(),
             body: "The disk is full.".to_owned(),
         };
-        let message = message("app.chesson.desktop", &notice);
+        let message = message(IDENTIFIER, &notice);
         assert_eq!(message.summary, "Import stopped");
         assert_eq!(message.body, "The disk is full.");
     }

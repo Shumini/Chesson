@@ -4,6 +4,7 @@
 	has it.
 -->
 <script lang="ts">
+	import { APP_NAME } from '#lib/app-name.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
@@ -52,7 +53,9 @@
 	<Dialog.Content>
 		<Dialog.Header>
 			<Dialog.Title>{m.accounts_token()}</Dialog.Title>
-			<Dialog.Description class="wrap-anywhere">{m.accounts_token_about()}</Dialog.Description>
+			<Dialog.Description class="wrap-anywhere">
+				{m.accounts_token_about({ app: APP_NAME })}
+			</Dialog.Description>
 		</Dialog.Header>
 		<form class="grid gap-4" onsubmit={save}>
 			<div class="grid gap-2">

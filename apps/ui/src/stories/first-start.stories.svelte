@@ -3,6 +3,7 @@
 	import { defineMeta } from '@storybook/sveltekit';
 	import type { ComponentProps } from 'svelte';
 	import { expect, fn, screen, userEvent, within } from 'storybook/test';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import type { SiteDto as Site } from '#lib/bindings.ts';
 	import type { Answers } from '#lib/first-start/first-start.svelte.ts';
 	import FirstStartScreen from '#lib/first-start/FirstStartScreen.svelte';
@@ -59,7 +60,7 @@
 	name="Welcome"
 	{template}
 	play={async () => {
-		await expect(await heading('Welcome to Chesson')).toBeVisible();
+		await expect(await heading(`Welcome to ${APP_NAME}`)).toBeVisible();
 		await expect(mainButton()).toEqual(['Continue']);
 	}}
 />
@@ -103,9 +104,7 @@
 		await userEvent.type(screen.getByRole('textbox', { name: 'Your name at Chess.com' }), 'annna');
 		await screen.findByText('Chess.com has no player named “annna”.');
 		await press('Continue');
-		await expect(
-			await screen.findByText(/^Next, Chesson downloads its puzzles .* about 22 MB/)
-		).toBeVisible();
+		await expect(await screen.findByText(/ downloads its puzzles .* about 22 MB/)).toBeVisible();
 	}}
 />
 

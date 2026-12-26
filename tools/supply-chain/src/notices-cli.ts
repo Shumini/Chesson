@@ -5,6 +5,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { parseArgs } from 'node:util';
 import { thirdPartyRows } from './licences.ts';
+import { tomlTableValue } from './release-version.ts';
 import { isLicenceFile, notices, type Licensed } from './notices.ts';
 import {
 	cratesFor,
@@ -43,11 +44,16 @@ const standard = new Map(
 const licence = read('LICENSE');
 standard.set('GPL-3.0', licence);
 
+const config = JSON.parse(read('apps/desktop/tauri.conf.json')) as { productName: string; version: string };
+const repository = tomlTableValue(read('Cargo.toml'), 'workspace.package', 'repository');
+if (!repository) throw new Error('Cargo.toml has no repository');
+
 const list = notices({
 	app: {
-		version: (JSON.parse(read('apps/desktop/tauri.conf.json')) as { version: string }).version,
+		name: config.productName,
+		version: config.version,
 		licence: 'GPL-3.0-or-later',
-		source: 'https://github.com/Shumini/Chesson',
+		source: repository,
 		texts: [licence, read('LICENSE-APP-STORE.md')]
 	},
 	crates: cratesFor(values.target ?? hostTarget()).map(withFiles),

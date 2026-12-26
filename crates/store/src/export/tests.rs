@@ -266,11 +266,11 @@ fn everything_as_json_is_as_the_published_schema_says() {
         "/../../docs/spec/export-1.schema.json"
     );
     let schema: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-    assert_eq!(schema["$id"], super::SCHEMA);
+    assert_eq!(schema["$id"], super::schema());
     let mut schemas = boon::Schemas::new();
     let mut compiler = boon::Compiler::new();
-    compiler.add_resource(super::SCHEMA, schema).unwrap();
-    let schema = compiler.compile(super::SCHEMA, &mut schemas).unwrap();
+    compiler.add_resource(&super::schema(), schema).unwrap();
+    let schema = compiler.compile(&super::schema(), &mut schemas).unwrap();
     for store in [Store::open_in_memory().unwrap(), full()] {
         let export = json(&store);
         if let Err(e) = schemas.validate(&export, schema) {

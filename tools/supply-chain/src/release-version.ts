@@ -10,8 +10,8 @@ export interface VersionField {
 /** A release version: `major.minor.patch`, with no pre-release part and no build metadata. */
 const RELEASE_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
-/** The `version` key of one TOML table, such as `[workspace.package]`, or undefined when it has none. */
-export function tomlTableVersion(toml: string, table: string): string | undefined {
+/** The text of a key of one TOML table, such as `[workspace.package]`, or undefined when it has none. */
+export function tomlTableValue(toml: string, table: string, key: string): string | undefined {
 	let inTable = false;
 	for (const raw of toml.split(/\r?\n/)) {
 		const line = raw.trim();
@@ -22,8 +22,8 @@ export function tomlTableVersion(toml: string, table: string): string | undefine
 		}
 		if (line.startsWith('[')) inTable = false;
 		if (!inTable) continue;
-		const value = /^version\s*=\s*"([^"]*)"\s*(#.*)?$/.exec(line);
-		if (value) return value[1];
+		const value = /^([\w-]+)\s*=\s*"([^"]*)"\s*(#.*)?$/.exec(line);
+		if (value?.[1] === key) return value[2];
 	}
 	return undefined;
 }
@@ -31,7 +31,7 @@ export function tomlTableVersion(toml: string, table: string): string | undefine
 /** Whether a crate's manifest takes its version from the workspace (`version.workspace = true`). */
 export function inheritsWorkspaceVersion(toml: string): boolean {
 	return (
-		tomlTableVersion(toml, 'package') === undefined &&
+		tomlTableValue(toml, 'package', 'version') === undefined &&
 		/^\s*version\.workspace\s*=\s*true\s*(#.*)?$/m.test(toml)
 	);
 }

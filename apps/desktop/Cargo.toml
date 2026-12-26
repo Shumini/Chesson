@@ -19,6 +19,7 @@ chesson-analysis.workspace = true
 chesson-backup.workspace = true
 chesson-core.workspace = true
 chesson-engine.workspace = true
+chesson-identity.workspace = true
 chesson-import.workspace = true
 chesson-jobs.workspace = true
 chesson-logs.workspace = true

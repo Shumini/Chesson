@@ -10,6 +10,7 @@ use std::{
     time::Duration,
 };
 
+use chesson_identity::NAME;
 use chesson_import::Cancel;
 use chesson_jobs::{
     Job, Jobs, Schedule, State as JobState, Work, WorkReport, set_sync_every, sync_every,
@@ -138,7 +139,7 @@ impl Accounts {
         let removed = self.token.remove();
         self.store.with(|store| LichessToken::note(store, false))?;
         removed.map_err(|e| {
-            let reason = format!("Chesson no longer uses the token, but could not delete it. {e}");
+            let reason = format!("{NAME} no longer uses the token, but could not delete it. {e}");
             AppError::Keychain(reason)
         })
     }

@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
 	import Loader2Icon from '@lucide/svelte/icons/loader-2';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	const titleId = $props.id();
@@ -20,6 +21,6 @@
 	<div role="status" class="grid max-w-xl justify-items-center gap-2 text-center">
 		<Loader2Icon class="mb-2 size-8 animate-spin text-primary" aria-hidden="true" />
 		<h1 id={titleId} class="text-2xl font-bold text-balance">{m.preparing_title()}</h1>
-		<p class="text-muted-foreground">{m.preparing_about()}</p>
+		<p class="text-muted-foreground">{m.preparing_about({ app: APP_NAME })}</p>
 	</div>
 </main>

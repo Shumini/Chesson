@@ -3,6 +3,7 @@
 	The Network page on the Settings screen (FR-DAT-08): the Offline switch, and every host that the app can contact.
 -->
 <script lang="ts">
+	import { APP_NAME } from '#lib/app-name.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import SettingSwitch from '#lib/design/SettingSwitch.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -21,11 +22,11 @@
 	<Card.Header>
 		<Card.Title class="text-xl"><h2>{m.network_title()}</h2></Card.Title>
 		<Card.Description>
-			{m.network_about()}
+			{m.network_about({ app: APP_NAME })}
 		</Card.Description>
 	</Card.Header>
 	<Card.Content class="grid gap-4 compact:gap-3">
-		<ul class="divide-y rounded-sm border" aria-label={m.network_sites()}>
+		<ul class="divide-y rounded-sm border" aria-label={m.network_sites({ app: APP_NAME })}>
 			{#each hosts as { host, name, purpose } (host)}
 				<li class="px-3 py-2 compact:py-1">
 					<p class="wrap-anywhere">

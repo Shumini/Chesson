@@ -83,7 +83,7 @@
 
 <Story
 	name="Refused"
-	args={{ error: 'This backup was made by a newer version of Chesson. Update Chesson first.' }}
+	args={{ error: 'This backup was made by a newer version of the app. Update it first.' }}
 />
 
 <!-- Verifies: FR-DAT-04, FR-APP-14 -->

@@ -8,6 +8,7 @@
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import { tick } from 'svelte';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import type { ImportStateDto_Serialize as ImportState } from '#lib/bindings.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
@@ -189,7 +190,7 @@
 				<p class="w-full text-sm @6xl:w-auto">
 					{m.games_nobody_is_you()}
 					<Button variant="link" class="min-h-7 px-0" href="/settings/profile">
-						{m.games_say_who_you_are()}
+						{m.games_say_who_you_are({ app: APP_NAME })}
 					</Button>
 				</p>
 			{:else}

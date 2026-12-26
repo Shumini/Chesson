@@ -110,7 +110,7 @@ jobs:
           releases="$(gh release list --limit 1000 --json tagName --jq '.[].tagName')"
           if ! grep -Fxq -- "$TAG" <<< "$releases"; then
             gh release create "$TAG" --target "$GITHUB_SHA" --prerelease --latest=false --title 'Puzzle packs' \
-              --notes 'Puzzles from the Lichess puzzle database (CC0). Chesson downloads them itself: Settings, Your data.'
+              --notes 'Puzzles from the Lichess puzzle database (CC0). The app downloads them itself: Settings, Your data.'
           fi
           assets="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
           if grep -Fxq -- catalogue.json <<< "$assets"; then

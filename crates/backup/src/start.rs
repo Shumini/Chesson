@@ -109,7 +109,9 @@ impl LibraryFile {
                 *self.0.lock.lock().unwrap_or_else(PoisonError::into_inner) = Some(lock);
             }
             // SQLite still refuses to seal a library that is in use.
-            Err(e) => warn!("other Chessons can't see that this one uses the library: {e}"),
+            Err(e) => {
+                warn!("another start of the app can't see that this one uses the library: {e}");
+            }
         }
         self.find_place();
         self.clean_up();

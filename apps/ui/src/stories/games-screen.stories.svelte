@@ -8,6 +8,7 @@
 		GameQueryDto_Serialize as GameQuery,
 		ImportStateDto_Serialize as ImportState
 	} from '#lib/bindings.ts';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { GameList } from '#lib/library/games.svelte.ts';
 	import GamesScreen from '#lib/library/GamesScreen.svelte';
@@ -213,7 +214,7 @@
 	<ReviewDialog
 		bind:open={asking}
 		title={m.review_many_title()}
-		about={m.review_many_about()}
+		about={m.review_many_about({ app: APP_NAME })}
 		none={m.review_many_none()}
 		choices={MANY_CHOICES}
 		{onstart}
@@ -665,7 +666,7 @@
 		const canvas = within(canvasElement);
 		await loadedCards(canvasElement);
 		await expect(canvas.queryByRole('radiogroup', { name: 'Result' })).toBeNull();
-		await expect(canvas.getByRole('link', { name: 'Tell Chesson your name' })).toHaveAttribute(
+		await expect(canvas.getByRole('link', { name: `Tell ${APP_NAME} your name` })).toHaveAttribute(
 			'href',
 			'/settings/profile'
 		);

@@ -112,6 +112,7 @@ pub(crate) async fn move_library<R: Runtime>(
 
 #[cfg(test)]
 mod tests {
+    use chesson_identity::NAME;
     use std::path::PathBuf;
 
     use chesson_backup::FILE_NAME;
@@ -181,7 +182,7 @@ mod tests {
         assert_eq!(
             StartDto::from(Err::<Moved, _>(BackupError::OpenTwice)),
             StartDto::NotMoved {
-                reason: "Chesson is open twice. Close the other one and try again.".to_owned()
+                reason: format!("{NAME} is open twice. Close the other one and try again.")
             }
         );
     }

@@ -44,6 +44,7 @@ const pack = (name: string, more: Partial<Licensed> = {}): Licensed => ({
 const list = (input: { crates?: Licensed[]; npm?: Licensed[]; inUi?: string[] } = {}) =>
 	notices({
 		app: {
+			name: 'Chesson',
 			version: '0.1.0',
 			licence: 'GPL-3.0-or-later',
 			source: 'https://example.org/chesson',

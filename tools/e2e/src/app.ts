@@ -23,11 +23,18 @@ const messages = JSON.parse(readFileSync(join(root, 'apps/ui/messages/en.json'),
 	Message
 >;
 
+const config = JSON.parse(readFileSync(join(root, 'apps/desktop/tauri.conf.json'), 'utf8')) as {
+	productName: string;
+	identifier: string;
+};
+
 /** A text of the app, with its placeholders filled in. */
 export function message(key: string, values: Record<string, string> = {}): string {
 	const text = messages[key];
 	if (typeof text !== 'string') throw new Error(`no plain message ${key} in en.json`);
-	return text.replaceAll(/\{(\w+)\}/g, (_, name: string) => values[name] ?? '');
+	return text.replaceAll(/\{(\w+)\}/g, (_, name: string) =>
+		name === 'app' ? config.productName : (values[name] ?? '')
+	);
 }
 
 /** What a square with a piece on it is called. The piece is a letter as in a FEN: `P` is a white pawn. */
@@ -225,8 +232,7 @@ export function appTest(
 		if (!existsSync(APP)) throw new Error(`${APP} is missing; \`pnpm e2e\` builds it`);
 		const home = await mkdtemp(join(tmpdir(), 'chesson-e2e-'));
 		const data = join(home, 'data');
-		// The folder has the identifier of the app in `tauri.conf.json`.
-		if (puzzles) await cp(PACKS, join(data, 'app.chesson.desktop/packs'), { recursive: true });
+		if (puzzles) await cp(PACKS, join(data, config.identifier, 'packs'), { recursive: true });
 		const [port, nativePort] = await freePorts();
 		const driver = spawn('tauri-driver', ['--port', `${port}`, '--native-port', `${nativePort}`], {
 			stdio: 'inherit',

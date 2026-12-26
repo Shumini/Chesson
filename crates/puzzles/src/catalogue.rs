@@ -4,6 +4,7 @@
 use std::fmt;
 
 use aws_lc_rs::signature::{ED25519, Ed25519KeyPair, KeyPair, UnparsedPublicKey};
+use chesson_identity::NAME;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -44,7 +45,7 @@ pub enum CatalogueError {
     #[error("the key is not an Ed25519 key")]
     Key,
     /// It isn't signed, or with another key, or it was changed afterwards.
-    #[error("the list of puzzle packs is not signed by Chesson")]
+    #[error("the list of puzzle packs is not signed by {NAME}")]
     Signature,
     /// It is signed, but has another form.
     #[error("the list of puzzle packs has a form that this version doesn't know")]

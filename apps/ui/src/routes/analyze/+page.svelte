@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { APP_NAME } from '#lib/app-name.ts';
 	import { openGame } from '#lib/analyze/actions.ts';
 	import { analyze } from '#lib/analyze/analyze.svelte.ts';
 	import AnalyzeScreen from '#lib/analyze/AnalyzeScreen.svelte';
@@ -14,7 +15,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.common_page_title({ page: m.screen_analyze() })}</title>
+	<title>{m.common_page_title({ app: APP_NAME, page: m.screen_analyze() })}</title>
 </svelte:head>
 
 <AnalyzeScreen {analyze}>

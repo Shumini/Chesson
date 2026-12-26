@@ -4,6 +4,7 @@
 	itself or that the player saved.
 -->
 <script lang="ts">
+	import { APP_NAME } from '#lib/app-name.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import { formatMoment } from '#lib/library/format.ts';
@@ -33,14 +34,14 @@
 <Card.Root>
 	<Card.Header>
 		<Card.Title class="text-xl"><h2>{m.backup_title()}</h2></Card.Title>
-		<Card.Description>{m.backup_about()}</Card.Description>
+		<Card.Description>{m.backup_about({ app: APP_NAME })}</Card.Description>
 	</Card.Header>
 	<Card.Content>
 		{#if made?.trouble}
 			<p class="text-destructive" role="alert">{m.backup_not_made({ reason: made.trouble })}</p>
 		{/if}
 		{#if made?.backups.length === 0}
-			<p class="text-muted-foreground">{m.backup_none()}</p>
+			<p class="text-muted-foreground">{m.backup_none({ app: APP_NAME })}</p>
 		{:else if made}
 			<ul class="divide-y rounded-sm border" aria-label={m.backup_list()}>
 				{#each made.backups as backup (backup.name)}
