@@ -40,7 +40,7 @@
 			<h3
 				id="{id}-title"
 				tabindex="-1"
-				class="flex-1 basis-32 text-base font-semibold wrap-break-word outline-none"
+				class="min-w-32 flex-1 text-base font-semibold wrap-break-word outline-none"
 			>
 				{title}
 			</h3>
