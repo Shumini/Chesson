@@ -172,6 +172,8 @@ jobs:
   ui:
     name: UI
     runs-on: ubuntu-24.04
+    # Takes 10. Now and then the Storybook tests never end: https://github.com/Shumini/Chesson/issues/169
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
