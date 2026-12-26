@@ -1,5 +1,5 @@
 // Opens an installed app once, as a player's first start.
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -95,15 +95,18 @@ export async function openUpdated(
 }
 
 async function open(
-	[program, ...args]: [string, ...string[]],
+	command: [string, ...string[]],
 	{ identifier, home, picture }: Opening,
 	isOpen: (log: string) => boolean
 ): Promise<void> {
+	const [first, ...args] = command;
+	// The Mac's `arch` can stand before the app.
+	const program = args.at(-1) ?? first;
 	const { env, log } = folders(identifier, home);
 	const isWindows = process.platform === 'win32';
 	const started = Date.now();
 	// The app may start another program: an AppImage does, and so does an update. They get a group that ends together.
-	const app = spawn(program, args, {
+	const app = spawn(first, args, {
 		env: { ...process.env, ...env },
 		stdio: 'inherit',
 		detached: !isWindows
@@ -125,31 +128,45 @@ async function open(
 		const seconds = ((Date.now() - started) / 1000).toFixed(1);
 		await sleep(LOOK_MS);
 		takePicture(picture);
-		if (!isRunning(app.pid!)) throw new Error(`${program} doesn't stay open: ${failure}`);
+		if (!isRunning(program, app.pid!)) throw new Error(`${program} doesn't stay open: ${failure}`);
 		if (/^\S+ +ERROR /m.test(text())) throw new Error(`${program} has an error in its log`);
 		console.log(`${program} opened after ${seconds} s`);
 	} finally {
 		console.log(text());
-		if (app.pid !== undefined && isRunning(app.pid)) end(app.pid);
+		if (app.pid !== undefined && isRunning(program, app.pid)) end(program, app.pid);
 	}
 }
 
 const WINDOWS_NAME = 'chesson-desktop.exe';
 
-/** Whether the program with this number, or one that it started, still runs. */
-function isRunning(pid: number): boolean {
-	if (process.platform === 'win32') {
-		const found = execFileSync('tasklist', ['/FI', `IMAGENAME eq ${WINDOWS_NAME}`], { encoding: 'utf8' });
-		return found.includes(WINDOWS_NAME);
-	}
-	try {
-		return process.kill(-pid, 0);
-	} catch {
-		return false;
+/** Whether the app at this path, or the one that it started as its next version, still runs. */
+function isRunning(program: string, pid: number): boolean {
+	switch (process.platform) {
+		case 'win32': {
+			const found = execFileSync('tasklist', ['/FI', `IMAGENAME eq ${WINDOWS_NAME}`], { encoding: 'utf8' });
+			return found.includes(WINDOWS_NAME);
+		}
+		case 'darwin':
+			// The system starts the next version, so that it isn't in the group.
+			return spawnSync('pgrep', ['-f', program]).status === 0;
+		default:
+			try {
+				return process.kill(-pid, 0);
+			} catch {
+				return false;
+			}
 	}
 }
 
-function end(pid: number): void {
-	if (process.platform === 'win32') execFileSync('taskkill', ['/F', '/IM', WINDOWS_NAME]);
-	else process.kill(-pid, 'SIGKILL');
+function end(program: string, pid: number): void {
+	switch (process.platform) {
+		case 'win32':
+			execFileSync('taskkill', ['/F', '/IM', WINDOWS_NAME]);
+			break;
+		case 'darwin':
+			execFileSync('pkill', ['-KILL', '-f', program]);
+			break;
+		default:
+			process.kill(-pid, 'SIGKILL');
+	}
 }
