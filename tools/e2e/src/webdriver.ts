@@ -10,7 +10,12 @@ export const Key = {
 	enter: '\uE007',
 	escape: '\uE00C',
 	control: '\uE009',
-	up: '\uE013'
+	end: '\uE010',
+	home: '\uE011',
+	left: '\uE012',
+	up: '\uE013',
+	right: '\uE014',
+	down: '\uE015'
 } as const;
 
 export class WebDriverError extends Error {

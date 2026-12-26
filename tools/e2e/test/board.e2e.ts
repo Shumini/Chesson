@@ -33,11 +33,7 @@ appTest('a piece is moved with two clicks', async (app) => {
 // Verifies: FR-ACC-02, NFR-A11Y-02
 appTest('a piece is moved with the keyboard alone', async (app) => {
 	await app.openBoard();
-	await until('the focus on the board', async () => {
-		if ((await (await app.session.focused()).role()) === 'gridcell') return true;
-		await app.session.press(Key.tab);
-		return false;
-	});
+	await app.tabTo('gridcell');
 	// The board starts on e2.
 	await app.session.press(Key.enter);
 	await app.target('e4');

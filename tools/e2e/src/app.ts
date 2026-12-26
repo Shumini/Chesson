@@ -1,5 +1,6 @@
 // Starts the real app with an empty profile of its own, and finds things in it the way a player does: by what they are
 // called. The names come from the app's messages, so a new wording breaks nothing here.
+import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, readFileSync } from 'node:fs';
@@ -8,6 +9,7 @@ import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { Recorder } from './recorder.ts';
 import { Key, Session, until, type Element } from './webdriver.ts';
 
 const root = join(import.meta.dirname, '../../..');
@@ -53,6 +55,7 @@ const CANDIDATES = {
 	combobox: '//input',
 	checkbox: '//*[@role="checkbox"]',
 	radio: '//*[@role="radio"]',
+	switch: '//*[@role="switch"]',
 	menuitem: '//*[@role="menuitem"]',
 	menuitemradio: '//*[@role="menuitemradio"]',
 	tab: '//*[@role="tab"]',
@@ -62,15 +65,18 @@ const CANDIDATES = {
 export class App {
 	readonly #open: () => Promise<Session>;
 	#session: Session;
+	/** The sites that the app has asked for. None of them has answered. */
+	readonly asked: string[];
 
-	private constructor(open: () => Promise<Session>, session: Session) {
+	private constructor(open: () => Promise<Session>, session: Session, asked: string[]) {
 		this.#open = open;
+		this.asked = asked;
 		this.#session = session;
 	}
 
 	/** Starts the app. `open` starts it again with the same library and settings. */
-	static async start(open: () => Promise<Session>): Promise<App> {
-		return new App(open, await open());
+	static async start(open: () => Promise<Session>, asked: string[]): Promise<App> {
+		return new App(open, await open(), asked);
 	}
 
 	get session(): Session {
@@ -189,6 +195,18 @@ export class App {
 		await this.session.mouseUp();
 	}
 
+	/** Presses Tab until an element with this role has the focus, and with this name if there is one. */
+	async tabTo(role: string, name?: string): Promise<void> {
+		await until(`the focus on the ${role} "${name ?? ''}"`, async () => {
+			const focused = await this.session.focused();
+			if ((await focused.role()) === role && (name === undefined || (await focused.name()) === name)) {
+				return true;
+			}
+			await this.session.press(Key.tab);
+			return false;
+		});
+	}
+
 	/** Waits until the moves of the game are these, such as `1. e4 e5`, or none for an empty text. */
 	async moves(expected: string): Promise<void> {
 		let last = '';
@@ -224,16 +242,21 @@ interface Options {
 	puzzles?: boolean;
 	/** Whether the test begins at the questions for a new player, and not after them. */
 	firstStart?: boolean;
+	/** The sites that the player has the app ask, such as `lichess.org:443`, besides the one for puzzles. */
+	sites?: string[];
 }
+
+/** Where the app gets its puzzles when it has none, as the last question for a new player says. */
+const PUZZLES = 'github.com:443';
 
 /**
  * A test with an app of its own, which is thrown away afterwards. It starts with no settings and no library, and can't
- * reach the internet.
+ * reach the internet. It fails when the app asks for a site that the player didn't have it ask (NFR-PRIV-01).
  */
 export function appTest(
 	name: string,
 	body: (app: App) => Promise<void>,
-	{ puzzles = false, firstStart = false }: Options = {}
+	{ puzzles = false, firstStart = false, sites = [] }: Options = {}
 ): void {
 	void test(name, { timeout: 120_000 }, async () => {
 		if (!existsSync(APP)) throw new Error(`${APP} is missing; \`pnpm e2e\` builds it`);
@@ -241,6 +264,8 @@ export function appTest(
 		const data = join(home, 'data');
 		if (puzzles) await cp(PACKS, join(data, config.identifier, 'packs'), { recursive: true });
 		const [port, nativePort] = await freePorts();
+		const recorder = new Recorder();
+		const proxy = await recorder.start();
 		const driver = spawn('tauri-driver', ['--port', `${port}`, '--native-port', `${nativePort}`], {
 			stdio: 'inherit',
 			// A process group of its own, so that the app and the system's driver can be stopped with it.
@@ -255,8 +280,15 @@ export function appTest(
 				// No message bus of a desktop either. On a computer without a desktop, such as the ones of CI, GTK waits at each
 				// start of the app for a portal that never answers, for 30 seconds.
 				DBUS_SESSION_BUS_ADDRESS: 'unix:path=/nonexistent',
-				// Nothing listens there, so that no test depends on a site or downloads anything.
-				HTTPS_PROXY: 'http://127.0.0.1:9'
+				// So no test depends on a site or downloads anything. The web view goes this way too, but WebDriver doesn't.
+				HTTP_PROXY: proxy,
+				HTTPS_PROXY: proxy,
+				ALL_PROXY: proxy,
+				http_proxy: proxy,
+				https_proxy: proxy,
+				all_proxy: proxy,
+				NO_PROXY: '127.0.0.1',
+				no_proxy: '127.0.0.1'
 			}
 		});
 		const failed = new Promise<never>((_, reject) => driver.once('error', reject));
@@ -271,10 +303,13 @@ export function appTest(
 					)
 				)
 			]);
-			const app = await App.start(() => Session.start(url, APP));
+			const app = await App.start(() => Session.start(url, APP), recorder.asked);
 			try {
 				if (!firstStart) await app.skipFirstStart();
 				await body(app);
+				const expected = puzzles ? sites : [PUZZLES, ...sites];
+				const others = recorder.asked.filter((site) => !expected.includes(site));
+				assert.deepEqual(others, [], 'the app asked for sites that the player did not mean it to');
 			} catch (e) {
 				await mkdir(FAILURES, { recursive: true });
 				const picture = join(FAILURES, `${name.replaceAll(/\W+/g, '-')}.png`);
@@ -293,6 +328,7 @@ export function appTest(
 				process.kill(-driver.pid, 'SIGKILL');
 				await exited;
 			}
+			recorder.stop();
 			await rm(home, { recursive: true, force: true, maxRetries: 5 });
 		}
 	});
