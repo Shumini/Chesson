@@ -30,6 +30,10 @@
 	import PuzzlePacksCard from '#lib/puzzles/PuzzlePacksCard.svelte';
 	import { planSettings } from '#lib/today/plan-settings.svelte.ts';
 	import PlanCard from '#lib/today/PlanCard.svelte';
+	import EraseCard from '#lib/your-data/EraseCard.svelte';
+	import EraseDialog from '#lib/your-data/EraseDialog.svelte';
+	import ExportCard from '#lib/your-data/ExportCard.svelte';
+	import { yourData } from '#lib/your-data/your-data.svelte.ts';
 	import type { SectionId } from './sections.ts';
 
 	interface Props {
@@ -122,6 +126,7 @@
 		onrestore={backups.restore}
 		onclose={backups.close}
 	/>
+	<ExportCard exporting={yourData.exporting} error={yourData.exportError} onexport={yourData.export} />
 	<PuzzlePacksCard
 		installed={packs.installed}
 		offers={packs.offers}
@@ -134,6 +139,15 @@
 		ondelete={packs.delete}
 		onlook={packs.retry}
 		onjob={jobs.change}
+	/>
+	<EraseCard onask={yourData.ask} />
+	<EraseDialog
+		open={yourData.isAsking}
+		error={yourData.eraseError}
+		tokenStays={yourData.tokenStays}
+		isErasing={yourData.isErasing}
+		onerase={yourData.erase}
+		onclose={yourData.close}
 	/>
 {:else if section === 'about'}
 	<AboutCard

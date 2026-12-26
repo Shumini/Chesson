@@ -1,0 +1,704 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://raw.githubusercontent.com/Shumini/Chesson/main/docs/spec/export-1.schema.json",
+	"title": "Everything of a player in Chesson",
+	"description": "What “Everything” in Settings, Your data, Export writes (FR-DAT-05). Work that is under way and the puzzle packs are not in it, and neither is a token.",
+	"type": "object",
+	"additionalProperties": false,
+	"required": [
+		"$schema",
+		"exportedAt",
+		"appVersion",
+		"player",
+		"accounts",
+		"games",
+		"deletedGames",
+		"puzzleRuns",
+		"puzzleAttempts",
+		"plans",
+		"settings"
+	],
+	"properties": {
+		"$schema": {
+			"const": "https://raw.githubusercontent.com/Shumini/Chesson/main/docs/spec/export-1.schema.json"
+		},
+		"exportedAt": {
+			"$ref": "#/$defs/time"
+		},
+		"appVersion": {
+			"type": "string"
+		},
+		"player": {
+			"description": "The player's names.",
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["name", "otherNames"],
+			"properties": {
+				"name": {
+					"description": "The one that the app calls them by.",
+					"type": ["string", "null"]
+				},
+				"otherNames": {
+					"description": "Those that they play under at clubs and tournaments.",
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			}
+		},
+		"accounts": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/account"
+			}
+		},
+		"games": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/game"
+			}
+		},
+		"deletedGames": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/deletedGame"
+			}
+		},
+		"puzzleRuns": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/puzzleRun"
+			}
+		},
+		"puzzleAttempts": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/puzzleAttempt"
+			}
+		},
+		"plans": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/plan"
+			}
+		},
+		"settings": {
+			"description": "The settings by their names. Each value is a text, some with JSON in it.",
+			"type": "object",
+			"additionalProperties": {
+				"type": "string"
+			}
+		}
+	},
+	"$defs": {
+		"time": {
+			"description": "A moment in UTC, such as “2026-12-26T09:30:00.500Z”.",
+			"type": "string",
+			"pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"
+		},
+		"side": {
+			"enum": ["white", "black"]
+		},
+		"id": {
+			"description": "The same on every device of the player.",
+			"type": "string",
+			"pattern": "^[0-9a-f]{32}$"
+		},
+		"account": {
+			"description": "An account whose games are fetched.",
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["site", "name", "filters", "syncedAt"],
+			"properties": {
+				"site": {
+					"enum": ["chesscom", "lichess"]
+				},
+				"name": {
+					"type": "string"
+				},
+				"filters": {
+					"description": "Which games are fetched: their “speeds”, whether they are “rated”, and those played “from” a day “to” a day. What is not there doesn't matter.",
+					"type": "object"
+				},
+				"syncedAt": {
+					"description": "When all games were last fetched.",
+					"anyOf": [
+						{
+							"$ref": "#/$defs/time"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			}
+		},
+		"game": {
+			"description": "A game, or an analysis that the player saved.",
+			"type": "object",
+			"additionalProperties": false,
+			"required": [
+				"id",
+				"source",
+				"siteId",
+				"white",
+				"black",
+				"whiteElo",
+				"blackElo",
+				"result",
+				"timeControl",
+				"speed",
+				"playedOn",
+				"startedAt",
+				"eco",
+				"opening",
+				"startFen",
+				"plyCount",
+				"isExcluded",
+				"importedAt",
+				"clocks",
+				"reviews",
+				"pgn"
+			],
+			"properties": {
+				"id": {
+					"description": "Tells it apart from the other games of this file.",
+					"type": "integer"
+				},
+				"source": {
+					"description": "Where it came from: “pgn” for a file or pasted text, “lichess”, “chesscom”, or “analysis” for a saved analysis.",
+					"type": "string"
+				},
+				"siteId": {
+					"description": "Its id at the site it was played on, such as “lichess:abcdefgh”.",
+					"type": ["string", "null"]
+				},
+				"white": {
+					"description": "The name, or “?”.",
+					"type": "string"
+				},
+				"black": {
+					"type": "string"
+				},
+				"whiteElo": {
+					"type": ["integer", "null"]
+				},
+				"blackElo": {
+					"type": ["integer", "null"]
+				},
+				"result": {
+					"enum": ["1-0", "0-1", "1/2-1/2", "*"]
+				},
+				"timeControl": {
+					"description": "As PGN has it, such as “180+2”.",
+					"type": ["string", "null"]
+				},
+				"speed": {
+					"enum": ["bullet", "blitz", "rapid", "classical", "daily", null]
+				},
+				"playedOn": {
+					"description": "The day, if it is fully known.",
+					"type": ["string", "null"],
+					"pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+				},
+				"startedAt": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/time"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"eco": {
+					"description": "The code of the opening.",
+					"type": ["string", "null"]
+				},
+				"opening": {
+					"description": "Its name in English.",
+					"type": ["string", "null"]
+				},
+				"startFen": {
+					"type": "string"
+				},
+				"plyCount": {
+					"description": "How many half-moves it has.",
+					"type": "integer",
+					"minimum": 0
+				},
+				"isExcluded": {
+					"description": "Whether statistics leave it out.",
+					"type": "boolean"
+				},
+				"importedAt": {
+					"$ref": "#/$defs/time"
+				},
+				"clocks": {
+					"description": "The time left after each half-move in milliseconds, for the player who made it. Null if no clock is known.",
+					"type": ["array", "null"],
+					"items": {
+						"type": ["integer", "null"]
+					}
+				},
+				"reviews": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/review"
+					}
+				},
+				"pgn": {
+					"description": "The game with its tags, moves, side lines and comments.",
+					"type": "string"
+				}
+			}
+		},
+		"review": {
+			"description": "What an engine made of the game. docs/spec/scoring.md has the formulas.",
+			"type": "object",
+			"additionalProperties": false,
+			"required": [
+				"pass",
+				"scoringVersion",
+				"engine",
+				"nodes",
+				"depth",
+				"seconds",
+				"lines",
+				"hashMb",
+				"whiteAccuracy",
+				"blackAccuracy",
+				"whiteRating",
+				"blackRating",
+				"middlegamePly",
+				"endgamePly",
+				"reviewedAt",
+				"positions",
+				"motifs",
+				"mistakes"
+			],
+			"properties": {
+				"pass": {
+					"enum": ["quick", "deep"]
+				},
+				"scoringVersion": {
+					"description": "The version of the formulas.",
+					"type": "integer"
+				},
+				"engine": {
+					"type": "string"
+				},
+				"nodes": {
+					"description": "How many nodes each position was searched for, in a quick review.",
+					"type": ["integer", "null"]
+				},
+				"depth": {
+					"description": "How deep each position was searched, in a deep review.",
+					"type": ["integer", "null"]
+				},
+				"seconds": {
+					"description": "Or for how long.",
+					"type": ["integer", "null"]
+				},
+				"lines": {
+					"description": "How many lines the engine was asked for.",
+					"type": "integer"
+				},
+				"hashMb": {
+					"description": "How much memory the engine had, in megabytes.",
+					"type": "integer"
+				},
+				"whiteAccuracy": {
+					"type": ["number", "null"],
+					"minimum": 0,
+					"maximum": 100
+				},
+				"blackAccuracy": {
+					"type": ["number", "null"],
+					"minimum": 0,
+					"maximum": 100
+				},
+				"whiteRating": {
+					"description": "White's strength in this game, by estimate.",
+					"type": ["integer", "null"]
+				},
+				"blackRating": {
+					"type": ["integer", "null"]
+				},
+				"middlegamePly": {
+					"description": "The first position of the middlegame, if the game got there.",
+					"type": ["integer", "null"]
+				},
+				"endgamePly": {
+					"description": "The first position of the endgame.",
+					"type": ["integer", "null"]
+				},
+				"reviewedAt": {
+					"$ref": "#/$defs/time"
+				},
+				"positions": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/position"
+					}
+				},
+				"motifs": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/motif"
+					}
+				},
+				"mistakes": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/mistake"
+					}
+				}
+			}
+		},
+		"position": {
+			"description": "A position that the engine has looked at, with the move that led to it.",
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["ply", "cp", "mate", "whiteWin", "lines", "label", "accuracy", "best"],
+			"properties": {
+				"ply": {
+					"description": "Counts the half-moves of the game: 0 is the start position, 1 the position after the first move.",
+					"type": "integer",
+					"minimum": 0
+				},
+				"cp": {
+					"description": "Its score for White in hundredths of a pawn. Null if there is a forced mate.",
+					"type": ["integer", "null"]
+				},
+				"mate": {
+					"description": "Mate in so many moves, below 0 if Black mates. 0: the side to move is checkmated.",
+					"type": ["integer", "null"]
+				},
+				"whiteWin": {
+					"description": "How likely White wins, in percent.",
+					"type": "number",
+					"minimum": 0,
+					"maximum": 100
+				},
+				"lines": {
+					"description": "The engine's best lines, best first: the score, and the moves in UCI notation, such as “cp 31 e2e4 e7e5” or “mate 3 d1h5”.",
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"label": {
+					"description": "What the move that led here is called. Null if it has no label.",
+					"enum": [
+						"brilliant",
+						"great",
+						"best",
+						"excellent",
+						"good",
+						"inaccuracy",
+						"mistake",
+						"miss",
+						"blunder",
+						null
+					]
+				},
+				"accuracy": {
+					"description": "The accuracy of that move in percent.",
+					"type": ["number", "null"],
+					"minimum": 0,
+					"maximum": 100
+				},
+				"best": {
+					"description": "The move that the engine would have played instead, or the same one, in UCI notation.",
+					"type": ["string", "null"]
+				}
+			}
+		},
+		"motif": {
+			"description": "A tactic that a move found, missed or allowed. docs/spec/tactics.md says what each one is.",
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["ply", "side", "outcome", "motif", "piece", "square", "targets"],
+			"properties": {
+				"ply": {
+					"description": "Counts the half-moves of the game: 0 is the start position, 1 the position after the first move.",
+					"type": "integer",
+					"minimum": 0
+				},
+				"side": {
+					"$ref": "#/$defs/side"
+				},
+				"outcome": {
+					"enum": ["found", "missed", "allowed"]
+				},
+				"motif": {
+					"description": "Such as “fork” or “discovered_attack”.",
+					"type": "string"
+				},
+				"piece": {
+					"description": "The piece that does it, such as “n”.",
+					"type": "string"
+				},
+				"square": {
+					"description": "Its square, such as “c7”.",
+					"type": "string"
+				},
+				"targets": {
+					"description": "What it is aimed at, such as “ke8”.",
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			}
+		},
+		"mistake": {
+			"description": "A mistake that makes a puzzle.",
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["ply", "side", "position"],
+			"properties": {
+				"ply": {
+					"description": "The move that was wrong. Counts the half-moves of the game: 0 is the start position, 1 the position after the first move.",
+					"type": "integer",
+					"minimum": 1
+				},
+				"side": {
+					"$ref": "#/$defs/side"
+				},
+				"position": {
+					"description": "The position before it: the first four fields of its FEN.",
+					"type": "string"
+				}
+			}
+		},
+		"deletedGame": {
+			"description": "A game that the player deleted, so that it isn't fetched again.",
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["contentKey", "siteId", "startedAt"],
+			"properties": {
+				"contentKey": {
+					"description": "A hash of its players, date and moves.",
+					"type": "string",
+					"pattern": "^[0-9a-f]*$"
+				},
+				"siteId": {
+					"type": ["string", "null"]
+				},
+				"startedAt": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/time"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			}
+		},
+		"puzzleRun": {
+			"description": "A run of puzzle rush. How it went is in its attempts.",
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["id", "kind"],
+			"properties": {
+				"id": {
+					"$ref": "#/$defs/id"
+				},
+				"kind": {
+					"enum": ["three_minutes", "five_minutes", "survival"]
+				}
+			}
+		},
+		"puzzleAttempt": {
+			"description": "A finished attempt at a puzzle.",
+			"type": "object",
+			"additionalProperties": false,
+			"required": [
+				"id",
+				"puzzle",
+				"puzzleRating",
+				"puzzleDeviation",
+				"mode",
+				"run",
+				"planTask",
+				"isSolved",
+				"finishedAt",
+				"durationMs",
+				"rating",
+				"deviation",
+				"volatility",
+				"ratingChange",
+				"themes"
+			],
+			"properties": {
+				"id": {
+					"$ref": "#/$defs/id"
+				},
+				"puzzle": {
+					"description": "Its id at Lichess. For a mistake of the player's own, the first four fields of the position's FEN.",
+					"type": "string"
+				},
+				"puzzleRating": {
+					"type": ["number", "null"]
+				},
+				"puzzleDeviation": {
+					"type": ["number", "null"]
+				},
+				"mode": {
+					"enum": ["rated", "rush", "mistake"]
+				},
+				"run": {
+					"description": "The run that it was part of.",
+					"anyOf": [
+						{
+							"$ref": "#/$defs/id"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"planTask": {
+					"description": "The task of a plan that it counts for.",
+					"type": ["integer", "null"]
+				},
+				"isSolved": {
+					"description": "Whether every move was right at the first try, without help.",
+					"type": "boolean"
+				},
+				"finishedAt": {
+					"$ref": "#/$defs/time"
+				},
+				"durationMs": {
+					"description": "How long the player thought.",
+					"type": "integer",
+					"minimum": 0
+				},
+				"rating": {
+					"description": "The player's puzzle rating afterwards (Glicko-2).",
+					"type": ["number", "null"]
+				},
+				"deviation": {
+					"type": ["number", "null"]
+				},
+				"volatility": {
+					"type": ["number", "null"]
+				},
+				"ratingChange": {
+					"type": ["number", "null"]
+				},
+				"themes": {
+					"description": "As Lichess calls them, such as “mateIn2”.",
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			}
+		},
+		"plan": {
+			"description": "The plan of a day.",
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["day", "minutes", "size", "hasGame", "isReplaced", "tasks"],
+			"properties": {
+				"day": {
+					"type": "string",
+					"pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+				},
+				"minutes": {
+					"description": "How long the player wanted to train.",
+					"type": "integer"
+				},
+				"size": {
+					"description": "How many tasks they wanted.",
+					"type": "integer"
+				},
+				"hasGame": {
+					"description": "Whether there was a game of the player to plan with.",
+					"type": "boolean"
+				},
+				"isReplaced": {
+					"description": "Whether the player took another task for one of them.",
+					"type": "boolean"
+				},
+				"tasks": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/task"
+					}
+				}
+			}
+		},
+		"task": {
+			"description": "A task of a plan.",
+			"type": "object",
+			"additionalProperties": false,
+			"required": [
+				"id",
+				"kind",
+				"detail",
+				"game",
+				"amount",
+				"minutes",
+				"startedAt",
+				"finishedAt",
+				"durationMs"
+			],
+			"properties": {
+				"id": {
+					"type": "integer"
+				},
+				"kind": {
+					"enum": ["review", "mistakes", "puzzles", "theme", "rush"]
+				},
+				"detail": {
+					"description": "The theme, or the kind of the run.",
+					"type": ["string", "null"]
+				},
+				"game": {
+					"description": "The id of the game to review.",
+					"type": ["integer", "null"]
+				},
+				"amount": {
+					"description": "How many puzzles.",
+					"type": "integer"
+				},
+				"minutes": {
+					"description": "How long it takes, by estimate.",
+					"type": "integer"
+				},
+				"startedAt": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/time"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"finishedAt": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/time"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"durationMs": {
+					"description": "How long the player looked at the review.",
+					"type": "integer",
+					"minimum": 0
+				}
+			}
+		}
+	}
+}

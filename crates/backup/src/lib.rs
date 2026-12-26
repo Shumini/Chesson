@@ -1,10 +1,11 @@
-//! The file with all of the player's data: opening it, its backups, and putting one of them in its place (FR-DAT-03,
-//! FR-DAT-04, NFR-REL-08). ADR 0033 has the reasons.
+//! The file with all of the player's data: opening it, its backups, putting one of them in its place (FR-DAT-03,
+//! FR-DAT-04, NFR-REL-08), exporting it (FR-DAT-05) and deleting it (FR-DAT-06). ADR 0033 has the reasons.
 //!
 //! ```text
 //! library.sqlite                              the library
 //! library.lock                                held by every Chesson that runs
 //! backup.lock                                 held by the one that makes the backup of the day
+//! erase                                       has the next start delete everything
 //! next-2026-12-26-093015.sqlite               takes the library's place at the next start
 //! backups/library-2026-12-26.sqlite           made by itself, one a day
 //! backups/before-restore-2026-12-26-093015.sqlite   the library that a backup took the place of
@@ -13,6 +14,7 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+mod erase;
 mod files;
 mod start;
 #[cfg(test)]
@@ -34,6 +36,7 @@ use chesson_store::{Store, StoreError};
 use thiserror::Error;
 use tracing::{info, warn};
 
+pub use erase::{Erased, PreparedErase};
 pub use start::Start;
 
 /// The name of the file with the library.
@@ -69,6 +72,9 @@ pub enum BackupError {
     /// The player chose the folder of the library itself for a file.
     #[error("this folder belongs to Chesson. Choose another one for your file.")]
     OwnFolder,
+    /// Another Chesson uses the library.
+    #[error("Chesson is open twice. Close the other one and try again.")]
+    OpenTwice,
     /// A backup that nobody asked for would fill the disk.
     #[error("there is not enough free space for the daily backup. Free some space.")]
     NoRoom,
@@ -80,6 +86,46 @@ pub enum BackupError {
     File(#[from] io::Error),
 }
 
+/// What the player can take out of the library (FR-DAT-05).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Export {
+    /// All games as PGN.
+    Games,
+    /// A row per game as CSV.
+    GameStatistics,
+    /// A row per attempt at a puzzle as CSV.
+    PuzzleStatistics,
+    /// All data as JSON.
+    Everything,
+}
+
+impl Export {
+    /// What the file is called by default.
+    ///
+    /// # Errors
+    /// Fails if the time can't be told.
+    pub fn suggested_name(self, now: i64) -> Result<String, BackupError> {
+        let time = chesson_store::local_time(now)?;
+        let day = &time[..files::DAY];
+        let what = match self {
+            Self::Games => "games",
+            Self::GameStatistics => "game-statistics",
+            Self::PuzzleStatistics => "puzzle-statistics",
+            Self::Everything => "everything",
+        };
+        Ok(format!("chesson-{what}-{day}.{}", self.ending()))
+    }
+
+    /// What its name ends with.
+    pub fn ending(self) -> &'static str {
+        match self {
+            Self::Games => "pgn",
+            Self::GameStatistics | Self::PuzzleStatistics => "csv",
+            Self::Everything => "json",
+        }
+    }
+}
+
 /// Why a backup was made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -87,6 +133,8 @@ pub enum Kind {
     Daily,
     /// Another backup took the place of the library.
     BeforeRestore,
+    /// The latest one of a library that the player deleted.
+    BeforeErase,
 }
 
 /// A backup that the app made by itself.
@@ -257,6 +305,7 @@ impl LibraryFile {
         let kinds = [
             (Kind::Daily, files::DAILY),
             (Kind::BeforeRestore, files::BEFORE_RESTORE),
+            (Kind::BeforeErase, files::BEFORE_ERASE),
         ];
         let mut backups = Vec::new();
         for (kind, files) in kinds {
@@ -281,7 +330,7 @@ impl LibraryFile {
     /// Fails if there is none.
     pub fn backup(&self, name: &str) -> Result<PathBuf, BackupError> {
         let folder = self.backups_folder();
-        let is_ours = [files::DAILY, files::BEFORE_RESTORE]
+        let is_ours = [files::DAILY, files::BEFORE_RESTORE, files::BEFORE_ERASE]
             .iter()
             .any(|files| files.list(&folder).iter().any(|file| file == name));
         is_ours.then(|| folder.join(name)).ok_or(BackupError::Gone)
@@ -293,27 +342,53 @@ impl LibraryFile {
     /// # Errors
     /// Fails if nothing can be read or the file not be written, and for a file in the folder of the library.
     pub fn rescue_games(&self, file: &Path) -> Result<u32, BackupError> {
+        self.save(file, |pgn| {
+            chesson_store::rescue_games(&self.path(), |game| writeln!(pgn, "{}\n", game.trim_end()))
+        })
+    }
+
+    /// Writes a part of the library, or everything, to a file that the player chose (FR-DAT-05). Returns how many games,
+    /// attempts or, for everything, files that is. Without any there is no file.
+    ///
+    /// # Errors
+    /// Fails if the library can't be read or the file not be written, and for a file in the folder of the library.
+    pub fn export(&self, what: Export, file: &Path, now: i64) -> Result<u32, BackupError> {
+        let library = self.open()?;
+        self.save(file, |out| match what {
+            Export::Games => library.export_pgn(out),
+            Export::GameStatistics => library.export_game_statistics(out),
+            Export::PuzzleStatistics => library.export_puzzle_statistics(out),
+            Export::Everything => library
+                .export_json(&self.0.app_version, now, out)
+                .map(|()| 1),
+        })
+    }
+
+    /// Writes a file that the player chose. It gets its name once all is in it.
+    fn save(
+        &self,
+        file: &Path,
+        write: impl FnOnce(&mut io::BufWriter<File>) -> Result<u32, StoreError>,
+    ) -> Result<u32, BackupError> {
         self.refuse_own_folder(file)?;
         let unfinished = files::with_ending(file, ".part");
         let write = || {
-            let mut pgn = io::BufWriter::new(File::create(&unfinished)?);
-            let rescued = chesson_store::rescue_games(&self.path(), |game| {
-                writeln!(pgn, "{}\n", game.trim_end())
-            })?;
-            pgn.into_inner()
+            let mut out = io::BufWriter::new(File::create(&unfinished)?);
+            let count = write(&mut out)?;
+            out.into_inner()
                 .map_err(io::IntoInnerError::into_error)?
                 .sync_all()?;
-            if rescued > 0 {
+            if count > 0 {
                 fs::rename(&unfinished, file)?;
             }
-            Ok(rescued)
+            Ok(count)
         };
-        let rescued = write();
-        if !matches!(rescued, Ok(1..)) {
+        let count = write();
+        if !matches!(count, Ok(1..)) {
             // It is of no use to anyone. If it can't be removed, the player sees it.
             let _ = fs::remove_file(&unfinished);
         }
-        rescued
+        count
     }
 
     /// A file that the player saves must not take the place of the library or of a backup.

@@ -145,8 +145,8 @@ token needs none of Lichess's permissions, and the window says so.
   later ones. The games still come, and Settings says that the token no longer works.
 - If the keychain is locked, missing or can't be read, Settings gives the reason, with Try again and Remove. Syncs go on
   without the token.
-- A backup of the library has no token in it. Erasing all data (FR-DAT-06) has to delete the entry in the keychain as
-  well, which is part of the slice that builds it.
+- A backup of the library has no token in it. Deleting all data (FR-DAT-06) deletes the entry in the keychain as
+  well ([export-and-delete.md](export-and-delete.md)).
 
 On phones there is no keychain yet: [#90](https://github.com/Shumini/Chesson/issues/90).
 

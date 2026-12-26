@@ -56,7 +56,7 @@
 	"settings_engine_keywords": "stockfish threads memory thinking time",
 	"settings_network": "Network and background",
 	"settings_network_keywords": "offline internet sites jobs notifications",
-	"settings_data_keywords": "file folder library backup restore puzzles download",
+	"settings_data_keywords": "file folder library backup restore export pgn csv json delete erase reset puzzles download",
 	"settings_about_keywords": "version licences source code open source credits stockfish",
 	"screen_review_empty": "The game that you review will be here. Choose one of your games in History.",
 	"screen_review_choose": "Choose a game",
@@ -867,6 +867,7 @@
 	"backup_none": "There is no backup on this computer yet. Chesson makes the first one by itself.",
 	"backup_daily": "Daily backup, {games}",
 	"backup_before_restore": "From before you restored a backup, {games}",
+	"backup_before_erase": "From before you deleted all data, {games}",
 	"backup_restore": "Restore",
 	"backup_restore_from": "Restore the backup of {date}",
 	"backup_not_made": "The last daily backup didn't work. {reason}",
@@ -923,6 +924,69 @@
 	"recovery_empty_about": "Chesson starts again without your games, their reviews, your training and your settings. The file that can't be opened is kept in the folder with the backups.",
 	"recovery_empty_now": "Start empty",
 	"recovery_more": "Without a backup",
+	"export_title": "Export",
+	"export_about": "Take your data to another program. To have all of it back in Chesson one day, save a backup instead.",
+	"export_games": "Games",
+	"export_games_about": "All your games and saved analyses with side lines and comments, as a PGN file for any chess program.",
+	"export_game_statistics": "Game statistics",
+	"export_game_statistics_about": "Accuracy, estimated rating and mistakes of each game, as a CSV table for a spreadsheet.",
+	"export_puzzle_statistics": "Puzzle statistics",
+	"export_puzzle_statistics_about": "Every puzzle you solved or missed, as a CSV table for a spreadsheet.",
+	"export_everything": "Everything",
+	"export_everything_about": "All your data with reviews, plans and settings, as a JSON file for programs.",
+	"export_save": "Save…",
+	"export_save_what": "Save: {what}",
+	"export_saving": "Saving…",
+	"export_games_saved": [
+		{
+			"declarations": ["input count", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "{n} game saved.",
+				"form=*": "{n} games saved."
+			}
+		}
+	],
+	"export_game_statistics_saved": [
+		{
+			"declarations": ["input count", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "Statistics of {n} game saved.",
+				"form=*": "Statistics of {n} games saved."
+			}
+		}
+	],
+	"export_puzzle_statistics_saved": [
+		{
+			"declarations": ["input count", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "{n} puzzle attempt saved.",
+				"form=*": "{n} puzzle attempts saved."
+			}
+		}
+	],
+	"export_everything_saved": "All your data was saved.",
+	"export_no_games": "Nothing was saved, because there are no games yet.",
+	"export_no_attempts": "Nothing was saved, because you haven't solved a puzzle yet.",
+	"erase_title": "Delete all data",
+	"erase_about": "Removes your games, training, settings and puzzles from this computer. Chesson then starts as if it was new.",
+	"erase_ask": "Delete all data…",
+	"erase_question": "Delete all data?",
+	"erase_what_is_lost": "Chesson deletes your games, their reviews, your saved analyses, your training, your settings, the puzzles and your Lichess token from this computer, and starts again. This can't be undone.",
+	"erase_backups": "Also delete the backups on this computer",
+	"erase_backups_stay": "Chesson keeps the latest one, so you can still restore it later.",
+	"erase_backups_go": "Then nobody can bring your data back, unless you saved a backup somewhere else.",
+	"erase_word": "delete",
+	"erase_type_word": "Type “{word}” to confirm",
+	"erase_now": "Delete all data",
+	"erase_the_rest": "Delete everything else",
+	"erase_erasing": "Deleting…",
+	"erase_token_stays": "Your Lichess token could not be deleted, so nothing is deleted yet. {reason} Try again, or delete everything else and remove the token yourself at lichess.org.",
+	"erase_done": "All your data was deleted.",
+	"erase_left": "Your data was deleted, but these files could not be, because something still uses them: {files}. You can delete them yourself.",
+	"erase_failed": "Your data was not deleted, except for the Lichess token if you had one. {reason}",
 	"puzzles_title": "Puzzles",
 	"puzzles_about": "They come from Lichess. Once they are on this computer, you solve them without a connection.",
 	"puzzles_starter": "Starter pack",

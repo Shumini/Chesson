@@ -7,6 +7,7 @@ mod accounts;
 mod analyses;
 mod backup;
 mod edit;
+mod export;
 mod first_start;
 mod games;
 mod identity;
@@ -258,6 +259,11 @@ impl Store {
 
     fn insert_game(tx: &Transaction<'_>, game: &NewGame<'_>) -> Result<Inserted, StoreError> {
         let p = game.parsed;
+        if game.source == BY_HAND
+            && let Some(key) = export::analysis_key(p)
+        {
+            return Self::insert_analysis(tx, game, key);
+        }
         let identity = Identity::of(p);
         edit::forget_same(tx, &identity)?;
         let same = Self::find_same(tx, &identity)?;

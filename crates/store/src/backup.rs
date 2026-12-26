@@ -334,7 +334,8 @@ fn address(file: &Path) -> Option<String> {
     Some(address)
 }
 
-fn file_error(e: io::Error) -> StoreError {
+/// What a file that can't be read or written gives.
+pub(crate) fn file_error(e: io::Error) -> StoreError {
     if e.kind() == io::ErrorKind::StorageFull {
         StoreError::DiskFull
     } else {

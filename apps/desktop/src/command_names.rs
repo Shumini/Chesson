@@ -39,6 +39,8 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "restore_backup",
     "start_with_empty_library",
     "rescue_games",
+    "export_data",
+    "erase_everything",
     "choices",
     "keep_choice",
     "watch_analysis",

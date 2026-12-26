@@ -5,7 +5,7 @@ import { backups } from './backups.svelte.ts';
 import { recovery } from './recovery.svelte.ts';
 
 vi.hoisted(() => vi.stubGlobal('window', globalThis));
-vi.mock('svelte-sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock('svelte-sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 
 const contents = { madeAt: 0, appVersion: '0.1.0', games: 3 };
 const offered = { id: 7, contents, gamesNow: 4 };
@@ -86,6 +86,23 @@ it('tells once the app has started again what became of the backup', async () =>
 	expect(toast.error).toHaveBeenCalledOnce();
 	await told({ kind: 'failed', reason: 'Permission denied' });
 	expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('Permission denied'), expect.anything());
+});
+
+// Verifies: FR-DAT-06
+it('tells once the app has started again whether everything was deleted', async () => {
+	const told = async (start: unknown) => {
+		answers = { library_state: { ...same, start } };
+		await recovery.load();
+		recovery.tell();
+	};
+	await told({ kind: 'erased', left: [] });
+	expect(toast.success).toHaveBeenCalledWith('All your data was deleted.');
+	expect(toast.warning).not.toHaveBeenCalled();
+	await told({ kind: 'erased', left: ['/logs', '/cache'] });
+	expect(toast.warning).toHaveBeenCalledWith(expect.stringContaining('/logs and /cache'), expect.anything());
+	await told({ kind: 'notErased', reason: 'Permission denied' });
+	expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('Permission denied'), expect.anything());
+	expect(toast.success).toHaveBeenCalledOnce();
 });
 
 // Verifies: NFR-REL-08

@@ -16,7 +16,7 @@ devices. Open source under the GPL-3.0.
 | `crates/engine` | UCI protocol parser and async driver for engines such as Stockfish. |
 | `crates/analysis` | Scoring model: win probability, move accuracy, labels, game accuracy. |
 | `crates/store` | SQLite storage with forward-only migrations; keeps each game once. |
-| `crates/backup` | The library's file: opening it, daily backups, and restoring one. |
+| `crates/backup` | The library's file: opening it, daily backups, restoring one, export, and deleting everything. |
 | `crates/import` | Imports PGN files, folders and pasted text into the store. |
 | `crates/review` | Reviews games: asks the engine, has the moves judged and keeps the result. |
 | `crates/online` | Fetches games from Chess.com and Lichess and stores them. |

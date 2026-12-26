@@ -1,6 +1,7 @@
 // Backups in the real app: it makes them by itself, and starts again to restore one.
 import assert from 'node:assert/strict';
-import { writeFile } from 'node:fs/promises';
+import { readdir, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { appTest, message, type App } from '../src/app.ts';
 import { importGames } from '../src/games.ts';
 import { until, type Element } from '../src/webdriver.ts';
@@ -75,4 +76,29 @@ appTest('a damaged library gives way to the latest backup', async (app) => {
 	await restore(app);
 	await openData(app);
 	await restoreButton(app);
+});
+
+// Verifies: FR-DAT-06, FR-APP-14, NFR-PRIV-02
+appTest('everything is deleted, and the app starts as if it was new', async (app) => {
+	await importGames(app, FIRST, 'Import 1 game');
+	await app.restart();
+	const folder = dirname(await library(app));
+	await restoreButton(app);
+	const before = await readdir(folder);
+	assert.ok(before.includes('backups') && before.includes('logs'), `${before}`);
+	await writeFile(join(folder, 'left-by-an-old-version'), '');
+
+	await (await app.get('button', message('erase_ask'))).click();
+	await app.see(message('erase_question'));
+	await (await app.get('checkbox', message('erase_backups'))).click();
+	const word = message('erase_word');
+	await (await app.get('textbox', message('erase_type_word', { word }))).type(word);
+	await (await app.get('button', message('erase_now'))).click();
+	await app.followRestart();
+
+	await app.skipFirstStart();
+	const after = await readdir(folder);
+	assert.ok(!after.includes('backups') && !after.includes('left-by-an-old-version'), `${after}`);
+	await (await app.get('link', message('screen_history'))).click();
+	await app.see(message('screen_history_empty'));
 });

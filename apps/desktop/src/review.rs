@@ -730,7 +730,14 @@ mod tests {
         };
         let (changed, wakes) = Waker::new();
         let file = LibraryFile::new(folder, "1.2.3");
-        let library = Library::new(file, tools, Keychain::in_memory(), drop, changed.clone());
+        let library = Library::new(
+            file,
+            None,
+            tools,
+            Keychain::in_memory(),
+            drop,
+            changed.clone(),
+        );
         let store = library.store.clone();
         app.manage(Reviews::new(&library, reviewer.clone(), changed, wakes));
         let training = library.training.clone();

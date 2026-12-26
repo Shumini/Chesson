@@ -54,7 +54,7 @@ impl Outcome {
 
     /// The outcome of a row of `games` in SQL: the variant's number, so that wins sort before draws and draws before
     /// losses, or NULL. Uses the parameter `:own` of [`MINE`].
-    fn sql() -> String {
+    pub(crate) fn sql() -> String {
         let endings = ENDINGS.map(|(side, result, outcome)| {
             let side = match side {
                 Side::White => "white",

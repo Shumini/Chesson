@@ -31,7 +31,12 @@ pub(crate) const BEFORE_RESTORE: Files = Files {
     start: "before-restore-",
     time: "0000-00-00-000000",
 };
-/// The same, when they could not be read.
+/// The latest backup of a library that the player deleted.
+pub(crate) const BEFORE_ERASE: Files = Files {
+    start: "before-erase-",
+    time: "0000-00-00-000000",
+};
+/// Libraries that a backup took the place of, when they could not be read.
 pub(crate) const SET_ASIDE: Files = Files {
     start: "set-aside-",
     time: "0000-00-00-000000",

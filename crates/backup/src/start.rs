@@ -19,8 +19,11 @@ use tracing::{info, warn};
 use crate::{BackupError, LibraryFile, REPLACED, files, of_backup};
 
 /// How long a start waits for the app that asked for it to be gone.
-const PATIENCE: Duration = Duration::from_secs(10);
-const LOOK_EVERY: Duration = Duration::from_millis(50);
+pub(crate) const PATIENCE: Duration = Duration::from_secs(10);
+pub(crate) const LOOK_EVERY: Duration = Duration::from_millis(50);
+
+/// Held by every Chesson that runs, so its name can't change and it can't be deleted.
+pub(crate) const LOCK: &str = "library.lock";
 
 /// What happened to the library at the start of the app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,7 +100,7 @@ impl LibraryFile {
     }
 
     fn lock_path(&self) -> PathBuf {
-        self.0.folder.join("library.lock")
+        self.0.folder.join(LOCK)
     }
 
     /// Tells other Chessons that this one uses the library. Waits while one of them replaces it.
@@ -109,16 +112,29 @@ impl LibraryFile {
 
     /// Puts the library that was prepared in its place, once no other Chesson uses the one that is there.
     fn replace_alone(&self, now: i64, patience: Duration) -> Result<Start, BackupError> {
+        let Some(_lock) = self.lock_alone(patience, || true)? else {
+            warn!("another library is prepared, but this one is in use");
+            return Ok(Start::InUse);
+        };
+        self.replace(now)
+    }
+
+    /// Waits until no other Chesson uses the library, and keeps them from it for as long as the lock is there. `None` if
+    /// one still does after that time, or if that is no longer needed.
+    pub(crate) fn lock_alone(
+        &self,
+        patience: Duration,
+        is_needed: impl Fn() -> bool,
+    ) -> io::Result<Option<File>> {
         let lock = files::lock_file(&self.lock_path())?;
         let until = Instant::now() + patience;
         while !files::try_lock(&lock)? {
-            if Instant::now() >= until {
-                warn!("another library is prepared, but this one is in use");
-                return Ok(Start::InUse);
+            if Instant::now() >= until || !is_needed() {
+                return Ok(None);
             }
             thread::sleep(LOOK_EVERY);
         }
-        self.replace(now)
+        Ok(Some(lock))
     }
 
     /// Changes the names. Nothing else uses the library.
@@ -179,7 +195,7 @@ impl LibraryFile {
 }
 
 /// Has the new names reach the disk. Windows does that by itself.
-fn sync_folder(folder: &Path) -> io::Result<()> {
+pub(crate) fn sync_folder(folder: &Path) -> io::Result<()> {
     if cfg!(unix) {
         File::open(folder)?.sync_all()?;
     }

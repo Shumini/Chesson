@@ -10,7 +10,7 @@
 
 use std::{
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, MutexGuard},
     thread,
     time::Duration,
 };
@@ -44,6 +44,8 @@ pub(crate) struct Care {
     is_checked: Mutex<bool>,
     /// The backup that the player looks at, with a number of its own.
     offered: Mutex<(u32, Option<PathBuf>)>,
+    /// Held while a file is written that the player chose, and while the end of the app is prepared.
+    saving: Mutex<()>,
     /// Why the last backup of a day could not be made.
     trouble: Mutex<Option<String>>,
 }
@@ -71,6 +73,7 @@ impl Care {
             started,
             is_checked: Mutex::default(),
             offered: Mutex::default(),
+            saving: Mutex::default(),
             trouble: Mutex::default(),
         }
     }
@@ -80,8 +83,13 @@ impl Care {
         matches!(self.started, StartDto::Replaced)
     }
 
-    fn file(&self) -> &LibraryFile {
+    pub(crate) fn file(&self) -> &LibraryFile {
         self.store.file()
+    }
+
+    /// Waits until no file of the player is being written.
+    pub(crate) fn saving(&self) -> MutexGuard<'_, ()> {
+        lock(&self.saving)
     }
 
     fn state(&self) -> LibraryStateDto {
@@ -159,6 +167,7 @@ impl Care {
             (offered, Some(backup)) if *offered == id => backup.clone(),
             _ => return Err(BackupError::Gone.into()),
         };
+        let _saving = self.saving();
         Ok(self.file().prepare_restore(&backup, now())?)
     }
 }
@@ -175,7 +184,7 @@ pub(crate) fn take_care(care: Arc<Care>) {
 }
 
 /// In milliseconds of Unix time.
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     let now = OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000;
     now.try_into().unwrap_or(i64::MAX)
 }
@@ -203,6 +212,10 @@ pub(crate) enum StartDto {
     InUse,
     /// The one that the player chose could not take its place.
     Failed { reason: String },
+    /// Everything was deleted, except for these files and folders.
+    Erased { left: Vec<String> },
+    /// The library could not be deleted. It is the same as before.
+    NotErased { reason: String },
 }
 
 /// Whether the library can be used.
@@ -278,6 +291,8 @@ pub(crate) enum BackupKindDto {
     Daily,
     /// What a backup took the place of.
     BeforeRestore,
+    /// The latest one of what the player deleted.
+    BeforeErase,
 }
 
 impl From<Backup> for BackupDto {
@@ -287,6 +302,7 @@ impl From<Backup> for BackupDto {
             kind: match backup.kind {
                 Kind::Daily => BackupKindDto::Daily,
                 Kind::BeforeRestore => BackupKindDto::BeforeRestore,
+                Kind::BeforeErase => BackupKindDto::BeforeErase,
             },
             contents: backup.contents.into(),
         }
@@ -360,6 +376,7 @@ pub(crate) async fn back_up_now<R: Runtime>(
         let Some(file) = dialog.blocking_save_file() else {
             return Ok(false);
         };
+        let _saving = care.saving();
         care.file().back_up_to(&path(file)?, now())?;
         Ok(true)
     })
@@ -413,7 +430,11 @@ pub(crate) async fn start_with_empty_library<R: Runtime>(
     library: State<'_, Library>,
 ) -> Result<(), AppError> {
     let care = Arc::clone(&library.care);
-    run_blocking(move || care.file().prepare_empty(now())).await??;
+    run_blocking(move || {
+        let _saving = care.saving();
+        care.file().prepare_empty(now())
+    })
+    .await??;
     app.request_restart();
     Ok(())
 }
@@ -434,12 +455,13 @@ pub(crate) async fn rescue_games<R: Runtime>(
         let Some(file) = dialog.blocking_save_file() else {
             return Ok(None);
         };
+        let _saving = care.saving();
         Ok(Some(care.file().rescue_games(&path(file)?)?))
     })
     .await?
 }
 
-fn path(file: FilePath) -> Result<PathBuf, AppError> {
+pub(crate) fn path(file: FilePath) -> Result<PathBuf, AppError> {
     file.into_path()
         .map_err(|e| AppError::InvalidInput(e.to_string()))
 }

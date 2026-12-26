@@ -15,7 +15,9 @@ mod command_grants;
 mod commands;
 #[cfg(all(feature = "devtools", debug_assertions))]
 mod devtools;
+mod erase;
 mod explanation;
+mod export;
 mod first_start;
 mod library;
 mod log;
@@ -70,6 +72,8 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         backup::restore_backup::<R>,
         backup::start_with_empty_library::<R>,
         backup::rescue_games::<R>,
+        export::export_data::<R>,
+        erase::erase_everything::<R>,
         choices::choices,
         choices::keep_choice,
         analyze::watch_analysis,
@@ -172,6 +176,8 @@ pub mod entry {
     pub fn run() {
         let builder = super::specta_builder();
         let tauri_builder = tauri::Builder::default()
+            // First, because the others read files that this may delete.
+            .plugin(super::erase::plugin())
             .plugin(tauri_plugin_clipboard_manager::init())
             .plugin(tauri_plugin_dialog::init())
             .on_window_event(super::library::on_window_event);

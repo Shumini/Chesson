@@ -25,6 +25,9 @@
 	import BackupsCard from '#lib/backup/BackupsCard.svelte';
 	import RecoveryScreen from '#lib/backup/RecoveryScreen.svelte';
 	import RestoreDialog from '#lib/backup/RestoreDialog.svelte';
+	import EraseCard from '#lib/your-data/EraseCard.svelte';
+	import EraseDialog from '#lib/your-data/EraseDialog.svelte';
+	import ExportCard from '#lib/your-data/ExportCard.svelte';
 	import DataCard from '#lib/library/DataCard.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import ReviewDialog from '#lib/review/ReviewDialog.svelte';
@@ -428,6 +431,15 @@
 	<RestoreDialog backup={OFFERED} onrestore={fn()} onclose={fn()} />
 {/snippet}
 
+{#snippet erase()}
+	<EraseDialog
+		open
+		tokenStays="The system's keychain can't be used: it is locked."
+		onerase={fn()}
+		onclose={fn()}
+	/>
+{/snippet}
+
 {#snippet taskDone()}
 	<div class="h-screen bg-background">
 		<TaskDone task={DONE.tasks[2]!} plan={DONE} next={DONE.tasks[0]!} onnext={fn()} onback={fn()} />
@@ -536,6 +548,7 @@
 			onchoose={fn()}
 			onlook={fn()}
 		/>
+		<ExportCard onexport={fn()} />
 		<PuzzlePacksCard
 			installed={[STARTER]}
 			offers={[{ ...STARTER_OFFER, version: '2027-01-02' }, FULL_OFFER]}
@@ -546,6 +559,7 @@
 			onlook={fn()}
 			onjob={fn()}
 		/>
+		<EraseCard onask={fn()} />
 		<AboutCard
 			info={{ version: '0.1.0', scoringVersion: 2 }}
 			engine="Stockfish 19"
@@ -962,6 +976,12 @@
 <Story name="Recovery, phone" globals={phone} template={recovery} />
 <Story name="Recovery, desktop" globals={desktop} template={recovery} />
 <Story name="Restore, phone" globals={phone} template={restore} play={async () => void (await opened())} />
+<Story
+	name="Delete all data, phone"
+	globals={phone}
+	template={erase}
+	play={async () => void (await opened())}
+/>
 <Story name="Import, phone" globals={phone} template={choose} play={async () => void (await opened())} />
 <Story
 	name="Import counted, phone"
