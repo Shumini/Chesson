@@ -14,6 +14,9 @@ export const games = (count: number): string => m.common_games({ count });
 /** How many games an import has added to the library or made longer. */
 export const gamesAdded = ({ stored, continued }: Totals): number => stored + continued;
 
+/** Whether so many new games are more than the app reviews by itself, so that it asks about the rest (UF-11). */
+export const isLarge = (added: number): boolean => added > 20;
+
 /** One line, such as `1,240 games imported, 3 skipped`. `filtered` counts those that the filters left out. */
 export function counts(totals: Totals, filtered = 0): string {
 	const skipped = totals.broken + totals.variants + filtered;

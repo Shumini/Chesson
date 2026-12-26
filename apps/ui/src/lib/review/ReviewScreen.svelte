@@ -52,13 +52,13 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import EmptyScreen from '#lib/shell/EmptyScreen.svelte';
 	import BoardMark from './BoardMark.svelte';
-	import DeepReviewDialog from './DeepReviewDialog.svelte';
 	import type { DeepChoice } from './depth.ts';
 	import EvaluationGraph from './EvaluationGraph.svelte';
 	import { isAboutBest } from './explain.ts';
 	import { LABELS } from './labels.ts';
 	import type { Review } from './review.svelte.ts';
 	import ReviewDepth from './ReviewDepth.svelte';
+	import ReviewDialog from './ReviewDialog.svelte';
 	import ReviewRecap from './ReviewRecap.svelte';
 	import ReviewSummary from './ReviewSummary.svelte';
 	import Seal from './Seal.svelte';
@@ -582,10 +582,13 @@
 <DescribeDialog bind:open={describing} fen={current.fen} />
 
 {#if report}
-	<DeepReviewDialog
+	<ReviewDialog
 		bind:open={choosing}
+		title={m.review_deeper_title()}
+		about={m.review_deeper_about()}
+		none={m.review_deeper_none()}
 		{choices}
-		onstart={(effort) => commands.requestDeepReview(report.game, effort)}
+		onstart={async (effort) => effort && commands.requestDeepReview(report.game, effort)}
 	/>
 {/if}
 

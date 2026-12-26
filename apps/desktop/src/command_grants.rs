@@ -56,6 +56,7 @@ fn app() -> App<MockRuntime> {
         .manage(crate::analyze::Analyze::new(
             store,
             chesson_engine::Program::new("not-used"),
+            None,
             reviewer,
             library.training.clone(),
         ))

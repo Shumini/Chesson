@@ -125,6 +125,8 @@
 							<GameCard
 								{game}
 								menuOpen={menuOpen && menu?.game.id === game.id}
+								selected={list.selection.active ? list.selection.has(game.id) : null}
+								onselect={() => list.selection.toggle(game.id)}
 								onopen={() => onopen(game)}
 								onmenu={(button) => {
 									menu = { game, index, button };

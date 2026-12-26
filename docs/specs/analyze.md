@@ -42,7 +42,7 @@ tries moves and side lines, and keeps the result as a game. This is the Phase 1 
 | FR-APP-09 | Threads and hash can be set and are kept | Desktop tests, stories |
 | NFR-COMP-01 | No engine is left after the app is killed | Guard test on all three systems; the soak test comes with beta readiness |
 | NFR-REL-02 | A crashed engine is started once more, then the reason is shown | Live analysis with a scripted engine |
-| NFR-SAFE-01 | At most a quarter of the memory, by default half of the cores, and a lower priority than other programs | Unit tests, and one with a scripted engine behind a guard |
+| NFR-SAFE-01 | At most a quarter of the memory, by default half of the cores, a lower priority than other programs, and half of the threads on a hot computer | Unit tests, and some with a scripted engine |
 | FR-APP-11 | The analysis is as the player left it after the app was closed | Desktop tests, story "Left open" |
 
 ## Flow, screens and states
@@ -116,7 +116,8 @@ minutes is closed, which gives its memory back.
 In the 30 seconds that a position gets, four times as much memory gets no deeper. The two threads that many processors
 run on each core share it, so using them all gains little and makes a laptop hot and loud. Settings offer them, and
 never allow more than a quarter of the memory. Everything else on the computer has a higher priority than the engine
-([ADR 0029](../adr/0029-engines-give-way.md)).
+([ADR 0029](../adr/0029-engines-give-way.md)). While the system says that the computer is too hot, the engine takes half
+of its threads ([ADR 0032](../adr/0032-less-work-when-hot.md)).
 
 ## Edge cases
 
@@ -131,8 +132,6 @@ never allow more than a quarter of the memory. Everything else on the computer h
 
 - The player's own engines (FR-ANA-07) and what was played from here (FR-ANA-05): Phase 2.
 - Reviews of whole games: [game-review.md](game-review.md), with the same engine.
-- Less work when the computer gets hot (NFR-SAFE-01): the slice for analysis in the background, which is what
-  heats a computer up.
 
 ## Plan
 

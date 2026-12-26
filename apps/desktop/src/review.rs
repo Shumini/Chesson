@@ -25,7 +25,7 @@ use crate::{
     analyze::{Analyze, ScoreDto, StudyDto},
     commands::{AppError, run_blocking},
     explanation::ExplanationDto,
-    library::{GameId, Library, capitalized, count, no_such_game},
+    library::{GameId, Library, SelectionDto, capitalized, count, no_such_game},
     store::SharedStore,
     watch::{Page, Waker, follow},
 };
@@ -150,12 +150,14 @@ impl From<Effort> for EffortDto {
 }
 
 impl EffortDto {
-    /// `None` for one that a review can't have.
-    fn checked(self) -> Option<Effort> {
-        match self {
+    /// Fails for one that a review can't have.
+    fn or_refused(self) -> Result<Effort, AppError> {
+        let effort = match self {
             Self::Depth { value } => DEPTHS.contains(&value).then_some(Effort::Depth(value)),
             Self::Seconds { value } => SECONDS.contains(&value).then_some(Effort::Seconds(value)),
-        }
+        };
+        effort
+            .ok_or_else(|| AppError::InvalidInput("This depth or time can't be chosen.".to_owned()))
     }
 }
 
@@ -510,9 +512,7 @@ pub(crate) async fn request_deep_review(
     effort: EffortDto,
 ) -> Result<(), AppError> {
     let desk = Arc::clone(&reviews.0);
-    let effort = effort
-        .checked()
-        .ok_or_else(|| AppError::InvalidInput("This depth or time can't be chosen.".to_owned()))?;
+    let effort = effort.or_refused()?;
     run_blocking(move || {
         let is_open = desk
             .store
@@ -525,6 +525,65 @@ pub(crate) async fn request_deep_review(
                 "This game already has a review that is as deep.".to_owned(),
             ))
         }
+    })
+    .await?
+}
+
+/// A review that many games can have at once.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ReviewOfferDto {
+    /// `null` for a quick one.
+    effort: Option<EffortDto>,
+    /// How many of the games get it. The others have or wait for one that is as good.
+    games: u32,
+    /// How long it takes for all of them on this computer, about.
+    seconds: u32,
+    /// What they get if the player doesn't choose.
+    is_default: bool,
+}
+
+/// The reviews that these games can have, the quick one first.
+#[tauri::command]
+pub(crate) async fn offered_reviews(
+    reviews: State<'_, Reviews>,
+    selection: SelectionDto,
+) -> Result<Vec<ReviewOfferDto>, AppError> {
+    let desk = Arc::clone(&reviews.0);
+    let selection = selection.try_into()?;
+    run_blocking(move || {
+        let engines = desk.reviewer.background_engines();
+        let offers = desk
+            .store
+            .with(|store| chesson_review::offered_reviews(store, &selection, engines))?;
+        let offers = offers.into_iter().map(|offer| ReviewOfferDto {
+            effort: offer.effort.map(Into::into),
+            games: count(offer.games as u64),
+            seconds: count(offer.time.as_secs()),
+            is_default: offer.is_default,
+        });
+        Ok(offers.collect())
+    })
+    .await?
+}
+
+/// Asks for a review of all these games that have none that is as good: a quick one, or a deep one with this effort. They
+/// are made in the background, the newest game first. Returns how many games get one.
+#[tauri::command]
+pub(crate) async fn request_reviews(
+    reviews: State<'_, Reviews>,
+    selection: SelectionDto,
+    effort: Option<EffortDto>,
+) -> Result<u32, AppError> {
+    let desk = Arc::clone(&reviews.0);
+    let selection = selection.try_into()?;
+    let effort = effort.map(EffortDto::or_refused).transpose()?;
+    run_blocking(move || {
+        let games = desk
+            .store
+            .with(|store| chesson_jobs::request_reviews(store, &desk.jobs, &selection, effort))?;
+        desk.changed.wake();
+        Ok(count(games as u64))
     })
     .await?
 }
@@ -674,7 +733,7 @@ mod tests {
         app.manage(Reviews::new(&library, reviewer.clone(), changed, wakes));
         let training = library.training.clone();
         let program = Program::new("not-used");
-        app.manage(Analyze::new(store, program, reviewer, training));
+        app.manage(Analyze::new(store, program, None, reviewer, training));
         app.manage(library);
         app
     }
@@ -826,6 +885,57 @@ mod tests {
         assert_eq!(review["status"]["reason"], "The engine stopped twice");
         open(&app, id).unwrap();
         assert_eq!(next("done")["done"], 20);
+    }
+
+    // Verifies: FR-REV-11, UF-11
+    #[test]
+    fn many_games_are_reviewed_in_the_background() {
+        let folder = tempfile::tempdir().unwrap();
+        let app = start(folder.path(), Scripted::default());
+        let store = app.state::<Library>().store.clone();
+        store
+            .with(|store| chesson_review::set_automatic_reviews(store, 0))
+            .unwrap();
+        let games = [1, 2, 3].map(|day| {
+            let date = format!("[Date \"2026.12.{day:02}\"]\n");
+            insert(&app, &format!("{date}{PGN}"))
+        });
+        let offered = |selection: Value| {
+            let selection = serde_json::from_value(selection).unwrap();
+            let offers = block_on(offered_reviews(app.state(), selection)).unwrap();
+            serde_json::to_value(offers).unwrap()
+        };
+        let filter = json!({ "player": "", "speed": null, "pace": null, "outcome": null });
+        let but_one = json!({ "kind": "matching", "filter": filter, "except": [games[0]] });
+        let offers = offered(but_one.clone());
+        let is_so = json!({ "effort": null, "games": 2, "isDefault": true });
+        for (key, value) in is_so.as_object().unwrap() {
+            assert_eq!(&offers[0][key], value);
+        }
+        assert_eq!(offers[1]["effort"], json!({ "kind": "depth", "value": 18 }));
+
+        let ask = |selection: &Value, effort| {
+            let selection = serde_json::from_value(selection.clone()).unwrap();
+            block_on(request_reviews(app.state(), selection, effort))
+        };
+        let nobody_can = Some(EffortDto::Depth { value: 99 });
+        assert!(ask(&but_one, nobody_can).is_err());
+        assert_eq!(ask(&but_one, None).unwrap(), 2);
+        let jobs = app.state::<Library>().background.jobs.clone();
+        while jobs.list()[0].state != JobState::Done {
+            thread::sleep(Duration::from_millis(5));
+        }
+        let review = |game: GameId, pass| store.with(|store| store.review(game.0, pass)).unwrap();
+        let has_one = games.map(|game| review(game, Pass::Quick).is_some());
+        assert_eq!(has_one, [false, true, true]);
+        assert_eq!(ask(&but_one, None).unwrap(), 0);
+
+        let one = json!({ "kind": "games", "ids": [games[1]] });
+        assert_eq!(ask(&one, Some(EffortDto::Depth { value: 18 })).unwrap(), 1);
+        while review(games[1], Pass::Deep).is_none() {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(review(games[2], Pass::Deep).is_none());
     }
 
     // Verifies: FR-REV-10

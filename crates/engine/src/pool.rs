@@ -24,6 +24,7 @@ use tracing::{info, warn};
 use crate::{
     Failure, Line,
     engine::{Engine, EngineError, Limit, Question},
+    heat::Heat,
     program::Program,
     uci::{Bound, Info},
 };
@@ -142,6 +143,8 @@ struct Shared {
     kept_idle: Duration,
     queue: Mutex<Queue>,
     changed: Condvar,
+    /// While it is high, the background is held back too.
+    heat: Option<Heat>,
 }
 
 #[derive(Debug, Default)]
@@ -186,14 +189,16 @@ struct Task {
 }
 
 impl Pool {
-    /// A pool of at most `size` engines. None is started yet.
-    pub fn new(program: Program, size: u32) -> Self {
+    /// A pool of at most `size` engines. None is started yet. If the computer gets hot, only one of them works on what can
+    /// wait.
+    pub fn new(program: Program, size: u32, heat: Option<Heat>) -> Self {
         Self(Arc::new(Shared {
             program,
             size: usize::try_from(size).unwrap_or(usize::MAX).max(1),
             kept_idle: KEPT_IDLE,
             queue: Mutex::default(),
             changed: Condvar::new(),
+            heat,
         }))
     }
 }
@@ -284,6 +289,15 @@ impl Shared {
         }
     }
 
+    /// How many of them may work in the background right now, if the live analysis doesn't need the processor.
+    fn most_later_now(&self) -> usize {
+        if self.heat.as_ref().is_some_and(Heat::is_high) {
+            1
+        } else {
+            self.most(Urgency::Later)
+        }
+    }
+
     fn add(self: &Arc<Self>, mut tasks: VecDeque<Task>, urgency: Urgency) {
         let mut queue = self.queue();
         match urgency {
@@ -355,7 +369,7 @@ impl Shared {
         queue.idle += 1;
         let idle_since = Instant::now();
         loop {
-            let task = queue.take(self.most(Urgency::Later));
+            let task = queue.take(self.most_later_now());
             let left = self.kept_idle.saturating_sub(idle_since.elapsed());
             // Whoever adds tasks counts on the threads that wait. So none ends that may still get one of those that
             // wait, also not while it is held back. The background never needs more threads than `most` of them.
@@ -384,7 +398,7 @@ impl Shared {
             if urgency == Urgency::Now {
                 break;
             }
-            if queue.searching_later < queue.allowed(self.most(urgency)) {
+            if queue.searching_later < queue.allowed(self.most_later_now()) {
                 queue.searching_later += 1;
                 break;
             }
@@ -694,7 +708,7 @@ mod tests {
     #[test]
     fn the_background_leaves_half_of_the_engines_out() {
         for (size, most_later) in [(1, 1), (2, 1), (7, 3)] {
-            let pool = Pool::new(Program::new("not-used"), size);
+            let pool = Pool::new(Program::new("not-used"), size, None);
             assert_eq!(pool.0.most(Urgency::Later), most_later);
             assert_eq!(pool.0.most(Urgency::Now), pool.0.size);
         }
@@ -720,7 +734,7 @@ mod tests {
     // Verifies: NFR-SAFE-01
     #[test]
     fn engines_that_are_held_back_stop_after_their_position() {
-        let pool = Pool::new(Program::new("not-used"), 4);
+        let pool = Pool::new(Program::new("not-used"), 4, None);
         let (wanted, unwanted) = (AtomicBool::new(false), AtomicBool::new(true));
         let turn = || pool.0.turn(Urgency::Later, &wanted);
         let searching = || pool.0.queue().searching_later;
@@ -743,6 +757,19 @@ mod tests {
         assert_eq!(searching(), 1);
     }
 
+    // Verifies: NFR-SAFE-01
+    #[test]
+    fn one_engine_works_in_the_background_of_a_hot_computer() {
+        let heat = Heat::told_by(|| true).unwrap();
+        let pool = Pool::new(Program::new("not-used"), 8, Some(heat.clone()));
+        assert_eq!(pool.0.most_later_now(), 4);
+        while !heat.is_high() {
+            thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(pool.0.most_later_now(), 1);
+        assert_eq!(pool.engines(Urgency::Now), 8, "the player waits for it");
+    }
+
     #[test]
     fn a_thread_ends_only_when_there_is_nothing_left_to_do() {
         let shared = Arc::new(Shared {
@@ -757,6 +784,7 @@ mod tests {
                 ..Queue::default()
             }),
             changed: Condvar::new(),
+            heat: None,
         });
         let waiting = Arc::clone(&shared);
         let thread = thread::spawn(move || waiting.next().map(|(task, _)| task.run[0].0));
@@ -787,6 +815,7 @@ mod tests {
                 ..Queue::default()
             }),
             changed: Condvar::new(),
+            heat: None,
         };
         thread::scope(|scope| {
             let ending = scope.spawn(|| shared.next().is_none());

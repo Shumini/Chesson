@@ -11,6 +11,7 @@ use tracing::{info, warn};
 
 use crate::{
     engine::{Engine, EngineError, Limit, Question},
+    heat::Heat,
     program::Program,
     uci::{Bound, Info, Score},
 };
@@ -21,6 +22,8 @@ const PACE: Duration = Duration::from_millis(250);
 const KEPT_IDLE: Duration = Duration::from_secs(300);
 /// How long an engine has to answer `stop` before a new one takes its place.
 const GRACE: Duration = Duration::from_secs(2);
+/// How often a search looks whether the computer is hot by now.
+const LOOK: Duration = Duration::from_secs(1);
 
 /// What the engine may use of the computer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,6 +32,16 @@ pub struct Settings {
     pub threads: u32,
     /// The size of its hash table, in MB.
     pub hash_mb: u32,
+}
+
+impl Settings {
+    /// What it uses of a computer that is too hot: half of the threads.
+    fn when_hot(self) -> Self {
+        Self {
+            threads: self.threads.div_ceil(2),
+            ..self
+        }
+    }
 }
 
 /// A position to analyse.
@@ -160,13 +173,15 @@ pub struct Live {
 }
 
 impl Live {
-    /// Sets the thread up. `tell` gets all news, on that thread, so it should be quick.
+    /// Sets the thread up. `tell` gets all news, on that thread, so it should be quick. If the computer gets hot, the engine
+    /// uses half of the threads.
     ///
     /// # Errors
     /// Fails if the system has no thread left.
     pub fn new(
         program: Program,
         settings: Settings,
+        heat: Option<Heat>,
         tell: impl Fn(News) + Send + 'static,
     ) -> std::io::Result<Self> {
         let runtime = tokio::runtime::Builder::new_current_thread()
@@ -176,6 +191,7 @@ impl Live {
         let desk = Desk {
             program,
             settings,
+            heat,
             tell: Box::new(tell),
             wishes: received,
             engine: None,
@@ -212,6 +228,8 @@ enum End {
     /// The engine has nothing more to find out.
     Finished,
     TimeUp,
+    /// The computer has become hot, so the search begins again with fewer threads.
+    Hot,
     /// Someone wants something else.
     Wish(Wish),
 }
@@ -226,6 +244,7 @@ struct Running {
 struct Desk {
     program: Program,
     settings: Settings,
+    heat: Option<Heat>,
     tell: Box<dyn Fn(News) + Send>,
     wishes: UnboundedReceiver<Wish>,
     engine: Option<Running>,
@@ -334,6 +353,7 @@ impl Desk {
                             news.state = State::Stopped;
                             Some(Wish::Stop)
                         }
+                        End::Hot => continue,
                         End::Wish(wish) => return Some(wish),
                     };
                     (self.tell)(news);
@@ -385,7 +405,10 @@ impl Desk {
         let Some(running) = &mut self.engine else {
             return Err(EngineError::Closed);
         };
-        running.prepare(self.settings, order.lines).await?;
+        let is_hot = || self.heat.as_ref().is_some_and(Heat::is_high);
+        let slowed = self.settings.when_hot();
+        let settings = if is_hot() { slowed } else { self.settings };
+        running.prepare(settings, order.lines).await?;
         news.engine = Some(running.engine.info().name.clone());
         news.state = State::Thinking;
 
@@ -402,6 +425,7 @@ impl Desk {
             });
         tokio::pin!(search);
         let time_up = order.time.map(|time| Instant::now() + time);
+        let mut next_look = Instant::now() + LOOK;
         let end = loop {
             let due = bulletin.borrow().due();
             tokio::select! {
@@ -412,6 +436,12 @@ impl Desk {
                 wish = self.wishes.recv() => break End::Wish(wish.unwrap_or(Wish::Stop)),
                 () = sleep_until(time_up.unwrap_or_else(Instant::now)), if time_up.is_some() => {
                     break End::TimeUp;
+                }
+                () = sleep_until(next_look), if settings != slowed => {
+                    if is_hot() {
+                        break End::Hot;
+                    }
+                    next_look += LOOK;
                 }
                 () = sleep_until(due.unwrap_or_else(Instant::now)), if due.is_some() => {
                     bulletin.borrow_mut().publish();

@@ -6,6 +6,9 @@ import { m } from '#lib/paraglide/messages.js';
 
 export type { DeepChoice, Effort };
 
+/** A review that the player can choose: `null` is the quick one. `games` says how many of the chosen games get it. */
+export type ReviewChoice = Omit<DeepChoice, 'effort'> & { effort: Effort | null; games?: number };
+
 /** `Depth 22` or `3 seconds per position`. */
 export function effortName({ kind, value }: Effort): string {
 	return kind === 'depth' ? m.review_to_depth({ depth: value }) : m.review_for_seconds({ seconds: value });
@@ -15,9 +18,9 @@ export function effortName({ kind, value }: Effort): string {
 export function duration(seconds: number): string {
 	const minutes = Math.round(seconds / 60);
 	if (minutes < 1) return m.review_takes_less_than_a_minute();
-	return minutes < 90
-		? m.review_takes_minutes({ minutes })
-		: m.review_takes_hours({ hours: Math.round(minutes / 60) });
+	if (minutes < 90) return m.review_takes_minutes({ minutes });
+	const hours = Math.round(minutes / 60);
+	return hours < 48 ? m.review_takes_hours({ hours }) : m.review_takes_days({ days: Math.round(hours / 24) });
 }
 
 /** How far the deep review of a game is that the player asked for. `job` reviews the games in the background. */

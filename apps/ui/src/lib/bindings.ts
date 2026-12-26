@@ -93,6 +93,13 @@ export const commands = {
 	deepReviewChoices: (options?: InvokeOptions) => __TAURI_INVOKE<DeepChoiceDto[]>("deep_review_choices", undefined, options),
 	/** Asks for a deep review of a game. It is made in the background, before everything else there. */
 	requestDeepReview: (id: GameId, effort: EffortDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("request_deep_review", { id, effort }, options),
+	/** The reviews that these games can have, the quick one first. */
+	offeredReviews: (selection: SelectionDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ReviewOfferDto_Serialize[]>("offered_reviews", { selection }, options),
+	/**
+	 * Asks for a review of all these games that have none that is as good: a quick one, or a deep one with this effort. They
+	 * are made in the background, the newest game first. Returns how many games get one.
+	 */
+	requestReviews: (selection: SelectionDto_Deserialize, effort: EffortDto | null, options?: InvokeOptions) => __TAURI_INVOKE<number>("request_reviews", { selection, effort }, options),
 	/** Goes back on [`request_deep_review`]. */
 	cancelDeepReview: (id: GameId, options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_deep_review", { id }, options),
 	/** Shows this review of the game that is open. */
@@ -661,6 +668,29 @@ export type GameDto_Serialize = {
 	excluded: boolean,
 };
 
+/**  Which games of the list are meant. */
+export type GameFilterDto = GameFilterDto_Serialize | GameFilterDto_Deserialize;
+
+/**  Which games of the list are meant. */
+export type GameFilterDto_Deserialize = {
+	player: string,
+	speed?: SpeedDto | null,
+	/**  Only games with exactly this time, as a PGN `TimeControl` tag such as `180+2`. */
+	pace?: string | null,
+	/**  Leaves out the games of other people. */
+	outcome?: OutcomeDto | null,
+};
+
+/**  Which games of the list are meant. */
+export type GameFilterDto_Serialize = {
+	player: string,
+	speed: SpeedDto | null,
+	/**  Only games with exactly this time, as a PGN `TimeControl` tag such as `180+2`. */
+	pace: string | null,
+	/**  Leaves out the games of other people. */
+	outcome: OutcomeDto | null,
+};
+
 /**  The number of a game in the library. */
 export type GameId = number;
 
@@ -683,32 +713,20 @@ export type GamePageDto_Serialize = {
 export type GameQueryDto = GameQueryDto_Serialize | GameQueryDto_Deserialize;
 
 export type GameQueryDto_Deserialize = {
-	player: string,
-	speed?: SpeedDto | null,
-	/**  Only games with exactly this time, as a PGN `TimeControl` tag such as `180+2`. */
-	pace?: string | null,
-	/**  Leaves out the games of other people. */
-	outcome?: OutcomeDto | null,
 	sort: GameSortDto,
 	ascending: boolean,
 	offset: number,
 	/**  At most 500. */
 	limit: number,
-};
+} & GameFilterDto_Deserialize;
 
 export type GameQueryDto_Serialize = {
-	player: string,
-	speed: SpeedDto | null,
-	/**  Only games with exactly this time, as a PGN `TimeControl` tag such as `180+2`. */
-	pace: string | null,
-	/**  Leaves out the games of other people. */
-	outcome: OutcomeDto | null,
 	sort: GameSortDto,
 	ascending: boolean,
 	offset: number,
 	/**  At most 500. */
 	limit: number,
-};
+} & GameFilterDto_Serialize;
 
 export type GameSortDto = "date" | "white" | "black" | "result" | "speed" | "opening" | 
 /**  The player's own, or in a game of others the better one. */
@@ -1395,6 +1413,33 @@ export type ReviewNowDto = {
 	percent: number,
 };
 
+/**  A review that many games can have at once. */
+export type ReviewOfferDto = ReviewOfferDto_Serialize | ReviewOfferDto_Deserialize;
+
+/**  A review that many games can have at once. */
+export type ReviewOfferDto_Deserialize = {
+	/**  `null` for a quick one. */
+	effort?: EffortDto | null,
+	/**  How many of the games get it. The others have or wait for one that is as good. */
+	games: number,
+	/**  How long it takes for all of them on this computer, about. */
+	seconds: number,
+	/**  What they get if the player doesn't choose. */
+	isDefault: boolean,
+};
+
+/**  A review that many games can have at once. */
+export type ReviewOfferDto_Serialize = {
+	/**  `null` for a quick one. */
+	effort: EffortDto | null,
+	/**  How many of the games get it. The others have or wait for one that is as good. */
+	games: number,
+	/**  How long it takes for all of them on this computer, about. */
+	seconds: number,
+	/**  What they get if the player doesn't choose. */
+	isDefault: boolean,
+};
+
 export type ReviewStatusDto = { kind: "reviewing" } | { kind: "done" } | 
 /**  The engine failed. Opening the game again goes on from here. */
 { kind: "stopped"; reason: string; 
@@ -1525,6 +1570,23 @@ export type ScoreDto =
 { kind: "cp"; value: number } | 
 /**  Mate in so many moves. */
 { kind: "mate"; value: number };
+
+/**  Games that the player chose in the list. */
+export type SelectionDto = SelectionDto_Serialize | SelectionDto_Deserialize;
+
+/**  Games that the player chose in the list. */
+export type SelectionDto_Deserialize = 
+/**  These. */
+{ kind: "games"; ids: GameId[] } | 
+/**  All that match, except these. */
+{ kind: "matching"; filter: GameFilterDto_Deserialize; except: GameId[] };
+
+/**  Games that the player chose in the list. */
+export type SelectionDto_Serialize = 
+/**  These. */
+{ kind: "games"; ids: GameId[] } | 
+/**  All that match, except these. */
+{ kind: "matching"; filter: GameFilterDto_Serialize; except: GameId[] };
 
 export type SideDto = "white" | "black";
 

@@ -1,9 +1,11 @@
-//! Keeps the newest games reviewed (FR-REV-01), and has those reviewed that the player asks for (FR-REV-10).
+//! Keeps the newest games reviewed (FR-REV-01), and has those reviewed that the player asks for (FR-REV-10,
+//! FR-REV-11).
 
 use chesson_review::{
-    leave_reviews, open_reviews, queue_deep_review, take_up_new_games, take_up_reviews,
+    leave_reviews, open_reviews, queue_deep_review, queue_reviews, take_up_new_games,
+    take_up_reviews,
 };
-use chesson_store::{Effort, Store, StoreError};
+use chesson_store::{Effort, Selection, Store, StoreError};
 
 use crate::{Job, Jobs, State, Work, WorkReport};
 
@@ -20,15 +22,38 @@ pub fn request_deep_review(
 ) -> Result<bool, StoreError> {
     let is_open = queue_deep_review(store, game, effort)?;
     if is_open {
-        // Whoever asks for one doesn't want to wait, also if the job is paused or just stopping.
-        if let Some(job) = reviews(jobs)
-            && matches!(job.state, State::Paused | State::Running)
-        {
-            jobs.resume(job.id);
-        }
-        run(store, jobs)?;
+        start(store, jobs)?;
     }
     Ok(is_open)
+}
+
+/// Asks for a review of all these games that have none that is as good, with this effort or without one only a quick one.
+/// Returns how many those are.
+///
+/// # Errors
+/// Fails on database errors.
+pub fn request_reviews(
+    store: &mut Store,
+    jobs: &Jobs<Work>,
+    selection: &Selection,
+    effort: Option<Effort>,
+) -> Result<usize, StoreError> {
+    let games = queue_reviews(store, selection, effort)?;
+    if games > 0 {
+        start(store, jobs)?;
+    }
+    Ok(games)
+}
+
+/// Has the job go to work at once, because the player asked for something. They don't want to wait, also if it is paused
+/// or just stopping.
+fn start(store: &mut Store, jobs: &Jobs<Work>) -> Result<(), StoreError> {
+    if let Some(job) = reviews(jobs)
+        && matches!(job.state, State::Paused | State::Running)
+    {
+        jobs.resume(job.id);
+    }
+    run(store, jobs)
 }
 
 /// Goes back on [`request_deep_review`]. What was found so far is lost.
@@ -142,7 +167,8 @@ mod tests {
         Reviewer, set_automatic_reviews,
         testing::{Gate, Scripted},
     };
-    use chesson_store::{NewGame, Pass};
+    use chesson_store::{GameFilter, NewGame, Pass};
+    use rusqlite::Connection;
 
     use super::*;
     use crate::{Change, Tools};
@@ -416,5 +442,38 @@ mod tests {
         wait_for(&jobs, &State::Done);
         assert!(store.review(3, Pass::Quick).unwrap().is_some());
         assert!(store.review(1, Pass::Quick).unwrap().is_none());
+    }
+
+    // Verifies: FR-REV-11, NFR-SAFE-02, UF-11
+    #[test]
+    fn a_full_disk_stops_the_queue_and_it_goes_on_once_there_is_room() {
+        let folder = tempfile::tempdir().unwrap();
+        let (mut store, jobs) = start(&folder, Scripted::default());
+        set_automatic_reviews(&mut store, 0).unwrap();
+        for day in 1..=5 {
+            insert(&mut store, day);
+        }
+        // From the third review on, the library takes no more.
+        let library = Connection::open(folder.path().join("library.sqlite")).unwrap();
+        let full = "CREATE TRIGGER full BEFORE INSERT ON reviews
+            WHEN (SELECT count(*) FROM reviews) >= 2
+            BEGIN SELECT raise(ABORT, 'the disk is full'); END;";
+        library.execute_batch(full).unwrap();
+        let all = Selection::Matching {
+            filter: GameFilter::default(),
+            except: Vec::new(),
+        };
+        assert_eq!(request_reviews(&mut store, &jobs, &all, None).unwrap(), 5);
+        let failed = |job: &Job<Work>| matches!(&job.state, State::Failed(why) if why.contains("the disk is full"));
+        while !jobs.list().iter().any(failed) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(done(&jobs.list()[0].report), (2, 5));
+
+        library.execute_batch("DROP TRIGGER full").unwrap();
+        resume(&mut store, &jobs, jobs.list()[0].id).unwrap();
+        assert_eq!(done(&wait_for(&jobs, &State::Done)), (5, 5));
+        // Asked again, there is nothing to do.
+        assert_eq!(request_reviews(&mut store, &jobs, &all, None).unwrap(), 0);
     }
 }

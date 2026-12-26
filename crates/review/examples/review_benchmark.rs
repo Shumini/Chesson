@@ -33,7 +33,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let engines = args
         .next()
         .map_or(Ok(Machine::this().engines()), |n| n.parse())?;
-    let pool = Pool::new(Program::new(engine), engines);
+    let pool = Pool::new(Program::new(engine), engines, None);
     let reviewer = Reviewer::new(pool).with(method);
     println!("{:?}, {engines} engines", method.search);
     println!(

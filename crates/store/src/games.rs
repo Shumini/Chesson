@@ -4,7 +4,9 @@ use std::{cmp::Reverse, collections::HashMap};
 
 use chesson_analysis::BothSides;
 use chesson_core::{Pace, Speed};
-use rusqlite::{Connection, OptionalExtension, Row, ToSql, functions::FunctionFlags, named_params};
+use rusqlite::{
+    Connection, OptionalExtension, Row, ToSql, functions::FunctionFlags, named_params, types::Value,
+};
 use serde::Serialize;
 
 use crate::{MyNames, Store, StoreError, names::MINE, plain_name};
@@ -130,9 +132,9 @@ pub enum GameSort {
     Accuracy,
 }
 
-/// Which rows of the games list to read. The default is every game, newest first.
+/// Which games of the list are meant. The default is every game.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct GameQuery {
+pub struct GameFilter {
     /// Only games in which a player's name contains this. Empty for all.
     pub player: String,
     /// Only games of this kind of time control.
@@ -141,6 +143,13 @@ pub struct GameQuery {
     pub pace: Option<Pace>,
     /// Only games that ended like this for the person using the app, so none of other people.
     pub outcome: Option<Outcome>,
+}
+
+/// Which rows of the games list to read. The default is every game, newest first.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GameQuery {
+    /// Only these games.
+    pub filter: GameFilter,
     /// What to sort by.
     pub sort: GameSort,
     /// Smallest first. By default the largest is first, such as the newest date.
@@ -211,48 +220,67 @@ pub struct GamePage {
     pub counts: GameCounts,
 }
 
+impl GameFilter {
+    /// What a row of `games` must fulfil, and the values of the parameters in it. `own` is [`Store::own_name`].
+    pub(crate) fn sql(&self, own: Option<&str>) -> (String, Vec<(&'static str, Value)>) {
+        let mut filters = vec!["TRUE".to_owned()];
+        let mut values: Vec<(_, Value)> = Vec::new();
+        let player = self.player.trim();
+        if !player.is_empty() {
+            filters.push(HAS_PLAYER.to_owned());
+            values.push((":player", player.to_owned().into()));
+        }
+        if let Some(speed) = self.speed {
+            filters.push("speed = :speed".to_owned());
+            values.push((":speed", speed.as_str().to_owned().into()));
+        }
+        if let Some(pace) = self.pace {
+            filters.push("pace(time_control) = :pace".to_owned());
+            values.push((":pace", pace.to_string().into()));
+        }
+        if let Some(outcome) = self.outcome {
+            filters.push(format!("{} = {}", Outcome::sql(), outcome as i64));
+            values.push((":own", own.map(str::to_owned).into()));
+        }
+        (filters.join(" AND "), values)
+    }
+}
+
+/// The values as a statement takes them.
+pub(crate) fn named<'a>(values: &'a [(&'static str, Value)]) -> Vec<(&'static str, &'a dyn ToSql)> {
+    let values = values.iter();
+    values
+        .map(|(name, value)| (*name, value as &dyn ToSql))
+        .collect()
+}
+
 impl Store {
     /// The games that match, in order.
     ///
     /// # Errors
     /// Fails on database errors.
     pub fn games(&self, query: &GameQuery) -> Result<GamePage, StoreError> {
-        let player = query.player.trim();
-        let speed = query.speed.map(Speed::as_str);
-        let own = self.own_name()?;
         let outcome = Outcome::sql();
-        let counts = self.game_counts(query)?;
+        let counts = self.game_counts(&query.filter)?;
         // Of the counts, the one with all filters.
-        let total = match query.outcome {
+        let total = match query.filter.outcome {
             None => counts.outcomes.all,
             Some(Outcome::Won) => counts.outcomes.won,
             Some(Outcome::Drawn) => counts.outcomes.drawn,
             Some(Outcome::Lost) => counts.outcomes.lost,
         };
 
-        let mut filters = vec!["deleted_at IS NULL".to_owned()];
-        let mut values: Vec<(&str, &dyn ToSql)> =
-            vec![(":limit", &query.limit), (":offset", &query.offset)];
-        if !player.is_empty() {
-            filters.push(HAS_PLAYER.to_owned());
-            values.push((":player", &player));
+        let own = self.own_name()?;
+        let (filter, mut values) = query.filter.sql(own.as_deref());
+        values.extend([
+            (":limit", query.limit.into()),
+            (":offset", query.offset.into()),
+        ]);
+        if query.filter.outcome.is_none()
+            && matches!(query.sort, GameSort::Result | GameSort::Accuracy)
+        {
+            values.push((":own", own.into()));
         }
-        if speed.is_some() {
-            filters.push("speed = :speed".to_owned());
-            values.push((":speed", &speed));
-        }
-        let pace = query.pace.map(|pace| pace.to_string());
-        if pace.is_some() {
-            filters.push("pace(time_control) = :pace".to_owned());
-            values.push((":pace", &pace));
-        }
-        if let Some(wanted) = query.outcome {
-            filters.push(format!("{outcome} = {}", wanted as i64));
-        }
-        if query.outcome.is_some() || matches!(query.sort, GameSort::Result | GameSort::Accuracy) {
-            values.push((":own", &own));
-        }
-        let filter = filters.join(" AND ");
 
         let mine = self.my_names_set()?;
         let direction = if query.ascending { "ASC" } else { "DESC" };
@@ -279,10 +307,10 @@ impl Store {
             ),
         };
         let mut rows = self.conn.prepare_cached(&format!(
-            "SELECT {COLUMNS} WHERE {filter} ORDER BY {order}, games.id DESC LIMIT :limit OFFSET :offset"
+            "SELECT {COLUMNS} WHERE deleted_at IS NULL AND {filter} ORDER BY {order}, games.id DESC LIMIT :limit OFFSET :offset"
         ))?;
         let games = rows
-            .query_map(values.as_slice(), |row| GameSummary::of(row, &mine))?
+            .query_map(named(&values).as_slice(), |row| GameSummary::of(row, &mine))?
             .collect::<Result<_, _>>()?;
         Ok(GamePage {
             total,
@@ -292,7 +320,7 @@ impl Store {
     }
 
     /// How many games each choice of a filter leaves. The library is read once for all of them.
-    fn game_counts(&self, query: &GameQuery) -> Result<GameCounts, StoreError> {
+    fn game_counts(&self, filter: &GameFilter) -> Result<GameCounts, StoreError> {
         let own = self.own_name()?;
         let any_mine = self
             .conn
@@ -310,7 +338,8 @@ impl Store {
              FROM games WHERE deleted_at IS NULL GROUP BY 1, 2, 3, 4",
             Outcome::sql()
         ))?;
-        let mut rows = rows.query(named_params! { ":player": query.player.trim(), ":own": own })?;
+        let mut rows =
+            rows.query(named_params! { ":player": filter.player.trim(), ":own": own })?;
         // Of each kind of time control and each exact time: the games in the library, and those that the other
         // filters leave.
         let mut speeds: HashMap<&str, (u32, u32)> = HashMap::new();
@@ -328,8 +357,8 @@ impl Store {
             counts.library += games;
 
             let is = |wanted: Outcome| outcome == Some(wanted as i64);
-            let in_time = (query.speed.is_none() || query.speed == speed)
-                && (query.pace.is_none() || query.pace == pace);
+            let in_time = (filter.speed.is_none() || filter.speed == speed)
+                && (filter.pace.is_none() || filter.pace == pace);
             if has_player && in_time {
                 let of = &mut counts.outcomes;
                 of.all += games;
@@ -344,7 +373,7 @@ impl Store {
                 }
             }
 
-            let left = if has_player && query.outcome.is_none_or(is) {
+            let left = if has_player && filter.outcome.is_none_or(is) {
                 games
             } else {
                 0
@@ -370,7 +399,7 @@ impl Store {
                 .collect();
             // The one that is chosen stays, however rare it is.
             played.sort_by_key(|&(in_library, pace, _)| {
-                (query.pace != Some(pace), Reverse(in_library), pace)
+                (filter.pace != Some(pace), Reverse(in_library), pace)
             });
             played.truncate(PACES);
             let mut paces: Vec<_> = played

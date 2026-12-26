@@ -25,6 +25,7 @@
 	};
 	const oncancel = fn();
 	const onclose = fn();
+	const onreviewall = fn();
 
 	const report: SyncReport = {
 		totals: { read: 1243, stored: 1240, continued: 0, alreadyPresent: 0, variants: 2, broken: 1 },
@@ -65,6 +66,7 @@
 
 	async function openDialog(name: string) {
 		onclose.mockClear();
+		onreviewall.mockClear();
 		const dialog = await screen.findByRole('dialog', { name });
 		await animationsSettled(document.body);
 		return within(dialog);
@@ -253,7 +255,7 @@
 	}}
 />
 
-<!-- Verifies: FR-IMP-05, UF-02 -->
+<!-- Verifies: FR-IMP-05, UF-02, UF-11 -->
 <Story
 	name="Details of a sync"
 	play={async () => {
@@ -262,9 +264,11 @@
 		await expect(view.getByText('310 games left out by your filters')).toBeVisible();
 		await expect(view.getByRole('button', { name: 'Copy report' })).toBeVisible();
 		await expect(view.getByRole('button', { name: 'Done' })).toHaveFocus();
+		await userEvent.click(view.getByRole('button', { name: 'Analyze all games…' }));
+		await expect(onreviewall).toHaveBeenCalledOnce();
 	}}
 >
-	<SyncDialog open account={ann} {report} {onclose} />
+	<SyncDialog open account={ann} {report} {onreviewall} {onclose} />
 </Story>
 
 <!-- Verifies: FR-IMP-03 -->

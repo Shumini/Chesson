@@ -76,13 +76,14 @@ export class App {
 	}
 
 	/** Waits for the element with this role and name. */
-	get(role: keyof typeof CANDIDATES, name: string): Promise<Element> {
-		return until(`the ${role} "${name}"`, async () => {
+	get(role: keyof typeof CANDIDATES, name: string, seconds?: number): Promise<Element> {
+		const find = async () => {
 			for (const element of await this.session.find(CANDIDATES[role])) {
 				if ((await element.name()) === name && (await element.role()) === role) return element;
 			}
 			return undefined;
-		});
+		};
+		return until(`the ${role} "${name}"`, find, seconds);
 	}
 
 	/** Chooses from a menu that may still be opening, so WebDriver itself can't click there yet. */

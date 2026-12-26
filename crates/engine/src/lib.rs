@@ -12,6 +12,7 @@
 mod budget;
 mod engine;
 mod guard;
+mod heat;
 mod live;
 mod pool;
 mod priority;
@@ -22,6 +23,7 @@ pub mod uci;
 pub use budget::Machine;
 pub use engine::{Engine, EngineError, EngineInfo, Limit, Question, SearchResult};
 pub use guard::guard_if_asked;
+pub use heat::Heat;
 pub use live::{Failure, Line, Live, News, Order, Settings, State};
 pub use pool::{Answer, Pool, PoolError, Recipe, Run, Searcher, Spent, Urgency};
 pub use program::Program;

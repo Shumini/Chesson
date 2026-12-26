@@ -11,7 +11,10 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { GameList } from '#lib/library/games.svelte.ts';
 	import GamesScreen from '#lib/library/GamesScreen.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import ReviewDialog from '#lib/review/ReviewDialog.svelte';
 	import { animationsSettled } from './helpers.ts';
+	import { MANY_CHOICES } from './mock-analysis.ts';
 	import { mockLibrary } from './mock-library.ts';
 
 	interface Args {
@@ -91,6 +94,7 @@
 	const onimport = fn();
 	const onopen = fn();
 	const onback = fn();
+	const onreviewall = fn();
 	const onanalyse = fn();
 	const onexclude = fn();
 	const ondelete = fn();
@@ -98,6 +102,16 @@
 
 	const kept = new GameList(library(300));
 	let away = $state(false);
+
+	const chosen = new GameList(library(1156));
+	let asking = $state(false);
+	const onstart = fn(async () => chosen.selection.stop());
+	/** Not in `beforeEach`, which Storybook also runs after the play function. */
+	function startAgain() {
+		asking = false;
+		chosen.selection.stop();
+		chosen.clearFilters();
+	}
 
 	/** Games of the player with both colours, and two of other people. */
 	const mixed = mockLibrary(
@@ -154,6 +168,7 @@
 			{onback}
 			{onimport}
 			{onopen}
+			{onreviewall}
 			{onanalyse}
 			{onexclude}
 			{ondelete}
@@ -170,6 +185,7 @@
 				importState={{ kind: 'idle' }}
 				{onimport}
 				{onopen}
+				{onreviewall}
 				{onanalyse}
 				{onexclude}
 				{ondelete}
@@ -177,6 +193,113 @@
 		</div>
 	{/if}
 {/snippet}
+
+{#snippet choosing({ width, height }: Args)}
+	<div style:width="{width}px" style:height="{height}px" class="bg-background">
+		<GamesScreen
+			list={chosen}
+			importState={{ kind: 'idle' }}
+			{onimport}
+			{onopen}
+			onreviewall={(selection) => {
+				onreviewall(selection);
+				asking = true;
+			}}
+			{onanalyse}
+			{onexclude}
+			{ondelete}
+		/>
+	</div>
+	<ReviewDialog
+		bind:open={asking}
+		title={m.review_many_title()}
+		about={m.review_many_about()}
+		none={m.review_many_none()}
+		choices={MANY_CHOICES}
+		{onstart}
+	/>
+{/snippet}
+
+<!-- Verifies: FR-REV-11, UF-11 -->
+<Story
+	name="Choosing games"
+	args={{ ...windows.small, read: library(1156) } as Args}
+	template={choosing}
+	play={async ({ canvasElement }) => {
+		startAgain();
+		await loadedCards(canvasElement);
+		const canvas = within(canvasElement);
+		await userEvent.click(canvas.getByRole('button', { name: 'Select' }));
+		const bar = canvas.getByRole('group', { name: 'Select games' });
+		await expect(within(bar).getByRole('button', { name: 'Analyze…' })).toBeDisabled();
+		// A press on a game chooses it, and doesn't open it.
+		const boxes = canvas.getAllByRole('checkbox');
+		await expect(boxes[0]).toHaveAccessibleName('Select Anna Lindqvist – Marek Dvorak');
+		await userEvent.click(boxes[0]!);
+		boxes[2]!.focus();
+		await userEvent.keyboard(' ');
+		await expect(onopen).not.toHaveBeenCalled();
+		await expect(within(bar).getByRole('status')).toHaveTextContent('2 games selected');
+
+		await userEvent.click(within(bar).getByRole('button', { name: 'Select all 1,156' }));
+		await userEvent.click(boxes[1]!);
+		await expect(within(bar).getByRole('status')).toHaveTextContent('1,155 games selected');
+		await expect(boxes[1]).not.toBeChecked();
+		await expect(boxes[2]).toBeChecked();
+	}}
+/>
+
+<!-- Verifies: FR-REV-11, UF-11 -->
+<Story
+	name="Analyzing the chosen games"
+	args={{ ...windows.small, read: library(1156) } as Args}
+	template={choosing}
+	play={async ({ canvasElement }) => {
+		startAgain();
+		await loadedCards(canvasElement);
+		const canvas = within(canvasElement);
+		await userEvent.click(canvas.getByRole('button', { name: 'Select' }));
+		// Escape goes back.
+		await userEvent.keyboard('{Escape}');
+		await expect(canvas.queryByRole('group', { name: 'Select games' })).toBeNull();
+		await expect(canvas.getByRole('heading', { name: 'History' })).toHaveFocus();
+
+		await userEvent.click(canvas.getByRole('button', { name: 'Select' }));
+		await userEvent.type(canvas.getByRole('searchbox', { name: 'Find a player' }), 'dvorak');
+		await loadedCards(canvasElement);
+		await userEvent.click(await canvas.findByRole('button', { name: 'Select all 578' }));
+		await userEvent.click(canvas.getByRole('button', { name: 'Analyze…' }));
+		await expect(onreviewall).toHaveBeenCalledWith({
+			kind: 'matching',
+			filter: { player: 'dvorak', speed: null, pace: null, outcome: null },
+			except: []
+		});
+		const dialog = within(await screen.findByRole('dialog', { name: 'Analyze games' }));
+		const quick = dialog.getByRole('radio', { name: 'Quick review' });
+		await expect(quick).toBeChecked();
+		await expect(quick).toHaveAccessibleDescription('1,112 games, about 28 minutes');
+		await userEvent.click(dialog.getByRole('radio', { name: 'Depth 20' }));
+		await userEvent.click(dialog.getByRole('button', { name: 'Start' }));
+		await expect(onstart).toHaveBeenCalledWith({ kind: 'depth', value: 20 });
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await expect(canvas.queryByRole('group', { name: 'Select games' })).toBeNull();
+		await expect(canvas.getByRole('heading', { name: 'History' })).toHaveFocus();
+	}}
+/>
+
+<Story
+	name="Choosing games on a phone"
+	args={{ ...windows.phone, read: library(1156) } as Args}
+	template={choosing}
+	play={async ({ canvasElement }) => {
+		startAgain();
+		await loadedCards(canvasElement);
+		const canvas = within(canvasElement);
+		await userEvent.click(canvas.getByRole('button', { name: 'Select' }));
+		await userEvent.click(canvas.getAllByRole('checkbox')[0]!);
+		await expect(canvas.getByRole('group', { name: 'Select games' })).toBeVisible();
+	}}
+/>
 
 <!-- Verifies: FR-DB-01 -->
 <Story

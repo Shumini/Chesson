@@ -77,6 +77,8 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         review::review_pgn,
         review::deep_review_choices,
         review::request_deep_review,
+        review::offered_reviews,
+        review::request_reviews,
         review::cancel_deep_review,
         review::show_review,
         review::save_picture::<R>,

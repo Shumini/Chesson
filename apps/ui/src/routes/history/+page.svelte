@@ -8,6 +8,7 @@
 	import { imports } from '#lib/library/import.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { lastReview } from '#lib/review/last.svelte.ts';
+	import { manyReviews } from '#lib/review/many.svelte.ts';
 	import { backToReview, openFromList } from '#lib/review/open.ts';
 
 	$effect(() => {
@@ -28,6 +29,7 @@
 	onback={(game) => void backToReview(game)}
 	onimport={imports.begin}
 	onopen={(game) => void openFromList(game)}
+	onreviewall={(selection) => void manyReviews.ask(selection, () => gameList.selection.stop())}
 	onanalyse={(game) => void openGame(analyze, game, () => goto('/analyze'))}
 	onexclude={excludeGame}
 	ondelete={deleteGame}

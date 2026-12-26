@@ -34,8 +34,8 @@ use thiserror::Error;
 pub use accounts::Account;
 pub use analyses::{ANALYSIS, AnalysisKey, StoredGame};
 pub use games::{
-    GameCounts, GamePage, GameQuery, GameSort, GameSummary, Outcome, OutcomeCounts, PACES, Side,
-    SpeedCount, TimeCounts,
+    GameCounts, GameFilter, GamePage, GameQuery, GameSort, GameSummary, Outcome, OutcomeCounts,
+    PACES, Side, SpeedCount, TimeCounts,
 };
 use identity::Identity;
 pub use identity::plain_name;
@@ -44,7 +44,7 @@ pub use mistakes::{OwnMistake, OwnMistakes};
 pub use names::MyNames;
 pub use open_analysis::OpenAnalysis;
 pub use puzzles::{PuzzleAttempt, PuzzleHistory, RatedAttempt, RatedPuzzle, ThemeResults};
-pub use review_queue::{Draft, Look, OpenReview};
+pub use review_queue::{Candidate, Draft, Look, OpenReview, Selection};
 pub use reviews::{Effort, MadeWith, Pass, Search, StoredReview};
 
 /// How long a connection waits for another one to finish writing.

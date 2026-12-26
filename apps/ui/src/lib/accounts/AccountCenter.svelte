@@ -7,7 +7,9 @@
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { formatSource } from '#lib/library/format.ts';
+	import { gamesAdded, isLarge } from '#lib/library/report.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { manyReviews } from '#lib/review/many.svelte.ts';
 	import AccountDialog from './AccountDialog.svelte';
 	import { accounts, type AccountWindow } from './accounts.svelte.ts';
 	import { syncOutcome } from './format.ts';
@@ -25,7 +27,11 @@
 					action: details
 				});
 			} else if (sync.kind === 'done') {
-				toast.success(m.common_sentence({ text: syncOutcome(site, sync.report) }), { action: details });
+				const { totals, problems } = sync.report;
+				const isMany = isLarge(gamesAdded(totals)) && problems.length === 0;
+				toast.success(m.common_sentence({ text: syncOutcome(site, sync.report) }), {
+					action: isMany ? { label: m.review_many_all(), onClick: () => void manyReviews.ask() } : details
+				});
 			}
 		});
 	});
@@ -54,6 +60,15 @@
 	{:else if shown?.kind === 'token'}
 		<TokenDialog {open} onsave={accounts.setToken} oncancel={accounts.cancelLookup} onclose={close} />
 	{:else if shown?.kind === 'details'}
-		<SyncDialog {open} account={shown.account} report={shown.report} onclose={close} />
+		<SyncDialog
+			{open}
+			account={shown.account}
+			report={shown.report}
+			onreviewall={() => {
+				close();
+				void manyReviews.ask();
+			}}
+			onclose={close}
+		/>
 	{/if}
 {/key}

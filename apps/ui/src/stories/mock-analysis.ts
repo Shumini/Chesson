@@ -1,5 +1,6 @@
 /** Stands in for Rust behind the Analyze screen and the review of a game. It answers with what the story gives it, and knows no rules. */
 
+import type { ReviewChoice } from '#lib/review/depth.ts';
 import type { Channel } from '@tauri-apps/api/core';
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import { fn } from 'storybook/test';
@@ -71,6 +72,17 @@ export const DEEP_CHOICES: DeepChoice[] = [
 	time(3, 107),
 	time(10, 356),
 	time(30, 1068)
+];
+
+/** What a year of games can get, of which some have a quick review. */
+export const MANY_CHOICES: ReviewChoice[] = [
+	{ effort: null, games: 1112, seconds: 1700, isDefault: true },
+	...DEEP_CHOICES.map(({ effort, seconds }) => ({
+		effort,
+		games: 1156,
+		seconds: seconds * 1156,
+		isDefault: false
+	}))
 ];
 
 export interface Mock {

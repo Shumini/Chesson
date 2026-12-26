@@ -11,6 +11,7 @@ import {
 	type GameSortDto as GameSort
 } from '#lib/bindings.ts';
 import { messageOf } from '#lib/errors.ts';
+import { GameSelection } from './selection.svelte.ts';
 
 export type { Game, GameSort };
 export type Filters = Omit<GameQuery, 'offset' | 'limit'>;
@@ -40,6 +41,9 @@ export class GameList {
 	counts = $state.raw<GameCounts | null>(null);
 	/** Why the games could not be read. */
 	error = $state<string | null>(null);
+
+	/** The games that the player has chosen, to do something with all of them. */
+	readonly selection = new GameSelection();
 
 	/** How many games are above the first one in view. It outlasts the screen, like the filters. */
 	top = 0;
@@ -107,6 +111,8 @@ export class GameList {
 	/** Lists from the top with other filters or another order. */
 	change(filters: Partial<Filters>): void {
 		this.filters = { ...this.filters, ...filters };
+		const { sort: _, ascending: __, ...others } = filters;
+		if (Object.keys(others).length > 0) this.selection.forgetAll();
 		this.top = 0;
 		this.#wanted = [0, 0];
 		this.#outdated = true;

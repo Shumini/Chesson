@@ -24,7 +24,7 @@ fn the_reference_games_are_reviewed_exactly_as_before() {
     let Some(engine) = std::env::var_os("CHESSON_ENGINE") else {
         return;
     };
-    let pool = Pool::new(Program::new(engine), Machine::this().engines());
+    let pool = Pool::new(Program::new(engine), Machine::this().engines(), None);
     let reviewer = Reviewer::new(pool).with(Method::quick_with_percent(PERCENT));
     let mut reviews = String::new();
     let mut games = 0;

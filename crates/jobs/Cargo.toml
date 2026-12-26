@@ -24,6 +24,7 @@ chesson-core.workspace = true
 chesson-net = { workspace = true, features = ["testing"] }
 chesson-puzzles = { workspace = true, features = ["testing"] }
 chesson-review = { workspace = true, features = ["testing"] }
+rusqlite.workspace = true
 tempfile.workspace = true
 
 [lints]

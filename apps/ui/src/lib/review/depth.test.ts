@@ -16,7 +16,8 @@ it.each([
 	[330, 'about 6 minutes'],
 	[5340, 'about 89 minutes'],
 	[5400, 'about 2 hours'],
-	[180_000, 'about 50 hours']
+	[170_000, 'about 47 hours'],
+	[180_000, 'about 2 days']
 ])('rounds %i seconds to %s', (seconds, text) => {
 	expect(duration(seconds)).toBe(text);
 });
