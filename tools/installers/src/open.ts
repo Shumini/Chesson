@@ -58,49 +58,98 @@ function takePicture(file: string): void {
 	execFileSync(program!, args, { stdio: 'inherit', env: { ...process.env, PICTURE: file } });
 }
 
-/**
- * Opens a program of the app in an empty home folder, waits until its window shows the page and the library is there,
- * takes a picture of the screen and closes it. Gives the path of the library.
- */
-export async function openOnce(
-	[program, ...args]: [string, ...string[]],
-	{ identifier, home, picture }: { identifier: string; home: string; picture: string }
-): Promise<string> {
-	const { env, library, log } = folders(identifier, home);
-	if (existsSync(library) || existsSync(log)) throw new Error(`the app was used before: ${library}`);
+interface Opening {
+	identifier: string;
+	/** Everything of the app goes in here, except on Windows. */
+	home: string;
+	/** The file for a picture of the screen. */
+	picture: string;
+}
 
+/** What the log says that the app got to its window. */
+const HAS_PAGE = 'the window shows its page';
+
+/**
+ * Opens a program of the app for the first time, waits until its window shows the page and the library is there, takes
+ * a picture of the screen and closes it. Gives the path of the library.
+ */
+export async function openOnce(command: [string, ...string[]], opening: Opening): Promise<string> {
+	const { library, log } = folders(opening.identifier, opening.home);
+	if (existsSync(library) || existsSync(log)) throw new Error(`the app was used before: ${library}`);
+	await open(command, opening, (text) => text.includes(HAS_PAGE) && existsSync(library));
+	return library;
+}
+
+/** Opens a program that has an update waiting, and waits until the new version shows its page. */
+export async function openUpdated(
+	command: [string, ...string[]],
+	opening: Opening & { versions: [string, string] }
+): Promise<void> {
+	const [before, after] = opening.versions;
+	await open(command, opening, (text) => {
+		const start = text.lastIndexOf(`the app starts version="${after}"`);
+		const since = start < 0 ? '' : text.slice(start);
+		// It says so when it backs up the library.
+		return since.includes(`version ${before} used the library before`) && since.includes(HAS_PAGE);
+	});
+}
+
+async function open(
+	[program, ...args]: [string, ...string[]],
+	{ identifier, home, picture }: Opening,
+	isOpen: (log: string) => boolean
+): Promise<void> {
+	const { env, log } = folders(identifier, home);
 	const isWindows = process.platform === 'win32';
 	const started = Date.now();
-	// An AppImage starts the app as another program, so both get a group of their own that ends together.
+	// The app may start another program: an AppImage does, and so does an update. They get a group that ends together.
 	const app = spawn(program, args, {
 		env: { ...process.env, ...env },
 		stdio: 'inherit',
 		detached: !isWindows
 	});
-	let ended: string | undefined;
-	app.once('error', (error) => (ended = error.message));
-	app.once('exit', (code, signal) => (ended = `it ended with ${code ?? signal}`));
+	let failure: string | undefined;
+	app.once('error', (error) => (failure = error.message));
+	app.once('exit', (code, signal) => {
+		// An update ends the app that installs it.
+		if (code !== 0) failure = `it ended with ${code ?? signal}`;
+	});
 
 	const text = () => (existsSync(log) ? readFileSync(log, 'utf8') : '');
-	const isOpen = () => text().includes('the window shows its page') && existsSync(library);
 	try {
-		while (!isOpen()) {
-			if (ended !== undefined) throw new Error(`${program} doesn't open: ${ended}`);
+		while (!isOpen(text())) {
+			if (failure !== undefined) throw new Error(`${program} doesn't open: ${failure}`);
 			if (Date.now() - started > LONGEST_MS) throw new Error(`${program} doesn't open`);
 			await sleep(200);
 		}
 		const seconds = ((Date.now() - started) / 1000).toFixed(1);
 		await sleep(LOOK_MS);
 		takePicture(picture);
-		if (ended !== undefined) throw new Error(`${program} doesn't stay open: ${ended}`);
+		if (!isRunning(app.pid!)) throw new Error(`${program} doesn't stay open: ${failure}`);
 		if (/^\S+ +ERROR /m.test(text())) throw new Error(`${program} has an error in its log`);
 		console.log(`${program} opened after ${seconds} s`);
 	} finally {
 		console.log(text());
-		if (ended === undefined && app.pid !== undefined) {
-			if (isWindows) app.kill();
-			else process.kill(-app.pid, 'SIGKILL');
-		}
+		if (app.pid !== undefined && isRunning(app.pid)) end(app.pid);
 	}
-	return library;
+}
+
+const WINDOWS_NAME = 'chesson-desktop.exe';
+
+/** Whether the program with this number, or one that it started, still runs. */
+function isRunning(pid: number): boolean {
+	if (process.platform === 'win32') {
+		const found = execFileSync('tasklist', ['/FI', `IMAGENAME eq ${WINDOWS_NAME}`], { encoding: 'utf8' });
+		return found.includes(WINDOWS_NAME);
+	}
+	try {
+		return process.kill(-pid, 0);
+	} catch {
+		return false;
+	}
+}
+
+function end(pid: number): void {
+	if (process.platform === 'win32') execFileSync('taskkill', ['/F', '/IM', WINDOWS_NAME]);
+	else process.kill(-pid, 'SIGKILL');
 }
