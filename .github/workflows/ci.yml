@@ -396,6 +396,12 @@ jobs:
           key: ${{ matrix.container }}
           # A repository gets 10 GB, too little for the ARM computers too.
           save-if: ${{ github.ref == 'refs/heads/main' && runner.arch == (runner.os == 'macOS' && 'ARM64' || 'X64') }}
+      # The image has no npm, which the next action runs. The one after it brings the cache, which needs pnpm.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: matrix.container
+        with:
+          node-version: 24
+          package-manager-cache: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
