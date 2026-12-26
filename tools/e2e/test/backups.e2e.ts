@@ -1,6 +1,6 @@
 // Backups in the real app: it makes them by itself, and starts again to restore one.
 import assert from 'node:assert/strict';
-import { mkdir, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { appTest, message, type App } from '../src/app.ts';
 import { importGames } from '../src/games.ts';
@@ -125,4 +125,33 @@ appTest('the library moves to another folder and back', async (app) => {
 	assert.deepEqual(await readdir(other), []);
 	await (await app.get('link', message('screen_history'))).click();
 	await app.see('Ann');
+});
+
+// Verifies: UF-15
+appTest('after an update there is a backup, and what is new is shown once', async (app) => {
+	await importGames(app, FIRST, 'Import 1 game');
+	const updates = join(dirname(await library(app)), 'updates', 'updates.json');
+	// The tests have no older version to update, so this is what one leaves behind.
+	await app.restart(async () => {
+		const kept = JSON.parse(await readFile(updates, 'utf8')) as object;
+		await writeFile(updates, JSON.stringify({ ...kept, used: '0.0.9', seen: '0.0.9' }));
+	});
+	await app.see(message('updates_news_title'));
+	await (await app.get('button', message('updates_news_close'))).click();
+	await until(
+		'the window to close',
+		async () => (await app.session.find('//*[@role="dialog"]')).length === 0
+	);
+	await openData(app);
+	await until('the backup from before the update', async () => {
+		const rows = await app.session.find(`//ul[@aria-label=${JSON.stringify(message('backup_list'))}]/li`);
+		const texts = await Promise.all(rows.map((row) => row.text()));
+		return texts.some((text) => text.includes(message('backup_before_update', { games: '1 game' })));
+	});
+
+	await app.restart();
+	await app.see(message('screen_today'));
+	const kept = JSON.parse(await readFile(updates, 'utf8')) as { used: string; seen: string };
+	assert.equal(kept.seen, kept.used);
+	assert.notEqual(kept.seen, '0.0.9');
 });
