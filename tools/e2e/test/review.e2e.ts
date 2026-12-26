@@ -86,13 +86,6 @@ appTest('a pasted game is reviewed, and the review is there again after a restar
 	await until('the arrows to come back', async () => (await arrows(app)) > 0);
 });
 
-/** Chooses from a menu that may still be opening, so WebDriver itself can't click there yet. */
-async function choose(app: App, role: 'menuitem' | 'menuitemradio', name: string): Promise<void> {
-	await app.session.point(await app.get(role, name));
-	await app.session.mouseDown();
-	await app.session.mouseUp();
-}
-
 /** The button that says which review is shown. */
 async function reviewShown(app: App, name: string): Promise<void> {
 	const label = message('common_name_of_setting', { name: message('review_shown') });
@@ -109,7 +102,7 @@ appTest('a deeper review is kept beside the quick one, and shown first', async (
 	await importAndOpen(app, SHORT);
 	await goOn(app);
 	await (await app.get('button', `${label} ${quick}`)).click();
-	await choose(app, 'menuitem', message('review_deeper'));
+	await app.choose('menuitem', message('review_deeper'));
 	await (await app.get('radio', '1 second per position')).click();
 	await (await app.get('button', message('review_deeper_start'))).click();
 	await app.see(message('review_deeper_ready'));
@@ -117,7 +110,7 @@ appTest('a deeper review is kept beside the quick one, and shown first', async (
 
 	await app.restart();
 	await (await app.get('button', `${label} 1 second per position`)).click();
-	await choose(app, 'menuitemradio', quick);
+	await app.choose('menuitemradio', quick);
 	await reviewShown(app, quick);
 });
 
@@ -129,7 +122,7 @@ const MISTAKE =
 async function openMistakes(app: App): Promise<void> {
 	await (await app.get('link', message('screen_train'))).click();
 	await (await app.get('button', message('training_mode_rated'))).click();
-	await (await app.get('menuitemradio', message('training_mode_mistakes'))).click();
+	await app.choose('menuitemradio', message('training_mode_mistakes'));
 }
 
 // Verifies: FR-TAC-05, FR-TAC-12, UF-06

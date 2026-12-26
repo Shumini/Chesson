@@ -114,7 +114,7 @@ appTest(
 async function openRush(app: App): Promise<void> {
 	await (await app.get('link', message('screen_train'))).click();
 	await press(app, 'training_mode_rated');
-	await (await app.get('menuitemradio', message('training_mode_rush'))).click();
+	await app.choose('menuitemradio', message('training_mode_rush'));
 	await app.see(message('rush_rules'));
 }
 
