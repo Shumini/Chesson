@@ -82,6 +82,8 @@ the window and the files of the web view. An empty file, `library.lock`, stays, 
 - The disk is full, or the app stops while the player confirms: the app starts as usual. Only a complete note has the next
   start delete anything, and only one that says so takes the backups along.
 - A file is still being saved, for example a big export: the app finishes it first.
+- The library is in another folder ([move-library.md](move-library.md)): it is deleted there, and nothing else in that folder
+  is. If its drive is not connected, the message names the file.
 - Something else can't be deleted, for example a file that a virus scanner reads: the app tries for ten seconds, then
   the message names what is left.
 - A link in the app's folders is deleted, not what it leads to.
@@ -94,7 +96,7 @@ the window and the files of the web view. An empty file, `library.lock`, stays, 
 ## Out of scope
 
 - Reading a JSON export back: a backup does that.
-- Moving the library to another folder: [#103](https://github.com/Shumini/Chesson/issues/103).
+- Moving the library to another folder: [move-library.md](move-library.md).
 
 ## Plan
 

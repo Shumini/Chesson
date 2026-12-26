@@ -83,11 +83,11 @@ pub(crate) fn check_version(conn: &Connection, steps: &[&str]) -> Result<(), Sto
     }
 }
 
-/// Applies the steps that are missing. A library from before [`FIRST_VERSION`] starts again, empty. `path` is the database's file, or `None` in memory. A file that holds data
-/// is copied to a `backups` folder beside it first.
+/// Applies the steps that are missing. A library from before [`FIRST_VERSION`] starts again, empty. `file` is the
+/// database's, with the folder that a copy goes to first if it holds data, or `None` in memory.
 pub(crate) fn migrate(
     conn: &mut Connection,
-    path: Option<&Path>,
+    file: Option<(&Path, &Path)>,
     steps: &[&str],
 ) -> Result<(), StoreError> {
     // Most opens have nothing to do, and needn't wait for a connection that is writing. The transaction makes both
@@ -97,14 +97,14 @@ pub(crate) fn migrate(
     }
     // Rebuilding a table needs the references to it left alone meanwhile. They are checked before the commit.
     conn.pragma_update(None, "foreign_keys", "OFF")?;
-    let migrated = apply_missing(conn, path, steps);
+    let migrated = apply_missing(conn, file, steps);
     conn.pragma_update(None, "foreign_keys", "ON")?;
     migrated
 }
 
 fn apply_missing(
     conn: &mut Connection,
-    path: Option<&Path>,
+    file: Option<(&Path, &Path)>,
     steps: &[&str],
 ) -> Result<(), StoreError> {
     // The write lock comes first: another connection may be migrating the same file.
@@ -120,8 +120,8 @@ fn apply_missing(
     if from == latest {
         return Ok(());
     }
-    let backup = match path {
-        Some(path) if from > 0 => Some(back_up(path, from)?),
+    let backup = match file {
+        Some((path, backups)) if from > 0 => Some(back_up(path, backups, from)?),
         _ => None,
     };
     let apply = || {
@@ -172,12 +172,11 @@ fn clear(tx: &Transaction<'_>) -> rusqlite::Result<Vec<(String, String)>> {
     Ok(kept)
 }
 
-/// Copies the database to `backups/<name>-v<version>.<extension>`. An older copy of the same version is replaced
+/// Copies the database to `<name>-v<version>.<extension>` in that folder. An older copy of the same version is replaced
 /// once the new one is complete. The caller holds the write lock, so the copy is made over a second connection,
 /// which only reads.
-fn back_up(path: &Path, version: usize) -> Result<PathBuf, StoreError> {
-    let folder = path.with_file_name("backups");
-    fs::create_dir_all(&folder).map_err(StoreError::Backup)?;
+fn back_up(path: &Path, folder: &Path, version: usize) -> Result<PathBuf, StoreError> {
+    fs::create_dir_all(folder).map_err(StoreError::Backup)?;
     let part = |part: Option<&OsStr>| part.unwrap_or_default().to_string_lossy().into_owned();
     let name = format!(
         "{}-v{version}.{}",

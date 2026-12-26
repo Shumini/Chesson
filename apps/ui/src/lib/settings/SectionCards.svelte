@@ -21,6 +21,7 @@
 	import { jobs } from '#lib/jobs/jobs.svelte.ts';
 	import { data } from '#lib/library/data-file.svelte.ts';
 	import DataCard from '#lib/library/DataCard.svelte';
+	import MoveDialog from '#lib/library/MoveDialog.svelte';
 	import { network } from '#lib/network/network.svelte.ts';
 	import NetworkCard from '#lib/network/NetworkCard.svelte';
 	import { profile } from '#lib/profile/profile.svelte.ts';
@@ -110,7 +111,21 @@
 		/>
 	{/if}
 {:else if section === 'data'}
-	<DataCard file={data.file} error={data.error} onopen={data.openFolder} />
+	<DataCard
+		file={data.file}
+		error={data.error}
+		onopen={data.openFolder}
+		onmove={data.chooseFolder}
+		onmoveback={data.offerFirstFolder}
+	/>
+	<MoveDialog
+		folder={data.offered}
+		from={data.file?.path}
+		error={data.moveError}
+		isMoving={data.isMoving}
+		onmove={data.move}
+		onclose={data.closeOffer}
+	/>
 	<BackupsCard
 		made={backups.made}
 		error={backups.error}

@@ -16,11 +16,13 @@
 		/** Why it could not be restored. */
 		error?: string | null;
 		isRestoring?: boolean;
+		/** The folder that the library is in or should be, if it can't be used and the player has moved it there. */
+		movedTo?: string | null;
 		onrestore: () => void;
 		onclose: () => void;
 	}
 
-	let { backup, error = null, isRestoring = false, onrestore, onclose }: Props = $props();
+	let { backup, error = null, isRestoring = false, movedTo = null, onrestore, onclose }: Props = $props();
 
 	/** Stays while the window fades out. */
 	let shown = $state.raw(untrack(() => backup));
@@ -41,9 +43,13 @@
 			<Dialog.Header>
 				<Dialog.Title>{m.backup_preview_title()}</Dialog.Title>
 				<Dialog.Description>
-					{shown.gamesNow === null
-						? m.backup_preview_replaces_damaged()
-						: m.backup_preview_replaces({ count: shown.gamesNow })}
+					{#if shown.gamesNow !== null}
+						{m.backup_preview_replaces({ count: shown.gamesNow })}
+					{:else if movedTo !== null}
+						{m.backup_preview_replaces_moved({ folder: movedTo })}
+					{:else}
+						{m.backup_preview_replaces_damaged()}
+					{/if}
 				</Dialog.Description>
 			</Dialog.Header>
 			<dl class="grid grid-cols-names gap-x-4 gap-y-1 rounded-sm border p-3">

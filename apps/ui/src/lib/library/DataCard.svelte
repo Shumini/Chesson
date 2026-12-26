@@ -1,6 +1,7 @@
 <!--
 	@component
-	Where the player's data is, on the Settings screen: the one file, its size and its folder (FR-DAT-09).
+	Where the player's data is, on the Settings screen: the one file, its size and its folder, which the player can
+	change (FR-DAT-09).
 -->
 <script lang="ts">
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -14,9 +15,13 @@
 		file: DataFile | null;
 		error?: string | null;
 		onopen: () => void;
+		/** Lets the player choose another folder. */
+		onmove: () => void;
+		/** To the folder that it was in at first. */
+		onmoveback: () => void;
 	}
 
-	let { file, error = null, onopen }: Props = $props();
+	let { file, error = null, onopen, onmove, onmoveback }: Props = $props();
 </script>
 
 <Card.Root>
@@ -40,7 +45,15 @@
 					<dd class="text-muted-foreground tabular-nums">{formatBytes(file.bytes)}</dd>
 				</div>
 			</dl>
-			<Button variant="outline" class="self-start" onclick={onopen}>{m.data_open_folder()}</Button>
+			<div class="flex flex-wrap gap-2 pointer-coarse:gap-3">
+				<Button variant="outline" onclick={onopen}>{m.data_open_folder()}</Button>
+				{#if file.canMove}
+					<Button variant="outline" onclick={onmove}>{m.data_move()}</Button>
+					{#if file.isMoved}
+						<Button variant="outline" onclick={onmoveback}>{m.data_move_back()}</Button>
+					{/if}
+				{/if}
+			</div>
 		{/if}
 	</Card.Content>
 </Card.Root>

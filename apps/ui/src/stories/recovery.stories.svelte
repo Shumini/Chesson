@@ -18,7 +18,10 @@
 	const { Story } = defineMeta({
 		title: 'Recovery/Screen',
 		component: RecoveryScreen,
-		args: { problem: { kind: 'damaged', reason: 'The library is damaged', latest }, ...events },
+		args: {
+			problem: { kind: 'damaged', reason: 'The library is damaged', movedTo: null, latest },
+			...events
+		},
 		globals: { viewport: { value: 'desktop' } },
 		parameters: { layout: 'fullscreen' },
 		beforeEach: () => {
@@ -57,7 +60,7 @@
 <Story
 	name="Without a backup"
 	{template}
-	args={{ problem: { kind: 'damaged', reason: 'The library is damaged', latest: null } }}
+	args={{ problem: { kind: 'damaged', reason: 'The library is damaged', movedTo: null, latest: null } }}
 	play={async () => {
 		await expect(screen.getByText(/There is no backup on this computer/)).toBeVisible();
 		await press('Save the games that can be read…');
@@ -89,7 +92,10 @@
 <Story
 	name="Games saved"
 	{template}
-	args={{ problem: { kind: 'damaged', reason: 'The library is damaged', latest: null }, rescued: 1150 }}
+	args={{
+		problem: { kind: 'damaged', reason: 'The library is damaged', movedTo: null, latest: null },
+		rescued: 1150
+	}}
 	play={async () => {
 		await expect(screen.getByRole('status')).toHaveTextContent('1,150 games saved.');
 	}}
@@ -99,7 +105,7 @@
 	name="Nothing to save"
 	{template}
 	args={{
-		problem: { kind: 'damaged', reason: 'The library is damaged', latest: null },
+		problem: { kind: 'damaged', reason: 'The library is damaged', movedTo: null, latest: null },
 		error: 'The library is damaged'
 	}}
 />
@@ -108,7 +114,7 @@
 <Story
 	name="Missing"
 	{template}
-	args={{ problem: { kind: 'missing', reason: 'The library is missing', latest } }}
+	args={{ problem: { kind: 'missing', reason: 'The library is missing', movedTo: null, latest } }}
 	play={async () => {
 		await expect(mainButtons()).toEqual(['Try again']);
 		await press('Try again');
@@ -117,10 +123,37 @@
 	}}
 />
 
+<!-- Verifies: FR-DAT-09, NFR-REL-08 -->
+<Story
+	name="Moved and missing"
+	{template}
+	args={{
+		problem: { kind: 'missing', reason: 'The library is missing', movedTo: '/Volumes/Chess', latest }
+	}}
+	play={async () => {
+		await expect(
+			screen.getByRole('heading', { level: 1, name: "Chesson can't find your library" })
+		).toBeVisible();
+		await expect(screen.getByText(/in \/Volumes\/Chess, but it is not there/)).toBeVisible();
+		await expect(mainButtons()).toEqual(['Try again']);
+		await press('Start with an empty library…');
+		const about = await screen.findByText(/keeps the new library in its own folder/);
+		await animationsSettled(document.body);
+		await expect(about).toBeVisible();
+	}}
+/>
+
 <Story
 	name="From a newer version"
 	{template}
-	args={{ problem: { kind: 'tooNew', reason: 'The library was made by a newer version of Chesson', latest } }}
+	args={{
+		problem: {
+			kind: 'tooNew',
+			reason: 'The library was made by a newer version of Chesson',
+			movedTo: null,
+			latest
+		}
+	}}
 	play={async () => {
 		await expect(screen.queryByRole('button', { name: /empty library/ })).toBeNull();
 	}}
@@ -129,7 +162,7 @@
 <Story
 	name="Not opened"
 	{template}
-	args={{ problem: { kind: 'other', reason: 'Unable to open database file.', latest: null } }}
+	args={{ problem: { kind: 'other', reason: 'Unable to open database file.', movedTo: null, latest: null } }}
 />
 
 <Story name="Phone" {template} globals={{ viewport: { value: 'phone' } }} />

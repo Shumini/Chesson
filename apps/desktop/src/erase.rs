@@ -202,7 +202,7 @@ mod tests {
             }
         );
         assert_eq!(
-            StartDto::from(Err(BackupError::OpenTwice)),
+            StartDto::from(Err::<Erased, _>(BackupError::OpenTwice)),
             StartDto::NotErased {
                 reason: "Chesson is open twice. Close the other one and try again.".to_owned()
             }

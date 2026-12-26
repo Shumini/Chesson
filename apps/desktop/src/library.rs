@@ -122,10 +122,10 @@ impl Listeners {
 }
 
 impl Library {
-    /// Puts the library in place that was prepared for this start, if there is one. `erased` tells what became of deleting
-    /// everything, if the player asked for that. `on_notice` gets what the player
-    /// should know when long work ends. `reviews_changed` is woken when a review of the background is done, or the work
-    /// stops or goes on.
+    /// Puts the library in place that was prepared for this start, if there is one, or has it moved to another folder. Until
+    /// then everyone who needs the library waits. `erased` tells what became of deleting everything, if the player asked
+    /// for that. `on_notice` gets what the player should know when long work ends. `reviews_changed` is woken when a
+    /// review of the background is done, or the work stops or goes on.
     pub(crate) fn new(
         file: LibraryFile,
         erased: Option<StartDto>,
@@ -134,8 +134,8 @@ impl Library {
         on_notice: impl Fn(Notice) + Send + Sync + 'static,
         reviews_changed: Waker,
     ) -> Self {
-        let replaced = Care::start(&file);
-        let started = erased.unwrap_or(replaced);
+        let held = file.hold_back();
+        let takes_time = file.takes_time();
         let client = tools.client.clone();
         let packs = tools.packs.clone();
         let (import_changed, import_wakes) = Waker::new();
@@ -195,7 +195,18 @@ impl Library {
         });
         follow(job_wakes, Arc::downgrade(&background), Background::tell);
         follow(game_wakes, Arc::downgrade(&background), Background::review);
-        let care = Arc::new(Care::new(store.clone(), jobs.clone(), started));
+        let care = Arc::new(Care::new(store.clone(), jobs.clone()));
+        let starting = Arc::clone(&care);
+        let start = move || {
+            starting.start(erased);
+            drop(held);
+        };
+        if takes_time {
+            // Gigabytes take a while to copy, and the window tells the player meanwhile.
+            thread::spawn(start);
+        } else {
+            start();
+        }
         let accounts = Arc::new(Accounts {
             store: store.clone(),
             jobs,
@@ -384,7 +395,7 @@ pub(crate) fn set_up<R: Runtime>(app: &tauri::App<R>) -> Result<(), Box<dyn std:
     #[cfg(mobile)]
     drop(notices);
     #[cfg(desktop)]
-    if library.care.has_replaced()
+    if library.care.has_restarted()
         && let Some(window) = app.get_webview_window("main")
     {
         // macOS starts an app again behind the others.
@@ -1111,9 +1122,13 @@ pub(crate) struct ProfileDto {
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct DataFileDto {
-    path: String,
+    pub(crate) path: String,
     #[specta(type = specta_typescript::Number)]
     bytes: u64,
+    /// Whether the player has moved it out of the folder that it was in at first.
+    pub(crate) is_moved: bool,
+    /// Whether it can be moved, as on every computer.
+    can_move: bool,
 }
 
 /// The one file with all of the player's data (FR-DAT-09).
@@ -1129,6 +1144,8 @@ pub(crate) async fn data_file(library: State<'_, Library>) -> Result<DataFileDto
         Ok(DataFileDto {
             path: path.to_string_lossy().into_owned(),
             bytes,
+            is_moved: store.file().is_moved(),
+            can_move: cfg!(desktop),
         })
     })
     .await?

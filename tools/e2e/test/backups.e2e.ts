@@ -1,6 +1,6 @@
 // Backups in the real app: it makes them by itself, and starts again to restore one.
 import assert from 'node:assert/strict';
-import { readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { appTest, message, type App } from '../src/app.ts';
 import { importGames } from '../src/games.ts';
@@ -101,4 +101,28 @@ appTest('everything is deleted, and the app starts as if it was new', async (app
 	assert.ok(!after.includes('backups') && !after.includes('left-by-an-old-version'), `${after}`);
 	await (await app.get('link', message('screen_history'))).click();
 	await app.see(message('screen_history_empty'));
+});
+
+// Verifies: FR-DAT-09
+appTest('the library moves to another folder and back', async (app) => {
+	await importGames(app, FIRST, 'Import 1 game');
+	const file = await library(app);
+	const other = join(dirname(file), '..', 'chess');
+	// WebDriver can't use the system's dialog for folders, so this is what Chesson notes once the player has chosen.
+	await app.restart(async () => {
+		await mkdir(other);
+		await writeFile(join(dirname(file), 'move-to'), other);
+	});
+	await app.see(message('move_done'));
+	assert.equal(await library(app), join(other, 'library.sqlite'));
+	assert.ok(!(await readdir(dirname(file))).includes('library.sqlite'));
+
+	await (await app.get('button', message('data_move_back'))).click();
+	await app.see(message('move_title'));
+	await (await app.get('button', message('move_now'))).click();
+	await app.followRestart();
+	assert.equal(await library(app), file);
+	assert.deepEqual(await readdir(other), []);
+	await (await app.get('link', message('screen_history'))).click();
+	await app.see('Ann');
 });
