@@ -183,8 +183,6 @@ holds until the app is closed, and the log says why.
 - In high contrast every board is High contrast (FR-UI-01), also in the previews. The card says so, and the choice is
   kept for later.
 - A saved choice that this version doesn't know, such as a theme of a later one, becomes the default.
-- A pawn that is taken en passant goes at once: chessground only fades a piece on the square that the other one moves
-  to ([#101](https://github.com/Shumini/Chesson/issues/101)).
 - A folder that can't be opened gives the system's reason, and the path is there to go by.
 - If a later version gives an action the shortcut that the player gave another one, the player's choice stays.
 - With reduced motion pieces never glide, whatever the speed.

@@ -11,6 +11,39 @@ index b482afd0fe08abaf242cd83ebd0ded9dcd588635..b0268843cffeebe218602d0b0f585c11
      if (rest <= 0) {
          state.animation.current = undefined;
          state.dom.redrawNow();
+diff --git a/dist/render.js b/dist/render.js
+index 009c8ffd9a97ce63145abe98a68ac482acc4c962..8624d7faceb5d2000f887c01e84853b532559c4a 100644
+--- a/dist/render.js
++++ b/dist/render.js
+@@ -55,6 +55,11 @@ export function render(s) {
+                 else
+                     appendValue(movedPieces, elPieceName, el);
+             }
++            // taken en passant: it fades, although nothing comes to its square
++            else if (fading && elPieceName === pieceNameOf(fading) && isTakenEnPassant(k, fading, pieces, anims)) {
++                el.classList.add('fading');
++                el.cgFading = true;
++            }
+             // no piece: flag as moved
+             else
+                 appendValue(movedPieces, elPieceName, el);
+@@ -179,6 +184,16 @@ function posZIndex(pos, asWhite) {
+     const z = asWhite ? minZ + 7 - rank : minZ + rank;
+     return `${z}`;
+ }
++// whether a pawn of the other color glides from beside this one to the square in front of or behind it
++const isTakenEnPassant = (key, taken, pieces, anims) => {
++    if (taken.role !== 'pawn')
++        return false;
++    const [file, rank] = key2pos(key);
++    return [1, -1].some(step => {
++        const to = util.pos2key([file, rank + step]), by = to && pieces.get(to), from = to && anims.get(to);
++        return (by?.role === 'pawn' && by.color !== taken.color && !!from && Math.abs(from[0]) === 1 && from[1] === -step);
++    });
++};
+ const pieceNameOf = (piece) => `${piece.color} ${piece.role}`;
+ const normalizeLastMoveStandardRookCastle = (s, k) => !!s.lastMove?.[1] &&
+     !s.pieces.has(s.lastMove[1]) &&
 diff --git a/src/anim.ts b/src/anim.ts
 index 85421ab838846732bef59ef0aad293494a43ec8e..2bfb16f7dc9e3e4c7bcf94209327ab5bd0deaae0 100644
 --- a/src/anim.ts
@@ -24,3 +57,48 @@ index 85421ab838846732bef59ef0aad293494a43ec8e..2bfb16f7dc9e3e4c7bcf94209327ab5b
    if (rest <= 0) {
      state.animation.current = undefined;
      state.dom.redrawNow();
+diff --git a/src/render.ts b/src/render.ts
+index 2f46bf276e2c31561ed1efba31d6fc19da3b3c0d..93e892db12c765055c0c4269d33ca55c26a9d726 100644
+--- a/src/render.ts
++++ b/src/render.ts
+@@ -83,6 +83,15 @@ export function render(s: State): void {
+           el.cgFading = true;
+         } else appendValue(movedPieces, elPieceName, el);
+       }
++      // taken en passant: it fades, although nothing comes to its square
++      else if (
++        fading &&
++        elPieceName === pieceNameOf(fading) &&
++        isTakenEnPassant(k, fading, pieces, anims)
++      ) {
++        el.classList.add('fading');
++        el.cgFading = true;
++      }
+       // no piece: flag as moved
+       else appendValue(movedPieces, elPieceName, el);
+     } else if (isSquareNode(el)) {
+@@ -212,6 +221,24 @@ function posZIndex(pos: cg.Pos, asWhite: boolean): string {
+   return `${z}`;
+ }
+ 
++// whether a pawn of the other color glides from beside this one to the square in front of or behind it
++const isTakenEnPassant = (key: cg.Key, taken: cg.Piece, pieces: cg.Pieces, anims: AnimVectors): boolean => {
++  if (taken.role !== 'pawn') return false;
++  const [file, rank] = key2pos(key);
++  return [1, -1].some(step => {
++    const to = util.pos2key([file, rank + step]),
++      by = to && pieces.get(to),
++      from = to && anims.get(to);
++    return (
++      by?.role === 'pawn' &&
++      by.color !== taken.color &&
++      !!from &&
++      Math.abs(from[0]) === 1 &&
++      from[1] === -step
++    );
++  });
++};
++
+ const pieceNameOf = (piece: cg.Piece): string => `${piece.color} ${piece.role}`;
+ 
+ const normalizeLastMoveStandardRookCastle = (s: State, k: cg.Key): cg.Key =>
