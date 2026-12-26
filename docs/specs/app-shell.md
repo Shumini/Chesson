@@ -128,8 +128,7 @@ open there too. `pnpm dev` keeps the browser's menu everywhere, for Inspect Elem
 
 ### Text size and density
 
-Settings has both under Display, below the colour theme ([settings.md](settings.md)). They change the app at once and
-belong to this computer, so the webview keeps them, like the layout below.
+Settings has both under Display, below the colour theme ([settings.md](settings.md)). They change the app at once.
 
 - **Text size**: 100, 110, 125, 150, 175 or 200%, or the same as the system. It sets the root's font size. Every size
   of a control or a gap is in rem, so they grow with the text.
@@ -149,8 +148,8 @@ belong to this computer, so the webview keeps them, like the layout below.
   window whose monitor is gone is placed by the system, and one that is bigger than its new monitor is made to fit
   (`main_window.rs`).
 - **The screen** that was open last, and **the panel's width** beside the board
-  ([board-screen-layout.md](board-screen-layout.md)). The webview's local storage keeps both, so they are there before
-  the first screen is drawn. They belong to this computer, so they are not part of the library or a backup.
+  ([board-screen-layout.md](board-screen-layout.md)). The library keeps both, like every choice in Settings
+  ([settings.md](settings.md)).
 
 The divider is our own, not Paneforge: Paneforge shares out percentages of two panes that fill the window, while the
 board is a square that grows in steps of 8 px and is centred together with its panel.

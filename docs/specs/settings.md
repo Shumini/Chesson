@@ -42,6 +42,7 @@ spec](your-profile.md).
 | FR-APP-05, FR-APP-09, NFR-A11Y-02 | The section itself has every action with its shortcut, by group; the focus stays with the action; the sheet and the palette lead there | `action-center.stories.svelte`, "Shortcuts in Settings"; `settings-screen.stories.svelte`, "From the shortcuts sheet" and "From the command palette" |
 | FR-UI-08, FR-APP-09 | Only sounds for a move, a capture and a check; each has a switch, and so have all together; volume; CC0 | `sounds.test.ts`, `sounds.stories.svelte`, `analyze-screen.stories.svelte`, "Sounds" |
 | FR-APP-09, FR-ANA-01 | A time limit for the engine, 30 seconds unless the player chooses another or none, kept for the next start | `crates/engine/tests/live.rs`, `analyze.rs`, `engine-settings.stories.svelte`, `analyze-screen.stories.svelte`, "Time limit reached" |
+| FR-DAT-09, FR-APP-09, FR-APP-11 | The library keeps every choice, and nothing else does | `apps/desktop/src/choices.rs`, `crates/store/src/settings.rs`, `choices.test.ts` |
 | FR-DAT-09, FR-APP-09 | The path and size of the one file with all data, and a button that opens its folder | `library.rs`, `crates/store/src/tests.rs`, `data-file.stories.svelte`, `tools/e2e/test/settings.e2e.ts` |
 | FR-UI-07 | A captured piece fades and shrinks to 90% in 100 ms while the other one glides for 150 ms, both from tokens | `chessboard.stories.svelte`, "Capture" |
 | FR-UI-07, FR-ACC-06, NFR-A11Y-05 | With reduced motion every animation is instant | `.storybook/motion.ts`, after every story in the high-contrast run |
@@ -171,10 +172,11 @@ the file, because until then a part of it can be in another file.
 
 ### Where the settings are kept
 
-The look of the app and the board, the sounds and the shortcuts belong to this computer's screen, speakers and
-keyboard. So the webview keeps them, like the text size ([app-shell.md](app-shell.md)), and not the library. They are
-there before the first screen is drawn, so no board changes its colours before the player's eyes. What Rust works by is
-in the library: the engine's threads, memory and time.
+The library has all of them, so every backup has them too, and each profile can have its own once there are several.
+What the page alone works by, such as the look of the board and the shortcuts, is JSON there, in `kv` under names that
+begin with `page.`. Rust doesn't read it. The page asks for these choices once, before it draws the first screen, so no
+board changes its colours before the player's eyes. A choice holds at once and is saved right after. If that fails, it
+holds until the app is closed, and the log says why.
 
 ## Edge cases
 
@@ -211,5 +213,6 @@ in the library: the engine's threads, memory and time.
   `ShortcutsCard` is the section that changes them.
 - `apps/ui/src/lib/sounds`: the sounds, `player.ts` and the card. `design/sounds` has the recordings and the
   script that makes them.
-- `apps/desktop`: `set_window_theme` for the frame of the window, `data_file` and `open_data_folder`. `crates/engine`
+- `apps/ui/src/lib/choices.svelte.ts`: a `Choice` is a value that the library keeps for the next start.
+- `apps/desktop`: `choices` and `keep_choice`, `set_window_theme` for the frame of the window, `data_file` and `open_data_folder`. `crates/engine`
   ends a search when its time is up.

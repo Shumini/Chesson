@@ -1,8 +1,8 @@
 /**
- * How boards look and take moves (FR-APP-09). Every board reads it, so a change shows at once. It belongs to this
- * computer's screen and mouse, so the webview keeps it, like the text size (`design/appearance.svelte.ts`).
+ * How boards look and take moves (FR-APP-09). Every board reads it, so a change shows at once.
  */
 
+import { Choice, fieldsOf, oneOf } from '#lib/choices.svelte.ts';
 import {
 	BOARD_THEMES,
 	DEFAULT_BOARD_THEME,
@@ -43,18 +43,9 @@ export const DEFAULT_LOOK: BoardLook = {
 	moveMethod: 'both'
 };
 
-const KEY = 'chesson.board';
-
 /** What was saved, as far as this version of the app knows it. */
-function read(): BoardLook {
-	let saved: Partial<Record<keyof BoardLook, unknown>>;
-	try {
-		saved = Object(JSON.parse(localStorage.getItem(KEY) ?? '{}')) as typeof saved;
-	} catch {
-		saved = {};
-	}
-	const oneOf = <T>(choices: readonly T[], value: unknown, otherwise: T) =>
-		choices.includes(value as T) ? (value as T) : otherwise;
+function read(value: unknown): BoardLook {
+	const saved = fieldsOf<BoardLook>(value);
 	return {
 		theme: oneOf(BOARD_THEMES, saved.theme, DEFAULT_LOOK.theme),
 		pieceSet: oneOf(PIECE_SETS, saved.pieceSet, DEFAULT_LOOK.pieceSet),
@@ -66,15 +57,14 @@ function read(): BoardLook {
 }
 
 class Look {
-	#current = $state.raw(read());
+	#choice = new Choice('board', read);
 
 	get current(): BoardLook {
-		return this.#current;
+		return this.#choice.current;
 	}
 
 	change = (change: Partial<BoardLook>): void => {
-		this.#current = { ...this.#current, ...change };
-		localStorage.setItem(KEY, JSON.stringify(this.#current));
+		this.#choice.current = { ...this.current, ...change };
 	};
 }
 

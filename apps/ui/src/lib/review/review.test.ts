@@ -8,7 +8,6 @@ import { Review, type Report } from './review.svelte.ts';
 // What these modules read when they are loaded.
 vi.hoisted(() => {
 	vi.stubGlobal('window', globalThis);
-	vi.stubGlobal('localStorage', { getItem: () => null });
 });
 
 afterEach(clearMocks);

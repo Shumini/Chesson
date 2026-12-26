@@ -1,8 +1,8 @@
 /**
- * Which sounds the app plays, and how loud (FR-UI-08, FR-APP-09). They belong to this computer's speakers, so the
- * webview keeps the choice, like the text size (`design/appearance.svelte.ts`).
+ * Which sounds the app plays, and how loud (FR-UI-08, FR-APP-09).
  */
 
+import { Choice, fieldsOf } from '#lib/choices.svelte.ts';
 import { playSound, type SoundName } from './player.ts';
 
 export const SOUNDS = ['move', 'capture', 'check'] as const satisfies readonly SoundName[];
@@ -16,15 +16,8 @@ export interface SoundSettings extends Record<SoundName, boolean> {
 
 export const DEFAULT_SOUNDS: SoundSettings = { on: true, volume: 60, move: true, capture: true, check: true };
 
-const KEY = 'chesson.sounds';
-
-function read(): SoundSettings {
-	let saved: Partial<Record<keyof SoundSettings, unknown>>;
-	try {
-		saved = Object(JSON.parse(localStorage.getItem(KEY) ?? '{}')) as typeof saved;
-	} catch {
-		saved = {};
-	}
+function read(value: unknown): SoundSettings {
+	const saved = fieldsOf<SoundSettings>(value);
 	const { volume } = saved;
 	return {
 		on: saved.on !== false,
@@ -45,26 +38,25 @@ export function soundOf(move: { san: string; isCheck: boolean }, settings: Sound
 }
 
 class Sounds {
-	#current = $state.raw(read());
+	#choice = new Choice('sounds', read);
 
 	get current(): SoundSettings {
-		return this.#current;
+		return this.#choice.current;
 	}
 
 	change = (change: Partial<SoundSettings>): void => {
-		this.#current = { ...this.#current, ...change };
-		localStorage.setItem(KEY, JSON.stringify(this.#current));
+		this.#choice.current = { ...this.current, ...change };
 	};
 
 	/** Plays a sound for a player who chooses it, also one that is off. */
 	try = (name: SoundName): void => {
-		void playSound(name, this.#current.volume / 100);
+		void playSound(name, this.current.volume / 100);
 	};
 
 	/** Call it when a move is made on the board, also when the player goes forward through a game. */
 	playMove(move: { san: string; isCheck: boolean }): void {
-		const name = soundOf(move, this.#current);
-		if (name && this.#current.volume > 0) this.try(name);
+		const name = soundOf(move, this.current);
+		if (name && this.current.volume > 0) this.try(name);
 	}
 }
 

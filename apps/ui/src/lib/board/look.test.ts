@@ -5,22 +5,22 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DEFAULT_LOOK, MOVE_METHODS, type BoardLook } from './look.svelte.ts';
 import { inputOf } from './moves.ts';
 
-const stored = new Map<string, string>();
+const stored = vi.hoisted(() => new Map<string, string>());
+vi.mock('#lib/bindings.ts', async () => ({
+	commands: (await import('../../stories/mock-choices.ts')).mockChoices(stored)
+}));
 
 beforeEach(() => {
 	stored.clear();
 	// Chessground looks for touch support there.
 	vi.stubGlobal('window', {});
-	vi.stubGlobal('localStorage', {
-		getItem: (key: string) => stored.get(key) ?? null,
-		setItem: (key: string, value: string) => stored.set(key, value)
-	});
 });
 afterEach(() => vi.unstubAllGlobals());
 
 /** The app as it starts. */
 async function start() {
 	vi.resetModules();
+	await (await import('#lib/choices.svelte.ts')).loadChoices();
 	return (await import('./look.svelte.ts')).boardLook;
 }
 
@@ -44,7 +44,7 @@ it('starts with Tournament and Chesson Regular, and keeps each change for the ne
 it.each(['', '{', 'null', '[]', '{"theme":"diagram","speed":3,"moveMethod":null}'])(
 	'ignores what it does not know: %s',
 	async (saved) => {
-		stored.set('chesson.board', saved);
+		stored.set('board', saved);
 		expect((await start()).current).toEqual(DEFAULT_LOOK);
 	}
 );

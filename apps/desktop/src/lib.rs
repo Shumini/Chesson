@@ -8,6 +8,7 @@ mod about;
 mod accounts;
 mod analyze;
 mod background;
+mod choices;
 #[cfg(test)]
 mod command_grants;
 mod commands;
@@ -58,6 +59,8 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         library::mark_my_name,
         library::data_file,
         library::open_data_folder,
+        choices::choices,
+        choices::keep_choice,
         analyze::watch_analysis,
         analyze::start_analysis,
         analyze::stop_analysis,

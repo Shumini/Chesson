@@ -30,6 +30,8 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "mark_my_name",
     "data_file",
     "open_data_folder",
+    "choices",
+    "keep_choice",
     "watch_analysis",
     "start_analysis",
     "stop_analysis",
