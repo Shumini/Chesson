@@ -221,7 +221,10 @@ fn the_beta_channel_brings_the_next_beta() {
     let updates = start(shop.copy("1.0.0"), folder.path());
     let app = App { updates, folder };
     let state = app.look(Asked::ByItself, &shop);
-    assert_eq!((state.channel, state.stage), (Channel::Stable, Stage::Newest));
+    assert_eq!(
+        (state.channel, state.stage),
+        (Channel::Stable, Stage::Newest)
+    );
     app.updates.set_channel(Channel::Beta).unwrap();
     assert!(app.updates.is_due(NOW));
     assert_eq!(app.look(Asked::ByItself, &shop).stage, ready("1.1.0"));
