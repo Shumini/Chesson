@@ -107,9 +107,10 @@ appTest(
 	async (app) => {
 		await press(app, 'today_daily_solve');
 		const { player } = await puzzle(app);
+		// Train says what it is.
+		await app.see(message('today_daily'));
 		await solve(app, player);
 		await app.see(message('training_solved'));
-		await app.see(message('today_daily'));
 		await app.restart();
 		// It opens on the screen that the player left.
 		await (await app.get('link', message('screen_today'))).click();
