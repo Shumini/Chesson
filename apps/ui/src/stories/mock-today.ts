@@ -150,7 +150,7 @@ export function mockToday({ plan: given = PLAN, latest = LATEST, notRead, notSta
 				case 'latest_game':
 					return latest;
 				case 'start_task':
-					if (notStarted !== undefined) throw { code: 'invalidInput', message: notStarted };
+					if (notStarted !== undefined) throw { kind: 'invalidInput', message: notStarted };
 					at = args['id'] as number;
 					return plan;
 				case 'look_at_task':

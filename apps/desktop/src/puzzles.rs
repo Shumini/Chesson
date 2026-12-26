@@ -9,6 +9,7 @@ use specta::Type;
 use tauri::State;
 
 use crate::{
+    background::Background,
     commands::{AppError, run_blocking},
     library::Library,
 };
@@ -135,14 +136,16 @@ pub(crate) async fn download_pack(
     pack: PackNameDto,
 ) -> Result<(), AppError> {
     let background = Arc::clone(&library.background);
-    run_blocking(move || {
-        let work = Work::Download { pack: pack.into() };
-        let job = background.jobs.add(work, WorkReport::Nothing)?;
-        // It may be there already, paused.
-        background.jobs.resume(job);
-        Ok(())
-    })
-    .await?
+    run_blocking(move || start_download(&background, pack.into())).await?
+}
+
+pub(crate) fn start_download(background: &Background, pack: PackName) -> Result<(), AppError> {
+    let job = background
+        .jobs
+        .add(Work::Download { pack }, WorkReport::Nothing)?;
+    // It may be there already, paused.
+    background.jobs.resume(job);
+    Ok(())
 }
 
 /// Removes a puzzle pack from this computer, and a download of it that isn't finished.

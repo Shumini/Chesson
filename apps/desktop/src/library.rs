@@ -197,6 +197,7 @@ impl Library {
             page: Page::default(),
             changed: accounts_changed,
             lookup: Mutex::default(),
+            checks: Default::default(),
         });
         follow(account_wakes, Arc::downgrade(&accounts), Accounts::tell);
         Self {

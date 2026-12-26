@@ -127,6 +127,12 @@ export const commands = {
 	removeAccount: (id: AccountId, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_account", { id }, options),
 	/** Fetches the new games of an account now. */
 	syncAccount: (id: AccountId, options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_account", { id }, options),
+	/** Asks a site for the player with this name while the player types it, and returns the name as the site writes it. */
+	checkPlayer: (site: SiteDto, name: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("check_player", { site, name }, options),
+	/** Whether the player is new here, so that they have to be asked. */
+	needsFirstStart: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("needs_first_start", undefined, options),
+	/** Keeps the answers, or none if the player skipped the questions, and starts to download the puzzles. */
+	finishFirstStart: (goals: GoalsDto | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("finish_first_start", { goals }, options),
 	/** Changes how often the accounts sync by themselves, or turns that off. */
 	setSyncInterval: (hours: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_sync_interval", { hours }, options),
 	/** Keeps the player's personal token for Lichess in the system's keychain, if Lichess knows it. */
@@ -749,6 +755,13 @@ export type GameQueryDto_Serialize = {
 export type GameSortDto = "date" | "white" | "black" | "result" | "speed" | "opening" | 
 /**  The player's own, or in a game of others the better one. */
 "accuracy";
+
+/**  What the player answered. */
+export type GoalsDto = {
+	strength: StrengthDto,
+	/**  How much time they have a day. */
+	minutes: number,
+};
 
 export type HostDto = {
 	host: string,
@@ -1697,6 +1710,17 @@ export type SpeedDto = "bullet" | "blitz" | "rapid" | "classical" | "daily";
 export type StandingDto = "losing" | "worse" | "equal" | "better" | "winning";
 
 export type StatusDto = "ongoing" | "checkmate" | "stalemate" | "insufficientMaterial";
+
+/**  How strong the player says they are. */
+export type StrengthDto = 
+/**  About 800 to 1200. */
+"below1200" | 
+/**  About 1200 to 1600. */
+"below1600" | 
+/**  About 1600 to 2000. */
+"below2000" | 
+/**  2000 and more. */
+"from2000";
 
 export type StudyAnswerDto = StudyAnswerDto_Serialize | StudyAnswerDto_Deserialize;
 

@@ -32,6 +32,7 @@
 	import ImportDialog from '#lib/library/ImportDialog.svelte';
 	import ProfileCard from '#lib/profile/ProfileCard.svelte';
 	import PuzzlePacksCard from '#lib/puzzles/PuzzlePacksCard.svelte';
+	import FirstStartScreen from '#lib/first-start/FirstStartScreen.svelte';
 	import SoundsCard from '#lib/sounds/SoundsCard.svelte';
 	import AppShell from '#lib/shell/AppShell.svelte';
 	import FocusStrip from '#lib/today/FocusStrip.svelte';
@@ -258,7 +259,7 @@
 	}
 
 	async function playEmpty({ canvasElement }: { canvasElement: HTMLElement }) {
-		const pieces = () => canvasElement.querySelector('[data-slot="empty-screen-pieces"]');
+		const pieces = () => canvasElement.querySelector('[data-slot="pieces"]');
 		await waitFor(() => expect(pieces()).not.toBeNull());
 		await expect(within(canvasElement).getByRole('heading')).toBeVisible();
 		// The pieces are only a picture, so the check for text that is cut off passes over them.
@@ -364,11 +365,43 @@
 		oncancel: fn(),
 		onclose: fn()
 	};
+
+	/** Goes on to a question of the first start, with everything on it that can be there. */
+	async function playFirstStart(step: 1 | 2) {
+		const next = async () => {
+			const button = document.querySelector<HTMLElement>('[data-slot=first-start] button[type=submit]');
+			await userEvent.click(button!);
+		};
+		await next();
+		for (const field of await screen.findAllByRole('textbox')) await userEvent.type(field, 'annna');
+		await waitFor(() => expect(document.querySelector('[aria-invalid=true]')).toBeInTheDocument());
+		// Both answers are there, so nothing moves any more.
+		await screen.findByText(/A_name_as_long_as_it_gets/);
+		if (step === 1) return;
+		await next();
+		await screen.findAllByRole('radio');
+		await next();
+		await screen.findByRole('alert');
+	}
 </script>
 
 {#snippet planOfToday()}
 	<div class="h-screen bg-background">
 		<AppShell path="/"><TodayPage /></AppShell>
+	</div>
+{/snippet}
+
+{#snippet firstStart()}
+	<div class="h-screen">
+		<FirstStartScreen
+			onask={(site, name) =>
+				Promise.resolve(
+					site === 'lichess'
+						? { kind: 'found', name: 'A_name_as_long_as_it_gets' }
+						: { kind: 'missing', reason: `Chess.com has no player named “${name}”.` }
+				)}
+			onfinish={() => Promise.resolve('The disk is full. Free some space and try again.')}
+		/>
 	</div>
 {/snippet}
 
@@ -682,6 +715,12 @@
 	template={planOfToday}
 	play={playPlan}
 />
+<Story name="Welcome, phone" globals={phone} template={firstStart} />
+<Story name="Welcome, desktop" globals={desktop} template={firstStart} />
+<Story name="First names, phone" globals={phone} template={firstStart} play={() => playFirstStart(1)} />
+<Story name="First names, desktop" globals={desktop} template={firstStart} play={() => playFirstStart(1)} />
+<Story name="First goals, phone" globals={phone} template={firstStart} play={() => playFirstStart(2)} />
+<Story name="First goals, desktop" globals={desktop} template={firstStart} play={() => playFirstStart(2)} />
 <Story name="Result of a task, phone" globals={phone} template={taskDone} />
 <Story name="Result of a task, desktop" globals={desktop} template={taskDone} />
 <Story name="Games, phone" globals={phone} template={list} play={playList} />

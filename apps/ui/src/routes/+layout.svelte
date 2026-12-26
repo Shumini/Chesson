@@ -9,6 +9,8 @@
 	import { accounts } from '#lib/accounts/accounts.svelte.ts';
 	import ActionCenter from '#lib/actions/ActionCenter.svelte';
 	import { offerActions } from '#lib/actions/registry.svelte.ts';
+	import { askFor, firstStart, type Answers } from '#lib/first-start/first-start.svelte.ts';
+	import FirstStartScreen from '#lib/first-start/FirstStartScreen.svelte';
 	import { followContrastPreference } from '#lib/design/contrast.svelte.ts';
 	import { jobs } from '#lib/jobs/jobs.svelte.ts';
 	import JobsCenter from '#lib/jobs/JobsCenter.svelte';
@@ -51,6 +53,13 @@
 		if (destination) remembered.screen = task ? '/' : destination.href;
 	});
 
+	/** The first plan comes next, whatever screen this computer remembers. */
+	async function begin(answers: Answers): Promise<string | null> {
+		const problem = await firstStart.finish(answers);
+		if (problem === null && page.url.pathname !== '/') await goto('/');
+		return problem;
+	}
+
 	offerActions({
 		'import-games': { run: imports.begin },
 		'add-account': { run: () => (accounts.window = { kind: 'add' }) },
@@ -74,16 +83,21 @@
 	<AccountCenter />
 	<JobsCenter />
 	<ManyReviewsCenter />
-	<ActionCenter navigate={(href) => void goto(href)} />
 
-	<AppShell
-		path={page.url.pathname}
-		activity={jobs.activity}
-		percentDone={jobs.percentDone}
-		offline={network.settings?.offline}
-		onjobs={jobs.show}
-		strip={task ? strip : undefined}
-	>
-		{@render children()}
-	</AppShell>
+	{#if firstStart.isOpen}
+		<FirstStartScreen onask={askFor} onfinish={begin} />
+	{:else}
+		<ActionCenter navigate={(href) => void goto(href)} />
+
+		<AppShell
+			path={page.url.pathname}
+			activity={jobs.activity}
+			percentDone={jobs.percentDone}
+			offline={network.settings?.offline}
+			onjobs={jobs.show}
+			strip={task ? strip : undefined}
+		>
+			{@render children()}
+		</AppShell>
+	{/if}
 </BitsConfig>

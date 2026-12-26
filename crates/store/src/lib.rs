@@ -6,6 +6,7 @@
 mod accounts;
 mod analyses;
 mod edit;
+mod first_start;
 mod games;
 mod identity;
 mod jobs;

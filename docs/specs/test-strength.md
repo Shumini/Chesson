@@ -23,6 +23,7 @@ ADR 0022 records the choice of tools.
 | FR-TAC-01, FR-TAC-02, FR-TAC-04, FR-TAC-10, FR-TAC-12 | A puzzle is solved, failed and done with a hint, the rating changes with each and is there again after a restart, in the real app | `tools/e2e/test/puzzles.e2e.ts` |
 | FR-TAC-07, FR-TAC-12 | A rush ends with the third mistake, and its best score is there after a restart, in the real app | `tools/e2e/test/puzzles.e2e.ts` |
 | FR-TAC-05, FR-TAC-12 | A mistake in a pasted game becomes a puzzle once the player's name is known, and stays solved after a restart, in the real app | `tools/e2e/test/review.e2e.ts` |
+| FR-APP-02, FR-APP-03, UF-01 | Who skips every question is at Today after three screens and isn't asked again, and the answers set the first plan and the puzzle rating, in the real app | `tools/e2e/test/first-start.e2e.ts` |
 | FR-TOD-01, FR-TOD-03, FR-TOD-04, FR-TOD-05 | A task of the day is left midway and gone on with after a restart, another one is swapped, and a rush finishes the third, in the real app | `tools/e2e/test/today.e2e.ts` |
 | FR-TOD-02, FR-TOD-03, FR-TOD-07 | The first game becomes a task and the latest game on Today, with its accuracy, in the real app | `tools/e2e/test/today.e2e.ts` |
 | FR-ANA-02 | A piece dragged in the position editor moves no other piece, in the real app | `tools/e2e/test/board.e2e.ts` |
@@ -55,6 +56,8 @@ the component tests cannot: a command without a grant, or a type that does not m
 
 - Each test starts the app with an empty home folder of its own. A test that needs puzzles gets a pack of four, which
   `pnpm e2e` writes with `crates/puzzles/examples/test_pack.rs`.
+- The app gets no way out to the internet and no message bus of a desktop, so a test depends on nothing outside. Without a
+  desktop, each start of the app would wait 30 seconds for a portal that never answers.
 - Tests find things by role and by their text in `apps/ui/messages/en.json`, not by class.
 - Tests wait for what a player would see, for up to 10 seconds, and never for a fixed time.
 - When a test fails, a picture of the window goes to `tools/e2e/failures`. CI keeps it for 7 days as `e2e-failures`.

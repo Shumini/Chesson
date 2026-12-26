@@ -8,7 +8,7 @@ use chesson_training::{
 };
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
 
-use crate::{Store, StoreError, plans};
+use crate::{Store, StoreError, first_start::FIRST_RATING, plans, settings::setting};
 
 /// The mode of puzzles near the player's strength, which change their puzzle rating.
 const RATED: &str = "rated";
@@ -288,7 +288,7 @@ pub(crate) fn milliseconds(duration: Duration) -> i64 {
     i64::try_from(duration.as_millis()).unwrap_or(i64::MAX)
 }
 
-/// The rating after the last rated attempt.
+/// The rating after the last rated attempt. Before the first one, it is what the player said about themselves.
 fn rating(conn: &Connection) -> Result<Rating, StoreError> {
     let last = conn
         .prepare_cached(
@@ -297,7 +297,12 @@ fn rating(conn: &Connection) -> Result<Rating, StoreError> {
         )?
         .query_row([RATED], |row| Ok(read_rating(row)))
         .optional()?;
-    last.unwrap_or_else(|| Ok(Rating::default()))
+    if let Some(last) = last {
+        return last;
+    }
+    let first = setting(conn, FIRST_RATING)?.and_then(|points| points.parse().ok());
+    let first = first.and_then(|points| Rating::starting_at(points).ok());
+    Ok(first.unwrap_or_default())
 }
 
 /// Reads a rating from the first three columns.
