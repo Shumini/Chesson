@@ -1,4 +1,4 @@
-/** The ways from Today to a task and back (UF-04). */
+/** The ways from Today to a task or a puzzle, and back (UF-04). */
 
 import { goto } from '$app/navigation';
 import { openFromList } from '#lib/review/open.ts';
@@ -15,6 +15,13 @@ export async function begin({ id, kind }: Task): Promise<void> {
 		return;
 	}
 	mode.now = modeOf(kind)!;
+	await goto('/train');
+}
+
+/** Goes to the puzzle of the day. */
+export async function solveDaily(): Promise<void> {
+	if (!(await today.openDaily())) return;
+	mode.now = 'rated';
 	await goto('/train');
 }
 

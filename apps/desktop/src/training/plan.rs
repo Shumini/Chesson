@@ -1,4 +1,4 @@
-//! The commands of Today: the plan of the day, the task that the player is at, and their latest game (FR-TOD-01 to 07,
+//! The commands of Today: the plan of the day, the task that the player is at, and their latest game (FR-TOD-01 to 08,
 //! UF-04).
 
 use std::sync::Arc;
@@ -6,12 +6,15 @@ use std::sync::Arc;
 use chesson_analysis::Kind as MoveKind;
 use chesson_review::KeyMoment;
 use chesson_store::{Plan, PlanTask};
-use chesson_training::plan::{Reason, Settings, Task};
+use chesson_training::{
+    plan::{Reason, Settings, Task},
+    solving::Solving,
+};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::State;
 
-use super::{Clock, Desk, now, rush::RushKindDto, seconds, shown};
+use super::{Clock, Desk, no_puzzle, now, rush::RushKindDto, seconds, shown};
 use crate::{
     commands::{AppError, run_blocking},
     explanation::ExplanationDto,
@@ -49,7 +52,53 @@ impl Desk {
     fn today(&self) -> Result<TodayDto, AppError> {
         let plan = self.store.with(|store| store.plan(now()))?;
         let has_puzzles = !self.packs.installed().is_empty();
-        Ok(TodayDto::of(plan, has_puzzles))
+        // The plan is there also without it.
+        let daily = self.daily(&plan.day).unwrap_or_else(|e| {
+            tracing::warn!("there is no puzzle of the day: {e:?}");
+            None
+        });
+        Ok(TodayDto::of(plan, has_puzzles, daily))
+    }
+
+    /// The puzzle of a day. `None` without a pack.
+    fn daily(&self, day: &str) -> Result<Option<DailyPuzzleDto>, AppError> {
+        let Some(pack) = self.packs.open()? else {
+            return Ok(None);
+        };
+        let Some(puzzle) = pack.daily(day)? else {
+            return Ok(None);
+        };
+        let solved = self.store.with(|store| store.last_result(&puzzle.id))?;
+        let solving = Solving::new(&puzzle.fen, &puzzle.moves)?;
+        Ok(solving.moves().last().map(|last| DailyPuzzleDto {
+            fen: last.fen_after.clone(),
+            uci: last.uci.clone(),
+            solved,
+        }))
+    }
+
+    /// Puts the puzzle of the day on the board in Train. A puzzle that the player hasn't finished there comes after it.
+    fn open_daily(&self) -> Result<(), AppError> {
+        self.leave_task()?;
+        let day = self.store.with(|store| store.plan(now()))?.day;
+        let puzzle = match self.packs.open()? {
+            Some(pack) => pack.daily(&day)?,
+            None => None,
+        };
+        let puzzle = puzzle.ok_or_else(no_puzzle)?;
+        let mut current = lock(&self.current);
+        if let Some(open) = &mut current.open
+            && open.puzzle.id == puzzle.id
+        {
+            open.is_daily = true;
+            return Ok(());
+        }
+        let daily = self.put(puzzle, true)?;
+        let before = current.open.replace(daily);
+        if let Some(before) = before.filter(|open| open.rated.is_none() && !open.is_daily) {
+            current.aside = Some(before);
+        }
+        Ok(())
     }
 
     /// The player begins with a task, or goes on with it. Puzzles that are over make room for its own.
@@ -62,7 +111,9 @@ impl Desk {
         match &task {
             Task::Puzzles | Task::Theme(_) => {
                 let mut current = lock(&self.current);
-                current.open.take_if(|open| open.rated.is_some());
+                current
+                    .open
+                    .take_if(|open| open.rated.is_some() || open.is_daily);
             }
             Task::Mistakes => lock(&self.mistakes).put_away(),
             Task::Rush(_) => lock(&self.rush).put_away(),
@@ -175,6 +226,19 @@ pub(crate) struct TodayDto {
     can_replace: bool,
     /// On how many days all of the plan was done.
     days_done: u32,
+    /// `null` without a puzzle pack.
+    daily: Option<DailyPuzzleDto>,
+}
+
+/// The puzzle of the day, which is the same for everybody with this pack (FR-TOD-08). It is no part of the plan.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DailyPuzzleDto {
+    /// The position in which the player has to move, and the move that led to it.
+    fen: String,
+    uci: String,
+    /// `null` until the player has tried it.
+    solved: Option<bool>,
 }
 
 /// A task of the plan, and how far the player got.
@@ -263,7 +327,7 @@ impl From<Reason> for ReasonDto {
 }
 
 impl TodayDto {
-    fn of(plan: Plan, has_puzzles: bool) -> Self {
+    fn of(plan: Plan, has_puzzles: bool, daily: Option<DailyPuzzleDto>) -> Self {
         Self {
             day: plan.day,
             ends_at: plan.ends_at,
@@ -276,6 +340,7 @@ impl TodayDto {
             is_player_unknown: plan.is_player_unknown,
             can_replace: plan.can_replace,
             days_done: plan.days_done,
+            daily,
         }
     }
 }
@@ -370,6 +435,13 @@ pub(crate) async fn open_today(library: State<'_, Library>) -> Result<TodayDto, 
     run_blocking(move || desk.today()).await?
 }
 
+/// Puts the puzzle of the day on the board in Train.
+#[tauri::command]
+pub(crate) async fn open_daily_puzzle(library: State<'_, Library>) -> Result<(), AppError> {
+    let desk = Arc::clone(&library.training.0);
+    run_blocking(move || desk.open_daily()).await?
+}
+
 /// Begins with a task, or goes on with it. What the player does counts for it until they leave it.
 #[tauri::command]
 pub(crate) async fn start_task(
@@ -456,7 +528,7 @@ mod tests {
 
     use super::{
         super::{
-            PuzzleActionDto, TrainingDto, act_on_puzzle, open_training,
+            PuzzleActionDto, TrainingDto, act_on_puzzle, choose_puzzle_themes, open_training,
             tests::{start, start_without_pack},
         },
         *,
@@ -511,6 +583,53 @@ mod tests {
         let today = today(&app);
         assert!(today.tasks.iter().all(|task| !task.needs_puzzles));
         (app, today)
+    }
+
+    // Verifies: FR-TOD-08
+    #[test]
+    fn the_puzzle_of_the_day_comes_between_the_others() {
+        let folder = tempfile::tempdir().unwrap();
+        let (app, plan) = first(folder.path());
+        let daily = plan.daily.unwrap();
+        assert_eq!(daily.solved, None);
+        let position = |state: &TrainingDto| state.puzzle.as_ref().unwrap().moves[0].fen.clone();
+        let number = |state: &TrainingDto| state.puzzle.as_ref().unwrap().number;
+        let open = || block_on(open_training(app.state())).unwrap();
+        open();
+        // The player is at another puzzle, with a theme that they chose.
+        let other = ["hangingPiece", "rookEndgame"]
+            .into_iter()
+            .map(|theme| {
+                let themes = vec![theme.to_owned()];
+                block_on(choose_puzzle_themes(app.state(), themes)).unwrap()
+            })
+            .find(|state| position(state) != daily.fen)
+            .unwrap();
+        for _ in 0..2 {
+            block_on(open_daily_puzzle(app.state())).unwrap();
+            assert_eq!(position(&open()), daily.fen);
+        }
+        miss(&app);
+        assert_eq!(today(&app).daily.unwrap().solved, Some(false));
+        // It counts for no task, and the other puzzle is there again.
+        assert!(today(&app).tasks.iter().all(|task| task.done == 0));
+        assert_eq!(number(&act(&app, PuzzleActionDto::Next)), number(&other));
+
+        // Who opens it and begins with a task gets a puzzle for the task.
+        act(&app, PuzzleActionDto::ShowSolution);
+        block_on(open_daily_puzzle(app.state())).unwrap();
+        let again = number(&open());
+        begin(&app, plan.tasks[0].id);
+        assert_ne!(number(&open()), again);
+    }
+
+    // Verifies: FR-TOD-08
+    #[test]
+    fn there_is_no_puzzle_of_the_day_without_a_pack() {
+        let folder = tempfile::tempdir().unwrap();
+        let app = start_without_pack(folder.path());
+        assert!(today(&app).daily.is_none());
+        assert!(block_on(open_daily_puzzle(app.state())).is_err());
     }
 
     // Verifies: FR-TOD-05, UF-04

@@ -1,8 +1,8 @@
 <!--
 	@component
 	The plan of the day (UF-04): how much of it is done, its tasks with the one to go on with in front of the others, and
-	the player's latest game. In a wide window the game stands beside the tasks, otherwise under them, or above them if it
-	was played today.
+	the player's latest game and the puzzle of the day. In a wide window they stand beside the tasks, otherwise under them,
+	or the game above them if it was played today.
 -->
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
@@ -14,6 +14,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PackName, PackOffer } from '#lib/puzzles/format.ts';
 	import { dayName, type LatestGame, type Plan, type Task } from './format.ts';
+	import DailyPuzzle from './DailyPuzzle.svelte';
 	import LatestGameCard from './LatestGame.svelte';
 	import PuzzleDownload from './PuzzleDownload.svelte';
 	import TaskCard from './TaskCard.svelte';
@@ -34,6 +35,8 @@
 		onstart: (task: Task) => void;
 		onreplace: (task: Task) => Promise<void>;
 		onopen: (game: Game) => void;
+		/** Goes to the puzzle of the day. */
+		ondaily: () => void;
 		/** Opens the ways to add games. */
 		onaddgames: () => void;
 		ondownload: (pack: PackName) => void;
@@ -54,6 +57,7 @@
 		onstart,
 		onreplace,
 		onopen,
+		ondaily,
 		onaddgames,
 		ondownload,
 		onlook,
@@ -165,6 +169,7 @@
 
 		<div class="grid min-w-0 grid-cols-1 gap-6">
 			{#if !isGameFirst}{@render game()}{/if}
+			{#if plan.daily}<DailyPuzzle puzzle={plan.daily} onsolve={ondaily} />{/if}
 			{#if plan.daysDone > 0}
 				<p class="flex items-center gap-2 text-sm text-muted-foreground" data-slot="days-done">
 					<CalendarCheckIcon class="size-5 shrink-0 text-tab-today" aria-hidden="true" />

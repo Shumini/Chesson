@@ -9,7 +9,7 @@
 	import { packs } from '#lib/puzzles/packs.svelte.ts';
 	import { openFromList } from '#lib/review/open.ts';
 	import EmptyScreen from '#lib/shell/EmptyScreen.svelte';
-	import { begin } from '#lib/today/open.ts';
+	import { begin, solveDaily } from '#lib/today/open.ts';
 	import TaskDone from '#lib/today/TaskDone.svelte';
 	import { today } from '#lib/today/today.svelte.ts';
 	import TodayScreen from '#lib/today/TodayScreen.svelte';
@@ -89,6 +89,7 @@
 		offline={network.settings?.offline}
 		onstart={(task) => void begin(task)}
 		onreplace={(task) => today.replace(task.id)}
+		ondaily={() => void solveDaily()}
 		onopen={(game) => void openFromList(game)}
 		onaddgames={imports.begin}
 		ondownload={(pack) => void packs.download(pack)}

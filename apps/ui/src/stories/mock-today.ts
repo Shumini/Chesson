@@ -3,7 +3,7 @@
 import type { Channel } from '@tauri-apps/api/core';
 import type { PlanSettingsDto } from '#lib/bindings.ts';
 import type { Report } from '#lib/review/review.svelte.ts';
-import type { LatestGame, Plan, Task } from '#lib/today/format.ts';
+import type { DailyPuzzle, LatestGame, Plan, Task } from '#lib/today/format.ts';
 import { GAME, GAME_STUDY, REVIEW } from './reviewed-game.ts';
 
 const task = (id: number, kind: Task['kind'], more: Partial<Task>): Task => ({
@@ -43,6 +43,12 @@ const RUSH_TASK = task(
 	{ amount: 1, minutes: 5, reason: { kind: 'bestRush', score: 14 } }
 );
 
+export const DAILY: DailyPuzzle = {
+	fen: 'r6k/pp2r2p/4Rp1Q/3p4/8/1N1P2b1/PqP3PP/7K w - - 0 25',
+	uci: 'f2g3',
+	solved: null
+};
+
 export const plan = (tasks: Task[], more: Partial<Plan> = {}): Plan => ({
 	day: '2026-12-21',
 	endsAt: Date.now() + 8 * 60 * 60 * 1000,
@@ -51,6 +57,7 @@ export const plan = (tasks: Task[], more: Partial<Plan> = {}): Plan => ({
 	isPlayerUnknown: false,
 	canReplace: true,
 	daysDone: 12,
+	daily: DAILY,
 	...more
 });
 
@@ -87,6 +94,7 @@ export const FIRST = plan(
 export const WITH_RUSH = plan([RUSH_TASK, PUZZLES_TASK]);
 export const withoutPuzzles = (plan: Plan): Plan => ({
 	...plan,
+	daily: null,
 	tasks: plan.tasks.map((task) => ({
 		...task,
 		needsPuzzles: !['review', 'mistakes'].includes(task.kind.kind)
@@ -153,6 +161,7 @@ export function mockToday({ plan: given = PLAN, latest = LATEST, notRead, notSta
 					if (notStarted !== undefined) throw { kind: 'invalidInput', message: notStarted };
 					at = args['id'] as number;
 					return plan;
+				case 'open_daily_puzzle':
 				case 'look_at_task':
 					return null;
 				case 'leave_task':

@@ -1,4 +1,4 @@
-/** The plan of the day, the task that the player is at, and their latest game (FR-TOD-01 to 07, UF-04). Rust has it all. */
+/** The plan of the day, the task that the player is at, and their latest game (FR-TOD-01 to 08, UF-04). Rust has it all. */
 
 import { commands } from '#lib/bindings.ts';
 import { messageOf } from '#lib/errors.ts';
@@ -51,6 +51,16 @@ export class Today {
 		await this.read();
 		this.error ??= error;
 		return false;
+	};
+
+	/** Puts the puzzle of the day on the board in Train. Whether that worked. */
+	openDaily = async (): Promise<boolean> => {
+		let isOpen = false;
+		await this.#ask(async () => {
+			await commands.openDailyPuzzle();
+			isOpen = true;
+		});
+		return isOpen;
 	};
 
 	/** The player looks at their task, or at another screen. The time away doesn't count. */

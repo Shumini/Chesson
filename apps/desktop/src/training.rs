@@ -59,6 +59,8 @@ struct Desk {
 #[derive(Default)]
 struct Current {
     open: Option<Open>,
+    /// The puzzle that the player hadn't finished when they opened the one of the day. It comes next.
+    aside: Option<Open>,
 }
 
 struct Open {
@@ -68,6 +70,8 @@ struct Open {
     clock: Clock,
     /// The attempt as it is in the library, once it counts.
     rated: Option<(RatedAttempt, Duration)>,
+    /// Whether it is the puzzle of the day.
+    is_daily: bool,
 }
 
 /// How long the player thinks. It stands still while they are on another screen.
@@ -206,12 +210,32 @@ impl Desk {
         self.opened.fetch_add(1, Ordering::Relaxed) + 1
     }
 
+    /// Puts a puzzle on the board.
+    fn put(&self, puzzle: Puzzle, is_daily: bool) -> Result<Open, SolvingError> {
+        let solving = Solving::new(&puzzle.fen, &puzzle.moves)?;
+        Ok(Open {
+            number: self.next_number(),
+            puzzle,
+            solving,
+            clock: Clock::default(),
+            rated: None,
+            is_daily,
+        })
+    }
+
     /// Puts the next puzzle on the board. Nothing is on it if there is no pack. If it fails, the last one stays.
     fn next(&self, current: &mut Current) -> Result<(), AppError> {
         let Some(pack) = self.packs.open()? else {
-            current.open = None;
+            *current = Current::default();
             return Ok(());
         };
+        if let Some(mut open) = current.aside.take()
+            && !open.is_misplaced(&self.themes()?)
+        {
+            open.clock.run();
+            current.open = Some(open);
+            return Ok(());
+        }
         let known = pack.themes()?;
         let last = current.open.as_ref().map(|open| open.puzzle.id.as_str());
         let puzzle = self.store.with(|store| {
@@ -238,16 +262,9 @@ impl Desk {
             current.open = None;
             return Ok(());
         };
-        let solving = Solving::new(&puzzle.fen, &puzzle.moves)?;
-        let mut clock = Clock::default();
-        clock.run();
-        current.open = Some(Open {
-            number: self.next_number(),
-            puzzle,
-            solving,
-            clock,
-            rated: None,
-        });
+        let mut open = self.put(puzzle, false)?;
+        open.clock.run();
+        current.open = Some(open);
         Ok(())
     }
 
@@ -255,13 +272,13 @@ impl Desk {
     fn open(&self) -> Result<TrainingDto, AppError> {
         let mut current = lock(&self.current);
         if self.packs.installed().is_empty() {
-            current.open = None;
+            *current = Current::default();
             return self.answer(&current);
         }
         let themes = self.themes()?;
         match &mut current.open {
-            // A task can leave one behind that the player hasn't asked for.
-            Some(open) if !open.is_misplaced(&themes) => open.clock.run(),
+            // A task can leave one behind that the player hasn't asked for. The one of the day has any theme.
+            Some(open) if open.is_daily || !open.is_misplaced(&themes) => open.clock.run(),
             _ => self.next(&mut current)?,
         }
         self.answer(&current)

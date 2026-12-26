@@ -1,4 +1,4 @@
-//! Choosing a puzzle near the player's strength (FR-TAC-01).
+//! Choosing a puzzle near the player's strength (FR-TAC-01), and the one of a day (FR-TOD-08).
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Row, types::FromSql};
 
@@ -7,6 +7,12 @@ use crate::packs::{PackError, Packs};
 /// How far from the rating a puzzle may be if there is none [as near as wished](Wish::within), tried one after the other
 /// until there is one. More than 150 points only when the player has solved everything nearer.
 const DISTANCES: [f64; 5] = [150.0, 300.0, 600.0, 1200.0, f64::INFINITY];
+
+/// The rating of the puzzles of the day. It is the same for everybody, or the puzzle would be another one for each.
+const DAILY_RATING: f64 = 1500.0;
+/// How many puzzles the one of the next day is away. It is a prime number, so that no puzzle comes again before all of
+/// them had their day.
+const DAILY_STEP: i64 = 1_000_003;
 
 /// A puzzle as it is in a pack.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -107,6 +113,27 @@ impl Pack {
                         return Ok(Some(self.read(number)?));
                     }
                 }
+            }
+        }
+        Ok(None)
+    }
+
+    /// The puzzle of a day, `YYYY-MM-DD`. It is the same wherever this version of the pack is. `None` if the pack is empty,
+    /// or that is no day.
+    ///
+    /// # Errors
+    /// Fails if the pack can't be read.
+    pub fn daily(&self, day: &str) -> Result<Option<Puzzle>, PackError> {
+        let sql = "SELECT unixepoch(?1) / 86400";
+        let day: Option<i64> = self.0.query_row(sql, [day], |row| row.get(0))?;
+        let Some(day) = day else {
+            return Ok(None);
+        };
+        for distance in DISTANCES {
+            if let Some(near) = self.near(DAILY_RATING, distance)? {
+                let (first, last) = near.numbers;
+                let place = (day * DAILY_STEP).rem_euclid(last - first + 1);
+                return self.read(first + place).map(Some);
             }
         }
         Ok(None)
@@ -367,6 +394,29 @@ mod tests {
         let unknown = themes(&["unheardOf"]);
         let none = pack.choose(&wish(1650.0, &unknown), not_tried).unwrap();
         assert_eq!(none, None);
+    }
+
+    // Verifies: FR-TOD-08
+    #[test]
+    fn a_day_has_the_same_puzzle_everywhere_and_the_next_one_another() {
+        // Rated 1000 to 1999, so 1505 of them are near enough.
+        let (_dir, here) = pack(5000);
+        let (_dir, there) = pack(5000);
+        let mut seen = HashSet::new();
+        for day in 0..1505 {
+            let sql = "SELECT date('2026-12-26', ?1 || ' days')";
+            let date: String = here.0.query_row(sql, [day], |row| row.get(0)).unwrap();
+            let puzzle = here.daily(&date).unwrap().unwrap();
+            assert!(puzzle.rating.abs_diff(1500) <= 150, "{puzzle:?}");
+            assert_eq!(there.daily(&date).unwrap().as_ref(), Some(&puzzle));
+            assert!(seen.insert(puzzle.id), "{date}");
+        }
+        // Any puzzle is better than none, but not on a day that doesn't exist.
+        let (_dir, easy) = pack(10);
+        assert!(easy.daily("1969-07-20").unwrap().is_some());
+        assert_eq!(easy.daily("someday").unwrap(), None);
+        let (_dir, empty) = pack(0);
+        assert_eq!(empty.daily("2026-12-26").unwrap(), None);
     }
 
     #[test]

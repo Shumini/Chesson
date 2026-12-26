@@ -100,3 +100,20 @@ appTest('the first game becomes a task, and its result leads on to the next one'
 	await press(app, 'today_back');
 	await app.see(message('today_progress', { done: '1', count: '3', minutes: '30' }));
 });
+
+// Verifies: FR-TOD-08
+appTest(
+	'the puzzle of the day is solved once',
+	async (app) => {
+		await press(app, 'today_daily_solve');
+		const { player } = await puzzle(app);
+		await solve(app, player);
+		await app.see(message('training_solved'));
+		await app.restart();
+		await app.see(message('today_daily_next'));
+		await app.see(message('today_daily_solved'));
+		await tasks(app);
+		await app.see(message('today_progress', { done: '0', count: '3', minutes: '30' }));
+	},
+	{ puzzles: true }
+);
