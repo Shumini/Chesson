@@ -537,6 +537,38 @@ fn the_backups_stay_if_the_player_wants_that() {
     assert_eq!(kept[7], (Kind::BeforeErase, 2));
 }
 
+// Verifies: UF-15
+#[test]
+fn an_update_keeps_the_library_as_the_version_before_left_it() {
+    let (folder, library) = library(2);
+    // Whoever opens it waits for that.
+    let held = library.hold_back();
+    library.back_up_before_update(NOW).unwrap();
+    drop(held);
+    add_games(&library, 3..=3);
+    let kept = library.backups();
+    assert_eq!(kept.len(), 1);
+    assert_eq!(
+        (kept[0].kind, kept[0].contents.games),
+        (Kind::BeforeUpdate, 2)
+    );
+    assert!(library.backup(&kept[0].name).is_ok());
+    library.back_up_before_update(NOW + DAY).unwrap();
+    let kept = library.backups();
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].contents.games, 3);
+
+    // A new player has nothing to keep.
+    let empty = tempfile::tempdir().unwrap();
+    let library = LibraryFile::new(empty.path(), "1.2.3");
+    library.back_up_before_update(NOW).unwrap();
+    assert!(!library.path().exists());
+    library.open().unwrap();
+    library.back_up_before_update(NOW).unwrap();
+    assert_eq!(library.backups(), []);
+    drop(folder);
+}
+
 // Verifies: FR-DAT-06
 #[test]
 fn only_what_the_player_confirmed_is_deleted() {

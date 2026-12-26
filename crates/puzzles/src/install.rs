@@ -18,7 +18,7 @@ use tracing::{info, warn};
 use crate::{
     catalogue::{Offer, to_hex},
     format::PackName,
-    packs::{Installed, PackError, Packs},
+    packs::{Installed, PackError, Packs, in_release},
 };
 
 /// After this many failures in a row, none of which brought anything, the download gives up. The waits between them add
@@ -173,21 +173,23 @@ impl Run<'_> {
             Ok::<_, io::Error>(report.done < offer.size)
         };
         let (client, stop) = (self.client, self.stop);
-        let result = client.download(&offer.file, from, stop, &mut |at, bytes| match write(
-            self.report,
-            at,
-            bytes,
-        ) {
-            Ok(goes_on) => {
-                self.failures = 0;
-                self.tell();
-                goes_on
-            }
-            Err(e) => {
-                failure = Some(e);
-                false
-            }
-        });
+        let result =
+            client.download(
+                in_release(&offer.file),
+                from,
+                stop,
+                &mut |at, bytes| match write(self.report, at, bytes) {
+                    Ok(goes_on) => {
+                        self.failures = 0;
+                        self.tell();
+                        goes_on
+                    }
+                    Err(e) => {
+                        failure = Some(e);
+                        false
+                    }
+                },
+            );
         if let Some(e) = failure {
             return Err(e.into());
         }

@@ -32,6 +32,7 @@
 	import FocusStrip from '#lib/today/FocusStrip.svelte';
 	import { finish, taskAt } from '#lib/today/open.ts';
 	import { today } from '#lib/today/today.svelte.ts';
+	import UpdateCenter from '#lib/updates/UpdateCenter.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -122,6 +123,7 @@
 		{#if firstStart.isOpen}
 			<FirstStartScreen onask={askFor} onfinish={begin} />
 		{:else}
+			<UpdateCenter />
 			<ActionCenter navigate={(href) => void goto(href)} />
 
 			<AppShell

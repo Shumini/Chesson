@@ -733,6 +733,7 @@ mod tests {
         let library = Library::new(
             file,
             None,
+            None,
             tools,
             Keychain::in_memory(),
             drop,

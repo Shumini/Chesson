@@ -85,16 +85,23 @@ export class App {
 	}
 
 	/**
-	 * Waits until the app has ended by itself to start again. WebDriver can't reach the one that comes next, so this
-	 * starts one more with the same library.
+	 * Clicks a button that has the app start again by itself, and waits until it has ended. WebDriver can't reach the
+	 * one that comes next, so this starts one more with the same library.
 	 */
-	async followRestart(): Promise<void> {
+	async clickToRestart(button: Element): Promise<void> {
+		// The app may be gone before WebDriver has answered.
+		const failure = await button.click().then(
+			() => undefined,
+			(e: unknown) => e
+		);
 		const ended = () =>
 			this.session.find('//body').then(
 				() => false,
 				() => true
 			);
-		await until('the app to end', ended);
+		await until('the app to end', ended).catch((e: unknown) => {
+			throw failure ?? e;
+		});
 		await this.#session.end().catch(() => {});
 		this.#session = await this.#open();
 	}
@@ -270,9 +277,11 @@ export function appTest(
 				await body(app);
 			} catch (e) {
 				await mkdir(FAILURES, { recursive: true });
-				await writeFile(
-					join(FAILURES, `${name.replaceAll(/\W+/g, '-')}.png`),
-					await app.session.screenshot()
+				const picture = join(FAILURES, `${name.replaceAll(/\W+/g, '-')}.png`);
+				await app.session.screenshot().then(
+					(png) => writeFile(picture, png),
+					// Why the test failed says more than that there is no window left.
+					() => {}
 				);
 				throw e;
 			} finally {

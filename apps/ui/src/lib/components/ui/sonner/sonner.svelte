@@ -18,8 +18,14 @@
 	class="toaster group"
 	style="--normal-bg: var(--popover); --normal-text: var(--popover-foreground); --normal-border: var(--border); --border-radius: var(--radius-md);"
 	toastOptions={{
-		// svelte-sonner hard-codes the description colour per theme; `!` lets the token win.
-		classes: { description: 'text-muted-foreground!' }
+		// svelte-sonner hard-codes these colours per theme; `!` lets the tokens win.
+		classes: {
+			description: 'text-muted-foreground!',
+			actionButton:
+				'rounded-sm! bg-primary! px-3! font-bold! text-primary-foreground! hover:bg-primary-hover!',
+			cancelButton:
+				'rounded-sm! bg-secondary! px-3! font-bold! text-secondary-foreground! hover:bg-secondary/80!'
+		}
 	}}
 	{...restProps}
 >
@@ -45,6 +51,7 @@
 	   svelte-sonner sets its own width inline; `!important` lets the token win. */
 	:global([data-sonner-toaster]) {
 		--width: var(--width-panel-min) !important;
+		font-family: inherit !important;
 
 		@media (height < 480px) {
 			--width: var(--width-panel-min-short) !important;
@@ -74,10 +81,32 @@
 		}
 	}
 
+	/* Buttons are below the text. Beside it, where they were, they leave it no room. */
+	:global([data-sonner-toast]:has([data-button])) {
+		flex-wrap: wrap !important;
+		gap: var(--spacing-2) !important;
+	}
+
+	:global([data-sonner-toast]:has([data-button]) [data-content]) {
+		/* All of the line, but for the icon. */
+		flex: 1 1 calc(100% - var(--spacing-8)) !important;
+	}
+
+	/* Both would move to the end of the line on their own, and apart. */
+	:global([data-sonner-toast] [data-button] ~ [data-button]) {
+		margin-inline: 0 !important;
+	}
+
 	/* Its own buttons are 24 px tall. */
 	:global([data-sonner-toast] [data-button]) {
 		font-size: var(--text-xs) !important;
 		block-size: var(--height-7) !important;
+
+		&:focus-visible {
+			box-shadow:
+				0 0 0 2px var(--popover),
+				0 0 0 5px var(--ring) !important;
+		}
 
 		@media (pointer: coarse) {
 			block-size: var(--spacing-12) !important;

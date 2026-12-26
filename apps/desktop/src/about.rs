@@ -37,12 +37,15 @@ pub(crate) fn app_info() -> AppInfo {
 #[serde(rename_all = "camelCase")]
 pub(crate) enum WebPageDto {
     SourceCode,
+    /// Every version of the app, to download.
+    Downloads,
 }
 
 impl WebPageDto {
-    const fn address(self) -> &'static str {
+    fn address(self) -> String {
         match self {
-            Self::SourceCode => REPOSITORY,
+            Self::SourceCode => REPOSITORY.to_owned(),
+            Self::Downloads => format!("{REPOSITORY}/releases"),
         }
     }
 }

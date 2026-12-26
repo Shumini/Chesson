@@ -1,0 +1,33 @@
+[package]
+name = "chesson-updates"
+description = "Updates of the app: looking for one, downloading and checking it, and when it may be installed."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Lets the tests of other crates sign and offer updates of their own.
+testing = ["chesson-net/testing", "dep:minisign"]
+
+[dependencies]
+base64 = { version = "0.23", default-features = false, features = ["std"] }
+chesson-identity.workspace = true
+chesson-net.workspace = true
+fs4 = { version = "1.1.1", default-features = false, features = ["sync"] }
+minisign = { version = "0.10", optional = true }
+minisign-verify = "0.3"
+semver = { version = "1", features = ["serde"] }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+chesson-net = { workspace = true, features = ["testing"] }
+minisign = "0.10"
+tempfile.workspace = true
+
+[lints]
+workspace = true

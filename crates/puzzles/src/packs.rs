@@ -8,7 +8,7 @@ use std::{
 };
 
 use chesson_identity::NAME;
-use chesson_net::{Client, NetError};
+use chesson_net::{Client, NetError, ProjectFile};
 use rusqlite::{Connection, OpenFlags};
 use tracing::warn;
 
@@ -17,6 +17,8 @@ use crate::{
     format::{APPLICATION_ID, FORMAT, PackName, Version},
 };
 
+/// The release on GitHub that holds the packs and their list.
+const RELEASE: &str = "puzzle-packs";
 /// What stays free on the disk, whatever is downloaded (NFR-SAFE-02).
 const STAYS_FREE: u64 = 1 << 30;
 /// A list of packs is far smaller.
@@ -156,7 +158,7 @@ impl Packs {
         stop: &dyn Fn() -> bool,
     ) -> Result<Vec<Offer>, PackError> {
         let mut file = Vec::new();
-        let answer = client.download(CATALOGUE, 0, stop, &mut |_, bytes| {
+        let answer = client.download(in_release(CATALOGUE), 0, stop, &mut |_, bytes| {
             file.extend_from_slice(bytes);
             file.len() <= MAX_CATALOGUE
         });
@@ -252,6 +254,14 @@ impl Installed {
             bytes,
             path,
         })
+    }
+}
+
+/// One of the files that belong to the packs.
+pub(crate) fn in_release(name: &str) -> ProjectFile<'_> {
+    ProjectFile {
+        release: RELEASE,
+        name,
     }
 }
 

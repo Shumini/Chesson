@@ -30,6 +30,7 @@ chesson-review.workspace = true
 chesson-secrets.workspace = true
 chesson-store.workspace = true
 chesson-training.workspace = true
+chesson-updates.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 specta = { version = "=2.0.0-rc.29", features = ["derive"] }
@@ -50,6 +51,7 @@ chesson-net = { workspace = true, features = ["testing"] }
 chesson-puzzles = { workspace = true, features = ["testing"] }
 chesson-review = { workspace = true, features = ["testing"] }
 chesson-secrets = { workspace = true, features = ["testing"] }
+chesson-updates = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
 # The mock runtime, for tests of the IPC grants.
 tauri = { version = "2.13.1", features = ["test"] }
@@ -66,10 +68,16 @@ workspace = true
 [target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))'.dependencies]
 # Restores the window's size and place (FR-APP-11). Used from Rust only, as above. Not for phones.
 tauri-plugin-window-state = "2"
+# Installs updates, from Rust only and without its own requests (FR-LIC-05, ADR 0036). It can't be built without TLS.
+tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["rustls-tls"] }
 # Shows the system's notifications (FR-APP-08, ADR 0017).
 notify-rust = "4.19"
 # Opens the library's folder in the system's file manager (FR-DAT-09, ADR 0024).
 open = "5.4.5"
+
+# Asks whether this user may replace the app on a Mac.
+[target.'cfg(target_os = "macos")'.dependencies]
+rustix = { version = "1.1.6", default-features = false, features = ["std", "fs"] }
 
 # These two read the system's text size (FR-ACC-06). Tauri uses the same versions.
 [target.'cfg(target_os = "linux")'.dependencies]

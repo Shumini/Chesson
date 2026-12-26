@@ -36,6 +36,11 @@ pub(crate) const BEFORE_ERASE: Files = Files {
     start: "before-erase-",
     time: "0000-00-00-000000",
 };
+/// The library as the version before this one left it.
+pub(crate) const BEFORE_UPDATE: Files = Files {
+    start: "before-update-",
+    time: "0000-00-00-000000",
+};
 /// Libraries that a backup took the place of, when they could not be read.
 pub(crate) const SET_ASIDE: Files = Files {
     start: "set-aside-",

@@ -25,7 +25,8 @@
 	const KINDS = {
 		daily: m.backup_daily,
 		beforeRestore: m.backup_before_restore,
-		beforeErase: m.backup_before_erase
+		beforeErase: m.backup_before_erase,
+		beforeUpdate: m.backup_before_update
 	};
 
 	let { made, error = null, isSaving = false, onsave, onchoose, onlook }: Props = $props();

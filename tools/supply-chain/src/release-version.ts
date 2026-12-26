@@ -42,14 +42,17 @@ export function jsonVersion(json: string): string | undefined {
 	return typeof version === 'string' ? version : undefined;
 }
 
+/** Whether the app can tell what is new in a version (FR-LIC-05). `news` is the text of the page's `news.ts`. */
+export const hasNews = (news: string, version: string): boolean => news.includes(`version: '${version}'`);
+
 /**
- * Why a version cannot be released. A pre-release such as `0.2.0-beta.1` cannot be built yet: Windows installers
- * (MSI) take only a number after the `-`, and Debian packages read the `-` as a package revision, which sorts
- * `0.2.0-1` above `0.2.0`. The beta channel (FR-LIC-05) chooses a scheme: https://github.com/Shumini/Chesson/issues/6
+ * Why a version cannot be released. There are none such as `0.2.0-beta.1`, because Windows installers (MSI) take only
+ * a number after the `-`, and Debian packages read the `-` as a package revision, which sorts `0.2.0-1` above `0.2.0`.
+ * A beta is a plain version that only the beta channel offers (ADR 0036).
  */
 function notRelease(version: string): string {
 	return /^\d+\.\d+\.\d+[-+]/.test(version)
-		? 'which has a pre-release or build part; releases are major.minor.patch only for now'
+		? 'which has a pre-release or build part; releases are major.minor.patch, betas too'
 		: 'which is not a major.minor.patch version';
 }
 

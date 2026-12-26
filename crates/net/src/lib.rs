@@ -43,16 +43,26 @@ const MAX_BODY: u64 = 128 * 1024 * 1024;
 const TICK: Duration = Duration::from_millis(100);
 const MAX_REDIRECTS: usize = 3;
 
-/// The release that holds the files that this project publishes.
-const FILES: &str = "puzzle-packs";
 const GITHUB: &str = "github.com";
 /// GitHub sends whoever asks for such a file on to this server.
 const GITHUB_FILES: &str = "release-assets.githubusercontent.com";
 
-/// The path on GitHub of one of the project's files.
-fn address_of(file: &str) -> String {
-    let project = REPOSITORY.trim_start_matches("https://github.com");
-    format!("{project}/releases/download/{FILES}/{file}")
+/// A file that this project publishes on GitHub.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProjectFile<'a> {
+    /// The tag of the release that holds it.
+    pub release: &'a str,
+    /// Its name there.
+    pub name: &'a str,
+}
+
+impl ProjectFile<'_> {
+    /// Its path on GitHub.
+    fn path(self) -> String {
+        let project = REPOSITORY.trim_start_matches("https://github.com");
+        let Self { release, name } = self;
+        format!("{project}/releases/download/{release}/{name}")
+    }
 }
 
 /// A host that the app can contact.
@@ -73,12 +83,12 @@ pub const CONTACTS: [Contact; 4] = [
     Contact {
         host: GITHUB,
         name: "GitHub",
-        purpose: "Says which puzzle packs there are, and where to download them.",
+        purpose: "Says which updates and puzzle packs there are, and where to download them.",
     },
     Contact {
         host: GITHUB_FILES,
         name: "GitHub",
-        purpose: "Sends the puzzle packs that you download.",
+        purpose: "Sends the updates and the puzzle packs.",
     },
 ];
 
@@ -421,12 +431,12 @@ impl Client {
     /// Fails if the file didn't come to its end, also when `stop` or `take` ended it. What was taken until then is good.
     pub fn download(
         &self,
-        file: &str,
+        file: ProjectFile<'_>,
         from: u64,
         stop: &dyn Fn() -> bool,
         take: &mut dyn FnMut(u64, &[u8]) -> bool,
     ) -> Result<Answer, NetError> {
-        let path = address_of(file);
+        let path = file.path();
         let mut answer = Answer::default();
         let mut place = 0;
         let take = &mut |part| match part {

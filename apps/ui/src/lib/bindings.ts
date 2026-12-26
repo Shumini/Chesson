@@ -84,6 +84,18 @@ export const commands = {
 	firstLibraryFolder: (options?: InvokeOptions) => __TAURI_INVOKE<OfferedFolderDto>("first_library_folder", undefined, options),
 	/** Has the next start move the library to the folder that the player looks at, and starts the app again. */
 	moveLibrary: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("move_library", { id }, options),
+	/** Sends the state of the updates to the page, now and whenever it changes. Replaces the page that listened before. */
+	watchUpdates: (events: Channel<UpdateStateDto_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<void>("watch_updates", { events }, options),
+	/** Has updates come without being asked for, or not (FR-LIC-06). */
+	setAutomaticUpdates: (automatic: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_automatic_updates", { automatic }, options),
+	/** Chooses which updates come (FR-LIC-05). */
+	setUpdateChannel: (channel: UpdateChannelDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_update_channel", { channel }, options),
+	/** Looks for an update now. `download` brings it even if updates don't come by themselves. */
+	lookForUpdate: (download: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("look_for_update", { download }, options),
+	/** Starts the app again, which installs the update that is ready. Returns whether it does: the update may be gone. */
+	restartToUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("restart_to_update", undefined, options),
+	/** Notes that the player has seen what is new in this version. */
+	newsSeen: (options?: InvokeOptions) => __TAURI_INVOKE<null>("news_seen", undefined, options),
 	/** Everything that the player chose so far. The page asks for it before it draws anything. */
 	choices: (options?: InvokeOptions) => __TAURI_INVOKE<ChoiceDto[]>("choices", undefined, options),
 	/** Keeps a choice for the next start. */
@@ -425,7 +437,9 @@ export type BackupKindDto =
 /**  What a backup took the place of. */
 "beforeRestore" | 
 /**  The latest one of what the player deleted. */
-"beforeErase";
+"beforeErase" | 
+/**  The library before the app was updated. */
+"beforeUpdate";
 
 /**  Stands for a backup that the app made. */
 export type BackupName = string;
@@ -2406,8 +2420,75 @@ export type UnreadableDto = {
 	reason: string,
 };
 
+/**  Which updates the player gets. */
+export type UpdateChannelDto = 
+/**  Versions that others have tried for a while. */
+"stable" | 
+/**  Every version as soon as it is there. */
+"beta";
+
+/**  How far the next update is. */
+export type UpdateStageDto = 
+/**  Nobody knows whether there is one. */
+{ kind: "none" } | 
+/**  There is none. The channel was asked since the app started. */
+{ kind: "newest" } | 
+/**  Somebody looks. */
+{ kind: "looking" } | 
+/**  There is one, but it only comes if the player wants it. */
+{ kind: "available"; version: string } | 
+/**  It is being downloaded. */
+{ kind: "downloading"; version: string; percent: number } | 
+/**  It is installed when the app starts again. */
+{ kind: "ready"; version: string };
+
+/**  What the player sees of updates. */
+export type UpdateStateDto = UpdateStateDto_Serialize | UpdateStateDto_Deserialize;
+
+/**  What the player sees of updates. */
+export type UpdateStateDto_Deserialize = {
+	/**  Whether this copy of the app can update itself. */
+	isPossible: boolean,
+	/**  Whether the system asks for a password to install one. Then the player has to start that. */
+	needsPermission: boolean,
+	/**  Whether updates come without being asked for. */
+	automatic: boolean,
+	channel: UpdateChannelDto,
+	stage: UpdateStageDto,
+	/**  When the app looked last, in milliseconds of Unix time. */
+	lookedAt?: number | null,
+	/**  Why the last attempt brought nothing. */
+	problem?: string | null,
+	/**  The version that couldn't be installed. */
+	failed?: string | null,
+	/**  The version before this one, until the player has seen what is new. */
+	newsSince?: string | null,
+};
+
+/**  What the player sees of updates. */
+export type UpdateStateDto_Serialize = {
+	/**  Whether this copy of the app can update itself. */
+	isPossible: boolean,
+	/**  Whether the system asks for a password to install one. Then the player has to start that. */
+	needsPermission: boolean,
+	/**  Whether updates come without being asked for. */
+	automatic: boolean,
+	channel: UpdateChannelDto,
+	stage: UpdateStageDto,
+	/**  When the app looked last, in milliseconds of Unix time. */
+	lookedAt: number | null,
+	/**  Why the last attempt brought nothing. */
+	problem: string | null,
+	/**  The version that couldn't be installed. */
+	failed: string | null,
+	/**  The version before this one, until the player has seen what is new. */
+	newsSince: string | null,
+};
+
 /**  A page on the web that the app can open. The UI names one of these and never an address. */
-export type WebPageDto = "sourceCode";
+export type WebPageDto = "sourceCode" | 
+/**  Every version of the app, to download. */
+"downloads";
 
 /**  A colour theme that the player chose instead of the system's. */
 export type WindowThemeDto = "light" | "dark";

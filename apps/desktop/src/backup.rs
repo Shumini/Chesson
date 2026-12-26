@@ -18,6 +18,7 @@ use std::{
 use chesson_backup::{Backup, BackupError, Contents, Kind, LibraryFile, Start, look_into};
 use chesson_jobs::{Jobs, Work};
 use chesson_store::StoreError;
+use chesson_updates::Updates;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::{AppHandle, Runtime, State};
@@ -78,10 +79,20 @@ pub(crate) struct Care {
 
 impl Care {
     /// Moves the library, or puts the one in place that was prepared, if the player asked for that before this start.
-    /// Nothing may have opened one before. `erased` tells what became of deleting everything.
-    pub(crate) fn start(&self, erased: Option<StartDto>) {
+    /// Nothing may have opened one before. `erased` tells what became of deleting everything. After an update there are
+    /// `updates`, and the library is backed up (UF-15).
+    pub(crate) fn start(&self, erased: Option<StartDto>, updates: Option<&Updates>) {
         let moved = self.file().move_if_asked().map(StartDto::from);
         let started = Self::replace(self.file());
+        if let Some(updates) = updates {
+            // Without it, the library is still copied before its format changes.
+            if let Err(e) = self.file().back_up_before_update(now()) {
+                tracing::warn!("the library was not backed up after the update: {e}");
+            }
+            if let Err(e) = updates.use_library() {
+                tracing::warn!("the update can't be noted: {e}");
+            }
+        }
         // Only one of them was asked for, because the last choice of the player counts.
         let _ = self.started.set(erased.or(moved).unwrap_or(started));
     }
@@ -341,6 +352,8 @@ pub(crate) enum BackupKindDto {
     BeforeRestore,
     /// The latest one of what the player deleted.
     BeforeErase,
+    /// The library before the app was updated.
+    BeforeUpdate,
 }
 
 impl From<Backup> for BackupDto {
@@ -351,6 +364,7 @@ impl From<Backup> for BackupDto {
                 Kind::Daily => BackupKindDto::Daily,
                 Kind::BeforeRestore => BackupKindDto::BeforeRestore,
                 Kind::BeforeErase => BackupKindDto::BeforeErase,
+                Kind::BeforeUpdate => BackupKindDto::BeforeUpdate,
             },
             contents: backup.contents.into(),
         }
