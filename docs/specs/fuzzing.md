@@ -17,7 +17,8 @@ reaches new code, so it finds the broken file that nobody would think of. Decisi
 
 ## What is tried
 
-The functions are in `fuzz/src/lib.rs`. Besides a panic, they report a result that can't be right.
+The functions are in `fuzz/src/lib.rs`. A panic is wrong, and so is an input that takes more than 10 seconds or more than
+2 GB. Besides, they report a result that can't be right.
 
 | Input | What is done with it | Also wrong |
 | --- | --- | --- |

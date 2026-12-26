@@ -9,6 +9,7 @@
 		"allow-add-account",
 		"allow-app-info",
 		"allow-back-up-now",
+		"allow-network-hosts",
 		"allow-background-settings",
 		"allow-backups",
 		"allow-cancel-deep-review",

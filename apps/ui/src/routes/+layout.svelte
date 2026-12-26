@@ -76,11 +76,13 @@
 		return problem;
 	}
 
+	/** Without a library there is nothing to import into and no work to show. */
+	const isWaiting = () => recovery.isPreparing || recovery.problem !== null;
 	offerActions({
-		'import-games': { run: imports.begin },
-		'add-account': { run: () => (accounts.window = { kind: 'add' }) },
-		'sync-accounts': { run: accounts.syncAll, disabled: () => !accounts.all?.length },
-		'show-jobs': { run: jobs.show }
+		'import-games': { run: imports.begin, disabled: isWaiting },
+		'add-account': { run: () => (accounts.window = { kind: 'add' }), disabled: isWaiting },
+		'sync-accounts': { run: accounts.syncAll, disabled: () => isWaiting() || !accounts.all?.length },
+		'show-jobs': { run: jobs.show, disabled: isWaiting }
 	});
 </script>
 

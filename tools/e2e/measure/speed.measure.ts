@@ -17,6 +17,12 @@ function percentile99(values: number[]): number {
 	return sorted[Math.ceil(sorted.length * 0.99) - 1]!;
 }
 
+/**
+ * How long a frame may take: 16.7 ms and half of that. A screen of 60 Hz has frames of exactly 16.7 ms, which the clock
+ * of the page rounds up or down, and a frame that comes too late takes two of them.
+ */
+const FRAME = 25;
+
 /** Notes how long each frame takes, from now until the page is asked for them. */
 const COUNT_FRAMES = `
 	window.frames99 = [];
@@ -82,7 +88,7 @@ appTest('moves on the board', async (app) => {
 	];
 	const frames = await app.session.run<number[]>('return window.frames99;');
 	report('From a drop to the new board, the slowest of five', Math.max(...drops), 50);
-	report('A frame while pieces are dragged, 99 of 100', percentile99(frames), 16.7);
+	report('A frame while pieces are dragged, 99 of 100', percentile99(frames), FRAME);
 });
 
 /** Games with other players, dates and results, so that each row is one of its own. */
@@ -125,5 +131,5 @@ appTest('the list of 50,000 games', async (app) => {
 		},
 		20
 	);
-	report('A frame while 50,000 games scroll, 99 of 100', percentile99(frames), 16.7);
+	report('A frame while 50,000 games scroll, 99 of 100', percentile99(frames), FRAME);
 });

@@ -94,6 +94,7 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "remove_lichess_token",
     "watch_jobs",
     "change_job",
+    "network_hosts",
     "background_settings",
     "set_offline",
     "set_notifications",

@@ -10,7 +10,8 @@ it('keeps the old error until the next answer, except when the player tries agai
 	let isUp = false;
 	mockIPC((command) => {
 		if (command === 'installed_packs') return [];
-		if (command === 'network_settings') return { offline: false };
+		if (command === 'network_hosts') return [];
+		if (command === 'background_settings') return { offline: false };
 		if (command !== 'offered_packs') throw new Error(`unexpected ${command}`);
 		if (!isUp) throw new Error('GitHub answered with error 404');
 		return [];

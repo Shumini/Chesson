@@ -133,6 +133,7 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         accounts::remove_lichess_token,
         background::watch_jobs,
         background::change_job,
+        background::network_hosts,
         background::background_settings,
         background::set_offline,
         background::set_notifications,

@@ -8,6 +8,7 @@ import type {
 	AccountDto_Serialize as Account,
 	AccountsDto_Serialize as Accounts,
 	BackgroundSettingsDto,
+	HostDto,
 	DataFileDto,
 	EngineSettingsDto_Serialize as EngineSettings,
 	ProfileDto_Serialize as Profile,
@@ -45,7 +46,7 @@ const engine: EngineSettings = {
 	timeLimitSeconds: 30,
 	timeLimitsSeconds: [10, 30, 60, 300, 900]
 };
-export const HOSTS: BackgroundSettingsDto['hosts'] = [
+export const HOSTS: HostDto[] = [
 	{ host: 'api.chess.com', name: 'Chess.com', purpose: 'games' },
 	{ host: 'lichess.org', name: 'Lichess', purpose: 'games' },
 	{
@@ -62,8 +63,7 @@ export const HOSTS: BackgroundSettingsDto['hosts'] = [
 const background: BackgroundSettingsDto = {
 	offline: false,
 	notifications: true,
-	automaticReviews: 20,
-	hosts: HOSTS
+	automaticReviews: 20
 };
 const file: DataFileDto = {
 	path: '/Users/anna/Library/Application Support/app.chesson.desktop/library.sqlite',
@@ -79,6 +79,8 @@ export async function mockSettings(): Promise<() => void> {
 				return profile;
 			case 'engine_settings':
 				return engine;
+			case 'network_hosts':
+				return HOSTS;
 			case 'background_settings':
 				return background;
 			case 'data_file':

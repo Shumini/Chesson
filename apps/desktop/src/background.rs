@@ -62,16 +62,10 @@ impl Background {
                 chesson_review::automatic_reviews(store)?,
             ))
         })?;
-        let hosts = CONTACTS.map(|contact| HostDto {
-            host: contact.host.to_owned(),
-            name: contact.name.to_owned(),
-            purpose: contact.purpose.into(),
-        });
         Ok(BackgroundSettingsDto {
             offline,
             notifications,
             automatic_reviews,
-            hosts: hosts.into(),
         })
     }
 }
@@ -215,8 +209,6 @@ pub(crate) struct BackgroundSettingsDto {
     pub(crate) notifications: bool,
     /// How many of the newest games are reviewed without being asked for. 0 for none.
     pub(crate) automatic_reviews: u32,
-    /// Every host that the app can contact.
-    pub(crate) hosts: Vec<HostDto>,
 }
 
 #[derive(Debug, Clone, Serialize, Type)]
@@ -341,6 +333,18 @@ pub(crate) async fn change_job(
         Ok(())
     })
     .await?
+}
+
+/// Every host that the app can contact. It needs no library: the privacy policy has them on every screen.
+#[tauri::command]
+pub(crate) fn network_hosts() -> Vec<HostDto> {
+    CONTACTS
+        .map(|contact| HostDto {
+            host: contact.host.to_owned(),
+            name: contact.name.to_owned(),
+            purpose: contact.purpose.into(),
+        })
+        .into()
 }
 
 /// The settings of the network and the notifications.
@@ -471,8 +475,6 @@ mod tests {
         block_on(set_notifications(app.state(), false)).unwrap();
         let settings = block_on(background_settings(app.state())).unwrap();
         assert!(settings.offline && !settings.notifications);
-        let hosts = settings.hosts.iter().map(|host| host.host.as_str());
-        assert!(hosts.eq(CONTACTS.map(|contact| contact.host)));
         assert_eq!(server.received().len(), 0);
 
         block_on(set_offline(app.state(), false)).unwrap();

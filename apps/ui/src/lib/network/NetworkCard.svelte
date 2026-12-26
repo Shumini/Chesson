@@ -11,7 +11,7 @@
 
 	interface Props {
 		offline: boolean;
-		hosts: Host[];
+		hosts: readonly Host[];
 		onoffline: (offline: boolean) => void;
 	}
 

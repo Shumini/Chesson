@@ -27,7 +27,7 @@
 
 <HelpDialog
 	topic={help.topic}
-	hosts={network.settings?.hosts ?? []}
+	hosts={network.hosts}
 	ontopic={help.show}
 	onreport={() => {
 		help.close();

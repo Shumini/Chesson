@@ -202,6 +202,8 @@ export const commands = {
 	watchJobs: (events: Channel<JobDto_Serialize[]>, options?: InvokeOptions) => __TAURI_INVOKE<void>("watch_jobs", { events }, options),
 	/** Pauses, resumes, cancels or removes a job. */
 	changeJob: (id: JobId, change: JobChangeDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("change_job", { id, change }, options),
+	/** Every host that the app can contact. It needs no library: the privacy policy has them on every screen. */
+	networkHosts: (options?: InvokeOptions) => __TAURI_INVOKE<HostDto[]>("network_hosts", undefined, options),
 	/** The settings of the network and the notifications. */
 	backgroundSettings: (options?: InvokeOptions) => __TAURI_INVOKE<BackgroundSettingsDto>("background_settings", undefined, options),
 	/** Keeps the app off the network, or lets it on again. */
@@ -418,8 +420,6 @@ export type BackgroundSettingsDto = {
 	notifications: boolean,
 	/**  How many of the newest games are reviewed without being asked for. 0 for none. */
 	automaticReviews: number,
-	/**  Every host that the app can contact. */
-	hosts: HostDto[],
 };
 
 /**  A backup that the app made by itself. */

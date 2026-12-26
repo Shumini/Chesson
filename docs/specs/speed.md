@@ -14,7 +14,7 @@ runs by hand on the reference machine (A-1), before each release.
 | --- | --- | --- |
 | NFR-PERF-01 | A start takes less than 1 s, timed before each release | `the start` in `tools/e2e/measure/speed.measure.ts` |
 | NFR-PERF-09 | From a drop to the new board less than 50 ms | `moves on the board`, there too |
-| NFR-PERF-03 | 99 of 100 frames under 16.7 ms while pieces are dragged | `moves on the board`, there too |
+| NFR-PERF-03 | 99 of 100 frames in time for a screen of 60 Hz while pieces are dragged | `moves on the board`, there too |
 | NFR-PERF-03, FR-DB-01 | The same while 50,000 games scroll | `the list of 50,000 games`, there too |
 
 ## How to run it
@@ -31,6 +31,8 @@ empty library of its own in a temporary folder, so it never touches yours. It pr
 one over its budget.
 
 - The start is the time in the log between its first line and the first picture of the page.
+- A frame counts as late after 25 ms. On a screen of 60 Hz each frame takes 16.7 ms, a late one 33.3 ms, and the page's
+  clock is a little off.
 - On a screen with more than 60 pictures a second the frames are shorter, and the budget stays the same.
 - WebDriver has no driver for the app on Windows and macOS. There the start is in the log too, which "Report a problem"
   shows, and the rest is on the [beta test list](../beta-test.md).
