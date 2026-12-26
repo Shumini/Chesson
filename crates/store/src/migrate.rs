@@ -21,7 +21,7 @@ use crate::StoreError;
 pub(crate) const STEPS: &[&str] = &[include_str!("../migrations/0001_initial.sql")];
 
 /// The version of a library that has been through the first step.
-pub(crate) const FIRST_VERSION: usize = 6;
+pub(crate) const FIRST_VERSION: usize = 7;
 
 /// Marks a database as ours, in SQLite's `application_id`. Migration 1 sets it. The letters are `Chsn`.
 const APPLICATION_ID: i64 = 0x4368_736e;

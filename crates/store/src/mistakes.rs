@@ -6,6 +6,7 @@ use rusqlite::{OptionalExtension, Transaction, named_params, params};
 use crate::{
     PuzzleAttempt, Store, StoreError,
     names::MINE,
+    plans,
     puzzles::{keep_themes, milliseconds},
 };
 
@@ -137,18 +138,20 @@ impl Store {
     ) -> Result<(), StoreError> {
         let tx = self.conn.transaction()?;
         let number: i64 = tx.query_row(
-            "INSERT INTO puzzle_attempts (puzzle, mode, solved, finished_at, duration_ms)
-             VALUES (?1, 'mistake', ?2, ?3, ?4)
+            "INSERT INTO puzzle_attempts (puzzle, mode, solved, finished_at, duration_ms, task)
+             VALUES (?1, 'mistake', ?2, ?3, ?4, ?5)
              RETURNING number",
             params![
                 attempt.puzzle,
                 attempt.solved,
                 attempt.finished_at,
                 milliseconds(attempt.duration),
+                plans::open_task(&tx, attempt.task)?,
             ],
             |row| row.get(0),
         )?;
         keep_themes(&tx, number, themes)?;
+        plans::count(&tx, attempt.task, attempt.finished_at)?;
         Ok(tx.commit()?)
     }
 }
@@ -175,7 +178,7 @@ pub(crate) fn save(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::time::Duration;
 
     use chesson_analysis::{BothSides, GameReview};
@@ -193,7 +196,7 @@ mod tests {
         reviewed_game(store, &pgn, puzzles)
     }
 
-    fn reviewed_game(store: &mut Store, pgn: &str, puzzles: &[(usize, &str)]) -> i64 {
+    pub(crate) fn reviewed_game(store: &mut Store, pgn: &str, puzzles: &[(usize, &str)]) -> i64 {
         let parsed = GameTree::from_pgn(pgn).unwrap().tree.to_game().unwrap().1;
         let game = NewGame {
             source: "pgn",
@@ -248,6 +251,7 @@ mod tests {
             solved,
             finished_at: 1,
             duration: Duration::from_millis(1500),
+            task: None,
         };
         store
             .keep_mistake_attempt(&attempt, &["fork".to_owned()])

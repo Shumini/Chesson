@@ -30,7 +30,7 @@ use thiserror::Error;
 
 pub use annotate::annotate;
 pub use estimate::{Choice, Offer, deeper_choices, offered_reviews};
-pub use lesson::Lesson;
+pub use lesson::{KeyMoment, Lesson};
 pub use method::{DEPTHS, Method, QUICK, SECONDS};
 pub use queue::{
     Now, QueueReport, automatic_reviews, leave_reviews, open_reviews, queue_deep_review,

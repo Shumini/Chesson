@@ -9,7 +9,7 @@ use std::time::Duration;
 pub const MISSES: u32 = 3;
 
 /// The rating of the first puzzle.
-const FIRST: f64 = 600.0;
+pub const FIRST_RATING: u32 = 600;
 /// By how much the rating rises with each puzzle.
 const STEP: f64 = 40.0;
 /// From here on it rises no more: the packs have few puzzles above.
@@ -108,7 +108,7 @@ impl Run {
     /// The rating that the puzzle on the board should have. It is the same for every player, so that a score says the same
     /// about each of them.
     pub fn rating(&self) -> f64 {
-        (FIRST + STEP * f64::from(self.solved + self.missed)).min(HARDEST)
+        (f64::from(FIRST_RATING) + STEP * f64::from(self.solved + self.missed)).min(HARDEST)
     }
 
     /// How much time is left after so much of it. `None` without a limit.

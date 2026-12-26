@@ -8,7 +8,7 @@ use chesson_training::{
 };
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
 
-use crate::{Store, StoreError};
+use crate::{Store, StoreError, plans};
 
 /// The mode of puzzles near the player's strength, which change their puzzle rating.
 const RATED: &str = "rated";
@@ -24,6 +24,8 @@ pub struct PuzzleAttempt<P> {
     pub finished_at: i64,
     /// How long the player thought.
     pub duration: Duration,
+    /// The task of the day's plan that it counts for, until that is finished.
+    pub task: Option<i64>,
 }
 
 /// What an attempt keeps of its puzzle.
@@ -243,8 +245,8 @@ fn keep(
     };
     let number: i64 = tx.query_row(
         "INSERT INTO puzzle_attempts (puzzle, puzzle_rating, puzzle_deviation, mode, run, solved, finished_at,
-                                      duration_ms, rating, deviation, volatility, rating_change)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+                                      duration_ms, rating, deviation, volatility, rating_change, task)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
          RETURNING number",
         params![
             puzzle.id,
@@ -259,10 +261,12 @@ fn keep(
             rated.map(|(after, _)| after.deviation()),
             rated.map(|(after, _)| after.volatility()),
             rated.map(|(_, change)| change),
+            plans::open_task(tx, attempt.task)?,
         ],
         |row| row.get(0),
     )?;
-    keep_themes(tx, number, puzzle.themes)
+    keep_themes(tx, number, puzzle.themes)?;
+    plans::count(tx, attempt.task, attempt.finished_at)
 }
 
 /// Stores the themes of the puzzle that this attempt was about.
@@ -326,6 +330,7 @@ mod tests {
             solved,
             finished_at: NOW,
             duration: Duration::from_millis(12_345),
+            task: None,
         }
     }
 

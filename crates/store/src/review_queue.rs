@@ -93,7 +93,8 @@ pub struct Draft {
 /// A row of `games` that can be reviewed. A game without moves and an analysis of the player have nothing to judge.
 const HAS_MOVES: &str = "deleted_at IS NULL AND source <> :analysis AND ply_count > 0";
 /// Newest first, as in the games list.
-const NEWEST_FIRST: &str = "played_on DESC NULLS LAST, started_at DESC NULLS LAST, games.id DESC";
+pub(crate) const NEWEST_FIRST: &str =
+    "played_on DESC NULLS LAST, started_at DESC NULLS LAST, games.id DESC";
 
 /// The ids of the games without a review among the newest `:newest`.
 fn unreviewed() -> String {

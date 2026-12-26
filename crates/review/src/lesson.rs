@@ -62,6 +62,56 @@ impl Lesson {
     }
 }
 
+/// The move that decided a game most, for a look at it in passing (FR-TOD-07).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyMoment {
+    /// Its half-move, counted from 1.
+    pub ply: u32,
+    /// The move in UCI notation.
+    pub uci: String,
+    /// The position after it, as FEN.
+    pub fen: String,
+    /// What was wrong with it.
+    pub lesson: Lesson,
+}
+
+impl KeyMoment {
+    /// The largest swing by a move of this side, or of the other one if there is none. `None` if neither did anything
+    /// wrong.
+    ///
+    /// # Errors
+    /// Fails if the PGN isn't one game of standard chess.
+    pub fn of(
+        pgn: &str,
+        review: &GameReview,
+        is_white: Option<bool>,
+    ) -> Result<Option<Self>, CoreError> {
+        let (_, game) = GameTree::from_pgn(pgn)?.tree.to_game()?;
+        let mut moments = review.moments(&game);
+        let is_of_other = |ply: u32| {
+            is_white.is_some_and(|white| white != (ply.is_multiple_of(2) != review.is_white_first))
+        };
+        // The order stays otherwise.
+        moments.sort_by_key(|moment| is_of_other(moment.ply));
+        let fens = game.fens();
+        for moment in moments {
+            let ply = moment.ply as usize;
+            let (Some(mv), Some(fen)) = (game.moves.get(ply - 1), fens.get(ply)) else {
+                continue;
+            };
+            if let Some(lesson) = Lesson::of(pgn, review, ply)? {
+                return Ok(Some(Self {
+                    ply: moment.ply,
+                    uci: mv.uci.clone(),
+                    fen: fen.clone(),
+                    lesson,
+                }));
+            }
+        }
+        Ok(None)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use chesson_analysis::{Eval, Found, Line, review};
@@ -70,7 +120,7 @@ mod tests {
 
     const GAME: &str = "1. e4 e5 2. Nf3 Nc6 3. a3 a6 4. Nxe5 Nxe5 *";
 
-    fn lesson(ply: usize) -> Option<Lesson> {
+    fn reviewed() -> GameReview {
         let game = GameTree::from_pgn(GAME).unwrap().tree.to_game().unwrap().1;
         let line = |score, moves: &[&str]| Line {
             score: Eval::Cp(score),
@@ -86,7 +136,11 @@ mod tests {
                 Found::from_lines(lines).unwrap()
             })
             .collect();
-        Lesson::of(GAME, &review(&game, &found).unwrap(), ply).unwrap()
+        review(&game, &found).unwrap()
+    }
+
+    fn lesson(ply: usize) -> Option<Lesson> {
+        Lesson::of(GAME, &reviewed(), ply).unwrap()
     }
 
     // Verifies: FR-TAC-05
@@ -110,5 +164,40 @@ mod tests {
         assert_eq!(lesson(0), None);
         assert_eq!(lesson(1), None);
         assert_eq!(lesson(9), None);
+    }
+
+    // Verifies: FR-TOD-07
+    #[test]
+    fn the_key_moment_is_the_players_own_if_there_is_one() {
+        let mut review = reviewed();
+        let key = |review: &GameReview, is_white| {
+            KeyMoment::of(GAME, review, is_white)
+                .unwrap()
+                .map(|m| m.ply)
+        };
+        let moment = KeyMoment::of(GAME, &review, Some(true)).unwrap().unwrap();
+        assert_eq!((moment.ply, moment.uci.as_str()), (7, "f3e5"));
+        assert!(moment.fen.starts_with("r1bqkbnr/1ppp1ppp/p1n5/4N3/4P3/"));
+        assert_eq!(moment.lesson, lesson(7).unwrap());
+        // Black made no mistake.
+        assert_eq!(key(&review, Some(false)), Some(7));
+        assert_eq!(key(&review, None), Some(7));
+
+        // Now both did, and White's was worse.
+        let of_black = &mut review.positions[4];
+        of_black.white_win = 90.0;
+        of_black.played.as_mut().unwrap().label = Label::Mistake;
+        let of_white = &mut review.positions[7];
+        of_white.white_win = 0.0;
+        assert_eq!(key(&review, None), Some(7));
+        assert_eq!(key(&review, Some(true)), Some(7));
+        assert_eq!(key(&review, Some(false)), Some(4));
+
+        for position in &mut review.positions {
+            if let Some(played) = &mut position.played {
+                played.label = Label::Good;
+            }
+        }
+        assert_eq!(key(&review, Some(true)), None);
     }
 }

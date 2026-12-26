@@ -14,6 +14,7 @@ mod migrate;
 mod mistakes;
 mod names;
 mod open_analysis;
+mod plans;
 mod puzzles;
 mod review_queue;
 mod reviews;
@@ -43,6 +44,7 @@ pub use jobs::SavedJob;
 pub use mistakes::{OwnMistake, OwnMistakes};
 pub use names::MyNames;
 pub use open_analysis::OpenAnalysis;
+pub use plans::{Plan, PlanTask, TaskResult};
 pub use puzzles::{PuzzleAttempt, PuzzleHistory, RatedAttempt, RatedPuzzle, ThemeResults};
 pub use review_queue::{Candidate, Draft, Look, OpenReview, Selection};
 pub use reviews::{Effort, MadeWith, Pass, Search, StoredReview};
@@ -406,6 +408,7 @@ impl Store {
 
     /// Removes one of two copies of a game. The one that is kept takes its place.
     fn remove_copy(tx: &Transaction<'_>, id: i64, kept: i64) -> Result<(), StoreError> {
+        plans::replace_game(tx, id, kept)?;
         tx.prepare_cached("DELETE FROM games WHERE id = ?1")?
             .execute([id])?;
         last_review::replace(tx, id, kept)
