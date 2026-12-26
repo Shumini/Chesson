@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import { openAnalysis } from '#lib/analyze/actions.ts';
 	import { analyze } from '#lib/analyze/analyze.svelte.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -24,7 +25,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.common_page_title({ page: m.screen_review() })}</title>
+	<title>{m.common_page_title({ app: APP_NAME, page: m.screen_review() })}</title>
 </svelte:head>
 
 {#if review.game || review.error !== null}

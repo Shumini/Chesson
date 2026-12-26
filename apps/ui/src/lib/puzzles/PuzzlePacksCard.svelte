@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import type { JobChangeDto as JobChange, JobDto_Serialize as Job } from '#lib/bindings.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
@@ -180,7 +181,7 @@
 				{:else if offers === null}
 					{m.puzzles_looking()}
 				{:else}
-					{m.puzzles_nothing_offered()}
+					{m.puzzles_nothing_offered({ app: APP_NAME })}
 				{/if}
 			</p>
 		{/if}

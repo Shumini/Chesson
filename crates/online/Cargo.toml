@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 chesson-core.workspace = true
+chesson-identity.workspace = true
 chesson-import.workspace = true
 chesson-net.workspace = true
 chesson-secrets.workspace = true

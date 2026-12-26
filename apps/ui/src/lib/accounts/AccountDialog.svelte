@@ -6,6 +6,7 @@
 <script lang="ts">
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import { tick, untrack } from 'svelte';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import type { SiteDto as Site, SpeedDto as Speed } from '#lib/bindings.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
@@ -111,7 +112,7 @@
 			<Dialog.Description>
 				{account
 					? m.accounts_edit_about({ name: account.name, site: formatSource(account.site) })
-					: m.accounts_add_about()}
+					: m.accounts_add_about({ app: APP_NAME })}
 			</Dialog.Description>
 		</Dialog.Header>
 		<form class="grid gap-4" novalidate onsubmit={save}>

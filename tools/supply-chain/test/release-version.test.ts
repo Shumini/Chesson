@@ -3,7 +3,7 @@ import {
 	inheritsWorkspaceVersion,
 	jsonVersion,
 	releaseProblems,
-	tomlTableVersion
+	tomlTableValue
 } from '../src/release-version.ts';
 
 const WORKSPACE = `[workspace]
@@ -35,18 +35,18 @@ const fields = (tauri?: string, cargo?: string, ui?: string) => [
 
 describe('reading versions', () => {
 	it('reads the version of one TOML table and not of another', () => {
-		expect(tomlTableVersion(WORKSPACE, 'workspace.package')).toBe('0.2.0');
-		expect(tomlTableVersion(WORKSPACE, 'workspace')).toBeUndefined();
-		expect(tomlTableVersion(WORKSPACE, 'workspace.dependencies')).toBeUndefined();
+		expect(tomlTableValue(WORKSPACE, 'workspace.package', 'version')).toBe('0.2.0');
+		expect(tomlTableValue(WORKSPACE, 'workspace', 'version')).toBeUndefined();
+		expect(tomlTableValue(WORKSPACE, 'workspace.dependencies', 'version')).toBeUndefined();
 	});
 
 	it('stops reading a table at the next header, an array of tables included', () => {
 		const toml = '[package]\nname = "a"\n[[bin]]\nversion = "9.9.9"\n';
-		expect(tomlTableVersion(toml, 'package')).toBeUndefined();
+		expect(tomlTableValue(toml, 'package', 'version')).toBeUndefined();
 	});
 
 	it('reads Windows line endings', () => {
-		expect(tomlTableVersion(WORKSPACE.replaceAll('\n', '\r\n'), 'workspace.package')).toBe('0.2.0');
+		expect(tomlTableValue(WORKSPACE.replaceAll('\n', '\r\n'), 'workspace.package', 'version')).toBe('0.2.0');
 	});
 
 	it('knows when a crate inherits the workspace version', () => {

@@ -1,5 +1,6 @@
 /** The sections of Settings (FR-APP-09). Each has an address of its own, so that other screens can link to it. */
 
+import { APP_NAME } from '#lib/app-name.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 export type SectionId =
@@ -30,7 +31,7 @@ export const sections: readonly Section[] = [
 	section('engine', m.engine_title(), m.settings_engine_keywords()),
 	section('network', m.settings_network(), m.settings_network_keywords()),
 	section('data', m.data_title(), m.settings_data_keywords()),
-	section('about', m.about_title(), m.settings_about_keywords())
+	section('about', m.about_title({ app: APP_NAME }), m.settings_about_keywords())
 ];
 
 /** The section with this id, if there is one. */

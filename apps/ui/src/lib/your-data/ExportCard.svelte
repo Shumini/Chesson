@@ -3,6 +3,7 @@
 	Takes the data out of Chesson, on the Settings screen: the games, statistics or everything (FR-DAT-05).
 -->
 <script lang="ts">
+	import { APP_NAME } from '#lib/app-name.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -32,7 +33,7 @@
 <Card.Root>
 	<Card.Header>
 		<Card.Title class="text-xl"><h2>{m.export_title()}</h2></Card.Title>
-		<Card.Description>{m.export_about()}</Card.Description>
+		<Card.Description>{m.export_about({ app: APP_NAME })}</Card.Description>
 	</Card.Header>
 	<Card.Content>
 		<ul class="divide-y rounded-sm border">

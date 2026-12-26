@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { APP_NAME } from '#lib/app-name.ts';
 import { destinationOf } from '#lib/shell/navigation.ts';
 import { sectionOf, sections } from './sections.ts';
 
@@ -13,7 +14,7 @@ it('has the sections in the order of the index', () => {
 		'Engine',
 		'Network and background',
 		'Your data',
-		'About Chesson'
+		`About ${APP_NAME}`
 	]);
 });
 

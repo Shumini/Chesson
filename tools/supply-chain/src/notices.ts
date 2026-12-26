@@ -91,7 +91,7 @@ const isAbout = (row: Row, name: string): boolean =>
 
 export function notices(input: {
 	/** Chesson itself. */
-	app: { version: string; licence: string; source: string; texts: string[] };
+	app: { name: string; version: string; licence: string; source: string; texts: string[] };
 	crates: Licensed[];
 	npm: Licensed[];
 	/** The names of the npm packages that are in the UI's JavaScript or stylesheets. */
@@ -167,10 +167,10 @@ export function notices(input: {
 			};
 		});
 	const self: Notice = {
-		name: 'Chesson',
+		name: app.name,
 		version: app.version,
 		licence: app.licence,
-		authors: 'The Chesson authors',
+		authors: `The ${app.name} authors`,
 		source: app.source,
 		texts: placesOf(app.texts)
 	};

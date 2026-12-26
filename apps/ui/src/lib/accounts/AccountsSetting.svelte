@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import { Progress } from '#lib/components/ui/progress/index.ts';
@@ -72,7 +73,7 @@
 <section class="grid gap-4 border-t pt-4 compact:gap-3 compact:pt-3" aria-labelledby={id}>
 	<div>
 		<h3 {id} class="text-base font-bold">{m.accounts_title()}</h3>
-		<p class="text-muted-foreground">{m.accounts_about()}</p>
+		<p class="text-muted-foreground">{m.accounts_about({ app: APP_NAME })}</p>
 	</div>
 	{#if error}
 		<p class="text-destructive" role="alert">{error}</p>
@@ -158,7 +159,7 @@
 			{#if hasAccounts}
 				<SettingMenu
 					name={m.accounts_interval()}
-					help={m.accounts_interval_help()}
+					help={m.accounts_interval_help({ app: APP_NAME })}
 					options={intervals}
 					value={String(syncEveryHours ?? '')}
 					onchange={(value) => oninterval(value === '' ? null : Number(value))}

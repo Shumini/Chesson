@@ -7,6 +7,7 @@ use std::{
     time::Duration,
 };
 
+use chesson_identity::NAME;
 use chesson_net::{Client, NetError};
 use rusqlite::{Connection, OpenFlags};
 use tracing::warn;
@@ -28,7 +29,7 @@ pub enum PackError {
     #[error("Stopped.")]
     Stopped,
     /// The player has the app offline.
-    #[error("Chesson is set to stay offline. Turn that off in Settings to download puzzles.")]
+    #[error("{NAME} is set to stay offline. Turn that off in Settings to download puzzles.")]
     Offline,
     /// GitHub can't be reached, or doesn't have the file.
     #[error("The puzzles can't be downloaded right now: {0}")]
@@ -40,7 +41,7 @@ pub enum PackError {
     #[error("Nothing was downloaded: {0}.")]
     Catalogue(#[from] CatalogueError),
     /// There is no such pack for this version of the app.
-    #[error("There is no such puzzle pack for this version of Chesson.")]
+    #[error("There is no such puzzle pack for this version of {NAME}.")]
     NotOffered,
     /// The disk has too little room. Holds the bytes that are missing.
     #[error("There is not enough room on the disk. Free {} MB and try again.", .0.div_ceil(1_000_000))]

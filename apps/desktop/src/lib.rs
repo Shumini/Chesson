@@ -203,7 +203,7 @@ pub mod entry {
                 Ok(())
             })
             .build(tauri::generate_context!())
-            .expect("failed to run Chesson")
+            .expect("failed to run the app")
             .run(|app, event| {
                 if let tauri::RunEvent::Exit = event {
                     super::analyze::close(app);

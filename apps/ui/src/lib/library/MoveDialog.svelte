@@ -5,6 +5,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -44,7 +45,7 @@
 		{#if shown}
 			<Dialog.Header>
 				<Dialog.Title>{m.move_title()}</Dialog.Title>
-				<Dialog.Description>{m.move_about()}</Dialog.Description>
+				<Dialog.Description>{m.move_about({ app: APP_NAME })}</Dialog.Description>
 			</Dialog.Header>
 			<dl class="grid gap-2 rounded-sm border p-3">
 				{#if from}{@render place(m.move_from(), from)}{/if}
@@ -53,7 +54,7 @@
 			{#if shown.isSynced}
 				<p class="flex gap-2">
 					<TriangleAlertIcon class="mt-1 size-4 shrink-0" aria-hidden="true" />
-					{m.move_synced()}
+					{m.move_synced({ app: APP_NAME })}
 				</p>
 			{/if}
 			{#if error}<p class="text-destructive" role="alert">{error}</p>{/if}

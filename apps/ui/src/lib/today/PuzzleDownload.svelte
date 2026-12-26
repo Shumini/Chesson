@@ -3,6 +3,7 @@
 	On a task that needs puzzles while there are none: how big the download is, and how far it got (UF-04 E1).
 -->
 <script lang="ts">
+	import { APP_NAME } from '#lib/app-name.ts';
 	import type { JobChangeDto as JobChange, JobDto_Serialize as Job } from '#lib/bindings.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Progress } from '#lib/components/ui/progress/index.ts';
@@ -83,7 +84,7 @@
 			{:else if offers === null}
 				{m.puzzles_looking()}
 			{:else}
-				{m.puzzles_nothing_offered()}
+				{m.puzzles_nothing_offered({ app: APP_NAME })}
 			{/if}
 		</p>
 	{/if}

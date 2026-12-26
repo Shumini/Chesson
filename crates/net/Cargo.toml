@@ -12,6 +12,7 @@ publish.workspace = true
 testing = []
 
 [dependencies]
+chesson-identity.workspace = true
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
 thiserror.workspace = true
 time.workspace = true

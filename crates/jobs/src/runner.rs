@@ -9,6 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use chesson_identity::NAME;
 use chesson_import::Cancel;
 use chesson_store::{SavedJob, Store, StoreError};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -546,7 +547,7 @@ impl<T: Task> Jobs<T> {
         match catch_unwind(AssertUnwindSafe(run)) {
             Ok(finish) => self.end(id, Some(report), finish),
             Err(panic) => {
-                let reason = format!("a bug in Chesson: {}", said(&*panic));
+                let reason = format!("a bug in {NAME}: {}", said(&*panic));
                 // Its report may be half written. The last progress isn't.
                 self.end(id, None, Finish::Failed(reason));
             }

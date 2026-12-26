@@ -53,7 +53,7 @@ fn a_request_names_the_app_and_brings_back_the_answer() {
     let received = server.received();
     assert_eq!(received[0].path, "/a?b=c");
     let agent = received[0].header("user-agent").unwrap();
-    assert!(agent.starts_with("Chesson/"), "{agent}");
+    assert!(agent.starts_with(&format!("{NAME}/")), "{agent}");
     assert!(agent.contains("https://github.com/"), "{agent}");
 }
 
@@ -371,7 +371,7 @@ fn a_file_comes_from_the_server_that_github_names_and_from_any_place_on() {
     assert_eq!(download(&client, beyond).unwrap(), (416, None, vec![]));
 
     let asked = github.received();
-    assert_eq!(asked[0].path, format!("{FILES}a.zst"));
+    assert_eq!(asked[0].path, address_of("a.zst"));
     for request in asked.iter().chain(&files.received()) {
         assert_eq!(request.header("authorization"), None);
         assert_eq!(request.header("accept-encoding"), Some("identity"));

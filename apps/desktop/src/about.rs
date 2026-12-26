@@ -6,6 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
+use chesson_identity::REPOSITORY;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::{AppHandle, Manager, Runtime};
@@ -41,7 +42,7 @@ pub(crate) enum WebPageDto {
 impl WebPageDto {
     const fn address(self) -> &'static str {
         match self {
-            Self::SourceCode => "https://github.com/Shumini/Chesson",
+            Self::SourceCode => REPOSITORY,
         }
     }
 }
@@ -129,14 +130,6 @@ mod tests {
         let info = app_info();
         assert_eq!(info.version, env!("CARGO_PKG_VERSION"));
         assert_eq!(info.scoring_version, chesson_analysis::SCORING_VERSION);
-    }
-
-    // Verifies: FR-APP-15, NFR-LEG-01
-    #[test]
-    fn the_source_code_is_where_the_list_of_licences_says() {
-        // The same address stands in `tools/supply-chain/src/notices-cli.ts`.
-        let cli = include_str!("../../../tools/supply-chain/src/notices-cli.ts");
-        assert!(cli.contains(WebPageDto::SourceCode.address()));
     }
 
     // Verifies: FR-APP-15

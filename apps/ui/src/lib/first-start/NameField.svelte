@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { formatSource } from '#lib/library/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -45,7 +46,9 @@
 		{:else if answer?.kind === 'missing'}
 			<span class="text-destructive">{answer.reason}</span>
 		{:else if answer}
-			<span class="text-muted-foreground">{m.first_start_unreachable({ reason: answer.reason })}</span>
+			<span class="text-muted-foreground">
+				{m.first_start_unreachable({ app: APP_NAME, reason: answer.reason })}
+			</span>
 		{/if}
 	</p>
 </div>

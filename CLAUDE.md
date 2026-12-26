@@ -95,6 +95,8 @@ While fixing failures, re-run only the failing crate or test file; run the full 
 - `crates/online` fetches games from Chess.com and Lichess into the store
 - `crates/review` reviews games: asks the engines, has the moves judged, keeps the result (ADR 0026)
 - `crates/secrets` keeps tokens in the system's keychain, and nowhere else
+- `crates/identity` the name, the identifier and the address of the project, from the one place that sets them
+  (`docs/specs/app-name.md`). Texts say `{app}` with `APP_NAME`, Rust says `NAME`, never the name itself
 - `crates/logs` writes the log files, without tokens or keys
 - `crates/jobs` runs imports, syncs and reviews in the background: pause, resume, cancel, retry, and going on
   after a restart

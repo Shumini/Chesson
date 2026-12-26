@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
 	import SearchIcon from '@lucide/svelte/icons/search';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import * as InputGroup from '#lib/components/ui/input-group/index.ts';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
@@ -24,7 +25,7 @@
 	const groups = $derived(
 		licences
 			? [
-					{ name: m.licences_parts(), notices: matching(licences.parts, text) },
+					{ name: m.licences_parts({ app: APP_NAME }), notices: matching(licences.parts, text) },
 					{ name: m.licences_packages(), notices: matching(licences.packages, text) }
 				].filter(({ notices }) => notices.length > 0)
 			: []
@@ -37,7 +38,7 @@
 	<Dialog.Content class="h-full content-start sm:max-w-3xl">
 		<Dialog.Header>
 			<Dialog.Title>{m.about_licences()}</Dialog.Title>
-			<Dialog.Description>{m.licences_help()}</Dialog.Description>
+			<Dialog.Description>{m.licences_help({ app: APP_NAME })}</Dialog.Description>
 		</Dialog.Header>
 		{#if error}
 			<p class="text-destructive" role="alert">{error}</p>

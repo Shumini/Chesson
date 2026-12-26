@@ -3,6 +3,7 @@
 	Train without a puzzle pack: what will be here, and the download with its size (FR-APP-06, FR-DAT-02, UF-05 E1).
 -->
 <script lang="ts">
+	import { APP_NAME } from '#lib/app-name.ts';
 	import type { JobChangeDto as JobChange, JobDto_Serialize as Job } from '#lib/bindings.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Progress } from '#lib/components/ui/progress/index.ts';
@@ -84,7 +85,7 @@
 					{:else if offers === null}
 						{m.puzzles_looking()}
 					{:else}
-						{m.puzzles_nothing_offered()}
+						{m.puzzles_nothing_offered({ app: APP_NAME })}
 					{/if}
 				</p>
 			{/if}

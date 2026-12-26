@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+chesson-identity.workspace = true
 chesson-import.workspace = true
 chesson-net.workspace = true
 chesson-online.workspace = true

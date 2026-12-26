@@ -386,7 +386,7 @@ jobs:
       - name: Check the Mac app's icon and oldest macOS version
         if: runner.os == 'macOS'
         run: |
-          contents=target/release/bundle/macos/Chesson.app/Contents
+          contents=$(echo target/release/bundle/macos/*.app/Contents)
           test -s "$contents/Resources/Assets.car" \
             || { echo "::error::the app has no Assets.car: actool did not compile icons/Icon.icon"; exit 1; }
           assetutil --info "$contents/Resources/Assets.car" | jq -r '.[] | [.AssetType, .Name, .Appearance] | @tsv' | sort -u

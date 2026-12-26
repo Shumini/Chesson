@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -31,8 +32,8 @@
 
 <Card.Root>
 	<Card.Header>
-		<Card.Title class="text-xl"><h2>{m.about_title()}</h2></Card.Title>
-		<Card.Description>{m.about_help()}</Card.Description>
+		<Card.Title class="text-xl"><h2>{m.about_title({ app: APP_NAME })}</h2></Card.Title>
+		<Card.Description>{m.about_help({ app: APP_NAME })}</Card.Description>
 	</Card.Header>
 	<Card.Content>
 		{#if error}

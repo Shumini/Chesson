@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Progress } from '#lib/components/ui/progress/index.ts';
 	import { ScrollArea } from '#lib/components/ui/scroll-area/index.ts';
@@ -92,7 +93,7 @@
 	<Sheet.Content onCloseAutoFocus={returnFocus}>
 		<Sheet.Header>
 			<Sheet.Title bind:ref={heading} tabindex={-1} class="outline-none">{m.jobs_title()}</Sheet.Title>
-			<Sheet.Description>{m.jobs_about()}</Sheet.Description>
+			<Sheet.Description>{m.jobs_about({ app: APP_NAME })}</Sheet.Description>
 		</Sheet.Header>
 		{#if error}
 			<p class="px-4 text-destructive" role="alert">{error}</p>

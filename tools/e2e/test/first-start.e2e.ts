@@ -29,7 +29,9 @@ appTest(
 		const name = await app.get('textbox', message('first_start_name_at', { site: 'Lichess' }));
 		await name.type('anna');
 		await until('the answer', async () => {
-			const [answer] = await app.session.find('//*[@role="status"][contains(., "Chesson tries again")]');
+			const [answer] = await app.session.find(
+				'//*[@role="status"][contains(., "tries again when you start")]'
+			);
 			return answer;
 		});
 		await press('first_start_continue');

@@ -6,7 +6,7 @@ devices. Open source under the GPL-3.0.
 
 > Status: Phase 1. The desktop version is being built and is not ready for users yet.
 > "Chesson" and the bundle identifier `app.chesson.desktop` are placeholders until the final name is chosen
-> ([#28](https://github.com/Shumini/Chesson/issues/28)).
+> ([#28](https://github.com/Shumini/Chesson/issues/28)). [One file sets both](docs/specs/app-name.md).
 
 ## What is here
 
@@ -24,6 +24,7 @@ devices. Open source under the GPL-3.0.
 | `crates/jobs` | Runs long work, such as imports and reviews, in the background: queue, pause, retry, restart. |
 | `crates/secrets` | Keeps tokens in the system's keychain. |
 | `crates/logs` | Writes the app's log to small files on this computer, without tokens or keys. |
+| `crates/identity` | What the app is called and where its project is, read from the configuration of the installers. |
 | `crates/training` | Training logic: the Glicko-2 puzzle rating, and how a puzzle is solved. Pure, no I/O. |
 | `crates/puzzles` | The puzzle packs on the player's computer: the signed list, download, installing, and choosing a puzzle. |
 | `crates/puzzle-pack` | Builds and signs the puzzle packs from the Lichess puzzle database. Not part of the app. |

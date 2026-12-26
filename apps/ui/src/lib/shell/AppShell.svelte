@@ -18,6 +18,7 @@
 	import TargetIcon from '@lucide/svelte/icons/target';
 	import type { Component, Snippet } from 'svelte';
 	import { tv } from 'tailwind-variants';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import { shortcuts } from '#lib/actions/shortcuts.svelte.ts';
 	import type { Activity } from '#lib/jobs/format.ts';
 	import JobsRing from '#lib/jobs/JobsRing.svelte';
@@ -196,7 +197,7 @@
 	{:else}
 		<nav aria-label={m.shell_main_navigation()} data-form={form} class={look.nav()}>
 			{#if form === 'sidebar'}
-				<p class="px-3 py-2 text-base font-bold">Chesson</p>
+				<p class="px-3 py-2 text-base font-bold">{APP_NAME}</p>
 			{/if}
 			{#each destinations as destination, i (destination.id)}
 				{@const isLast = i === destinations.length - 1}

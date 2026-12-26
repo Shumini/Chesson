@@ -31,6 +31,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
+      name: ${{ steps.name.outputs.name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,6 +54,9 @@ jobs:
         env:
           TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: node tools/supply-chain/src/release-version-cli.ts ${TAG:+--tag "$TAG"} >> "$GITHUB_OUTPUT"
+      - name: What the app is called
+        id: name
+        run: echo "name=$(jq -r .productName apps/desktop/tauri.conf.json)" >> "$GITHUB_OUTPUT"
 
   # Every check CI runs on a pull request, again on this commit and today: tests, lints, cargo-deny and pnpm audit,
   # so an advisory published since the merge stops the release. Then the installers and SBOMs, built without caches.
@@ -115,6 +119,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
           VERSION: ${{ needs.version.outputs.version }}
+          NAME: ${{ needs.version.outputs.name }}
         run: |
           # The tag may have moved since this run started; the files are built from GITHUB_SHA.
           tagged="$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)"
@@ -128,4 +133,4 @@ jobs:
             echo "::error::a release for $TAG already exists; delete it before running this again"
             exit 1
           fi
-          gh release create "$TAG" release/* --draft --verify-tag --generate-notes --title "Chesson $VERSION"
+          gh release create "$TAG" release/* --draft --verify-tag --generate-notes --title "$NAME $VERSION"

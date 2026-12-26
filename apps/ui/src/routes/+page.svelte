@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { jobs } from '#lib/jobs/jobs.svelte.ts';
 	import { gameList } from '#lib/library/games.svelte.ts';
@@ -65,7 +66,7 @@
 <svelte:window onfocus={onVisible} />
 <svelte:document onvisibilitychange={onVisible} />
 <svelte:head>
-	<title>{m.common_page_title({ page: m.screen_today() })}</title>
+	<title>{m.common_page_title({ app: APP_NAME, page: m.screen_today() })}</title>
 </svelte:head>
 
 {#if today.plan && today.result}

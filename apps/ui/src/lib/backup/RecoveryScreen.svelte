@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
 	import type { Attachment } from 'svelte/attachments';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import { formatMoment } from '#lib/library/format.ts';
@@ -45,23 +46,25 @@
 	const TITLES: Record<LibraryProblem['kind'], string> = {
 		damaged: m.recovery_damaged(),
 		missing: m.recovery_missing(),
-		tooNew: m.recovery_too_new(),
-		other: m.recovery_other()
+		tooNew: m.recovery_too_new({ app: APP_NAME }),
+		other: m.recovery_other({ app: APP_NAME })
 	};
 	const movedTo = $derived(problem.movedTo);
 	const title = $derived(
-		problem.kind === 'missing' && movedTo !== null ? m.recovery_missing_moved() : TITLES[problem.kind]
+		problem.kind === 'missing' && movedTo !== null
+			? m.recovery_missing_moved({ app: APP_NAME })
+			: TITLES[problem.kind]
 	);
 	const about = $derived.by(() => {
 		switch (problem.kind) {
 			case 'damaged':
-				return m.recovery_damaged_about();
+				return m.recovery_damaged_about({ app: APP_NAME });
 			case 'missing':
 				return movedTo === null
-					? m.recovery_missing_about()
+					? m.recovery_missing_about({ app: APP_NAME })
 					: m.recovery_missing_moved_about({ folder: movedTo });
 			case 'tooNew':
-				return m.recovery_too_new_about();
+				return m.recovery_too_new_about({ app: APP_NAME });
 			case 'other':
 				return m.recovery_other_about({ reason: problem.reason });
 		}
@@ -156,7 +159,9 @@
 		<Dialog.Header>
 			<Dialog.Title>{m.recovery_empty_title()}</Dialog.Title>
 			<Dialog.Description>
-				{movedTo === null ? m.recovery_empty_about() : m.recovery_empty_moved_about({ folder: movedTo })}
+				{movedTo === null
+					? m.recovery_empty_about({ app: APP_NAME })
+					: m.recovery_empty_moved_about({ app: APP_NAME, folder: movedTo })}
 			</Dialog.Description>
 		</Dialog.Header>
 		{#if error}<p class="wrap-anywhere text-destructive" role="alert">{error}</p>{/if}

@@ -17,6 +17,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use chesson_identity::NAME;
 use chesson_import::{Cancel, End, Totals, import_games};
 use chesson_net::{Client, NetError, Site};
 use chesson_store::{Account, Store, StoreError};
@@ -38,7 +39,7 @@ pub enum OnlineError {
     #[error("This account was removed.")]
     NoAccount,
     /// The player has the app offline.
-    #[error("Chesson is set to stay offline. Turn that off in Settings to fetch games.")]
+    #[error("{NAME} is set to stay offline. Turn that off in Settings to fetch games.")]
     Offline,
     /// The site knows no player with this name.
     #[error("{} has no player named “{name}”.", site.name())]

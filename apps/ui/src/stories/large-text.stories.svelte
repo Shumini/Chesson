@@ -5,6 +5,7 @@
 	import { defineMeta } from '@storybook/sveltekit';
 	import { toast } from 'svelte-sonner';
 	import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import type { GameDto_Serialize as Game } from '#lib/bindings.ts';
 	import ShortcutsCard from '#lib/actions/ShortcutsCard.svelte';
 	import BoardCard from '#lib/board/BoardCard.svelte';
@@ -84,7 +85,7 @@
 	};
 	const MANY = {
 		title: m.review_many_title(),
-		about: m.review_many_about(),
+		about: m.review_many_about({ app: APP_NAME }),
 		none: m.review_many_none()
 	};
 

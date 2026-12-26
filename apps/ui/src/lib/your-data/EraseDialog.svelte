@@ -3,6 +3,7 @@
 	Names what is lost when all data is deleted, and has the player type a word before it is (FR-DAT-06, FR-APP-14).
 -->
 <script lang="ts">
+	import { APP_NAME } from '#lib/app-name.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
@@ -46,7 +47,7 @@
 	<Dialog.Content>
 		<Dialog.Header>
 			<Dialog.Title>{m.erase_question()}</Dialog.Title>
-			<Dialog.Description>{m.erase_what_is_lost()}</Dialog.Description>
+			<Dialog.Description>{m.erase_what_is_lost({ app: APP_NAME })}</Dialog.Description>
 		</Dialog.Header>
 		<form class="grid gap-4" onsubmit={erase}>
 			<div>
@@ -55,7 +56,7 @@
 					{m.erase_backups()}
 				</label>
 				<p id="{id}-backups" class="text-muted-foreground">
-					{alsoBackups ? m.erase_backups_go() : m.erase_backups_stay()}
+					{alsoBackups ? m.erase_backups_go() : m.erase_backups_stay({ app: APP_NAME })}
 				</p>
 			</div>
 			<div class="grid gap-2">

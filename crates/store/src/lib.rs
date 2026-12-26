@@ -29,6 +29,7 @@ use std::{
 };
 
 use chesson_core::{ParsedGame, Speed};
+use chesson_identity::NAME;
 use chesson_training::rating::RatingError;
 use rusqlite::{
     Connection, ErrorCode, OptionalExtension, Transaction, TransactionBehavior, params,
@@ -70,7 +71,7 @@ pub enum StoreError {
     DiskFull,
     /// The schema could not be brought up to date. The database is as it was before.
     #[error(
-        "the library could not be updated for this version of Chesson, and was left as it was: {reason}"
+        "the library could not be updated for this version of {NAME}, and was left as it was: {reason}"
     )]
     Migration {
         /// What went wrong.
@@ -83,7 +84,7 @@ pub enum StoreError {
     Backup(std::io::Error),
     /// A newer version of the app wrote this database.
     #[error(
-        "the library was made by a newer version of Chesson (format {found}, this version reads up to {supported})"
+        "the library was made by a newer version of {NAME} (format {found}, this version reads up to {supported})"
     )]
     TooNew {
         /// The database's schema version.
@@ -93,14 +94,14 @@ pub enum StoreError {
     },
     /// A test version of the app wrote this copy, whose format no version reads any more (ADR 0013).
     #[error(
-        "this was made by an older test version of Chesson (format {found}), which this version can't read any more"
+        "this was made by an older test version of {NAME} (format {found}), which this version can't read any more"
     )]
     TooOld {
         /// The database's schema version.
         found: usize,
     },
     /// The file is a database, but not one of ours.
-    #[error("the file is not a Chesson library")]
+    #[error("the file is not a {NAME} library")]
     NotAProfile,
     /// Parts of the file can't be read, or make no sense.
     #[error("the library is damaged")]

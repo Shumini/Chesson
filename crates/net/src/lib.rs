@@ -23,6 +23,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use chesson_identity::{NAME, REPOSITORY};
 use time::{OffsetDateTime, format_description::well_known::Rfc2822};
 use tracing::{info, warn};
 use ureq::{
@@ -32,22 +33,27 @@ use ureq::{
 };
 
 /// How the app names itself, with an address where its makers can be found.
-const USER_AGENT: &str = concat!(
-    "Chesson/",
-    env!("CARGO_PKG_VERSION"),
-    " (+https://github.com/Shumini/Chesson)"
-);
+fn user_agent() -> String {
+    format!("{NAME}/{} (+{REPOSITORY})", env!("CARGO_PKG_VERSION"))
+}
+
 /// More than the biggest month of games that a person can play.
 const MAX_BODY: u64 = 128 * 1024 * 1024;
 /// How often a waiting request looks whether it should stop.
 const TICK: Duration = Duration::from_millis(100);
 const MAX_REDIRECTS: usize = 3;
 
-/// Where the files are that this project publishes, on GitHub. It keeps them in a release of their own.
-const FILES: &str = "/Shumini/Chesson/releases/download/puzzle-packs/";
+/// The release that holds the files that this project publishes.
+const FILES: &str = "puzzle-packs";
 const GITHUB: &str = "github.com";
 /// GitHub sends whoever asks for such a file on to this server.
 const GITHUB_FILES: &str = "release-assets.githubusercontent.com";
+
+/// The path on GitHub of one of the project's files.
+fn address_of(file: &str) -> String {
+    let project = REPOSITORY.trim_start_matches("https://github.com");
+    format!("{project}/releases/download/{FILES}/{file}")
+}
 
 /// A host that the app can contact.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -140,7 +146,7 @@ impl Site {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum NetError {
     /// The player has the app offline.
-    #[error("Chesson is set to stay offline.")]
+    #[error("{NAME} is set to stay offline.")]
     Offline,
     /// The caller stopped the request.
     #[error("The request was stopped.")]
@@ -326,7 +332,7 @@ impl Client {
         let agent = Agent::config_builder()
             .https_only(https_only)
             .tls_config(tls)
-            .user_agent(USER_AGENT)
+            .user_agent(user_agent())
             // A redirect could lead to any host, so `follow` looks at each one.
             .max_redirects(0)
             .http_status_as_error(false)
@@ -420,7 +426,7 @@ impl Client {
         stop: &dyn Fn() -> bool,
         take: &mut dyn FnMut(u64, &[u8]) -> bool,
     ) -> Result<Answer, NetError> {
-        let path = format!("{FILES}{}", file.trim_start_matches('/'));
+        let path = address_of(file);
         let mut answer = Answer::default();
         let mut place = 0;
         let take = &mut |part| match part {

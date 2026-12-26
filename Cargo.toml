@@ -28,29 +28,30 @@ io = [
 ]
 
 [workspace.metadata.crate-rules.crates]
+chesson-identity = { may-use = [], pure = true }
 chesson-core = { may-use = [], pure = true }
 chesson-analysis = { may-use = ["chesson-core"], pure = true }
 chesson-engine = { may-use = ["chesson-core"] }
-chesson-net = { may-use = [] }
+chesson-net = { may-use = ["chesson-identity"] }
 chesson-logs = { may-use = [] }
-chesson-secrets = { may-use = [] }
-chesson-store = { may-use = ["chesson-core", "chesson-analysis", "chesson-training"] }
-chesson-backup = { may-use = ["chesson-core", "chesson-store"] }
+chesson-secrets = { may-use = ["chesson-identity"] }
+chesson-store = { may-use = ["chesson-core", "chesson-analysis", "chesson-training", "chesson-identity"] }
+chesson-backup = { may-use = ["chesson-core", "chesson-store", "chesson-identity"] }
 chesson-import = { may-use = ["chesson-core", "chesson-store"] }
-chesson-online = { may-use = ["chesson-core", "chesson-net", "chesson-secrets", "chesson-store", "chesson-import"] }
+chesson-online = { may-use = ["chesson-core", "chesson-net", "chesson-secrets", "chesson-store", "chesson-import", "chesson-identity"] }
 chesson-review = { may-use = ["chesson-core", "chesson-analysis", "chesson-engine", "chesson-store"] }
-chesson-jobs = { may-use = ["chesson-core", "chesson-net", "chesson-store", "chesson-import", "chesson-online", "chesson-puzzles", "chesson-review"] }
-chesson-puzzles = { may-use = ["chesson-net"] }
+chesson-jobs = { may-use = ["chesson-core", "chesson-net", "chesson-store", "chesson-import", "chesson-online", "chesson-puzzles", "chesson-review", "chesson-identity"] }
+chesson-puzzles = { may-use = ["chesson-net", "chesson-identity"] }
 chesson-puzzle-pack = { may-use = ["chesson-core", "chesson-puzzles"] }
 chesson-training = { may-use = ["chesson-core"], pure = true }
-chesson-desktop = { may-use = ["chesson-core", "chesson-analysis", "chesson-backup", "chesson-engine", "chesson-net", "chesson-store", "chesson-import", "chesson-online", "chesson-jobs", "chesson-logs", "chesson-puzzles", "chesson-review", "chesson-secrets", "chesson-training"] }
+chesson-desktop = { may-use = ["chesson-core", "chesson-analysis", "chesson-backup", "chesson-engine", "chesson-net", "chesson-store", "chesson-import", "chesson-online", "chesson-jobs", "chesson-logs", "chesson-puzzles", "chesson-review", "chesson-secrets", "chesson-training", "chesson-identity"] }
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.100"
 license = "GPL-3.0-or-later"
-
+repository = "https://github.com/Shumini/Chesson"
 publish = false
 
 [workspace.dependencies]
@@ -58,6 +59,7 @@ chesson-analysis = { path = "crates/analysis" }
 chesson-backup = { path = "crates/backup" }
 chesson-core = { path = "crates/chess-core" }
 chesson-engine = { path = "crates/engine" }
+chesson-identity = { path = "crates/identity" }
 chesson-import = { path = "crates/import" }
 chesson-jobs = { path = "crates/jobs" }
 chesson-logs = { path = "crates/logs" }

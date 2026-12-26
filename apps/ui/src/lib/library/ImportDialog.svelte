@@ -9,6 +9,7 @@
 	import GlobeIcon from '@lucide/svelte/icons/globe';
 	import { untrack } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import type { ImportStateDto_Serialize as ImportState } from '#lib/bindings.ts';
 	import { copyText } from '#lib/clipboard.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -244,7 +245,7 @@
 				<p>{m.import_kept()}</p>
 			{/if}
 			{#if current.report.totals.variants > 0}
-				<p>{m.import_variants({ count: current.report.totals.variants })}</p>
+				<p>{m.import_variants({ app: APP_NAME, count: current.report.totals.variants })}</p>
 			{/if}
 			{#if problems.length > 0}
 				<p>{m.import_not_read({ count: problemCount })}</p>
