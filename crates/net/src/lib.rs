@@ -73,7 +73,18 @@ pub struct Contact {
     /// What people call the site.
     pub name: &'static str,
     /// Why the app contacts it, for the Network page (FR-DAT-08).
-    pub purpose: &'static str,
+    pub purpose: Purpose,
+}
+
+/// What a host is there for. The page says it in the player's language, and what the host is sent (NFR-PRIV-03).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Purpose {
+    /// It has the games of the player's accounts.
+    Games,
+    /// It says which updates and puzzle packs there are.
+    Releases,
+    /// It sends these updates and packs.
+    Files,
 }
 
 /// Every host that the app can contact, in the order they are shown.
@@ -83,12 +94,12 @@ pub const CONTACTS: [Contact; 4] = [
     Contact {
         host: GITHUB,
         name: "GitHub",
-        purpose: "Says which updates and puzzle packs there are, and where to download them.",
+        purpose: Purpose::Releases,
     },
     Contact {
         host: GITHUB_FILES,
         name: "GitHub",
-        purpose: "Sends the updates and the puzzle packs.",
+        purpose: Purpose::Files,
     },
 ];
 
@@ -97,7 +108,7 @@ impl Contact {
         Self {
             host: site.host(),
             name: site.name(),
-            purpose: "Fetches the games of the accounts you add.",
+            purpose: Purpose::Games,
         }
     }
 }

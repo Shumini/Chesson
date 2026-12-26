@@ -13,6 +13,10 @@ export const commands = {
 	openWebPage: (page: WebPageDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_web_page", { page }, options),
 	/** The licences of everything in the app. */
 	licences: (options?: InvokeOptions) => __TAURI_INVOKE<LicencesDto_Serialize>("licences", undefined, options),
+	/** Puts a report together. The page knows what the engine calls itself, or why it doesn't start. */
+	lookAtReport: (engine: string, options?: InvokeOptions) => __TAURI_INVOKE<ProblemReportDto>("look_at_report", { engine }, options),
+	/** Writes the report that the page shows to a file that the player chooses. `false` if they chose none. */
+	saveReport: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("save_report", undefined, options),
 	legalMoves: (fen: string, options?: InvokeOptions) => __TAURI_INVOKE<MoveDto_Serialize[]>("legal_moves", { fen }, options),
 	previewPgn: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<PgnPreviewDto>("preview_pgn", { text }, options),
 	/** Sends the state of the import to the page, now and whenever it changes. Replaces the page that listened before. */
@@ -956,7 +960,7 @@ export type HostDto = {
 	host: string,
 	/**  What people call the site. */
 	name: string,
-	purpose: string,
+	purpose: PurposeDto,
 };
 
 /**  What the page is told about the import. */
@@ -1516,6 +1520,11 @@ export type PlayerReviewDto_Serialize = {
 /**  A rule that a position breaks. */
 export type ProblemDto = "emptyBoard" | "noWhiteKing" | "noBlackKing" | "tooManyWhiteKings" | "tooManyBlackKings" | "pawnOnLastRank" | "wrongSideInCheck" | "impossibleCheck" | "tooManyPieces" | "castling" | "enPassant";
 
+/**  A report of a problem. */
+export type ProblemReportDto = {
+	parts: ReportPartDto[],
+};
+
 /**  The player, besides their accounts (FR-APP-18). */
 export type ProfileDto = ProfileDto_Serialize | ProfileDto_Deserialize;
 
@@ -1537,6 +1546,9 @@ export type ProgressDto = {
 	done: number,
 	of: number,
 };
+
+/**  What a host is there for. */
+export type PurposeDto = "games" | "releases" | "files";
 
 /**  What the player does with the puzzle. */
 export type PuzzleActionDto = { kind: "play"; uciOrSan: string } | 
@@ -1709,6 +1721,12 @@ export type ReportDto_Serialize = {
 	/**  The first of the broken games. The totals count them all. */
 	broken: BrokenGameDto_Serialize[],
 	unreadable: UnreadableDto[],
+};
+
+/**  One part of the report. The file has them one below the other. */
+export type ReportPartDto = {
+	name: string,
+	text: string,
 };
 
 /**  What is known about the game that is open. */
@@ -2488,7 +2506,9 @@ export type UpdateStateDto_Serialize = {
 /**  A page on the web that the app can open. The UI names one of these and never an address. */
 export type WebPageDto = "sourceCode" | 
 /**  Every version of the app, to download. */
-"downloads";
+"downloads" | 
+/**  Where players write what doesn't work. */
+"problems";
 
 /**  A colour theme that the player chose instead of the system's. */
 export type WindowThemeDto = "light" | "dark";

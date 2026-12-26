@@ -8,6 +8,9 @@ devices. Open source under the GPL-3.0.
 > "Chesson" and the bundle identifier `app.chesson.desktop` are placeholders until the final name is chosen
 > ([#28](https://github.com/Shumini/Chesson/issues/28)). [One file sets both](docs/specs/app-name.md).
 
+To try a test version, once there is one: [Installing Chesson](docs/install.md). What the app sends to whom:
+[Privacy](PRIVACY.md).
+
 ## What is here
 
 | Path | What it is |

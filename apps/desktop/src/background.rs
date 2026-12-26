@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use chesson_jobs::{Job, Jobs, Progress, State as JobState, Work, WorkReport};
-use chesson_net::{CONTACTS, Client, Site};
+use chesson_net::{CONTACTS, Client, Purpose, Site};
 use chesson_online::SyncReport;
 use chesson_review::QueueReport;
 use serde::{Deserialize, Serialize};
@@ -65,7 +65,7 @@ impl Background {
         let hosts = CONTACTS.map(|contact| HostDto {
             host: contact.host.to_owned(),
             name: contact.name.to_owned(),
-            purpose: contact.purpose.to_owned(),
+            purpose: contact.purpose.into(),
         });
         Ok(BackgroundSettingsDto {
             offline,
@@ -225,7 +225,26 @@ pub(crate) struct HostDto {
     pub(crate) host: String,
     /// What people call the site.
     pub(crate) name: String,
-    pub(crate) purpose: String,
+    pub(crate) purpose: PurposeDto,
+}
+
+/// What a host is there for.
+#[derive(Debug, Clone, Copy, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum PurposeDto {
+    Games,
+    Releases,
+    Files,
+}
+
+impl From<Purpose> for PurposeDto {
+    fn from(purpose: Purpose) -> Self {
+        match purpose {
+            Purpose::Games => Self::Games,
+            Purpose::Releases => Self::Releases,
+            Purpose::Files => Self::Files,
+        }
+    }
 }
 
 impl JobDto {

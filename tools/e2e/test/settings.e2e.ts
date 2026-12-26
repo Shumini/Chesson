@@ -57,6 +57,27 @@ appTest('settings work at once and survive a restart', async (app) => {
 	);
 });
 
+// Verifies: NFR-USE-08, FR-APP-13
+appTest('the help explains the app and shows a report of what it did', async (app) => {
+	await (await app.get('button', message('help_title'))).click();
+	await app.see(message('help_today_swap'));
+	await (await app.get('button', message('report_title'))).click();
+	await app.get('button', message('report_save'));
+	/** What is in a part of the report, once it is there. */
+	const textOf = (part: string) =>
+		until(`the part ${part}`, async () => {
+			const [summary] = await app.session.find(`//summary[contains(normalize-space(),"${part}")]`);
+			if (!summary) return undefined;
+			await summary.click();
+			const [text] = await app.session.find(`//details[@open]/p`);
+			const words = await text?.text();
+			await summary.click();
+			return words || undefined;
+		});
+	assert.match(await textOf('versions.txt'), /Engine: Stockfish \d+/);
+	assert.match(await textOf('.log'), /the app starts/i);
+});
+
 // Verifies: FR-DAT-09
 appTest('Settings names the file with all of the data', async (app) => {
 	await openSettings(app, 'data_title');

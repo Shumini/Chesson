@@ -15,6 +15,8 @@
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
 	import AboutCard from '#lib/about/AboutCard.svelte';
 	import LicencesDialog from '#lib/about/LicencesDialog.svelte';
+	import HelpDialog from '#lib/help/HelpDialog.svelte';
+	import ReportDialog from '#lib/help/ReportDialog.svelte';
 	import AccountDialog from '#lib/accounts/AccountDialog.svelte';
 	import AccountsSetting from '#lib/accounts/AccountsSetting.svelte';
 	import SyncDialog from '#lib/accounts/SyncDialog.svelte';
@@ -54,6 +56,7 @@
 	import ActionCenterDemo from './ActionCenterDemo.svelte';
 	import { PROMOTION } from './chessboard-positions.ts';
 	import { animationsSettled } from './helpers.ts';
+	import { HELP, REPORT } from './help.ts';
 	import { LICENCES } from './licences.ts';
 	import { DEEP_CHOICES, MANY_CHOICES, mockAnalysis } from './mock-analysis.ts';
 	import { mockLibrary } from './mock-library.ts';
@@ -428,6 +431,7 @@
 			onretry={fn()}
 			onrescue={fn()}
 			onempty={fn()}
+			onreport={fn()}
 		/>
 	</div>
 {/snippet}
@@ -602,6 +606,8 @@
 			engine="Stockfish 19"
 			onsource={fn()}
 			onlicences={fn()}
+			onprivacy={fn()}
+			onreport={fn()}
 		/>
 	</div>
 {/snippet}
@@ -619,9 +625,7 @@
 		/>
 		<NetworkCard
 			offline
-			hosts={[
-				{ host: 'api.chess.com', name: 'Chess.com', purpose: 'Fetches the games of the accounts you add.' }
-			]}
+			hosts={[{ host: 'api.chess.com', name: 'Chess.com', purpose: 'games' }]}
 			onoffline={fn()}
 		/>
 	</div>
@@ -983,6 +987,18 @@
 </Story>
 <Story name="Analyze many games, phone" globals={phone} play={() => animationsSettled(document.body)}>
 	<ReviewDialog open {...MANY} choices={MANY_CHOICES} onstart={fn()} />
+</Story>
+<Story name="Help, phone" globals={phone} play={() => animationsSettled(document.body)}>
+	<HelpDialog topic="moves" {...HELP} />
+</Story>
+<Story name="Privacy, phone" globals={phone} play={() => animationsSettled(document.body)}>
+	<HelpDialog topic="privacy" {...HELP} />
+</Story>
+<Story name="Help, desktop" globals={desktop} play={() => animationsSettled(document.body)}>
+	<HelpDialog topic="moves" {...HELP} />
+</Story>
+<Story name="Report a problem, phone" globals={phone} play={() => animationsSettled(document.body)}>
+	<ReportDialog open parts={REPORT} isSaved onsave={fn()} onwrite={fn()} onclose={fn()} />
 </Story>
 <Story name="Licences, phone" globals={phone} play={playLicences}>
 	<LicencesDialog open licences={LICENCES} />

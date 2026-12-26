@@ -39,6 +39,8 @@ pub(crate) enum WebPageDto {
     SourceCode,
     /// Every version of the app, to download.
     Downloads,
+    /// Where players write what doesn't work.
+    Problems,
 }
 
 impl WebPageDto {
@@ -46,6 +48,7 @@ impl WebPageDto {
         match self {
             Self::SourceCode => REPOSITORY.to_owned(),
             Self::Downloads => format!("{REPOSITORY}/releases"),
+            Self::Problems => format!("{REPOSITORY}/issues/new"),
         }
     }
 }

@@ -28,6 +28,7 @@
 		onretry: () => void;
 		onrescue: () => void;
 		onempty: () => void;
+		onreport: () => void;
 	}
 
 	let {
@@ -40,7 +41,8 @@
 		onchoose,
 		onretry,
 		onrescue,
-		onempty
+		onempty,
+		onreport
 	}: Props = $props();
 
 	const TITLES: Record<LibraryProblem['kind'], string> = {
@@ -149,6 +151,11 @@
 				</p>
 			</section>
 		{/if}
+
+		<!-- Here nothing else of the app can be reached. -->
+		<Button variant="link" class="min-h-9 justify-self-start px-0" disabled={isRescuing} onclick={onreport}>
+			{m.report_title()}
+		</Button>
 
 		{#if error && !isAsked}<p class="wrap-anywhere text-destructive" role="alert">{error}</p>{/if}
 	</div>

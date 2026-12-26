@@ -12,6 +12,8 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "app_info",
     "open_web_page",
     "licences",
+    "look_at_report",
+    "save_report",
     "legal_moves",
     "preview_pgn",
     "watch_import",

@@ -67,6 +67,9 @@ export type ActionId =
 	| 'save-board-svg'
 	| 'describe-position'
 	| 'show-jobs'
+	| 'show-help'
+	| 'show-privacy'
+	| 'report-problem'
 	| 'show-commands'
 	| 'show-shortcuts';
 
@@ -279,6 +282,22 @@ export const catalogue: Readonly<Record<ActionId, ActionInfo>> = {
 		label: m.action_show_jobs(),
 		group: 'app',
 		keywords: words(m.action_show_jobs_keywords())
+	},
+	'show-help': {
+		label: m.action_show_help(),
+		group: 'app',
+		shortcut: 'F1',
+		keywords: words(m.action_show_help_keywords())
+	},
+	'show-privacy': {
+		label: m.action_show_privacy(),
+		group: 'app',
+		keywords: words(m.action_show_privacy_keywords())
+	},
+	'report-problem': {
+		label: m.action_report_problem(),
+		group: 'app',
+		keywords: words(m.action_report_problem_keywords())
 	},
 	'show-commands': { label: m.action_show_commands(), group: 'app', shortcut: 'Mod+K' },
 	'show-shortcuts': {

@@ -27,6 +27,7 @@ mod move_library;
 #[cfg(desktop)]
 mod notices;
 mod puzzles;
+mod report;
 mod review;
 mod store;
 mod text_scale;
@@ -47,6 +48,8 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         about::app_info,
         about::open_web_page,
         about::licences::<R>,
+        report::look_at_report::<R>,
+        report::save_report::<R>,
         commands::legal_moves,
         commands::preview_pgn,
         library::watch_import,
@@ -187,6 +190,7 @@ pub mod entry {
     pub fn run() {
         let builder = super::specta_builder();
         let tauri_builder = tauri::Builder::default()
+            .manage(super::report::Shown::default())
             // First, because the others read files that this may delete.
             .plugin(super::erase::plugin())
             .plugin(super::log::plugin());

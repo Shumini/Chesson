@@ -6,6 +6,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod file;
+mod newest;
 mod redact;
 
 use std::{io, panic, path::Path, sync::Mutex};
@@ -15,6 +16,8 @@ use tracing_subscriber::{
     Layer, filter::Targets, fmt, fmt::time::UtcTime, layer::SubscriberExt, registry,
     util::SubscriberInitExt,
 };
+
+pub use newest::{Excerpt, newest};
 
 use file::LogFile;
 use redact::Redacted;

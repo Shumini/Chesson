@@ -51,6 +51,8 @@
 		"allow-legal-moves",
 		"allow-library-state",
 		"allow-licences",
+		"allow-look-at-report",
+		"allow-save-report",
 		"allow-list-games",
 		"allow-look-at-backup",
 		"allow-look-at-move",

@@ -13,7 +13,8 @@
 	const onretry = fn();
 	const onrescue = fn();
 	const onempty = fn();
-	const events = { onlook, onchoose, onretry, onrescue, onempty };
+	const onreport = fn();
+	const events = { onlook, onchoose, onretry, onrescue, onempty, onreport };
 	const latest = daily(0, 1156);
 
 	const { Story } = defineMeta({

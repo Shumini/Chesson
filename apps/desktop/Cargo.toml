@@ -32,6 +32,8 @@ chesson-store.workspace = true
 chesson-training.workspace = true
 chesson-updates.workspace = true
 serde.workspace = true
+# Says which version of the system this is, for a report of a problem.
+sysinfo.workspace = true
 serde_json.workspace = true
 specta = { version = "=2.0.0-rc.29", features = ["derive"] }
 specta-typescript = "0.0.16"

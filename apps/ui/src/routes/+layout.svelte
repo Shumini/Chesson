@@ -17,6 +17,9 @@
 	import { askFor, firstStart, type Answers } from '#lib/first-start/first-start.svelte.ts';
 	import FirstStartScreen from '#lib/first-start/FirstStartScreen.svelte';
 	import { followContrastPreference } from '#lib/design/contrast.svelte.ts';
+	import HelpCenter from '#lib/help/HelpCenter.svelte';
+	import { help, report } from '#lib/help/help.svelte.ts';
+	import { topicOf } from '#lib/help/topics.ts';
 	import { jobs } from '#lib/jobs/jobs.svelte.ts';
 	import JobsCenter from '#lib/jobs/JobsCenter.svelte';
 	import ImportCenter from '#lib/library/ImportCenter.svelte';
@@ -90,6 +93,7 @@
 <!-- Menus and scroll bars don't read the page's direction. -->
 <BitsConfig dir={getTextDirection()}>
 	<Messages />
+	<HelpCenter path={page.url.pathname} />
 
 	{#if recovery.isPreparing}
 		<PreparingScreen />
@@ -105,6 +109,7 @@
 			onretry={recovery.retry}
 			onrescue={recovery.rescue}
 			onempty={recovery.startEmpty}
+			onreport={() => void report.open()}
 		/>
 		<RestoreDialog
 			backup={backups.offered}
@@ -132,6 +137,7 @@
 				percentDone={jobs.percentDone}
 				offline={network.settings?.offline}
 				onjobs={jobs.show}
+				onhelp={() => help.show(topicOf(page.url.pathname))}
 				strip={task ? strip : undefined}
 			>
 				{@render children()}

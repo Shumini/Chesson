@@ -442,3 +442,12 @@ fn a_file_that_breaks_off_keeps_what_came() {
     assert!(matches!(result, Err(NetError::Unreachable { .. })));
     assert_eq!(content, b"part");
 }
+
+// Verifies: NFR-PRIV-03
+#[test]
+fn the_privacy_policy_names_every_host() {
+    let policy = include_str!("../../../PRIVACY.md");
+    for Contact { host, name, .. } in CONTACTS {
+        assert!(policy.contains(&format!("| {name}, `{host}` |")), "{host}");
+    }
+}

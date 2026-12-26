@@ -15,6 +15,12 @@
 		onoffline: (offline: boolean) => void;
 	}
 
+	const purposes: Record<Host['purpose'], string> = {
+		games: m.network_purpose_games(),
+		releases: m.network_purpose_releases(),
+		files: m.network_purpose_files()
+	};
+
 	let { offline, hosts, onoffline }: Props = $props();
 </script>
 
@@ -33,7 +39,7 @@
 						<span class="font-medium">{name}</span>
 						<span class="text-muted-foreground">{host}</span>
 					</p>
-					<p class="text-muted-foreground">{purpose}</p>
+					<p class="text-muted-foreground">{purposes[purpose]}</p>
 				</li>
 			{/each}
 		</ul>
