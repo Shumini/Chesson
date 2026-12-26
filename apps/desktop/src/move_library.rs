@@ -1,15 +1,15 @@
 //! The commands that move the library to another folder (FR-DAT-09). Like a backup, a folder is never named by the page: the
 //! system's dialog hands it to Rust.
 
-use std::{
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+use std::{path::Path, sync::Arc};
 
 use chesson_backup::{BackupError, Moved};
 use serde::Serialize;
 use specta::Type;
 use tauri::{AppHandle, Runtime, State};
+#[cfg(desktop)]
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_dialog::FilePath;
 
 use crate::{
     backup::{Care, StartDto},
@@ -67,15 +67,11 @@ impl Care {
     mobile,
     allow(unused_variables, reason = "there is no dialog for folders")
 )]
-fn choose<R: Runtime>(app: &AppHandle<R>) -> Result<Option<PathBuf>, AppError> {
+fn choose<R: Runtime>(app: &AppHandle<R>) -> Option<FilePath> {
     #[cfg(desktop)]
-    {
-        use tauri_plugin_dialog::DialogExt;
-        let chosen = app.dialog().file().blocking_pick_folder();
-        chosen.map(crate::backup::path).transpose()
-    }
+    return app.dialog().file().blocking_pick_folder();
     #[cfg(mobile)]
-    Ok(None)
+    None
 }
 
 /// Lets the player choose a folder for the library, and look at it. `None` if they chose none.
@@ -86,7 +82,7 @@ pub(crate) async fn choose_library_folder<R: Runtime>(
 ) -> Result<Option<OfferedFolderDto>, AppError> {
     let care = Arc::clone(&library.care);
     run_blocking(move || {
-        let folder = choose(&app)?;
+        let folder = choose(&app).map(crate::backup::path).transpose()?;
         folder.map(|folder| care.offer_folder(&folder)).transpose()
     })
     .await?
@@ -116,6 +112,8 @@ pub(crate) async fn move_library<R: Runtime>(
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use chesson_backup::FILE_NAME;
     use tauri::{Manager, async_runtime::block_on};
     use tempfile::tempdir;

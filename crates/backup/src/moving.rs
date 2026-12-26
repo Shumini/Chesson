@@ -165,7 +165,7 @@ impl LibraryFile {
         if chosen.to_str().is_none() {
             return Err(BackupError::OddName);
         }
-        if folder::is_remote(&real)? {
+        if folder::is_remote(chosen)? {
             return Err(BackupError::OtherComputer);
         }
         if chosen.join(FILE_NAME).exists() {

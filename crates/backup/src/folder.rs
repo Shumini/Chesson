@@ -1,9 +1,8 @@
 //! What kind of folder the player chose for the library (FR-DAT-09).
 
-use std::{
-    io,
-    path::{Component, Path, Prefix},
-};
+#[cfg(any(not(any(target_os = "linux", target_os = "macos")), test))]
+use std::path::{Component, Prefix};
+use std::{fs, io, path::Path};
 
 /// What the folders of services that copy files between computers are called. Some add the name of an account. Google Drive
 /// has a drive of its own on Windows, with a folder that is named in the language of the system.
@@ -48,33 +47,33 @@ pub(crate) fn is_synced(folder: &Path) -> bool {
     })
 }
 
-/// Whether the folder is on another computer. `folder` has no links in it.
+/// Whether the folder, or the one that a link leads to, is on another computer.
 ///
 /// # Errors
-/// Fails if the system doesn't tell.
+/// Fails if the folder isn't there, or if the system doesn't tell.
 pub(crate) fn is_remote(folder: &Path) -> io::Result<bool> {
-    // Windows gives the real path of a drive letter that stands for a folder on another computer.
-    if let Some(Component::Prefix(prefix)) = folder.components().next() {
-        return Ok(matches!(
-            prefix.kind(),
-            Prefix::UNC(..) | Prefix::VerbatimUNC(..)
-        ));
-    }
+    let real = fs::canonicalize(folder)?;
     #[cfg(target_os = "linux")]
-    return Ok(is_remote_mount(
-        &std::fs::read_to_string("/proc/self/mountinfo")?,
-        folder,
-    ));
+    let is_remote = is_remote_mount(&fs::read_to_string("/proc/self/mountinfo")?, &real);
     #[cfg(target_os = "macos")]
-    {
+    let is_remote = {
         let mounts = std::process::Command::new("/sbin/mount").output()?;
-        return Ok(is_remote_volume(
-            &String::from_utf8_lossy(&mounts.stdout),
-            folder,
-        ));
-    }
-    #[allow(unreachable_code, reason = "each system has its own way")]
-    Ok(false)
+        is_remote_volume(&String::from_utf8_lossy(&mounts.stdout), &real)
+    };
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    let is_remote = is_share(&real);
+    Ok(is_remote)
+}
+
+/// Whether the path starts with the name of another computer, which only paths of Windows do. A drive letter that stands
+/// for a folder there has such a real path.
+#[cfg(any(not(any(target_os = "linux", target_os = "macos")), test))]
+fn is_share(real: &Path) -> bool {
+    matches!(
+        real.components().next(),
+        Some(Component::Prefix(prefix))
+            if matches!(prefix.kind(), Prefix::UNC(..) | Prefix::VerbatimUNC(..))
+    )
 }
 
 /// The file systems of Linux whose files are on another computer.
@@ -221,14 +220,19 @@ mod tests {
 
     #[test]
     fn a_folder_for_temporary_files_is_on_this_computer() {
-        let folder = std::fs::canonicalize(std::env::temp_dir()).unwrap();
-        assert!(!is_remote(&folder).unwrap());
+        assert!(!is_remote(&std::env::temp_dir()).unwrap());
     }
 
-    #[cfg(windows)]
+    // Verifies: FR-DAT-09
     #[test]
     fn windows_says_it_in_the_path() {
-        assert!(is_remote(Path::new(r"\\?\UNC\server\share\chess")).unwrap());
-        assert!(is_remote(Path::new(r"\\server\share\chess")).unwrap());
+        for (folder, remote) in [
+            (r"\\?\UNC\server\share\chess", cfg!(windows)),
+            (r"\\server\share\chess", cfg!(windows)),
+            (r"\\?\C:\Users\ann", false),
+            (r"C:\Users\ann", false),
+        ] {
+            assert_eq!(is_share(Path::new(folder)), remote, "{folder}");
+        }
     }
 }
