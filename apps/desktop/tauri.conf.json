@@ -30,7 +30,7 @@
 	},
 	"bundle": {
 		"active": true,
-		"targets": "all",
+		"targets": ["nsis", "msi", "app", "dmg", "appimage", "deb", "rpm"],
 		"category": "BoardGame",
 		"license": "GPL-3.0-or-later",
 		"icon": [
@@ -41,8 +41,14 @@
 			"icons/Icon.icon",
 			"icons/icon.ico"
 		],
+		"linux": {
+			"appimage": {
+				"bundleMediaFramework": true
+			}
+		},
 		"macOS": {
-			"minimumSystemVersion": "13.3"
+			"minimumSystemVersion": "13.3",
+			"signingIdentity": "-"
 		}
 	}
 }

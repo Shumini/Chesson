@@ -33,8 +33,22 @@ export interface Located extends Shipped {
 	authors: string[];
 }
 
+/** The desktop targets that a release has files for. */
+export const DESKTOP_TARGETS = [
+	'x86_64-unknown-linux-gnu',
+	'aarch64-unknown-linux-gnu',
+	'x86_64-pc-windows-msvc',
+	'aarch64-pc-windows-msvc',
+	'x86_64-apple-darwin',
+	'aarch64-apple-darwin'
+];
+
 /** The crates the app links on a target, with default features (the dev-only bridge is not released). */
 export function cratesFor(target: string): Located[] {
+	if (target === 'universal-apple-darwin') {
+		const both = DESKTOP_TARGETS.filter((name) => name.endsWith('apple-darwin')).flatMap(cratesFor);
+		return [...new Map(both.map((crate) => [`${crate.name}@${crate.version}`, crate])).values()];
+	}
 	const args = ['metadata', '--format-version', '1', '--locked', '--filter-platform', target];
 	const meta = JSON.parse(
 		execFileSync('cargo', args, { cwd: root, encoding: 'utf8', maxBuffer: BUFFER })

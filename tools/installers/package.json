@@ -1,0 +1,18 @@
+{
+	"name": "@chesson/installers",
+	"private": true,
+	"type": "module",
+	"description": "Builds the installers, and opens an installed app once to see that it works.",
+	"engines": {
+		"node": ">=24"
+	},
+	"scripts": {
+		"check": "tsc --noEmit",
+		"lint": "oxlint --deny-warnings src"
+	},
+	"devDependencies": {
+		"@types/node": "^24.19.5",
+		"oxlint": "^1",
+		"typescript": "^6"
+	}
+}

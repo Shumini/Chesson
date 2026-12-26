@@ -17,7 +17,9 @@ describe('the Stockfish we carry', () => {
 	it('is there for every computer that the app is built on', () => {
 		for (const [platform, arch] of [
 			['win32', 'x64'],
+			['win32', 'arm64'],
 			['linux', 'x64'],
+			['linux', 'arm64'],
 			['darwin', 'arm64'],
 			['darwin', 'x64']
 		] as const) {
@@ -28,12 +30,14 @@ describe('the Stockfish we carry', () => {
 	});
 
 	it('gets the name that Tauri looks for', () => {
-		expect(chooseArchive(release, 'x86_64-pc-windows-msvc').sidecar).toBe(
-			'chesson-stockfish-x86_64-pc-windows-msvc.exe'
-		);
-		expect(chooseArchive(release, 'aarch64-apple-darwin').sidecar).toBe(
-			'chesson-stockfish-aarch64-apple-darwin'
-		);
+		const names = (target: string) => chooseArchive(release, target).sidecars;
+		expect(names('x86_64-pc-windows-msvc')).toEqual(['chesson-stockfish-x86_64-pc-windows-msvc.exe']);
+		expect(names('aarch64-apple-darwin')).toEqual(['chesson-stockfish-aarch64-apple-darwin']);
+		expect(names('universal-apple-darwin')).toEqual([
+			'chesson-stockfish-x86_64-apple-darwin',
+			'chesson-stockfish-aarch64-apple-darwin',
+			'chesson-stockfish-universal-apple-darwin'
+		]);
 	});
 
 	// Verifies: NFR-LEG-01

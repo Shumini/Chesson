@@ -5,16 +5,18 @@ import { readdirSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { parseArgs } from 'node:util';
 import { check, denyAllowList, thirdPartyRows, type Shipped } from './licences.ts';
-import { cratesFor, npmPackages, packagesImported, packagesInBundle, read, root } from './shipped.ts';
+import {
+	cratesFor,
+	DESKTOP_TARGETS,
+	npmPackages,
+	packagesImported,
+	packagesInBundle,
+	read,
+	root
+} from './shipped.ts';
 
 /** The platforms Chesson builds for: the desktop release targets and the mobile ones. */
-const TARGETS = [
-	'x86_64-unknown-linux-gnu',
-	'x86_64-pc-windows-msvc',
-	'aarch64-apple-darwin',
-	'aarch64-linux-android',
-	'aarch64-apple-ios'
-];
+const TARGETS = [...DESKTOP_TARGETS, 'aarch64-linux-android', 'aarch64-apple-ios'];
 
 const { values } = parseArgs({ options: { out: { type: 'string' } } });
 
