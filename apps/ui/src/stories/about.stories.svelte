@@ -25,7 +25,12 @@
 		}
 	});
 
-	const dialog = async () => within(await screen.findByRole('dialog', { name: 'Licences' }));
+	/** The window, once it has faded in: until then nothing in it counts as visible. */
+	const dialog = async () => {
+		const window = await screen.findByRole('dialog', { name: 'Licences' });
+		await animationsSettled(document.body);
+		return within(window);
+	};
 	const names = () =>
 		Array.from(document.querySelectorAll('summary [dir]:first-child'), (name) => name.textContent);
 </script>
