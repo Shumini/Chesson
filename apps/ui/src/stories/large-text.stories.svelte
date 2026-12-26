@@ -34,6 +34,10 @@
 	import PuzzlePacksCard from '#lib/puzzles/PuzzlePacksCard.svelte';
 	import SoundsCard from '#lib/sounds/SoundsCard.svelte';
 	import AppShell from '#lib/shell/AppShell.svelte';
+	import FocusStrip from '#lib/today/FocusStrip.svelte';
+	import PlanCard from '#lib/today/PlanCard.svelte';
+	import TaskDone from '#lib/today/TaskDone.svelte';
+	import { today } from '#lib/today/today.svelte.ts';
 	import TodayPage from '../routes/+page.svelte';
 	import AnalyzePage from '../routes/analyze/+page.svelte';
 	import ActionCenterDemo from './ActionCenterDemo.svelte';
@@ -54,6 +58,7 @@
 	import RushScreen from '#lib/training/RushScreen.svelte';
 	import TrainPage from '../routes/train/+page.svelte';
 	import type { RushMock } from './mock-rush.ts';
+	import { BEGUN, DONE, FIRST, withoutPuzzles as needingPack } from './mock-today.ts';
 	import { mockTraining } from './mock-training.ts';
 	import SettingsDemo from './SettingsDemo.svelte';
 	import { SIDE_LINES } from './studies.ts';
@@ -101,6 +106,13 @@
 		sharedTraining.board.lay(null);
 		return mockTraining({ empty: true });
 	};
+	const withPlan =
+		(plan: typeof BEGUN, { empty = false, ...more }: { empty?: boolean; latest?: null } = {}) =>
+		() => {
+			today.plan = null;
+			return mockTraining({ empty, today: { plan, ...more } });
+		};
+	const playPlan = async () => void (await screen.findAllByRole('article'));
 	let mistakes = $state.raw(new Mistakes());
 	/** All of them were solved before, so every text is there. */
 	const withMistake = async () => {
@@ -246,9 +258,11 @@
 	}
 
 	async function playEmpty({ canvasElement }: { canvasElement: HTMLElement }) {
-		await expect(await within(canvasElement).findByRole('heading')).toBeVisible();
+		const pieces = () => canvasElement.querySelector('[data-slot="empty-screen-pieces"]');
+		await waitFor(() => expect(pieces()).not.toBeNull());
+		await expect(within(canvasElement).getByRole('heading')).toBeVisible();
 		// The pieces are only a picture, so the check for text that is cut off passes over them.
-		const strip = canvasElement.querySelector('[data-slot="empty-screen-pieces"]')!;
+		const strip = pieces()!;
 		const { left, right } = strip.getBoundingClientRect();
 		await expect(left).toBeGreaterThanOrEqual(0);
 		await expect(right).toBeLessThanOrEqual(window.innerWidth);
@@ -352,9 +366,15 @@
 	};
 </script>
 
-{#snippet empty()}
+{#snippet planOfToday()}
 	<div class="h-screen bg-background">
 		<AppShell path="/"><TodayPage /></AppShell>
+	</div>
+{/snippet}
+
+{#snippet taskDone()}
+	<div class="h-screen bg-background">
+		<TaskDone task={DONE.tasks[2]!} plan={DONE} next={DONE.tasks[0]!} onnext={fn()} onback={fn()} />
 	</div>
 {/snippet}
 
@@ -442,6 +462,7 @@
 				ontokenremove={fn()}
 			/>
 		</ProfileCard>
+		<PlanCard settings={{ minutes: 30, tasks: 3 }} onchange={fn()} />
 		<DisplayCard />
 		<BoardCard />
 		<SoundsCard />
@@ -542,6 +563,17 @@
 	<div class="h-screen bg-background"><PuzzleScreen {training} onanalyse={fn()} /></div>
 {/snippet}
 
+{#snippet solvingTask()}
+	<div class="h-screen bg-background">
+		{#snippet strip()}
+			<FocusStrip task={BEGUN.tasks[1]!} onfinish={fn()} onexit={fn()} />
+		{/snippet}
+		<AppShell path="/train" {strip}>
+			<PuzzleScreen {training} inTask={{ isFinished: false, onfinish: fn() }} onanalyse={fn()} />
+		</AppShell>
+	</div>
+{/snippet}
+
 {#snippet mistake()}
 	<div class="h-screen bg-background"><MistakeScreen {mistakes} onanalyse={fn()} onreview={fn()} /></div>
 {/snippet}
@@ -630,19 +662,28 @@
 
 <!-- Verifies: NFR-A11Y-05, FR-ACC-06 -->
 <Story
-	name="Empty screen, phone"
+	name="Today, phone"
 	globals={phone}
-	beforeEach={() => mockAnalysis()}
-	template={empty}
-	play={playEmpty}
+	beforeEach={withPlan(BEGUN)}
+	template={planOfToday}
+	play={playPlan}
 />
 <Story
-	name="Empty screen, desktop"
+	name="Today, desktop"
 	globals={desktop}
-	beforeEach={() => mockAnalysis()}
-	template={empty}
-	play={playEmpty}
+	beforeEach={withPlan(BEGUN)}
+	template={planOfToday}
+	play={playPlan}
 />
+<Story
+	name="Today without puzzles, phone"
+	globals={phone}
+	beforeEach={withPlan(needingPack(FIRST), { empty: true, latest: null })}
+	template={planOfToday}
+	play={playPlan}
+/>
+<Story name="Result of a task, phone" globals={phone} template={taskDone} />
+<Story name="Result of a task, desktop" globals={desktop} template={taskDone} />
 <Story name="Games, phone" globals={phone} template={list} play={playList} />
 <Story name="Games, desktop" globals={desktop} template={list} play={playList} />
 <Story name="Time menu, phone" globals={phone} args={{ from: readTimes }} template={list} play={playTimes} />
@@ -731,7 +772,15 @@
 	template={puzzle}
 	play={playTab(2, '[data-slot=rating-chart]')}
 />
-<Story name="No puzzles yet, phone" globals={phone} beforeEach={withoutPuzzles} template={noPuzzles} />
+<Story name="Task, phone" globals={phone} beforeEach={withPuzzle} template={solvingTask} />
+<Story name="Task, desktop" globals={desktop} beforeEach={withPuzzle} template={solvingTask} />
+<Story
+	name="No puzzles yet, phone"
+	globals={phone}
+	beforeEach={withoutPuzzles}
+	template={noPuzzles}
+	play={playEmpty}
+/>
 <Story name="Puzzle, desktop" globals={desktop} beforeEach={withPuzzle} template={puzzle} play={playPuzzle} />
 <Story
 	name="Themes of puzzles, desktop"
@@ -747,7 +796,13 @@
 	template={puzzle}
 	play={playTab(2, '[data-slot=rating-chart]')}
 />
-<Story name="No puzzles yet, desktop" globals={desktop} beforeEach={withoutPuzzles} template={noPuzzles} />
+<Story
+	name="No puzzles yet, desktop"
+	globals={desktop}
+	beforeEach={withoutPuzzles}
+	template={noPuzzles}
+	play={playEmpty}
+/>
 <Story
 	name="Own mistake, phone"
 	globals={phone}
@@ -762,12 +817,19 @@
 	template={mistake}
 	play={playMistake}
 />
-<Story name="No own mistakes yet, phone" globals={phone} beforeEach={withoutMistakes} template={noPuzzles} />
+<Story
+	name="No own mistakes yet, phone"
+	globals={phone}
+	beforeEach={withoutMistakes}
+	template={noPuzzles}
+	play={playEmpty}
+/>
 <Story
 	name="No own mistakes yet, desktop"
 	globals={desktop}
 	beforeEach={withoutMistakes}
 	template={noPuzzles}
+	play={playEmpty}
 />
 <Story name="Choice of a rush, phone" globals={phone} beforeEach={withRush(undefined)} template={rushing} />
 <Story name="Rush, phone" globals={phone} beforeEach={withRush(RUNNING)} template={rushing} />

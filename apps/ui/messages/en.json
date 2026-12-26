@@ -48,7 +48,7 @@
 	"screen_settings": "Settings",
 	"settings_all": "All settings",
 	"settings_profile": "Profile",
-	"settings_profile_keywords": "name chess.com lichess accounts username token club tournament",
+	"settings_profile_keywords": "name chess.com lichess accounts username token club tournament daily plan time tasks",
 	"settings_display_keywords": "colour theme dark light contrast text size density",
 	"settings_board_keywords": "colours coordinates drag click animation speed",
 	"settings_sounds_keywords": "volume mute audio",
@@ -58,10 +58,6 @@
 	"settings_network_keywords": "offline internet sites jobs notifications",
 	"settings_data_keywords": "file folder library puzzles download",
 	"settings_about_keywords": "version licences source code open source credits stockfish",
-	"screen_today_empty": "Your plan for the day will be here once your own games are imported and reviewed.",
-	"screen_today_games": "Open one of your games to go through it with the engine. Your plan for the day will be here later.",
-	"screen_today_see_games": "See your games",
-	"screen_today_open_board": "Open the analysis board",
 	"screen_review_empty": "The game that you review will be here. Choose one of your games in History.",
 	"screen_review_choose": "Choose a game",
 	"screen_history_empty": "Your games will be here. Import them from Chess.com, Lichess or a PGN file.",
@@ -1194,6 +1190,156 @@
 	"network_sites": "Sites that Chesson can contact",
 	"network_offline": "Stay offline",
 	"network_offline_help": "Nothing is sent. New games and downloads wait until you turn this off.",
+	"today_progress": "{done} of {count} done, {minutes} minutes",
+	"today_progress_label": "Progress of today's plan",
+	"today_all_done": "Your plan for today is done.",
+	"today_days_done": [
+		{
+			"declarations": ["input days", "local form = days: plural", "local n = days: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "You have finished your plan on {n} day.",
+				"form=*": "You have finished your plan on {n} days."
+			}
+		}
+	],
+	"today_tasks": "Tasks",
+	"today_unreadable": "Your plan can't be read",
+	"today_change_plan": "Change time and tasks",
+	"today_minutes": "{minutes} min",
+	"today_task_review": "Review your game against {opponent}",
+	"today_task_review_gone": "Review a game",
+	"today_task_mistakes": [
+		{
+			"declarations": ["input count", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "Correct {n} of your mistakes",
+				"form=*": "Correct {n} of your mistakes"
+			}
+		}
+	],
+	"today_task_puzzles": [
+		{
+			"declarations": ["input count", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "Solve {n} puzzle",
+				"form=*": "Solve {n} puzzles"
+			}
+		}
+	],
+	"today_task_theme": [
+		{
+			"declarations": ["input count", "input theme", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "Solve {n} puzzle: {theme}",
+				"form=*": "Solve {n} puzzles: {theme}"
+			}
+		}
+	],
+	"today_task_rush": "Play a puzzle rush of {time}",
+	"today_reason_accuracy": "Your accuracy in it was {percent}%.",
+	"today_reason_length": [
+		{
+			"declarations": ["input moves", "local form = moves: plural", "local n = moves: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "It took {n} move, and it isn't reviewed yet.",
+				"form=*": "It took {n} moves, and it isn't reviewed yet."
+			}
+		}
+	],
+	"today_reason_mistakes": [
+		{
+			"declarations": [
+				"input count",
+				"input solved",
+				"local form = count: plural",
+				"local n = count: number"
+			],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "You have solved {solved} of the {n} puzzle from your own games.",
+				"form=*": "You have solved {solved} of the {n} puzzles from your own games."
+			}
+		}
+	],
+	"today_reason_rating": "They match your puzzle rating of {rating}.",
+	"today_reason_theme_share": [
+		{
+			"declarations": [
+				"input count",
+				"input percent",
+				"local form = count: plural",
+				"local n = count: number"
+			],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "You solved {percent}% of the {n} puzzle that you tried.",
+				"form=*": "You solved {percent}% of the {n} puzzles that you tried."
+			}
+		}
+	],
+	"today_reason_theme_tried": [
+		{
+			"declarations": ["input count", "local form = count: plural", "local n = count: number"],
+			"selectors": ["count", "form"],
+			"match": {
+				"count=0, form=*": "You have tried none of these so far.",
+				"count=*, form=one": "You have tried {n} of these so far.",
+				"count=*, form=*": "You have tried {n} of these so far."
+			}
+		}
+	],
+	"today_reason_best_rush": "Your best is {score}.",
+	"today_reason_first_rush": "It would be your first one. The puzzles begin at a rating of {rating}.",
+	"today_start": "Start",
+	"today_go_on": "Continue",
+	"today_action_for": "{action}: {task}",
+	"today_so_far": "{done} of {count} done",
+	"today_replace": "Swap",
+	"today_replace_help": "Takes another task instead of this one. You can do that once a day.",
+	"today_needs_puzzles": "Needs a puzzle download.",
+	"today_needs_download": "Needs a {size} download.",
+	"today_latest_game": "Latest game",
+	"today_latest_game_against": "Against {opponent}",
+	"today_accuracy": "Accuracy {percent}%",
+	"today_key_moment": "Key moment",
+	"today_no_key_moment": "Nobody made a serious mistake.",
+	"today_not_reviewed": "Not reviewed yet.",
+	"today_open_review": "Open the review",
+	"today_add_games": "Add your games to get a plan built on your own mistakes.",
+	"today_whose": "Your games name no player that is you. Enter your name to get a plan built on your own mistakes.",
+	"today_add_games_button": "Add your games",
+	"today_your_task": "Your task",
+	"today_exit": "Exit",
+	"today_finish": "Finish task",
+	"today_result": "Task done",
+	"today_result_solved": "Solved",
+	"today_result_of": "{solved} of {count}",
+	"today_result_accuracy": "Your accuracy",
+	"today_result_time": "Time",
+	"today_result_rating": "Puzzle rating",
+	"today_next": "Next task",
+	"today_back": "Back to Today",
+	"plan_title": "Daily plan",
+	"plan_about": "What Today prepares for you. A plan that you have begun with stays as it is until tomorrow.",
+	"plan_minutes": "Time a day",
+	"plan_minutes_help": "About how long all tasks take together.",
+	"plan_tasks": "Tasks a day",
+	"plan_tasks_help": "They share the time.",
+	"plan_tasks_count": [
+		{
+			"declarations": ["input count", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "{n} task",
+				"form=*": "{n} tasks"
+			}
+		}
+	],
 	"jobs_title": "Jobs",
 	"jobs_about": "What Chesson does in the background. It goes on after a restart.",
 	"jobs_none": "Nothing is running. Imports, new games from your accounts and downloads of puzzles show up here.",

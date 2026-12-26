@@ -1,6 +1,6 @@
 [package]
 name = "chesson-training"
-description = "Training logic for Chesson, so far for puzzles: solving them, and the puzzle rating. No I/O."
+description = "Training logic for Chesson, so far for puzzles and the plan of a day. No I/O."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

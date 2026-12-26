@@ -167,6 +167,35 @@ CREATE TABLE accounts (
     UNIQUE (site, plain)
 ) STRICT;
 
+-- The plan of each training day (docs/specs/today.md).
+CREATE TABLE plans (
+    day         TEXT    PRIMARY KEY,          -- its date. The day begins at 4 in the morning, where the player is
+    minutes     INTEGER NOT NULL,             -- what the player wanted when it was made: so many minutes
+    size        INTEGER NOT NULL,             -- and so many tasks
+    has_game    INTEGER NOT NULL,             -- 1: there was a game of the player to plan with
+    is_replaced INTEGER NOT NULL DEFAULT 0    -- 1: the player has taken another task for one of them
+) STRICT, WITHOUT ROWID;
+
+-- Its tasks. How the puzzles of a task went is in its attempts.
+CREATE TABLE plan_tasks (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT, -- never used twice: the page may show one that was replaced
+    day         TEXT    NOT NULL REFERENCES plans (day) ON DELETE CASCADE,
+    place       INTEGER NOT NULL,             -- the first one is 0
+    kind        TEXT    NOT NULL,             -- 'review', 'mistakes', 'puzzles', 'theme' or 'rush'
+    detail      TEXT,                         -- the theme, as Lichess writes it, or the kind of the run
+    game_id     INTEGER REFERENCES games (id) ON DELETE SET NULL, -- the one to review
+    amount      INTEGER NOT NULL,             -- how many puzzles
+    minutes     INTEGER NOT NULL,             -- how long it takes, by estimate
+    started_at  INTEGER,                      -- Unix time in milliseconds
+    finished_at INTEGER,
+    duration_ms INTEGER NOT NULL DEFAULT 0,   -- how long the player looked at the review
+    UNIQUE (day, place),
+    CHECK ((detail IS NOT NULL) = (kind IN ('theme', 'rush'))),
+    CHECK (game_id IS NULL OR kind = 'review')
+) STRICT;
+
+CREATE INDEX plan_tasks_game_id ON plan_tasks (game_id) WHERE game_id IS NOT NULL;
+
 -- The runs of puzzle rush. A run is there from its first finished puzzle on. How it went is in its attempts.
 CREATE TABLE puzzle_runs (
     number INTEGER PRIMARY KEY,
@@ -184,6 +213,7 @@ CREATE TABLE puzzle_attempts (
     puzzle_deviation REAL,
     mode             TEXT    NOT NULL,        -- 'rated', 'rush' or 'mistake', one of the player's own
     run              INTEGER REFERENCES puzzle_runs (number), -- the run that it was part of, in a rush
+    task             INTEGER REFERENCES plan_tasks (id), -- the task of a plan that it counts for
     solved           INTEGER NOT NULL,        -- 1: every move right at the first try, without help
     finished_at      INTEGER NOT NULL,        -- Unix time in milliseconds
     duration_ms      INTEGER NOT NULL,        -- how long the player thought
@@ -201,6 +231,7 @@ CREATE TABLE puzzle_attempts (
 
 CREATE INDEX puzzle_attempts_puzzle ON puzzle_attempts (puzzle);
 CREATE INDEX puzzle_attempts_run ON puzzle_attempts (run) WHERE run IS NOT NULL;
+CREATE INDEX puzzle_attempts_task ON puzzle_attempts (task) WHERE task IS NOT NULL;
 
 -- The themes of the puzzle of each attempt, as Lichess writes them: 'mateIn2'.
 CREATE TABLE puzzle_attempt_themes (

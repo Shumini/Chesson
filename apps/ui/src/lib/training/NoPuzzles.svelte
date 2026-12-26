@@ -9,7 +9,7 @@
 	import { status } from '#lib/jobs/format.ts';
 	import { formatBytes } from '#lib/locale.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { PACKS, packsOf, type PackName, type PackOffer } from '#lib/puzzles/format.ts';
+	import { firstPack, PACKS, type PackName, type PackOffer } from '#lib/puzzles/format.ts';
 	import EmptyScreen from '#lib/shell/EmptyScreen.svelte';
 	import { MODES, type Mode } from './mode.svelte.ts';
 	import ModeHeading from './ModeHeading.svelte';
@@ -34,11 +34,8 @@
 
 	let { now, offers, jobs, error = null, time, offline = false, ondownload, onlook, onjob }: Props = $props();
 
-	/** The one that is on its way, or else the small one. The other can be had in Settings. */
-	const pack = $derived.by(() => {
-		const packs = packsOf([], offers ?? [], jobs);
-		return packs.find(({ job }) => job) ?? packs[0];
-	});
+	/** The other one can be had in Settings. */
+	const pack = $derived(firstPack(offers, jobs));
 </script>
 
 <EmptyScreen title={MODES[now]} text={m.training_no_puzzles()} pieces>

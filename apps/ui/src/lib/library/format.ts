@@ -100,8 +100,8 @@ export const formatPlayers = (game: Names): string =>
 /** Where the game came from. */
 export const formatSource = (source: string): string => SOURCES[source] ?? source;
 
-// `1 Dec 2026` reads the same everywhere, unlike the American `Dec 1, 2026`.
-const dateLocale = getLocale() === 'en' ? 'en-GB' : getLocale();
+/** How dates are written. `1 Dec 2026` reads the same everywhere, unlike the American `Dec 1, 2026`. */
+export const dateLocale = getLocale() === 'en' ? 'en-GB' : getLocale();
 const dates = new Intl.DateTimeFormat(dateLocale, { dateStyle: 'medium', timeZone: 'UTC' });
 const localDates = new Intl.DateTimeFormat(dateLocale, { dateStyle: 'medium' });
 

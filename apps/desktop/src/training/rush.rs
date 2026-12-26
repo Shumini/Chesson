@@ -4,6 +4,7 @@ use std::{sync::Arc, time::Duration};
 
 use chesson_puzzles::{Puzzle, Wish};
 use chesson_training::{
+    plan::Task,
     rush::{End, Kind, Run},
     solving::Solving,
 };
@@ -11,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::State;
 
-use super::{Clock, Desk, Finished, PuzzleDto, PuzzleResultDto, attempt};
+use super::{Clock, Desk, Finished, PuzzleDto, PuzzleResultDto, attempt, now};
 use crate::{
     commands::{AppError, run_blocking},
     library::Library,
@@ -30,6 +31,8 @@ struct Going {
     run: Run,
     /// The number of the run in the library, once a puzzle is finished.
     kept_as: Option<i64>,
+    /// The task of the plan that it counts for, until that is finished.
+    task: Option<i64>,
     /// The best score of this kind before the run.
     best_before: Option<u32>,
     /// Runs from the player's first move on.
@@ -57,6 +60,11 @@ struct Done {
 }
 
 impl Rush {
+    /// Lets the player choose a run again. What they did in this one is kept.
+    pub(super) fn put_away(&mut self) {
+        self.0 = None;
+    }
+
     pub(super) fn finished(&self, number: u32) -> Result<Finished, AppError> {
         // Nobody looks a solution up while the time runs.
         let over = self.0.as_ref().filter(|going| going.run.end().is_some());
@@ -119,6 +127,7 @@ impl Desk {
         rush.0 = Some(Going {
             run,
             kept_as: None,
+            task: self.task_of(|task| *task == Task::Rush(kind)),
             best_before: self.store.with(|store| store.best_rush(kind))?,
             clock: Clock::default(),
             open,
@@ -160,7 +169,7 @@ impl Desk {
             None
         };
         let duration = open.clock.time();
-        let attempt = attempt(&open.puzzle, solved, duration);
+        let attempt = attempt(&open.puzzle, solved, duration, going.task);
         let kept_as = self
             .store
             .with(|store| store.keep_rush_attempt(run.kind(), going.kept_as, &attempt))?;
@@ -188,13 +197,19 @@ impl Desk {
     }
 
     fn answer_rush(&self, rush: &mut Rush) -> Result<RushDto, AppError> {
-        let run = rush.0.as_mut().map(|going| {
+        if let Some(going) = &mut rush.0 {
             going.run.look_at_clock(going.clock.time());
             if going.run.end().is_some() {
                 going.clock.stop();
             }
-            RushRunDto::of(going)
-        });
+            // One that the player broke off is no finished run.
+            if let (Some(End::TimeUp | End::Missed), Some(task)) = (going.run.end(), going.task) {
+                self.store
+                    .with(|store| store.finish_task(task, Duration::ZERO, now()))?;
+                going.task = None;
+            }
+        }
+        let run = rush.0.as_ref().map(RushRunDto::of);
         let bests = self.store.with(|store| {
             Kind::ALL
                 .into_iter()
@@ -390,7 +405,11 @@ mod tests {
     use tauri::{App, Manager, async_runtime::block_on, test::MockRuntime};
 
     use super::{super::tests, *};
-    use crate::training::{FinishedPuzzleDto, open_puzzle_game, open_training, puzzle_progress};
+    use crate::training::{
+        FinishedPuzzleDto, open_puzzle_game, open_training,
+        plan::{TaskId, start_task},
+        puzzle_progress,
+    };
     use chesson_puzzles::testing::PUZZLES;
 
     fn begin(app: &App<MockRuntime>, kind: RushKindDto) -> RushRunDto {
@@ -610,5 +629,42 @@ mod tests {
         // The rated puzzle has nothing to do with it.
         let rated = block_on(open_training(app.state())).unwrap();
         assert!(rated.puzzle.unwrap().result.is_none());
+    }
+
+    // Verifies: FR-TOD-05
+    #[test]
+    fn a_task_is_done_when_a_run_of_its_kind_ends_by_itself() {
+        let folder = tempfile::tempdir().unwrap();
+        let app = tests::start(folder.path());
+        let training = &app.state::<Library>().training.0;
+        let kind = RushKindDto::FiveMinutes;
+        // The last task of a new player is a rush.
+        let task = || {
+            let plan = training.store.with(|store| store.plan(now())).unwrap();
+            plan.tasks[2].clone()
+        };
+        begin(&app, kind);
+        let id = TaskId(task().id);
+        block_on(start_task(app.state(), id)).unwrap();
+        // The run from before counts for nothing.
+        assert!(block_on(open_rush(app.state())).unwrap().run.is_none());
+        begin(&app, kind);
+        block_on(stop_rush(app.state())).unwrap();
+        assert!(!task().is_finished);
+        play_run(&app, RushKindDto::Survival, 1);
+        assert!(!task().is_finished);
+        play_run(&app, kind, 1);
+        assert!(task().is_finished);
+        assert_eq!(task().result.solved, 1);
+        // The next one is no part of it.
+        play_run(&app, kind, 2);
+        assert_eq!(task().result.solved, 1);
+        assert_eq!(
+            training
+                .store
+                .with(|store| store.best_rush(Kind::FiveMinutes))
+                .unwrap(),
+            Some(2)
+        );
     }
 }

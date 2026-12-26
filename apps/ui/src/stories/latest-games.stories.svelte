@@ -1,5 +1,4 @@
-<!-- The ways to a game on screens that have nothing to show without one: Today, and Analyze before anything is on its
-     board. `mock-analysis.ts` stands in for Rust. -->
+<!-- The way to a game on Analyze before anything is on its board. `mock-analysis.ts` stands in for Rust. -->
 <script module lang="ts">
 	import { defineMeta } from '@storybook/sveltekit';
 	import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
@@ -8,7 +7,6 @@
 	import AnalyzeScreen from '#lib/analyze/AnalyzeScreen.svelte';
 	import type { GameDto_Serialize as Game } from '#lib/bindings.ts';
 	import LatestGames from '#lib/library/LatestGames.svelte';
-	import TodayPage from '../routes/+page.svelte';
 	import { mockAnalysis } from './mock-analysis.ts';
 	import { SIDE_LINES } from './studies.ts';
 
@@ -86,10 +84,6 @@
 			{/snippet}
 		</AnalyzeScreen>
 	</div>
-{/snippet}
-
-{#snippet today()}
-	<div class="h-screen bg-background"><TodayPage /></div>
 {/snippet}
 
 <!-- Verifies: FR-APP-06, FR-ACC-05 -->
@@ -194,30 +188,5 @@
 		const canvas = within(canvasElement);
 		await canvas.findByRole('list', { name: 'Moves' });
 		await expect(canvas.queryByRole('region', { name: 'Go through one of your games' })).toBeNull();
-	}}
-/>
-
-<!-- Verifies: FR-APP-06 -->
-<Story
-	name="Today with games"
-	globals={desktop}
-	template={today}
-	beforeEach={() => mockAnalysis({ games })}
-	play={async ({ canvasElement }) => {
-		const link = await within(canvasElement).findByRole('link', { name: 'See your games' });
-		await expect(link).toHaveAttribute('href', '/history');
-	}}
-/>
-
-<!-- Verifies: FR-APP-06 -->
-<Story
-	name="Today without games"
-	globals={desktop}
-	template={today}
-	beforeEach={() => mockAnalysis()}
-	play={async ({ canvasElement }) => {
-		const canvas = within(canvasElement);
-		await expect(await canvas.findByRole('button', { name: 'Import games' })).toBeVisible();
-		await expect(canvas.queryByRole('link', { name: 'See your games' })).toBeNull();
 	}}
 />

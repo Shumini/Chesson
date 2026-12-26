@@ -1,7 +1,8 @@
-//! The commands of the puzzle screen in Train (FR-TAC-01 to 04, 10 and 12). `rush` has those of a rush, and `mistakes`
-//! those of the player's own mistakes.
+//! The commands of the puzzle screen in Train (FR-TAC-01 to 04, 10 and 12). `rush` has those of a rush, `mistakes`
+//! those of the player's own mistakes, and `plan` those of Today.
 
 pub(crate) mod mistakes;
+pub(crate) mod plan;
 pub(crate) mod rush;
 
 use std::{
@@ -16,6 +17,7 @@ use chesson_core::{GameTree, MoveId, PlayedMove};
 use chesson_puzzles::{Packs, Puzzle, Wish};
 use chesson_store::{PuzzleAttempt, RatedAttempt, RatedPuzzle, Store, StoreError};
 use chesson_training::{
+    plan::Task,
     rating::Rating,
     solving::{Solving, SolvingError, Stage},
 };
@@ -48,6 +50,8 @@ struct Desk {
     current: Mutex<Current>,
     rush: Mutex<rush::Rush>,
     mistakes: Mutex<mistakes::Mistakes>,
+    /// The task of today's plan that the player is at.
+    focus: Mutex<Option<plan::Focus>>,
     /// How many puzzles were opened since the start of the app.
     opened: AtomicU32,
 }
@@ -112,6 +116,7 @@ impl Training {
             current: Mutex::default(),
             rush: Mutex::default(),
             mistakes: Mutex::default(),
+            focus: Mutex::default(),
             opened: AtomicU32::new(0),
         }))
     }
@@ -217,6 +222,10 @@ impl Desk {
                 // The version of the pack before had more.
                 store.set_setting(THEMES, &themes.join(" "))?;
             }
+            if let Some(wanted) = self.themes_of_task() {
+                themes = wanted;
+                themes.retain(|theme| known.contains(theme));
+            }
             let wish = Wish {
                 rating: store.puzzle_rating()?.points(),
                 within: NEAR,
@@ -247,10 +256,13 @@ impl Desk {
         let mut current = lock(&self.current);
         if self.packs.installed().is_empty() {
             current.open = None;
-        } else if let Some(open) = &mut current.open {
-            open.clock.run();
-        } else {
-            self.next(&mut current)?;
+            return self.answer(&current);
+        }
+        let themes = self.themes()?;
+        match &mut current.open {
+            // A task can leave one behind that the player hasn't asked for.
+            Some(open) if !open.is_misplaced(&themes) => open.clock.run(),
+            _ => self.next(&mut current)?,
         }
         self.answer(&current)
     }
@@ -271,7 +283,8 @@ impl Desk {
         apply(&mut solving, action)?;
         if let (None, Some(solved)) = (&open.rated, solving.result()) {
             let duration = open.clock.time();
-            let attempt = attempt(&open.puzzle, solved, duration);
+            let task = self.task_of(|task| matches!(task, Task::Puzzles | Task::Theme(_)));
+            let attempt = attempt(&open.puzzle, solved, duration, task);
             let rated = self.store.with(|store| store.rate_puzzle(&attempt))?;
             open.rated = Some((rated, duration));
         }
@@ -298,14 +311,8 @@ impl Desk {
         let chosen = themes.join(" ");
         self.store
             .with(|store| store.set_setting(THEMES, &chosen))?;
-        let is_misplaced = current.open.as_ref().is_some_and(|open| {
-            open.rated.is_none()
-                && !themes.is_empty()
-                && !themes
-                    .iter()
-                    .any(|theme| open.puzzle.themes.contains(theme))
-        });
-        if is_misplaced {
+        let open = current.open.as_ref();
+        if open.is_some_and(|open| open.is_misplaced(&themes)) {
             self.next(&mut current)?;
         }
         self.answer(&current)
@@ -352,14 +359,28 @@ impl Desk {
     }
 
     fn answer(&self, current: &Current) -> Result<TrainingDto, AppError> {
-        let (rating, themes) = self
-            .store
-            .with(|store| Ok((store.puzzle_rating()?, chosen_themes(store)?)))?;
+        let rating = self.store.with(|store| store.puzzle_rating())?;
         Ok(TrainingDto {
             puzzle: current.open.as_ref().map(Into::into),
             rating: PuzzleRatingDto::of(rating),
-            themes,
+            themes: self.themes()?,
         })
+    }
+
+    /// The themes that the puzzles have now: that of the task, or those that the player chose.
+    fn themes(&self) -> Result<Vec<String>, StoreError> {
+        match self.themes_of_task() {
+            Some(themes) => Ok(themes),
+            None => self.store.with(|store| chosen_themes(store)),
+        }
+    }
+}
+
+impl Open {
+    /// Whether it has none of these themes. One that counts already stays to be read.
+    fn is_misplaced(&self, themes: &[String]) -> bool {
+        let has = |theme| self.puzzle.themes.contains(theme);
+        self.rated.is_none() && !themes.is_empty() && !themes.iter().any(has)
     }
 }
 
@@ -368,8 +389,13 @@ fn chosen_themes(store: &Store) -> Result<Vec<String>, StoreError> {
     Ok(chosen.split_whitespace().map(str::to_owned).collect())
 }
 
-/// An attempt that has just ended.
-fn attempt(puzzle: &Puzzle, solved: bool, duration: Duration) -> PuzzleAttempt<RatedPuzzle<'_>> {
+/// An attempt that has just ended, for this task of the plan.
+fn attempt(
+    puzzle: &Puzzle,
+    solved: bool,
+    duration: Duration,
+    task: Option<i64>,
+) -> PuzzleAttempt<RatedPuzzle<'_>> {
     PuzzleAttempt {
         puzzle: RatedPuzzle {
             id: &puzzle.id,
@@ -380,6 +406,7 @@ fn attempt(puzzle: &Puzzle, solved: bool, duration: Duration) -> PuzzleAttempt<R
         solved,
         finished_at: now(),
         duration,
+        task,
     }
 }
 
@@ -417,7 +444,7 @@ pub(crate) struct TrainingDto {
     /// `null` if there is no puzzle pack on this computer.
     puzzle: Option<PuzzleDto>,
     rating: PuzzleRatingDto,
-    /// The themes that the player chose, as Lichess writes them. Empty for puzzles of every kind.
+    /// The themes that the player chose, or that of their task, as Lichess writes them. Empty for puzzles of every kind.
     themes: Vec<String>,
 }
 
@@ -726,7 +753,7 @@ mod tests {
         start_without_pack(folder)
     }
 
-    fn start_without_pack(folder: &Path) -> App<MockRuntime> {
+    pub(super) fn start_without_pack(folder: &Path) -> App<MockRuntime> {
         let app = mock_app();
         app.manage(Library::for_test(
             folder,

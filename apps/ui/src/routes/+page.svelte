@@ -1,44 +1,104 @@
 <script lang="ts">
+	import { onMount, untrack } from 'svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { gameList, latestGames } from '#lib/library/games.svelte.ts';
+	import { jobs } from '#lib/jobs/jobs.svelte.ts';
+	import { gameList } from '#lib/library/games.svelte.ts';
 	import { imports } from '#lib/library/import.svelte.ts';
-	import EmptyScreen from '#lib/shell/EmptyScreen.svelte';
+	import { network } from '#lib/network/network.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { packs } from '#lib/puzzles/packs.svelte.ts';
+	import { openFromList } from '#lib/review/open.ts';
+	import EmptyScreen from '#lib/shell/EmptyScreen.svelte';
+	import { begin } from '#lib/today/open.ts';
+	import TaskDone from '#lib/today/TaskDone.svelte';
+	import { today } from '#lib/today/today.svelte.ts';
+	import TodayScreen from '#lib/today/TodayScreen.svelte';
 
-	const { games, error } = $derived(latestGames);
+	/** The longest time that a timer can wait. */
+	const LONGEST_MS = 2 ** 31 - 1;
 
-	$effect(() => {
-		void gameList.revision;
-		void latestGames.read();
+	let now = $state(Date.now());
+
+	onMount(() => {
+		// Who comes here goes away from their task.
+		void today.leave();
+		const clock = setInterval(() => (now = Date.now()), 1000);
+		return () => {
+			clearInterval(clock);
+			today.closeResult();
+		};
 	});
+
+	/** How many packs there are. Without one, some tasks can't begin. */
+	const installed = $derived(packs.installed?.length);
+	$effect(() => {
+		void [gameList.revision, installed];
+		untrack(() => void today.read());
+	});
+
+	const endsAt = $derived(today.plan?.endsAt);
+	$effect(() => {
+		if (endsAt === undefined) return;
+		// The next day has a plan of its own.
+		const left = Math.min(Math.max(endsAt - Date.now(), 0) + 1000, LONGEST_MS);
+		const timer = setTimeout(() => void today.read(), left);
+		return () => clearTimeout(timer);
+	});
+
+	const needsPack = $derived(today.plan?.tasks.some(({ needsPuzzles }) => needsPuzzles) ?? false);
+	$effect(() => {
+		if (needsPack) untrack(() => void packs.load());
+	});
+
+	/** Tries again, whatever didn't work. */
+	function look() {
+		jobs.error = null;
+		void packs.retry();
+	}
+
+	/** A timer stands still while the computer sleeps. */
+	function onVisible() {
+		if (document.visibilityState === 'visible') void today.read();
+	}
 </script>
 
+<svelte:window onfocus={onVisible} />
+<svelte:document onvisibilitychange={onVisible} />
 <svelte:head>
 	<title>{m.common_page_title({ page: m.screen_today() })}</title>
 </svelte:head>
 
-{#if error !== null}
-	<EmptyScreen title={m.games_unreadable()} text={error}>
+{#if today.plan && today.result}
+	<TaskDone
+		task={today.result}
+		plan={today.plan}
+		next={today.next}
+		error={today.error}
+		onnext={(task) => void begin(task)}
+		onback={today.closeResult}
+	/>
+{:else if today.plan}
+	<TodayScreen
+		plan={today.plan}
+		latest={today.latest}
+		error={today.error}
+		offers={packs.offers}
+		jobs={jobs.all}
+		downloadError={packs.error ?? jobs.error ?? packs.lookError}
+		time={now}
+		offline={network.settings?.offline}
+		onstart={(task) => void begin(task)}
+		onreplace={(task) => today.replace(task.id)}
+		onopen={(game) => void openFromList(game)}
+		onaddgames={imports.begin}
+		ondownload={(pack) => void packs.download(pack)}
+		onlook={look}
+		onjob={(job, change) => void jobs.change(job, change)}
+	/>
+{:else if today.error !== null}
+	<EmptyScreen title={m.today_unreadable()} text={today.error}>
 		{#snippet actions()}
-			<Button size="lg" onclick={latestGames.read}>{m.games_try_again()}</Button>
-		{/snippet}
-	</EmptyScreen>
-{:else if games}
-	{@const hasGames = games.length > 0}
-	<EmptyScreen
-		title={m.screen_today()}
-		text={hasGames ? m.screen_today_games() : m.screen_today_empty()}
-		pieces
-	>
-		{#snippet actions()}
-			<div class="flex flex-wrap justify-center gap-2">
-				{#if hasGames}
-					<Button size="lg" href="/history">{m.screen_today_see_games()}</Button>
-				{:else}
-					<Button size="lg" onclick={imports.begin}>{m.games_import()}</Button>
-				{/if}
-				<Button size="lg" variant="outline" href="/analyze">{m.screen_today_open_board()}</Button>
-			</div>
+			<Button size="lg" onclick={today.read}>{m.games_try_again()}</Button>
 		{/snippet}
 	</EmptyScreen>
 {/if}

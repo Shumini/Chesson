@@ -167,6 +167,24 @@ export const commands = {
 	puzzleProgress: (options?: InvokeOptions) => __TAURI_INVOKE<PuzzleProgressDto>("puzzle_progress", undefined, options),
 	/** Opens the game that a finished puzzle comes from in the player's browser (FR-TAC-10). */
 	openPuzzleGame: (puzzle: FinishedPuzzleDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_puzzle_game", { puzzle }, options),
+	/** The plan of today. It is made when it is first asked for that day. */
+	openToday: (options?: InvokeOptions) => __TAURI_INVOKE<TodayDto_Serialize>("open_today", undefined, options),
+	/** Begins with a task, or goes on with it. What the player does counts for it until they leave it. */
+	startTask: (id: TaskId, options?: InvokeOptions) => __TAURI_INVOKE<TodayDto_Serialize>("start_task", { id }, options),
+	/** The player leaves their task. It is kept how far they got. */
+	leaveTask: (options?: InvokeOptions) => __TAURI_INVOKE<null>("leave_task", undefined, options),
+	/** The player looks at their task, or at another screen. The time away doesn't count. */
+	lookAtTask: (isLooking: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("look_at_task", { isLooking }, options),
+	/** The player is done with the game that they review as a task. */
+	finishReviewTask: (options?: InvokeOptions) => __TAURI_INVOKE<TodayDto_Serialize>("finish_review_task", undefined, options),
+	/** Takes another task for this one, once a day. */
+	replaceTask: (id: TaskId, options?: InvokeOptions) => __TAURI_INVOKE<TodayDto_Serialize>("replace_task", { id }, options),
+	/** The player's newest game, or `null` if there is none. */
+	latestGame: (options?: InvokeOptions) => __TAURI_INVOKE<LatestGameDto_Serialize | null>("latest_game", undefined, options),
+	/** How much time the player has a day, and for how many tasks. */
+	planSettings: (options?: InvokeOptions) => __TAURI_INVOKE<PlanSettingsDto>("plan_settings", undefined, options),
+	/** Changes that. A plan that the player has begun with stays until the next day. */
+	setPlanSettings: (settings: PlanSettingsDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_plan_settings", { settings }, options),
 	/** The player's mistake as they left it, or a first one. Their time runs from now on. */
 	openMistakes: (options?: InvokeOptions) => __TAURI_INVOKE<MistakesDto_Serialize>("open_mistakes", undefined, options),
 	/** The player goes to another screen, so their time stands still. */
@@ -817,6 +835,37 @@ export type JobId = number;
 
 export type JobStateDto = { kind: "queued" } | { kind: "running" } | { kind: "paused" } | { kind: "done" } | { kind: "failed"; reason: string } | { kind: "cancelled" };
 
+/**  The largest swing in a game, by the player if there was one. */
+export type KeyMomentDto = KeyMomentDto_Serialize | KeyMomentDto_Deserialize;
+
+/**  The largest swing in a game, by the player if there was one. */
+export type KeyMomentDto_Deserialize = {
+	/**  The half-move, counted from 1. */
+	ply: number,
+	uci: string,
+	/**  The position after it. */
+	fen: string,
+	/**  The move in SAN, and what it was. */
+	played: string,
+	label: LabelDto,
+	/**  What was wrong with it. `null` for a mate that was missed without losing anything else. */
+	explanation?: ExplanationDto_Deserialize | null,
+};
+
+/**  The largest swing in a game, by the player if there was one. */
+export type KeyMomentDto_Serialize = {
+	/**  The half-move, counted from 1. */
+	ply: number,
+	uci: string,
+	/**  The position after it. */
+	fen: string,
+	/**  The move in SAN, and what it was. */
+	played: string,
+	label: LabelDto,
+	/**  What was wrong with it. `null` for a mate that was missed without losing anything else. */
+	explanation: ExplanationDto_Serialize | null,
+};
+
 export type LabelCountDto = {
 	label: LabelDto,
 	moves: number,
@@ -824,6 +873,23 @@ export type LabelCountDto = {
 
 /**  How good a move was, or that it is known theory. */
 export type LabelDto = "brilliant" | "great" | "best" | "excellent" | "good" | "book" | "inaccuracy" | "mistake" | "miss" | "blunder";
+
+/**  The player's newest game, with the move that decided it (FR-TOD-07). */
+export type LatestGameDto = LatestGameDto_Serialize | LatestGameDto_Deserialize;
+
+/**  The player's newest game, with the move that decided it (FR-TOD-07). */
+export type LatestGameDto_Deserialize = {
+	game: GameDto_Deserialize,
+	/**  `null` until the game is reviewed, and if nobody did anything wrong. */
+	moment?: KeyMomentDto_Deserialize | null,
+};
+
+/**  The player's newest game, with the move that decided it (FR-TOD-07). */
+export type LatestGameDto_Serialize = {
+	game: GameDto_Serialize,
+	/**  `null` until the game is reviewed, and if nobody did anything wrong. */
+	moment: KeyMomentDto_Serialize | null,
+};
 
 /**  What the review says about the mistake. The moves are in SAN. */
 export type LessonDto = LessonDto_Serialize | LessonDto_Deserialize;
@@ -1121,6 +1187,14 @@ export type PlacedDto = {
 	square: string,
 };
 
+/**  What the player wants of their plan. */
+export type PlanSettingsDto = {
+	/**  15, 30 or 45. */
+	minutes: number,
+	/**  From 2 to 5. */
+	tasks: number,
+};
+
 export type PlayedDto = PlayedDto_Serialize | PlayedDto_Deserialize;
 
 export type PlayedDto_Deserialize = {
@@ -1311,6 +1385,25 @@ export type RatingPointDto = {
 	at: number,
 	rating: number,
 };
+
+/**  Why a task is in the plan, with the number behind it (FR-TOD-02). */
+export type ReasonDto = 
+/**  How accurate the player was in the game. */
+{ kind: "accuracy"; percent: number } | 
+/**  How long the game was, as long as it isn't reviewed. */
+{ kind: "length"; moves: number } | 
+/**  How many of the puzzles from their mistakes the player has solved. */
+{ kind: "mistakes"; solved: number; of: number } | 
+/**  The player's puzzle rating. */
+{ kind: "rating"; points: number } | 
+/**  How many of the puzzles with the theme the player has solved. */
+{ kind: "themeShare"; percent: number; attempts: number } | 
+/**  How many of them they have tried, as long as these are few. */
+{ kind: "themeTried"; attempts: number } | 
+/**  Their best score in a run of this kind. */
+{ kind: "bestRush"; score: number } | 
+/**  They haven't had one. The rating of its first puzzle. */
+{ kind: "firstRush"; rating: number };
 
 /**  Why a text can't be loaded. */
 export type RefusalDto = 
@@ -1806,6 +1899,85 @@ export type TacticDto = {
 	isNew: boolean,
 };
 
+/**  A task of the plan, and how far the player got. */
+export type TaskDto = TaskDto_Serialize | TaskDto_Deserialize;
+
+/**  A task of the plan, and how far the player got. */
+export type TaskDto_Deserialize = {
+	id: TaskId,
+	kind: TaskKindDto_Deserialize,
+	/**  How many puzzles there are. One for a game or a run. */
+	amount: number,
+	done: number,
+	/**  How long it takes, by estimate. */
+	minutes: number,
+	isFinished: boolean,
+	/**  Whether it can't begin, because there is no puzzle pack on this computer. */
+	needsPuzzles: boolean,
+	/**  Why it was chosen. `null` only once its game is gone. */
+	reason?: ReasonDto | null,
+	/**  How many puzzles were solved, of a rush those of its last run. */
+	solved: number,
+	/**  How long the player took. */
+	seconds: number,
+	/**  By how much the puzzle rating changed. `null` where nothing counts for it. */
+	ratingChange?: number | null,
+};
+
+/**  A task of the plan, and how far the player got. */
+export type TaskDto_Serialize = {
+	id: TaskId,
+	kind: TaskKindDto_Serialize,
+	/**  How many puzzles there are. One for a game or a run. */
+	amount: number,
+	done: number,
+	/**  How long it takes, by estimate. */
+	minutes: number,
+	isFinished: boolean,
+	/**  Whether it can't begin, because there is no puzzle pack on this computer. */
+	needsPuzzles: boolean,
+	/**  Why it was chosen. `null` only once its game is gone. */
+	reason: ReasonDto | null,
+	/**  How many puzzles were solved, of a rush those of its last run. */
+	solved: number,
+	/**  How long the player took. */
+	seconds: number,
+	/**  By how much the puzzle rating changed. `null` where nothing counts for it. */
+	ratingChange: number | null,
+};
+
+/**  The number of a task in a plan. */
+export type TaskId = number;
+
+/**  What there is to do. */
+export type TaskKindDto = TaskKindDto_Serialize | TaskKindDto_Deserialize;
+
+/**  What there is to do. */
+export type TaskKindDto_Deserialize = 
+/**  Go through the review of a game. `null` once that is gone. */
+{ kind: "review"; game?: GameDto_Deserialize | null } | 
+/**  Find the better moves in the player's own games. */
+{ kind: "mistakes" } | 
+/**  Solve puzzles near the player's rating. */
+{ kind: "puzzles" } | 
+/**  Solve those with a theme, by its name at Lichess. */
+{ kind: "theme"; theme: string } | 
+/**  Finish a run. */
+{ kind: "rush"; run: RushKindDto };
+
+/**  What there is to do. */
+export type TaskKindDto_Serialize = 
+/**  Go through the review of a game. `null` once that is gone. */
+{ kind: "review"; game: GameDto_Serialize | null } | 
+/**  Find the better moves in the player's own games. */
+{ kind: "mistakes" } | 
+/**  Solve puzzles near the player's rating. */
+{ kind: "puzzles" } | 
+/**  Solve those with a theme, by its name at Lichess. */
+{ kind: "theme"; theme: string } | 
+/**  Finish a run. */
+{ kind: "rush"; run: RushKindDto };
+
 export type ThemeResultsDto = {
 	/**  As Lichess writes it, such as `mateIn2`. */
 	theme: string,
@@ -1820,6 +1992,43 @@ export type TimeCountsDto = {
 	all: number,
 	/**  The kinds that the library has, fastest first. */
 	speeds: SpeedCountDto[],
+};
+
+/**  The plan of today. */
+export type TodayDto = TodayDto_Serialize | TodayDto_Deserialize;
+
+/**  The plan of today. */
+export type TodayDto_Deserialize = {
+	/**  Its date. A day begins at 4 in the morning. */
+	day: string,
+	/**  When the next day begins, in Unix time in milliseconds. */
+	endsAt: number,
+	/**  How many minutes the player has for it. */
+	minutes: number,
+	tasks: TaskDto_Deserialize[],
+	/**  Whether there are games, but none that is known to be the player's. Then their name is missing. */
+	isPlayerUnknown: boolean,
+	/**  Whether the player can still take another task for one of them today. */
+	canReplace: boolean,
+	/**  On how many days all of the plan was done. */
+	daysDone: number,
+};
+
+/**  The plan of today. */
+export type TodayDto_Serialize = {
+	/**  Its date. A day begins at 4 in the morning. */
+	day: string,
+	/**  When the next day begins, in Unix time in milliseconds. */
+	endsAt: number,
+	/**  How many minutes the player has for it. */
+	minutes: number,
+	tasks: TaskDto_Serialize[],
+	/**  Whether there are games, but none that is known to be the player's. Then their name is missing. */
+	isPlayerUnknown: boolean,
+	/**  Whether the player can still take another task for one of them today. */
+	canReplace: boolean,
+	/**  On how many days all of the plan was done. */
+	daysDone: number,
 };
 
 /**  How it is going with the player's personal token for Lichess. The page never gets the token itself. */
@@ -1853,7 +2062,7 @@ export type TrainingDto_Deserialize = {
 	/**  `null` if there is no puzzle pack on this computer. */
 	puzzle?: PuzzleDto_Deserialize | null,
 	rating: PuzzleRatingDto,
-	/**  The themes that the player chose, as Lichess writes them. Empty for puzzles of every kind. */
+	/**  The themes that the player chose, or that of their task, as Lichess writes them. Empty for puzzles of every kind. */
 	themes: string[],
 };
 
@@ -1862,7 +2071,7 @@ export type TrainingDto_Serialize = {
 	/**  `null` if there is no puzzle pack on this computer. */
 	puzzle: PuzzleDto_Serialize | null,
 	rating: PuzzleRatingDto,
-	/**  The themes that the player chose, as Lichess writes them. Empty for puzzles of every kind. */
+	/**  The themes that the player chose, or that of their task, as Lichess writes them. Empty for puzzles of every kind. */
 	themes: string[],
 };
 

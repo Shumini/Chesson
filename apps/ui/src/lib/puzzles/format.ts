@@ -45,3 +45,9 @@ export function packsOf(
 		})
 		.filter(({ installed, offer, job }) => installed ?? offer ?? job);
 }
+
+/** What to download where there are no puzzles yet: the pack that is on its way, or else the small one. */
+export function firstPack(offers: readonly PackOffer[] | null, jobs: readonly Job[]): Pack | undefined {
+	const packs = packsOf([], offers ?? [], jobs);
+	return packs.find(({ job }) => job) ?? packs[0];
+}

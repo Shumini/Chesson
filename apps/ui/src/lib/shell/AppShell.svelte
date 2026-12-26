@@ -2,8 +2,9 @@
 	@component
 	The frame of the app: the navigation and the screen beside or above it (FR-APP-01). The navigation is a bottom
 	bar, a rail or a labelled sidebar, by the window rules in `navigation.ts`, and is the same on every screen, so it
-	never jumps. The screen gets the rest of the window. The labels of the bar and the rail stop growing at 1.3 times
-	the normal text size, and show large while they are held down (NFR-A11Y-05).
+	never jumps. While the player is at a task of the day, a strip above the screen stands in its place (UF-04). The
+	screen gets the rest of the window. The labels of the bar and the rail stop growing at 1.3 times the normal text
+	size, and show large while they are held down (NFR-A11Y-05).
 -->
 <script lang="ts">
 	import CalendarCheckIcon from '@lucide/svelte/icons/calendar-check';
@@ -36,11 +37,21 @@
 		offline?: boolean;
 		/** Opens the jobs panel. */
 		onjobs?: () => void;
+		/** Stands above the screen, in the place of the navigation. */
+		strip?: Snippet | undefined;
 		/** The screen. */
 		children: Snippet;
 	}
 
-	let { path, activity = null, percentDone = null, offline = false, onjobs, children }: Props = $props();
+	let {
+		path,
+		activity = null,
+		percentDone = null,
+		offline = false,
+		onjobs,
+		strip,
+		children
+	}: Props = $props();
 
 	type Symbol = Component<{ class?: string; percent?: number | null }>;
 
@@ -165,7 +176,12 @@
 	const look = $derived(styles({ form }));
 </script>
 
-<div data-slot="app-shell" class={look.frame()} bind:clientWidth={width} bind:clientHeight={height}>
+<div
+	data-slot="app-shell"
+	class={strip ? 'flex size-full flex-col' : look.frame()}
+	bind:clientWidth={width}
+	bind:clientHeight={height}
+>
 	<div class="invisible absolute w-4" bind:clientWidth={rem}></div>
 	<div class="invisible absolute w-sidebar" bind:clientWidth={sidebar}></div>
 	<!-- The rail is wider in a language with long words. -->
@@ -175,78 +191,82 @@
 	<div class="invisible absolute w-panel-min" bind:clientWidth={panelMin}></div>
 	<div class="invisible absolute w-panel-max" bind:clientWidth={panelMax}></div>
 
-	<nav aria-label={m.shell_main_navigation()} data-form={form} class={look.nav()}>
-		{#if form === 'sidebar'}
-			<p class="px-3 py-2 text-base font-bold">Chesson</p>
-		{/if}
-		{#each destinations as destination, i (destination.id)}
-			{@const isLast = i === destinations.length - 1}
-			{@const hasDot = isLast && form === 'bar' && activity !== null}
-			<!-- The bar has no room for these. There, Settings has a dot. -->
-			{#if isLast && form !== 'bar'}
-				{#if offline}
-					{@const state = { form, current: false, last: true }}
-					<a
-						href={sectionOf('network')?.href}
-						class={look.link(state)}
-						draggable="false"
-						{...holding({ icon: CloudOffIcon, colour: '', label: m.shell_offline() })}
-					>
-						<span class={look.pill(state)}><CloudOffIcon class={look.icon()} /></span>
-						{m.shell_offline()}
-					</a>
-				{/if}
-				{#if activity}
-					{@const { icon: Icon, look: colour, words } = activities[activity]}
-					<!-- Only the ring knows what a percentage is. -->
-					{@const ring = activity === 'running' ? { percent: percentDone } : {}}
-					{@const state = { form, current: false, last: !offline }}
-					<button
-						type="button"
-						class={look.link(state)}
-						onclick={onjobs}
-						{...holding({ icon: Icon, colour, label: m.shell_jobs(), ...ring })}
-					>
-						<span class={look.pill(state)}><Icon class={look.icon({ class: colour })} {...ring} /></span>
-						<span>{m.shell_jobs()}<span class="sr-only">({words})</span></span>
-					</button>
-				{/if}
+	{#if strip}
+		<div data-slot="app-shell-strip" class="shrink-0">{@render strip()}</div>
+	{:else}
+		<nav aria-label={m.shell_main_navigation()} data-form={form} class={look.nav()}>
+			{#if form === 'sidebar'}
+				<p class="px-3 py-2 text-base font-bold">Chesson</p>
 			{/if}
-			{@const { icon: Icon, colour, edge } = looks[destination.id]}
-			{@const state = {
-				form,
-				current: destination === current,
-				last: isLast && (form === 'bar' || !(offline || activity))
-			}}
-			<a
-				href={destination.href}
-				class={look.link(state)}
-				style:--tab={edge}
-				aria-current={destination === current ? 'page' : undefined}
-				aria-keyshortcuts={shortcuts.aria(`go-${destination.id}`)}
-				draggable="false"
-				{...holding({ icon: Icon, colour, label: destination.label })}
-			>
-				<span class={look.pill(state)}>
-					<Icon class={look.icon({ class: colour })} />
-					{#if hasDot}
-						<span
-							data-slot="app-shell-dot"
-							class={[
-								'absolute top-0 inset-e-2 size-2 rounded-full',
-								activity === 'failed' ? 'bg-destructive' : 'bg-primary'
-							]}
-						></span>
+			{#each destinations as destination, i (destination.id)}
+				{@const isLast = i === destinations.length - 1}
+				{@const hasDot = isLast && form === 'bar' && activity !== null}
+				<!-- The bar has no room for these. There, Settings has a dot. -->
+				{#if isLast && form !== 'bar'}
+					{#if offline}
+						{@const state = { form, current: false, last: true }}
+						<a
+							href={sectionOf('network')?.href}
+							class={look.link(state)}
+							draggable="false"
+							{...holding({ icon: CloudOffIcon, colour: '', label: m.shell_offline() })}
+						>
+							<span class={look.pill(state)}><CloudOffIcon class={look.icon()} /></span>
+							{m.shell_offline()}
+						</a>
 					{/if}
-				</span>
-				<span>
-					{destination.label}{#if hasDot && activity}<span class="sr-only">
-							({activities[activity].words})
-						</span>{/if}
-				</span>
-			</a>
-		{/each}
-	</nav>
+					{#if activity}
+						{@const { icon: Icon, look: colour, words } = activities[activity]}
+						<!-- Only the ring knows what a percentage is. -->
+						{@const ring = activity === 'running' ? { percent: percentDone } : {}}
+						{@const state = { form, current: false, last: !offline }}
+						<button
+							type="button"
+							class={look.link(state)}
+							onclick={onjobs}
+							{...holding({ icon: Icon, colour, label: m.shell_jobs(), ...ring })}
+						>
+							<span class={look.pill(state)}><Icon class={look.icon({ class: colour })} {...ring} /></span>
+							<span>{m.shell_jobs()}<span class="sr-only">({words})</span></span>
+						</button>
+					{/if}
+				{/if}
+				{@const { icon: Icon, colour, edge } = looks[destination.id]}
+				{@const state = {
+					form,
+					current: destination === current,
+					last: isLast && (form === 'bar' || !(offline || activity))
+				}}
+				<a
+					href={destination.href}
+					class={look.link(state)}
+					style:--tab={edge}
+					aria-current={destination === current ? 'page' : undefined}
+					aria-keyshortcuts={shortcuts.aria(`go-${destination.id}`)}
+					draggable="false"
+					{...holding({ icon: Icon, colour, label: destination.label })}
+				>
+					<span class={look.pill(state)}>
+						<Icon class={look.icon({ class: colour })} />
+						{#if hasDot}
+							<span
+								data-slot="app-shell-dot"
+								class={[
+									'absolute top-0 inset-e-2 size-2 rounded-full',
+									activity === 'failed' ? 'bg-destructive' : 'bg-primary'
+								]}
+							></span>
+						{/if}
+					</span>
+					<span>
+						{destination.label}{#if hasDot && activity}<span class="sr-only">
+								({activities[activity].words})
+							</span>{/if}
+					</span>
+				</a>
+			{/each}
+		</nav>
+	{/if}
 
 	<div data-slot="app-shell-screen" class="min-h-0 min-w-0 flex-1">
 		{@render children()}
@@ -337,6 +357,17 @@
 	[data-slot='app-shell-screen'] {
 		padding-block-start: env(safe-area-inset-top);
 		padding-inline-end: var(--safe-end);
+	}
+
+	[data-slot='app-shell-strip'] {
+		padding-block-start: env(safe-area-inset-top);
+		padding-inline: var(--safe-start) var(--safe-end);
+		background: var(--card);
+	}
+
+	[data-slot='app-shell-strip'] + [data-slot='app-shell-screen'] {
+		padding-block: 0 env(safe-area-inset-bottom);
+		padding-inline-start: var(--safe-start);
 	}
 
 	nav:not([data-form='bar']) + [data-slot='app-shell-screen'] {

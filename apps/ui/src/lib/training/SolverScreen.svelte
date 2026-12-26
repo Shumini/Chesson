@@ -22,7 +22,7 @@
 	import BoardScreen from '#lib/layout/BoardScreen.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { timeText } from './format.ts';
-	import { MODES, type Mode } from './mode.svelte.ts';
+	import { MODES, type InTask, type Mode } from './mode.svelte.ts';
 	import ModeHeading from './ModeHeading.svelte';
 	import PuzzleBoard from './PuzzleBoard.svelte';
 	import PuzzleMoves from './PuzzleMoves.svelte';
@@ -32,6 +32,8 @@
 		solver: Solver<State>;
 		/** The kind of puzzles. */
 		now: Mode;
+		/** The puzzles belong to a task of the day. */
+		inTask?: InTask | null;
 		/** What the player has to find. */
 		task: string;
 		/** Goes on with the puzzle on the Analyze screen. */
@@ -60,6 +62,7 @@
 	let {
 		solver,
 		now,
+		inTask = null,
 		task,
 		onanalyse,
 		aside,
@@ -160,6 +163,10 @@
 		if (board.isOver) heading?.focus();
 	}
 
+	/** The last puzzle of a task leads to its result. */
+	const isLast = $derived(inTask?.isFinished ?? false);
+	const goOn = () => (isLast ? inTask?.onfinish() : void act({ kind: 'next' }));
+
 	const canAct = $derived(tab === 'puzzle' && puzzle !== null);
 	const run = (action: Action, enabled: () => boolean) => ({
 		run: () => void act(action),
@@ -177,7 +184,7 @@
 		'puzzle-hint': run({ kind: 'hint' }, () => kind === 'solving'),
 		'puzzle-retry': run({ kind: 'retry' }, () => kind === 'wrong'),
 		'puzzle-solution': run({ kind: 'showSolution' }, () => !board.isOver),
-		'puzzle-next': run({ kind: 'next' }, () => board.isOver),
+		'puzzle-next': { run: goOn, disabled: () => !canAct || !board.isOver },
 		'describe-position': { run: () => (describing = true) }
 	});
 </script>
@@ -215,8 +222,8 @@
 			</Button>
 			{@render solution()}
 		{:else}
-			<Button aria-keyshortcuts={shortcuts.aria('puzzle-next')} onclick={() => void act({ kind: 'next' })}>
-				{m.training_next()}
+			<Button aria-keyshortcuts={shortcuts.aria('puzzle-next')} onclick={goOn}>
+				{isLast ? m.today_finish() : m.training_next()}
 			</Button>
 			<Button variant="outline" onclick={onanalyse}>{m.review_analyze()}</Button>
 		{/if}
@@ -240,7 +247,7 @@
 	<Card.Root size="sm" class="min-h-min flex-1" data-board-keys>
 		<Card.Header>
 			<div class="flex flex-wrap items-start justify-between gap-2">
-				<ModeHeading bind:this={heading} {now} />
+				<ModeHeading bind:this={heading} {now} isFixed={inTask !== null} />
 				{@render aside()}
 			</div>
 			{#if origin}<p class="text-sm wrap-anywhere text-muted-foreground">{origin}</p>{/if}

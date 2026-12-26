@@ -11,5 +11,13 @@ export const MODES: Record<Mode, string> = {
 	mistakes: m.training_mode_mistakes()
 };
 
+/** The player is at a task of the day, which decides what they train with. */
+export interface InTask {
+	/** All of it is done. */
+	isFinished: boolean;
+	/** Goes on to its result. */
+	onfinish: () => void;
+}
+
 /** The one on the screen. The app begins with rated puzzles. */
 export const mode = $state<{ now: Mode }>({ now: 'rated' });
