@@ -47,5 +47,5 @@ appTest(
 		await app.see('Solve 6 puzzles');
 		await app.see(message('today_reason_rating', { rating: '1000' }));
 	},
-	{ firstStart: true, puzzles: true }
+	{ firstStart: true, puzzles: true, sites: ['lichess.org:443'] }
 );

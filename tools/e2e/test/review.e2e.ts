@@ -1,8 +1,8 @@
 // The review of a game in the real app: from the pasted text to what Stockfish and the scoring make of it.
 import assert from 'node:assert/strict';
-import { appTest, message, type App } from '../src/app.ts';
+import { appTest, message, occupied, type App } from '../src/app.ts';
 import { importGames, nameMe } from '../src/games.ts';
-import { until } from '../src/webdriver.ts';
+import { Key, until } from '../src/webdriver.ts';
 
 const PGN =
 	'[White "Ann"] [Black "Ben"] [Result "0-1"] 1. e4 e5 2. Nf3 Nc6 3. g4 d5 4. g5 dxe4 5. Ng1 Bc5 0-1';
@@ -81,6 +81,56 @@ appTest('a pasted game is reviewed, and the review is there again after a restar
 	assert.equal(await arrows(app), 0, 'the arrows stay hidden');
 	await (await app.get('button', message('engine_arrows'))).click();
 	await until('the arrows to come back', async () => (await arrows(app)) > 0);
+});
+
+// Verifies: FR-REV-19
+appTest('a game is opened and played through with the keyboard alone', async (app) => {
+	const { session } = app;
+	await importGames(app, PGN, 'Import 1 game');
+	await app.tabTo('button', message('games_open', { game: GAME }));
+	await session.press(Key.enter);
+	await app.see(message('recap_won', { name: 'Ben' }));
+	await app.get('button', message('recap_start'));
+	await session.press(Key.enter);
+	await until('the recap to close', async () => (await session.find('//*[@role="dialog"]')).length === 0);
+
+	await session.press(Key.home);
+	await app.square(occupied('e2', 'P'));
+	const arrivals = [
+		['e4', 'P'],
+		['e5', 'p'],
+		['f3', 'N'],
+		['c6', 'n'],
+		['g4', 'P'],
+		['d5', 'p'],
+		['g5', 'P'],
+		['e4', 'p'],
+		['g1', 'N'],
+		['c5', 'b']
+	] as const;
+	for (const [square, piece] of arrivals) {
+		await session.press(Key.right);
+		await app.square(occupied(square, piece));
+	}
+	await session.press(Key.left);
+	await app.square(occupied('f8', 'b'));
+	await session.press(Key.home);
+	await app.square(occupied('e2', 'P'));
+	await session.press(Key.end);
+	await app.square(occupied('c5', 'b'));
+
+	// Another first move, and from there up to the one of the game and down again.
+	await session.press(Key.home);
+	await app.tabTo('gridcell');
+	// The board starts on e2.
+	await session.press(Key.left, Key.enter);
+	await app.target('d4');
+	await session.press(Key.up, Key.up, Key.enter);
+	await app.square(occupied('d4', 'P'));
+	await session.press(Key.tab, Key.up);
+	await app.square(occupied('e4', 'P'));
+	await session.press(Key.down);
+	await app.square(occupied('d4', 'P'));
 });
 
 /** Waits for the button that says that this review is shown. */

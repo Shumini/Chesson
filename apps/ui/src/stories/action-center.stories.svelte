@@ -1,8 +1,12 @@
 <!-- The command palette (FR-APP-04), the shortcuts sheet and the shortcuts themselves (FR-APP-05). -->
 <script module lang="ts">
+	import type { Channel } from '@tauri-apps/api/core';
+	import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 	import { defineMeta } from '@storybook/sveltekit';
 	import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
 	import { actionIds, boardKeys, catalogue, type ActionId } from '#lib/actions/catalogue.ts';
+	import type { Menu, MenuItem } from '#lib/actions/menu-bar.ts';
+	import MenuBar from '#lib/actions/MenuBar.svelte';
 	import { actions } from '#lib/actions/registry.svelte.ts';
 	import { shortcuts } from '#lib/actions/shortcuts.svelte.ts';
 	import ShortcutsCard from '#lib/actions/ShortcutsCard.svelte';
@@ -28,6 +32,25 @@
 		await expect(within(dialog).getByRole('combobox')).toHaveFocus();
 		return within(dialog);
 	}
+
+	/** What Rust was told last, and how it tells the page what was chosen. */
+	let menus: Menu[] = [];
+	let chosen: Channel<string>;
+	function mockMenuBar() {
+		menus = [];
+		mockIPC((command, args) => {
+			if (command === 'watch_menu_bar') ({ chosen } = args as { chosen: Channel<string> });
+			if (command === 'show_menu_bar') ({ menus } = args as { menus: Menu[] });
+			return null;
+		});
+		return clearMocks;
+	}
+	const usable = (items: MenuItem[]): string[] =>
+		items.flatMap((item) => {
+			if (item.kind === 'menu') return usable(item.items);
+			return item.kind === 'action' && item.enabled ? [item.id] : [];
+		});
+	const usableNow = () => menus.flatMap(({ items }) => usable(items));
 
 	const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 </script>
@@ -348,3 +371,26 @@
 		await ran('{Control>}1{/Control}', []);
 	}}
 />
+
+<!-- On a Mac. It has no picture, because macOS draws it. Verifies: FR-APP-17 -->
+<Story
+	name="Menu bar"
+	asChild
+	beforeEach={mockMenuBar}
+	play={async () => {
+		const all = actionIds.filter((id) => id !== 'flip-board');
+		await waitFor(() => expect(usableNow().toSorted()).toEqual(all.toSorted()));
+		chosen.onmessage('import-games');
+		await expect(run).toHaveBeenCalledWith('import-games');
+		// A window keeps the shortcuts to itself, so nothing can be chosen until it is closed.
+		await openPalette();
+		await waitFor(() => expect(usableNow()).toEqual([]));
+		await userEvent.keyboard('{Escape}');
+		await closed();
+		await waitFor(() => expect(usableNow()).toHaveLength(all.length));
+		await expect(run).toHaveBeenCalledOnce();
+	}}
+>
+	<MenuBar />
+	<ActionCenterDemo {run} disabled={['flip-board']} />
+</Story>

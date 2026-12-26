@@ -12,6 +12,8 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "app_info",
     "open_web_page",
     "licences",
+    "look_at_report",
+    "save_report",
     "legal_moves",
     "preview_pgn",
     "watch_import",
@@ -92,6 +94,7 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "remove_lichess_token",
     "watch_jobs",
     "change_job",
+    "network_hosts",
     "background_settings",
     "set_offline",
     "set_notifications",
@@ -127,4 +130,6 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "take_over_text_scale",
     "set_window_theme",
     "copy_text",
+    "watch_menu_bar",
+    "show_menu_bar",
 ];

@@ -13,6 +13,10 @@ export const commands = {
 	openWebPage: (page: WebPageDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_web_page", { page }, options),
 	/** The licences of everything in the app. */
 	licences: (options?: InvokeOptions) => __TAURI_INVOKE<LicencesDto_Serialize>("licences", undefined, options),
+	/** Puts a report together. The page knows what the engine calls itself, or why it doesn't start. */
+	lookAtReport: (engine: string, options?: InvokeOptions) => __TAURI_INVOKE<ProblemReportDto>("look_at_report", { engine }, options),
+	/** Writes the report that the page shows to a file that the player chooses. `false` if they chose none. */
+	saveReport: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("save_report", undefined, options),
 	legalMoves: (fen: string, options?: InvokeOptions) => __TAURI_INVOKE<MoveDto_Serialize[]>("legal_moves", { fen }, options),
 	previewPgn: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<PgnPreviewDto>("preview_pgn", { text }, options),
 	/** Sends the state of the import to the page, now and whenever it changes. Replaces the page that listened before. */
@@ -198,6 +202,8 @@ export const commands = {
 	watchJobs: (events: Channel<JobDto_Serialize[]>, options?: InvokeOptions) => __TAURI_INVOKE<void>("watch_jobs", { events }, options),
 	/** Pauses, resumes, cancels or removes a job. */
 	changeJob: (id: JobId, change: JobChangeDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("change_job", { id, change }, options),
+	/** Every host that the app can contact. It needs no library: the privacy policy has them on every screen. */
+	networkHosts: (options?: InvokeOptions) => __TAURI_INVOKE<HostDto[]>("network_hosts", undefined, options),
 	/** The settings of the network and the notifications. */
 	backgroundSettings: (options?: InvokeOptions) => __TAURI_INVOKE<BackgroundSettingsDto>("background_settings", undefined, options),
 	/** Keeps the app off the network, or lets it on again. */
@@ -271,6 +277,10 @@ export const commands = {
 	setWindowTheme: (theme: WindowThemeDto | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_window_theme", { theme }, options),
 	/** Puts text on the system's clipboard. The page can't do it itself while an engine runs (ADR 0027). */
 	copyText: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("copy_text", { text }, options),
+	/** Tells the page which of its actions the player chose in the menu bar, by its id. */
+	watchMenuBar: (chosen: Channel<string>, options?: InvokeOptions) => __TAURI_INVOKE<void>("watch_menu_bar", { chosen }, options),
+	/** Puts these menus in the menu bar. */
+	showMenuBar: (menus: MenuDto_Deserialize[], options?: InvokeOptions) => __TAURI_INVOKE<null>("show_menu_bar", { menus }, options),
 };
 
 /** Built-in Tauri events */
@@ -410,8 +420,6 @@ export type BackgroundSettingsDto = {
 	notifications: boolean,
 	/**  How many of the newest games are reviewed without being asked for. 0 for none. */
 	automaticReviews: number,
-	/**  Every host that the app can contact. */
-	hosts: HostDto[],
 };
 
 /**  A backup that the app made by itself. */
@@ -956,7 +964,7 @@ export type HostDto = {
 	host: string,
 	/**  What people call the site. */
 	name: string,
-	purpose: string,
+	purpose: PurposeDto,
 };
 
 /**  What the page is told about the import. */
@@ -1200,6 +1208,55 @@ export type LineDto = {
 	/**  The moves in SAN. */
 	sans: string[],
 };
+
+/**  A menu of the menu bar. */
+export type MenuDto = MenuDto_Serialize | MenuDto_Deserialize;
+
+/**  A menu of the menu bar. */
+export type MenuDto_Deserialize = {
+	label: string,
+	role: MenuRoleDto,
+	items: MenuItemDto_Deserialize[],
+};
+
+/**  A menu of the menu bar. */
+export type MenuDto_Serialize = {
+	label: string,
+	role: MenuRoleDto,
+	items: MenuItemDto_Serialize[],
+};
+
+/**  An item of a menu. */
+export type MenuItemDto = MenuItemDto_Serialize | MenuItemDto_Deserialize;
+
+/**  An item of a menu. */
+export type MenuItemDto_Deserialize = { kind: "separator" } | 
+/**  Something that macOS does itself, in every app. */
+{ kind: "standard"; item: StandardItemDto; label: string } | 
+/**  An action of the page. */
+{ kind: "action"; id: string; label: string; 
+/**  Such as `Mod+Shift+C`. Only for one that works everywhere in the app. */
+shortcut?: string | null; enabled: boolean } | 
+/**  A menu in the menu. */
+{ kind: "menu"; label: string; items: MenuItemDto_Deserialize[] };
+
+/**  An item of a menu. */
+export type MenuItemDto_Serialize = { kind: "separator" } | 
+/**  Something that macOS does itself, in every app. */
+{ kind: "standard"; item: StandardItemDto; label: string } | 
+/**  An action of the page. */
+{ kind: "action"; id: string; label: string; 
+/**  Such as `Mod+Shift+C`. Only for one that works everywhere in the app. */
+shortcut: string | null; enabled: boolean } | 
+/**  A menu in the menu. */
+{ kind: "menu"; label: string; items: MenuItemDto_Serialize[] };
+
+/**  What macOS adds to a menu by itself. */
+export type MenuRoleDto = "nothing" | 
+/**  The open windows. */
+"window" | 
+/**  The field that finds items of all menus. */
+"help";
 
 /**  A mistake of the player as a puzzle, with the game that it comes from. */
 export type MistakeDto = MistakeDto_Serialize | MistakeDto_Deserialize;
@@ -1516,6 +1573,11 @@ export type PlayerReviewDto_Serialize = {
 /**  A rule that a position breaks. */
 export type ProblemDto = "emptyBoard" | "noWhiteKing" | "noBlackKing" | "tooManyWhiteKings" | "tooManyBlackKings" | "pawnOnLastRank" | "wrongSideInCheck" | "impossibleCheck" | "tooManyPieces" | "castling" | "enPassant";
 
+/**  A report of a problem. */
+export type ProblemReportDto = {
+	parts: ReportPartDto[],
+};
+
 /**  The player, besides their accounts (FR-APP-18). */
 export type ProfileDto = ProfileDto_Serialize | ProfileDto_Deserialize;
 
@@ -1537,6 +1599,9 @@ export type ProgressDto = {
 	done: number,
 	of: number,
 };
+
+/**  What a host is there for. */
+export type PurposeDto = "games" | "releases" | "files";
 
 /**  What the player does with the puzzle. */
 export type PuzzleActionDto = { kind: "play"; uciOrSan: string } | 
@@ -1709,6 +1774,12 @@ export type ReportDto_Serialize = {
 	/**  The first of the broken games. The totals count them all. */
 	broken: BrokenGameDto_Serialize[],
 	unreadable: UnreadableDto[],
+};
+
+/**  One part of the report. The file has them one below the other. */
+export type ReportPartDto = {
+	name: string,
+	text: string,
 };
 
 /**  What is known about the game that is open. */
@@ -1969,6 +2040,9 @@ export type SpeedCountDto = {
 };
 
 export type SpeedDto = "bullet" | "blitz" | "rapid" | "classical" | "daily";
+
+/**  What every Mac app has in its menus. */
+export type StandardItemDto = "about" | "services" | "hide" | "hideOthers" | "showAll" | "quit" | "closeWindow" | "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll" | "fullScreen" | "minimize" | "zoom" | "bringAllToFront";
 
 export type StandingDto = "losing" | "worse" | "equal" | "better" | "winning";
 
@@ -2488,7 +2562,9 @@ export type UpdateStateDto_Serialize = {
 /**  A page on the web that the app can open. The UI names one of these and never an address. */
 export type WebPageDto = "sourceCode" | 
 /**  Every version of the app, to download. */
-"downloads";
+"downloads" | 
+/**  Where players write what doesn't work. */
+"problems";
 
 /**  A colour theme that the player chose instead of the system's. */
 export type WindowThemeDto = "light" | "dark";

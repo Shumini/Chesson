@@ -1,11 +1,12 @@
 // `node try-cli.ts <folder with the installers> <folder for pictures>`: installs the app from each kind of
 // installer for one user, opens it once, and removes it again. It is for the computers of CI, which are thrown away.
-// Verifies: NFR-FLEX-01, NFR-FLEX-02
+// Verifies: NFR-FLEX-01, NFR-FLEX-02, FR-APP-17
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { tryMenuBar, type Texts } from './menu-bar.ts';
 import { openOnce } from './open.ts';
 
 const PROGRAM = 'chesson-desktop';
@@ -26,12 +27,15 @@ const { identifier, productName } = JSON.parse(
 	readFileSync(join(root, 'apps/desktop/tauri.conf.json'), 'utf8')
 ) as { identifier: string; productName: string };
 
+const texts = JSON.parse(readFileSync(join(root, 'apps/ui/messages/en.json'), 'utf8')) as Texts;
+
 const run = (program: string, ...args: string[]) => execFileSync(program, args, { stdio: 'inherit' });
 const open = (name: string, ...command: [string, ...string[]]) =>
 	openOnce(command, {
 		identifier,
 		home: mkdtempSync(join(tmpdir(), `${name}-`)),
-		picture: join(pictures, `${name}.png`)
+		picture: join(pictures, `${name}.png`),
+		...(process.platform === 'darwin' && { look: (pid: number) => tryMenuBar(pid, productName, texts) })
 	});
 
 /** The only file whose name ends like this. `undefined` if there is none. */

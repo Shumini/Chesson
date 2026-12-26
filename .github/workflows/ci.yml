@@ -65,11 +65,12 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm --filter @chesson/ui build
       - run: cargo fmt --all -- --check
-      # Verifies: NFR-MNT-01
+      # Verifies: NFR-MNT-01, NFR-MNT-06
       - name: Crate dependency rules (Cargo.toml, ADR 0001)
         if: runner.os == 'Linux'
         run: node tools/crate-rules/src/cli.ts
-      # Verifies: NFR-MNT-03
+      # It builds the command line tools too, such as the one for puzzle packs.
+      # Verifies: NFR-MNT-03, NFR-MNT-06
       - run: cargo clippy --workspace --all-targets --locked
       - name: Clippy with the dev-only inspection bridge (devtools feature)
         if: runner.os == 'Linux'
@@ -171,6 +172,8 @@ jobs:
   ui:
     name: UI
     runs-on: ubuntu-24.04
+    # Takes 10. Now and then the Storybook tests never end: https://github.com/Shumini/Chesson/issues/169
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -184,7 +187,7 @@ jobs:
       - run: pnpm format:check
       # Verifies: NFR-MNT-03
       - run: pnpm check
-      # Verifies: NFR-MNT-03
+      # Verifies: NFR-MNT-03, NFR-USE-03
       - run: pnpm lint
       - run: pnpm test
       - name: Install Playwright Chromium for the Storybook tests

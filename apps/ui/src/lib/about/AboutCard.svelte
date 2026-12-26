@@ -19,9 +19,11 @@
 		error?: string | null;
 		onsource: () => void;
 		onlicences: () => void;
+		onprivacy: () => void;
+		onreport: () => void;
 	}
 
-	let { info, engine, error = null, onsource, onlicences }: Props = $props();
+	let { info, engine, error = null, onsource, onlicences, onprivacy, onreport }: Props = $props();
 
 	const facts = $derived([
 		{ name: m.about_version(), value: info?.version },
@@ -48,6 +50,8 @@
 			{/each}
 		</dl>
 		<div class="flex flex-wrap gap-2">
+			<Button variant="outline" onclick={onreport}>{m.report_title()}</Button>
+			<Button variant="outline" onclick={onprivacy}>{m.help_privacy()}</Button>
 			<Button variant="outline" onclick={onlicences}>{m.about_licences()}</Button>
 			<Button variant="outline" onclick={onsource}>
 				{m.about_source_code()}

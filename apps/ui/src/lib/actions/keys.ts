@@ -49,6 +49,9 @@ export function whereOf(shortcut: string): Where {
 /** Whether the app runs on a computer, phone or tablet of Apple's. */
 export const isApple = () => /Mac|iPhone|iPad/.test(navigator.userAgent);
 
+/** Whether the app runs on a Mac. iPads call themselves one too, but have a touch screen. */
+export const isMac = () => /Mac/.test(navigator.userAgent) && navigator.maxTouchPoints === 0;
+
 /** Whether this key press is the shortcut. */
 export function matches(event: KeyPress, shortcut: string, apple = isApple()): boolean {
 	const { key, mod, shift } = parse(shortcut);

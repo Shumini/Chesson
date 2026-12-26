@@ -69,7 +69,9 @@ record decisions.
 | UI only | `pnpm format:check && pnpm check && pnpm lint && pnpm test` |
 | Line coverage of `chess-core`, `analysis` and `training` (90%) | `just coverage`; needs `cargo install cargo-llvm-cov --version 0.9.4 --locked` |
 | Mutation tests of what a branch changes there | `just mutants`; needs `cargo install cargo-mutants --version 27.1.0 --locked` |
+| Random input for a parser (`pgn`, `fen` or `uci`), for a minute | `cargo fuzz run --sanitizer none pgn /tmp/corpus fuzz/seeds/pgn -- -max_total_time=60`; needs `cargo install cargo-fuzz --version 0.13.2 --locked` |
 | End-to-end tests of the desktop app (Linux) | `pnpm e2e`, or `xvfb-run -a -s "-screen 0 1440x1000x24 -noreset" pnpm e2e` without a screen; needs what `docs/specs/test-strength.md` lists |
+| Start, frames and answer to a move, on the reference machine before a release (Linux) | `pnpm measure` (`docs/specs/speed.md`) |
 | Storybook (components, tokens) | `just storybook` (<http://localhost:6006>) |
 | Storybook tests (every story in all four themes and on a touch screen, with axe and target sizes, and every screen with longer texts) | `pnpm --filter @chesson/ui test:storybook`; set `CHROME_PATH` to use an installed Chrome |
 | Build Storybook | `pnpm --filter @chesson/ui build-storybook` |
@@ -112,6 +114,7 @@ While fixing failures, re-run only the failing crate or test file; run the full 
   (ADR 0036). What is new in a version goes into `apps/ui/src/lib/updates/news.ts`
 - `apps/desktop` Tauri shell, commands, capabilities, bindings exporter
 - `apps/ui` SvelteKit SPA; `src/lib` components, `src/routes` screens, `messages` every text
+- `fuzz` random input for the parsers of PGN, FEN and UCI (`docs/specs/fuzzing.md`, ADR 0039)
 - `docs/requirements` the requirements baseline and its change log; `docs/specs` one spec per slice
 - `tools/e2e` the end-to-end tests of the desktop app and their WebDriver client (`pnpm e2e`)
 - `tools/installers` builds the installers (`pnpm build`), and in CI installs and opens the app from each one

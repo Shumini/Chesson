@@ -9,11 +9,20 @@
 
 	const onsource = fn();
 	const onlicences = fn();
+	const onprivacy = fn();
+	const onreport = fn();
 
 	const { Story } = defineMeta({
 		title: 'Settings/About Chesson',
 		component: AboutCard,
-		args: { info: { version: '0.1.0', scoringVersion: 2 }, engine: 'Stockfish 19', onsource, onlicences }
+		args: {
+			info: { version: '0.1.0', scoringVersion: 2 },
+			engine: 'Stockfish 19',
+			onsource,
+			onlicences,
+			onprivacy,
+			onreport
+		}
 	});
 
 	const dialog = async () => within(await screen.findByRole('dialog', { name: 'Licences' }));
@@ -33,6 +42,10 @@
 		await expect(onsource).toHaveBeenCalledOnce();
 		await userEvent.click(canvas.getByRole('button', { name: 'Licences' }));
 		await expect(onlicences).toHaveBeenCalledOnce();
+		await userEvent.click(canvas.getByRole('button', { name: 'Privacy' }));
+		await expect(onprivacy).toHaveBeenCalledOnce();
+		await userEvent.click(canvas.getByRole('button', { name: 'Report a problem' }));
+		await expect(onreport).toHaveBeenCalledOnce();
 	}}
 />
 

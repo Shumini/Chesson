@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "apps/desktop"]
+members = ["crates/*", "apps/desktop", "fuzz"]
 
 # Which crate may depend on which (NFR-MNT-01, ADR 0001). `pnpm crates:check` reads this table through
 # `cargo metadata` and CI fails when a crate breaks it:
@@ -46,6 +46,7 @@ chesson-updates = { may-use = ["chesson-net", "chesson-identity"] }
 chesson-release = { may-use = ["chesson-identity", "chesson-updates"] }
 chesson-puzzle-pack = { may-use = ["chesson-core", "chesson-puzzles"] }
 chesson-training = { may-use = ["chesson-core"], pure = true }
+chesson-fuzz = { may-use = ["chesson-core", "chesson-engine"] }
 chesson-desktop = { may-use = ["chesson-core", "chesson-analysis", "chesson-backup", "chesson-engine", "chesson-net", "chesson-store", "chesson-import", "chesson-online", "chesson-jobs", "chesson-logs", "chesson-puzzles", "chesson-review", "chesson-secrets", "chesson-training", "chesson-identity", "chesson-updates"] }
 
 [workspace.package]
@@ -86,6 +87,8 @@ tokio = { version = "1.54.2", features = ["process", "io-util", "rt", "macros", 
 tracing = "0.1.45"
 
 [workspace.lints.rust]
+# `cargo fuzz` sets `fuzzing`.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
 unsafe_code = "forbid"
 # Every public item is documented (NFR-MNT-04). CI turns warnings into errors.
 missing_docs = "warn"

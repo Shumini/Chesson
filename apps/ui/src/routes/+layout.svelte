@@ -8,6 +8,8 @@
 	import AccountCenter from '#lib/accounts/AccountCenter.svelte';
 	import { accounts } from '#lib/accounts/accounts.svelte.ts';
 	import ActionCenter from '#lib/actions/ActionCenter.svelte';
+	import MenuBar from '#lib/actions/MenuBar.svelte';
+	import { isMac } from '#lib/actions/keys.ts';
 	import { offerActions } from '#lib/actions/registry.svelte.ts';
 	import { backups } from '#lib/backup/backups.svelte.ts';
 	import { recovery } from '#lib/backup/recovery.svelte.ts';
@@ -17,6 +19,9 @@
 	import { askFor, firstStart, type Answers } from '#lib/first-start/first-start.svelte.ts';
 	import FirstStartScreen from '#lib/first-start/FirstStartScreen.svelte';
 	import { followContrastPreference } from '#lib/design/contrast.svelte.ts';
+	import HelpCenter from '#lib/help/HelpCenter.svelte';
+	import { help, report } from '#lib/help/help.svelte.ts';
+	import { topicOf } from '#lib/help/topics.ts';
 	import { jobs } from '#lib/jobs/jobs.svelte.ts';
 	import JobsCenter from '#lib/jobs/JobsCenter.svelte';
 	import ImportCenter from '#lib/library/ImportCenter.svelte';
@@ -71,11 +76,13 @@
 		return problem;
 	}
 
+	/** Without a library there is nothing to import into and no work to show. */
+	const isWaiting = () => recovery.isPreparing || recovery.problem !== null;
 	offerActions({
-		'import-games': { run: imports.begin },
-		'add-account': { run: () => (accounts.window = { kind: 'add' }) },
-		'sync-accounts': { run: accounts.syncAll, disabled: () => !accounts.all?.length },
-		'show-jobs': { run: jobs.show }
+		'import-games': { run: imports.begin, disabled: isWaiting },
+		'add-account': { run: () => (accounts.window = { kind: 'add' }), disabled: isWaiting },
+		'sync-accounts': { run: accounts.syncAll, disabled: () => isWaiting() || !accounts.all?.length },
+		'show-jobs': { run: jobs.show, disabled: isWaiting }
 	});
 </script>
 
@@ -90,6 +97,8 @@
 <!-- Menus and scroll bars don't read the page's direction. -->
 <BitsConfig dir={getTextDirection()}>
 	<Messages />
+	{#if isMac()}<MenuBar />{/if}
+	<HelpCenter path={page.url.pathname} />
 
 	{#if recovery.isPreparing}
 		<PreparingScreen />
@@ -105,6 +114,7 @@
 			onretry={recovery.retry}
 			onrescue={recovery.rescue}
 			onempty={recovery.startEmpty}
+			onreport={() => void report.open()}
 		/>
 		<RestoreDialog
 			backup={backups.offered}
@@ -132,6 +142,7 @@
 				percentDone={jobs.percentDone}
 				offline={network.settings?.offline}
 				onjobs={jobs.show}
+				onhelp={() => help.show(topicOf(page.url.pathname))}
 				strip={task ? strip : undefined}
 			>
 				{@render children()}

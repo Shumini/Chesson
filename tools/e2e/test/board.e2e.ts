@@ -33,11 +33,7 @@ appTest('a piece is moved with two clicks', async (app) => {
 // Verifies: FR-ACC-02, NFR-A11Y-02
 appTest('a piece is moved with the keyboard alone', async (app) => {
 	await app.openBoard();
-	await until('the focus on the board', async () => {
-		if ((await (await app.session.focused()).role()) === 'gridcell') return true;
-		await app.session.press(Key.tab);
-		return false;
-	});
+	await app.tabTo('gridcell');
 	// The board starts on e2.
 	await app.session.press(Key.enter);
 	await app.target('e4');
@@ -146,7 +142,7 @@ appTest('Copy FEN puts the position on the clipboard', async (app) => {
 	await until('the pasted position', async () => (await field.property('value')) === fen);
 });
 
-// Verifies: FR-ANA-01
+// Verifies: FR-ANA-01, UF-10
 appTest('Stockfish says what it thinks of the position', async (app) => {
 	await app.openBoard();
 	const best = `//ol[@aria-label=${JSON.stringify(message('engine_best_lines'))}]/li`;

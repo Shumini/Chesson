@@ -154,7 +154,9 @@ export function mockTraining(mock: Mock = {}): () => void {
 				if (typeof offers === 'string') throw { code: 'network', message: offers };
 				return offers;
 			case 'background_settings':
-				return { offline, notifications: true, automaticReviews: 20, hosts: [] };
+				return { offline, notifications: true, automaticReviews: 20 };
+			case 'network_hosts':
+				return [];
 			default:
 				return null;
 		}
@@ -166,7 +168,7 @@ export function mockTraining(mock: Mock = {}): () => void {
 	packs.lookError = null;
 	packs.error = null;
 	jobs.all = mock.jobs ?? [];
-	network.settings = { offline, notifications: true, automaticReviews: 20, hosts: [] };
+	network.settings = { offline, notifications: true, automaticReviews: 20 };
 	install = () => {
 		isEmpty = false;
 		today.install();

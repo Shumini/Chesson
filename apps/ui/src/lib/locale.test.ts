@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { formatBytes, formatTime } from './locale.ts';
 
+// Verifies: NFR-I18N-03
 describe('formatBytes', () => {
 	it.each([
 		[0, '0 byte'],
@@ -15,6 +16,7 @@ describe('formatBytes', () => {
 	});
 });
 
+// Verifies: NFR-I18N-03
 describe('formatTime', () => {
 	it.each([
 		[10, '10 seconds'],

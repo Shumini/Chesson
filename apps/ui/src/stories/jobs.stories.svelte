@@ -220,17 +220,17 @@
 	args={{
 		offline: false,
 		hosts: [
-			{ host: 'api.chess.com', name: 'Chess.com', purpose: 'Fetches the games of the accounts you add.' },
-			{ host: 'lichess.org', name: 'Lichess', purpose: 'Fetches the games of the accounts you add.' },
+			{ host: 'api.chess.com', name: 'Chess.com', purpose: 'games' },
+			{ host: 'lichess.org', name: 'Lichess', purpose: 'games' },
 			{
 				host: 'github.com',
 				name: 'GitHub',
-				purpose: 'Says which puzzle packs there are, and where to download them.'
+				purpose: 'releases'
 			},
 			{
 				host: 'release-assets.githubusercontent.com',
 				name: 'GitHub',
-				purpose: 'Sends the puzzle packs that you download.'
+				purpose: 'files'
 			}
 		],
 		onoffline: fn()

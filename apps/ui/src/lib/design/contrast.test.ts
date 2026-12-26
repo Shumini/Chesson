@@ -2,8 +2,21 @@
 // every board theme in the appearances that show it. Text needs 4.5:1 (7:1 in the high-contrast themes);
 // UI boundaries such as input borders and the focus ring, chart marks, coordinates and the board's focus
 // ring need 3:1 (4.5:1 in the high-contrast themes).
-import { converter, displayable, parse, wcagContrast, type Color, type Rgb } from 'culori';
+import {
+	converter,
+	differenceCiede2000,
+	displayable,
+	filterDeficiencyDeuter,
+	filterDeficiencyProt,
+	filterDeficiencyTrit,
+	parse,
+	wcagContrast,
+	type Color,
+	type Rgb
+} from 'culori';
 import { describe, expect, it } from 'vitest';
+import { LABELS } from '#lib/review/labels.ts';
+import { STAMPS } from '#lib/review/seals.ts';
 import appCss from '../../app.css?raw';
 
 const css = appCss.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -312,5 +325,45 @@ describe.each(Object.entries(boards))('%s board', (name, vars) => {
 		)('draws --%s at 3:1 or more on --%s (over --%s)', (mark, square, under) => {
 		const back = under ? resolve(vars, square!, resolve(vars, under)) : resolve(vars, square!);
 		expect(wcagContrast(resolve(vars, mark!, back), back)).toBeGreaterThanOrEqual(3);
+	});
+});
+
+// Verifies: NFR-A11Y-04
+describe('for players who see colours differently', () => {
+	const kinds = {
+		protanopia: filterDeficiencyProt(1),
+		deuteranopia: filterDeficiencyDeuter(1),
+		tritanopia: filterDeficiencyTrit(1)
+	};
+	/** Two colours that differ by this much are never taken for each other, also far apart. 100 is black and white. */
+	const FAR_APART = 25;
+
+	describe.each(Object.entries(kinds))('with %s', (_name, seen) => {
+		it.each(Object.entries(themes))(
+			'the evaluation bar and the arrows differ in the %s theme',
+			(_, theme) => {
+				for (const board of theme.boards) {
+					const vars: Record<string, string> = { ...theme.vars, ...boards[board] };
+					const colour = (token: string) => seen(parse(vars[token]!) as Color);
+					const difference = (one: string, other: string) =>
+						differenceCiede2000()(colour(one), colour(other));
+					for (const [one, other] of [
+						['eval-white', 'eval-black'],
+						['board-arrow-best', 'board-arrow-threat'],
+						['board-arrow-best', 'board-arrow-other'],
+						['board-arrow-threat', 'board-arrow-other']
+					] as const) {
+						expect(difference(one, other), `${one} and ${other} on ${board}`).toBeGreaterThan(FAR_APART);
+					}
+				}
+			}
+		);
+	});
+
+	// Ten colours can't all stay apart, such as those of Excellent and Mistake for some. The signs do.
+	it('every kind of move has a sign and a name of its own', () => {
+		const signs = Object.values(STAMPS).map((stamp) => JSON.stringify(stamp));
+		expect(new Set(signs).size).toBe(Object.keys(LABELS).length);
+		expect(new Set(Object.values(LABELS)).size).toBe(signs.length);
 	});
 });

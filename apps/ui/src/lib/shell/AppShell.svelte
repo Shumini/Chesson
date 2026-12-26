@@ -9,6 +9,7 @@
 <script lang="ts">
 	import CalendarCheckIcon from '@lucide/svelte/icons/calendar-check';
 	import ChartLineIcon from '@lucide/svelte/icons/chart-line';
+	import CircleQuestionMarkIcon from '@lucide/svelte/icons/circle-question-mark';
 	import ClipboardListIcon from '@lucide/svelte/icons/clipboard-list';
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import CirclePauseIcon from '@lucide/svelte/icons/circle-pause';
@@ -38,6 +39,8 @@
 		offline?: boolean;
 		/** Opens the jobs panel. */
 		onjobs?: () => void;
+		/** Opens the help for the screen that is open. */
+		onhelp?: () => void;
 		/** Stands above the screen, in the place of the navigation. */
 		strip?: Snippet | undefined;
 		/** The screen. */
@@ -50,6 +53,7 @@
 		percentDone = null,
 		offline = false,
 		onjobs,
+		onhelp,
 		strip,
 		children
 	}: Props = $props();
@@ -231,12 +235,23 @@
 							<span>{m.shell_jobs()}<span class="sr-only">({words})</span></span>
 						</button>
 					{/if}
+					{@const state = { form, current: false, last: !(offline || activity) }}
+					<button
+						type="button"
+						class={look.link(state)}
+						aria-keyshortcuts={shortcuts.aria('show-help')}
+						onclick={onhelp}
+						{...holding({ icon: CircleQuestionMarkIcon, colour: '', label: m.help_title() })}
+					>
+						<span class={look.pill(state)}><CircleQuestionMarkIcon class={look.icon()} /></span>
+						{m.help_title()}
+					</button>
 				{/if}
 				{@const { icon: Icon, colour, edge } = looks[destination.id]}
 				{@const state = {
 					form,
 					current: destination === current,
-					last: isLast && (form === 'bar' || !(offline || activity))
+					last: isLast && form === 'bar'
 				}}
 				<a
 					href={destination.href}

@@ -8,10 +8,12 @@ export type { Host };
 class Network {
 	/** `null` until the settings are read. */
 	settings = $state.raw<BackgroundSettingsDto | null>(null);
+	/** The sites that the app can contact, also while the library can't be opened. */
+	hosts = $state.raw<readonly Host[]>([]);
 	/** Why they could not be read or changed. */
 	error = $state<string | null>(null);
 
-	load = () => this.#run(async () => {});
+	load = () => this.#run(async () => void (this.hosts = await commands.networkHosts()));
 
 	setOffline = (offline: boolean) => this.#run(() => commands.setOffline(offline));
 	setAutomaticReviews = (games: number) => this.#run(() => commands.setAutomaticReviews(games));

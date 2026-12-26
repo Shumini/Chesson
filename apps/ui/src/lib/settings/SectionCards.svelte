@@ -18,6 +18,7 @@
 	import BoardCard from '#lib/board/BoardCard.svelte';
 	import DisplayCard from '#lib/design/DisplayCard.svelte';
 	import BackgroundCard from '#lib/jobs/BackgroundCard.svelte';
+	import { help, report } from '#lib/help/help.svelte.ts';
 	import { jobs } from '#lib/jobs/jobs.svelte.ts';
 	import { data } from '#lib/library/data-file.svelte.ts';
 	import DataCard from '#lib/library/DataCard.svelte';
@@ -104,8 +105,8 @@
 		<p class="text-destructive" role="alert">{network.error}</p>
 	{/if}
 	{#if network.settings}
-		{@const { offline, notifications, automaticReviews, hosts } = network.settings}
-		<NetworkCard {offline} {hosts} onoffline={network.setOffline} />
+		{@const { offline, notifications, automaticReviews } = network.settings}
+		<NetworkCard {offline} hosts={network.hosts} onoffline={network.setOffline} />
 		<BackgroundCard
 			activity={jobs.activity}
 			{notifications}
@@ -175,6 +176,8 @@
 		engine={about.engine}
 		error={about.error}
 		onsource={about.openSourceCode}
+		onprivacy={() => help.show('privacy')}
+		onreport={() => void report.open()}
 		onlicences={() => {
 			showsLicences = true;
 			void about.loadLicences();

@@ -68,6 +68,13 @@ jobs:
     with:
       release: true
 
+  # Only for a tag: it takes two hours.
+  fuzz:
+    name: Fuzzing
+    if: github.ref_type == 'tag'
+    needs: version
+    uses: ./.github/workflows/fuzz.yml
+
   # The jobs that build run the code of every dependency, so they never see a secret. Signing has jobs of its own. They
   # get the secrets from the environment `release`, and that only for a tag; until there are any, they sign for a try.
   mac:
@@ -170,7 +177,7 @@ jobs:
   draft:
     name: Draft GitHub release
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [version, files]
+    needs: [version, files, fuzz]
     runs-on: ubuntu-24.04
     # The only job that can write, and only for a pushed tag. Pushing a tag takes write access to the repository.
     permissions:

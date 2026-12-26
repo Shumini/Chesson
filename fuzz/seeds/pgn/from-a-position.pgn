@@ -1,0 +1,7 @@
+[White "?"]
+[Black "?"]
+[SetUp "1"]
+[FEN "r3k2r/P6P/8/2pP4/8/8/p6p/R3K2R w KQkq c6 0 20"]
+[Result "*"]
+
+20. dxc6 O-O-O 21. hxg8=Q axb1=N *

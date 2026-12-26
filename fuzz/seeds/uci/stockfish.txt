@@ -1,0 +1,9 @@
+id name Stockfish 19
+option name Hash type spin default 16 min 1 max 33554432
+uciok
+readyok
+info string NNUE evaluation using nn.nnue
+info depth 22 seldepth 31 multipv 2 score cp -35 upperbound nodes 1234567 nps 1500000 hashfull 120 tbhits 0 time 823 pv e2e4 e7e5 g1f3
+info depth 5 score mate -3 lowerbound pv f2f3 e7e5 g2g4 d8h4
+bestmove e2e4 ponder e7e5
+bestmove (none)

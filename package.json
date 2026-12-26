@@ -15,6 +15,7 @@
 		"lint": "pnpm --recursive lint",
 		"test": "pnpm --recursive test",
 		"e2e": "pnpm engine:fetch && pnpm notices && pnpm --filter @chesson/ui build && cargo build -p chesson-desktop --features tauri/custom-protocol --locked && cargo run -p chesson-puzzles --features testing --example test_pack --locked -- target/e2e/packs && pnpm --filter @chesson/e2e e2e",
+		"measure": "pnpm engine:fetch && pnpm notices && pnpm --filter @chesson/ui build && cargo build --release -p chesson-desktop --features tauri/custom-protocol --locked && CHESSON_APP=\"$PWD/target/release/chesson-desktop\" pnpm --filter @chesson/e2e measure",
 		"engine:fetch": "node tools/engine/src/fetch-cli.ts",
 		"crates:check": "node tools/crate-rules/src/cli.ts",
 		"req:check": "node tools/requirements/src/cli.ts check",

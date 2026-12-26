@@ -10,7 +10,12 @@ export const Key = {
 	enter: '\uE007',
 	escape: '\uE00C',
 	control: '\uE009',
-	up: '\uE013'
+	end: '\uE010',
+	home: '\uE011',
+	left: '\uE012',
+	up: '\uE013',
+	right: '\uE014',
+	down: '\uE015'
 } as const;
 
 export class WebDriverError extends Error {
@@ -179,6 +184,11 @@ export class Session {
 
 	async mouseUp(): Promise<void> {
 		await this.#mouse([{ type: 'pointerUp', button: 0 }]);
+	}
+
+	/** Runs a script in the page and waits for what it returns. Only to measure: a player can't do that. */
+	async run<T>(script: string): Promise<T> {
+		return (await send('POST', `${this.#url}/execute/sync`, { script, args: [] })) as T;
 	}
 
 	/** The window as a PNG image. */

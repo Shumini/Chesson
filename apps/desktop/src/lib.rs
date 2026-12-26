@@ -23,10 +23,14 @@ mod library;
 mod log;
 #[cfg(desktop)]
 mod main_window;
+mod menu_bar;
 mod move_library;
 #[cfg(desktop)]
 mod notices;
+#[cfg(desktop)]
+mod old_system;
 mod puzzles;
+mod report;
 mod review;
 mod store;
 mod text_scale;
@@ -47,6 +51,8 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         about::app_info,
         about::open_web_page,
         about::licences::<R>,
+        report::look_at_report::<R>,
+        report::save_report::<R>,
         commands::legal_moves,
         commands::preview_pgn,
         library::watch_import,
@@ -127,6 +133,7 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         accounts::remove_lichess_token,
         background::watch_jobs,
         background::change_job,
+        background::network_hosts,
         background::background_settings,
         background::set_offline,
         background::set_notifications,
@@ -162,6 +169,8 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         commands::take_over_text_scale::<R>,
         commands::set_window_theme::<R>,
         commands::copy_text::<R>,
+        menu_bar::watch_menu_bar::<R>,
+        menu_bar::show_menu_bar::<R>,
     ])
 }
 
@@ -185,8 +194,13 @@ pub mod entry {
     /// Panics if Tauri cannot create the main window, which leaves nothing to recover.
     #[cfg_attr(mobile, tauri::mobile_entry_point)]
     pub fn run() {
+        #[cfg(desktop)]
+        if !super::old_system::is_new_enough() {
+            return;
+        }
         let builder = super::specta_builder();
         let tauri_builder = tauri::Builder::default()
+            .manage(super::report::Shown::default())
             // First, because the others read files that this may delete.
             .plugin(super::erase::plugin())
             .plugin(super::log::plugin());
@@ -202,6 +216,10 @@ pub mod entry {
         let tauri_builder = tauri_builder
             .plugin(super::main_window::remember())
             .on_page_load(super::main_window::on_page_load);
+        #[cfg(target_os = "macos")]
+        let tauri_builder = tauri_builder
+            .manage(super::menu_bar::mac::MenuBar::<tauri::Wry>::default())
+            .on_menu_event(super::menu_bar::mac::on_menu_event);
         #[cfg(all(feature = "devtools", debug_assertions))]
         let tauri_builder = tauri_builder.plugin(super::devtools::plugin());
         #[allow(clippy::expect_used)]

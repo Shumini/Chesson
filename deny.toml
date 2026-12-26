@@ -32,6 +32,8 @@ allow = [
     "BSL-1.0",
     "CDLA-Permissive-2.0",
 ]
+# Only `cargo fuzz` builds it (ADR 0039).
+exceptions = [{ crate = "libfuzzer-sys", allow = ["NCSA"] }]
 
 [bans]
 multiple-versions = "allow"
