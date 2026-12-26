@@ -56,6 +56,8 @@ the component tests cannot: a command without a grant, or a type that does not m
 
 - Each test starts the app with an empty home folder of its own. A test that needs puzzles gets a pack of four, which
   `pnpm e2e` writes with `crates/puzzles/examples/test_pack.rs`.
+- The app gets no way out to the internet and no message bus of a desktop, so a test depends on nothing outside. Without a
+  desktop, each start of the app would wait 30 seconds for a portal that never answers.
 - Tests find things by role and by their text in `apps/ui/messages/en.json`, not by class.
 - Tests wait for what a player would see, for up to 10 seconds, and never for a fixed time.
 - When a test fails, a picture of the window goes to `tools/e2e/failures`. CI keeps it for 7 days as `e2e-failures`.

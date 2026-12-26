@@ -222,6 +222,9 @@ export function appTest(
 				XDG_DATA_HOME: data,
 				XDG_CONFIG_HOME: join(home, 'config'),
 				XDG_CACHE_HOME: join(home, 'cache'),
+				// No message bus of a desktop either. On a computer without a desktop, such as the ones of CI, GTK waits at each
+				// start of the app for a portal that never answers, for 30 seconds.
+				DBUS_SESSION_BUS_ADDRESS: 'unix:path=/nonexistent',
 				// Nothing listens there, so that no test depends on a site or downloads anything.
 				HTTPS_PROXY: 'http://127.0.0.1:9'
 			}
