@@ -326,7 +326,7 @@ jobs:
           SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
           export SOURCE_DATE_EPOCH
           mkdir -p sbom
-          for target in x86_64-unknown-linux-gnu x86_64-pc-windows-msvc aarch64-apple-darwin; do
+          for target in {x86_64,aarch64}-{unknown-linux-gnu,pc-windows-msvc,apple-darwin}; do
             cargo cyclonedx --manifest-path apps/desktop/Cargo.toml --format json --spec-version 1.6 \
               --target "$target" --target-in-filename
           done
@@ -346,31 +346,56 @@ jobs:
           retention-days: 30
 
   # Runs on every pull request for now; moving it to main and a label: https://github.com/Shumini/Chesson/issues/32
+  # Every system and kind of processor of NFR-FLEX-01, each built on one of its own.
   bundle:
     name: Bundle (${{ matrix.os }})
     needs: [rust, ui]
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest, macos-latest]
+        include:
+          # Programs run on the glibc that they were built with and on newer ones, so the oldest supported Ubuntu
+          # builds them.
+          - { os: ubuntu-24.04, container: 'ubuntu:22.04' }
+          - { os: ubuntu-24.04-arm, container: 'ubuntu:22.04' }
+          - { os: windows-latest }
+          - { os: windows-11-arm }
+          - { os: macos-latest, target: universal-apple-darwin }
     runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      # AppImages, such as the tools that make ours, mount themselves, which a container doesn't allow.
+      APPIMAGE_EXTRACT_AND_RUN: 1
     steps:
+      # The image has next to nothing. The GStreamer plugins go into the AppImage, for the sounds.
+      - name: Linux tools and system libraries for Tauri
+        if: runner.os == 'Linux'
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential ca-certificates curl file git patchelf pkg-config wget xdg-utils \
+            libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            xvfb xauth imagemagick
+          # The files belong to the runner's user, and this is root.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Linux system libraries for Tauri
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: '1.100.0'
+          targets: ${{ runner.os == 'macOS' && 'x86_64-apple-darwin, aarch64-apple-darwin' || '' }}
       # A release builds from nothing a cache could have changed.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: ${{ !inputs.release }}
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          key: ${{ matrix.container }}
+          # A repository gets 10 GB, too little for the ARM computers too.
+          save-if: ${{ github.ref == 'refs/heads/main' && runner.arch == (runner.os == 'macOS' && 'ARM64' || 'X64') }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -381,12 +406,17 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # Signing and notarisation: https://github.com/Shumini/Chesson/issues/6
       - name: Build unsigned installers
-        run: pnpm build
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          pnpm build ${TARGET:+--target "$TARGET"}
+          echo "BUNDLES=target/${TARGET:+$TARGET/}release/bundle" >> "$GITHUB_ENV"
       # Tauri only logs an error when it cannot compile the layered icon, and builds the app without it (FR-UI-11).
-      - name: Check the Mac app's icon and oldest macOS version
+      - name: Check the Mac app's icon, oldest macOS version and processors
         if: runner.os == 'macOS'
         run: |
-          contents=$(echo target/release/bundle/macos/*.app/Contents)
+          app=$(echo "$BUNDLES"/macos/*.app)
+          contents="$app/Contents"
           test -s "$contents/Resources/Assets.car" \
             || { echo "::error::the app has no Assets.car: actool did not compile icons/Icon.icon"; exit 1; }
           assetutil --info "$contents/Resources/Assets.car" | jq -r '.[] | [.AssetType, .Name, .Appearance] | @tsv' | sort -u
@@ -395,19 +425,28 @@ jobs:
           echo "Icon: $name. Oldest macOS: $oldest."
           test -n "$name"
           test "$oldest" = "$(jq -r .bundle.macOS.minimumSystemVersion apps/desktop/tauri.conf.json)"
+          for program in "$contents"/MacOS/*; do
+            lipo "$program" -verify_arch x86_64 arm64
+          done
+          codesign --verify --deep --strict "$app"
       - name: Collect the installers, one of each kind this system builds
-        shell: bash
         run: |
           case "$RUNNER_OS" in
             Linux) kinds="deb rpm AppImage" ;;
             Windows) kinds="msi exe" ;;
-            macOS) kinds="dmg" ;;
+            macOS)
+              kinds="dmg app.tar.gz"
+              # What an installed copy updates itself with (ADR 0036).
+              app=$(echo "$BUNDLES"/macos/*.app)
+              dmg=$(basename "$BUNDLES"/dmg/*.dmg .dmg)
+              COPYFILE_DISABLE=1 tar -czf "$BUNDLES/macos/$dmg.app.tar.gz" -C "$BUNDLES/macos" "$(basename "$app")"
+              ;;
           esac
           mkdir dist
           for kind in $kinds; do
-            found=(target/release/bundle/*/*."$kind")
+            found=("$BUNDLES"/*/*."$kind")
             if [ ! -f "${found[0]}" ]; then
-              echo "::error::no .$kind installer in target/release/bundle"
+              echo "::error::no .$kind installer in $BUNDLES"
               exit 1
             fi
             cp -- "${found[@]}" dist/
@@ -415,7 +454,6 @@ jobs:
           ls -l dist
       # FR-ANA-01, FR-APP-15, NFR-LEG-01: Stockfish is inside, runs, and has its licence with it, as everything else has.
       - name: Run the Stockfish of an installer
-        shell: bash
         run: |
           mkdir unpacked
           case "$RUNNER_OS" in
@@ -424,15 +462,62 @@ jobs:
               msi=(dist/*.msi)
               MSYS2_ARG_CONV_EXCL='*' msiexec.exe /a "$(cygpath -w "${msi[0]}")" /qn TARGETDIR="$(cygpath -aw unpacked)"
               ;;
-            macOS) hdiutil attach dist/*.dmg -nobrowse -readonly -mountpoint "$PWD/unpacked" ;;
+            macOS) tar -xzf dist/*.app.tar.gz -C unpacked ;;
           esac
           engine=$(find unpacked -type f \( -name chesson-stockfish -o -name chesson-stockfish.exe \))
           find unpacked -path '*licences/stockfish/Copying.txt' | grep .
           find unpacked -path '*licences/third-party.json' -size +300k | grep .
           echo quit | "$engine" uci | grep 'id name Stockfish'
+      # Verifies: NFR-FLEX-01, NFR-FLEX-02
+      - name: Install the app from each installer, and open it once
+        run: |
+          screen=()
+          if [ "$RUNNER_OS" = Linux ]; then screen=(xvfb-run -a -s "-screen 0 1440x1000x24 -noreset"); fi
+          "${screen[@]}" node tools/installers/src/try-cli.ts dist pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: opened-${{ runner.os }}-${{ runner.arch }}
+          path: pictures/
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: installers-${{ runner.os }}
+          name: installers-${{ runner.os }}-${{ runner.arch }}
           path: dist/
           if-no-files-found: error
+          retention-days: 7
+
+  # Ubuntu can't install an rpm.
+  fedora:
+    name: Open the rpm on Fedora
+    needs: bundle
+    runs-on: ubuntu-24.04
+    # The oldest one of NFR-FLEX-01.
+    container: fedora:40
+    env:
+      APPIMAGE_EXTRACT_AND_RUN: 1
+    steps:
+      - run: dnf install --assumeyes ImageMagick xorg-x11-server-Xvfb
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installers-Linux-X64
+          path: dist
+      # Verifies: NFR-FLEX-01, NFR-FLEX-02
+      - run: |
+          chmod +x dist/*.AppImage
+          xvfb-run -a -s "-screen 0 1440x1000x24 -noreset" node tools/installers/src/try-cli.ts dist pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: opened-Fedora
+          path: pictures/
+          if-no-files-found: ignore
           retention-days: 7

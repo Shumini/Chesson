@@ -24,7 +24,7 @@ export interface Choice extends Archive {
 	file: string;
 	url: string;
 	/** What Tauri wants the program to be called: it finds the one for a target by this name. */
-	sidecar: string;
+	sidecars: string[];
 }
 
 const HOSTS: Record<string, string> = {
@@ -35,6 +35,9 @@ const HOSTS: Record<string, string> = {
 	'darwin x64': 'x86_64-apple-darwin',
 	'darwin arm64': 'aarch64-apple-darwin'
 };
+
+/** The Mac app for both kinds of processors. Tauri builds it once for each, and then puts the two together. */
+const UNIVERSAL_MAC = 'universal-apple-darwin';
 
 /** The Rust target of this computer, from Node's `process.platform` and `process.arch`. */
 export function hostTarget(platform: string, arch: string): string {
@@ -52,11 +55,13 @@ export function chooseArchive(release: Release, target: string): Choice {
 			`no Stockfish for ${target}; there is one for ${Object.keys(release.targets).join(', ')}`
 		);
 	}
+	const targets =
+		target === UNIVERSAL_MAC ? ['x86_64-apple-darwin', 'aarch64-apple-darwin', UNIVERSAL_MAC] : [target];
 	return {
 		...archive,
 		file,
 		url: `https://github.com/official-stockfish/Stockfish/releases/download/${release.tag}/${file}`,
-		sidecar: `chesson-stockfish-${target}${target.includes('windows') ? '.exe' : ''}`
+		sidecars: targets.map((name) => `chesson-stockfish-${name}${name.includes('windows') ? '.exe' : ''}`)
 	};
 }
 

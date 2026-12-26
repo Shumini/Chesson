@@ -40,9 +40,9 @@ in #6, because they need the maintainer's accounts and keys.
   `pnpm audit` run again on the tagged commit. An advisory published after the merge stops the release.
 - **No caches.** The release's run of CI builds the installers and SBOMs without restoring or saving a cache, so
   nothing another run stored can reach a release file.
-- **Every kind of file.** Each system's build must produce its kinds of installer: `.deb`, `.rpm` and `.AppImage`
-  on Linux, `.msi` and `.exe` on Windows, `.dmg` on macOS. The release must also hold the SBOMs. Two files with the
-  same name fail the run, so nothing is overwritten.
+- **Every kind of file.** The release must hold exactly one installer of each kind for each kind of processor
+  ([installers.md](installers.md)), and an SBOM for each. Two files with the same name fail the run, so nothing is
+  overwritten.
 - **Write access.** Only the job that creates the draft can write, and it runs only for a pushed tag. Pushing a tag
   takes write access to the repository.
 
@@ -60,7 +60,7 @@ with their checksums.
 
 A pull request that changes only `ci.yml` does not run the release, because the release calls the whole CI again
 and every change to CI would build the full matrix twice. The release still depends on CI: on the `release` input,
-on the `installers-<system>` and `sbom` artifacts, and on the installer kinds CI collects. So
+on the `installers-<system>-<processor>` and `sbom` artifacts, and on the installer kinds CI collects. So
 `tools/supply-chain/test/release-workflow.test.ts` reads both workflows and checks those on every pull request. A
 CI change that reshapes the bundle or SBOM jobs beyond that deserves a manual run of the release workflow on its
 branch before it merges.
@@ -82,8 +82,6 @@ branch before it merges.
 - Signing (Authenticode, Developer ID and notarisation, GPG for Linux packages), the updater's signed
   `latest.json` and the beta channel: [#6](https://github.com/Shumini/Chesson/issues/6). They need accounts and
   keys that only the maintainer can hold. NFR-SEC-04 and FR-LIC-05 are Phase 1 requirements.
-- Windows and Linux on ARM64, an Intel or universal macOS build, and Linux builds that run on Ubuntu 22.04. These
-  NFR-FLEX-01 targets are Phase 1 work: [#56](https://github.com/Shumini/Chesson/issues/56).
 - SBOMs for the Android and iOS apps, which have no release until Phase 3:
   [#57](https://github.com/Shumini/Chesson/issues/57).
 - Locking the product name and bundle identifier before the first public release:
@@ -93,6 +91,6 @@ branch before it merges.
 
 `.github/workflows/release.yml` (new). In `ci.yml`: a `workflow_call` trigger with a `release` input that turns
 the caches off, a concurrency group per calling workflow, and a step that collects each system's installers into
-the `installers-<system>` artifact. `tools/supply-chain/src/release-version.ts`, its CLI and its tests, and
+the `installers-<system>-<processor>` artifact. `tools/supply-chain/src/release-version.ts`, its CLI and its tests, and
 `tools/supply-chain/test/release-workflow.test.ts` for what the release takes from CI. The
 decision is recorded in ADR 0011.

@@ -103,13 +103,20 @@ describe('the release workflow and the CI workflow it calls', () => {
 		expect(wanted).toContain('sbom');
 	});
 
-	// Verifies: NFR-SEC-05
-	it('requires exactly the installer kinds CI collects, and the SBOMs', () => {
-		const collected = [...CI.matchAll(/^\s+\w+\) kinds="([^"]+)" ;;$/gm)].flatMap(
+	// Verifies: NFR-SEC-05, NFR-FLEX-03
+	it('requires every kind of installer that CI collects, and an SBOM of each', () => {
+		const collected = [...CI.matchAll(/^\s+(?:\w+\) )?kinds="([^"]+)"/gm)].flatMap(
 			(match) => match[1]?.split(' ') ?? []
 		);
-		const required = /for kind in ([^;]+); do/.exec(RELEASE)?.[1]?.split(' ') ?? [];
-		expect(collected).not.toEqual([]);
-		expect(new Set(required)).toEqual(new Set([...collected, 'cdx.json']));
+		const required = /for end in ([^;]+); do/.exec(RELEASE)?.[1]?.split(/[\s\\]+/) ?? [];
+		expect(new Set(collected)).toEqual(
+			new Set(['deb', 'rpm', 'AppImage', 'msi', 'exe', 'dmg', 'app.tar.gz'])
+		);
+		for (const kind of [...collected, 'cdx.json']) {
+			expect(
+				required.filter((end) => end.endsWith(`.${kind}`)),
+				kind
+			).not.toEqual([]);
+		}
 	});
 });

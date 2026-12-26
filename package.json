@@ -9,7 +9,7 @@
 	"scripts": {
 		"dev": "pnpm engine:fetch && pnpm --filter @chesson/ui tauri dev",
 		"dev:inspect": "pnpm engine:fetch && pnpm --filter @chesson/ui tauri dev --features devtools",
-		"build": "pnpm engine:fetch && pnpm notices && pnpm --filter @chesson/ui tauri build --config ../desktop/tauri.bundle.conf.json",
+		"build": "node tools/installers/src/build-cli.ts",
 		"tauri": "pnpm --filter @chesson/ui tauri",
 		"check": "pnpm --recursive check",
 		"lint": "pnpm --recursive lint",

@@ -111,6 +111,8 @@ While fixing failures, re-run only the failing crate or test file; run the full 
 - `apps/ui` SvelteKit SPA; `src/lib` components, `src/routes` screens, `messages` every text
 - `docs/requirements` the requirements baseline and its change log; `docs/specs` one spec per slice
 - `tools/e2e` the end-to-end tests of the desktop app and their WebDriver client (`pnpm e2e`)
+- `tools/installers` builds the installers (`pnpm build`), and in CI installs and opens the app from each one
+  (ADR 0037)
 - `tools/engine` the download of Stockfish for the app and the tests (`pnpm engine:fetch`)
 - `tools/requirements` the requirement ID checker and traceability report (`pnpm req:*`)
 - `tools/supply-chain` the release-age check (`pnpm deps:age`), the dependency health check (`pnpm deps:health`), the

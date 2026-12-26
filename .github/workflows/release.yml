@@ -88,8 +88,17 @@ jobs:
             fi
             cp -- "$file" release/
           done
-          for kind in deb rpm AppImage msi exe dmg cdx.json; do
-            ls release/*."$kind" > /dev/null || { echo "::error::no .$kind file in the release"; exit 1; }
+          # One of each kind for each kind of processor: NFR-FLEX-01, NFR-FLEX-03.
+          for end in \
+            _x64-setup.exe _arm64-setup.exe _x64_en-US.msi _arm64_en-US.msi \
+            _universal.dmg _universal.app.tar.gz \
+            _amd64.AppImage _aarch64.AppImage _amd64.deb _arm64.deb .x86_64.rpm .aarch64.rpm \
+            _{x86_64,aarch64}-{unknown-linux-gnu,pc-windows-msvc,apple-darwin}.cdx.json chesson-ui.cdx.json; do
+            files=(release/*"$end")
+            if [ ! -f "${files[0]}" ] || [ "${#files[@]}" != 1 ]; then
+              echo "::error::the release must have one file *$end"
+              exit 1
+            fi
           done
           (cd release && sha256sum -- * > ../SHA256SUMS) && mv SHA256SUMS release/
           cat release/SHA256SUMS

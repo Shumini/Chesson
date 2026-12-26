@@ -1,5 +1,5 @@
 // `pnpm engine:fetch [--target <triple>]`: puts the Stockfish that the installers carry into apps/desktop/binaries,
-// with its licence. Prints the program's path. Does nothing when it is there already (ADR 0021).
+// with its licence. Prints the path of the program. Does nothing when it is there already (ADR 0021).
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -25,7 +25,7 @@ const { values } = parseArgs({ options: { target: { type: 'string' } } });
 const choice = chooseArchive(release, values.target ?? hostTarget(process.platform, process.arch));
 const folder = resolve(import.meta.dirname, '../../../apps/desktop/binaries');
 const licences = join(folder, 'stockfish');
-const program = join(folder, choice.sidecar);
+const programs = choice.sidecars.map((name) => join(folder, name));
 
 async function sha256(path: string): Promise<string> {
 	const hash = createHash('sha256');
@@ -62,10 +62,10 @@ function unpack({ program }: Choice, archive: string, into: string): void {
 	execFileSync(tar, ['-xf', archive, '-C', into, ...wanted], { stdio: ['ignore', 'ignore', 'inherit'] });
 }
 
-const isThere =
-	existsSync(program) &&
-	existsSync(join(licences, 'SOURCE.txt')) &&
-	(await sha256(program)) === choice.programSha256;
+let isThere = existsSync(join(licences, 'SOURCE.txt'));
+for (const program of programs) {
+	isThere &&= existsSync(program) && (await sha256(program)) === choice.programSha256;
+}
 if (!isThere) {
 	const work = mkdtempSync(join(tmpdir(), 'chesson-engine-'));
 	try {
@@ -77,12 +77,14 @@ if (!isThere) {
 		const unpacked = join(work, 'stockfish');
 		await expect(join(unpacked, choice.program), choice.programSha256);
 		mkdirSync(licences, { recursive: true });
-		copyFileSync(join(unpacked, choice.program), program);
-		chmodSync(program, 0o755);
+		for (const program of programs) {
+			copyFileSync(join(unpacked, choice.program), program);
+			chmodSync(program, 0o755);
+		}
 		for (const name of ['Copying.txt', 'AUTHORS']) copyFileSync(join(unpacked, name), join(licences, name));
 		writeFileSync(join(licences, 'SOURCE.txt'), sourceNote(release));
 	} finally {
 		rmSync(work, { recursive: true, force: true });
 	}
 }
-console.log(program);
+console.log(programs.join('\n'));

@@ -23,6 +23,8 @@ pub(crate) fn remember<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
 /// This waits for the page, because before that a window on Linux doesn't know its size yet.
 pub(crate) fn on_page_load<R: Runtime>(webview: &Webview<R>, payload: &PageLoadPayload<'_>) {
     if payload.event() == PageLoadEvent::Finished {
+        // `tools/installers` waits for this.
+        tracing::info!("the window shows its page");
         // A window that can't be measured or moved stays as it is.
         let _ = fit_to_monitor(&webview.window());
     }
