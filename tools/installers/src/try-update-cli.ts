@@ -12,6 +12,7 @@ import {
 	readFileSync,
 	realpathSync,
 	renameSync,
+	rmSync,
 	writeFileSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -74,8 +75,10 @@ const { bundle, folder, end, target } = (() => {
 
 /** Builds the app and puts the package into a folder. A debug build is made faster and updates itself the same way. */
 function build(into: string): string {
-	run(process.execPath, ['tools/installers/src/build-cli.ts', '--debug', '--bundles', bundle]);
 	const from = join(root, 'target/debug/bundle', folder);
+	// Still has the package of the version before.
+	rmSync(from, { recursive: true, force: true });
+	run(process.execPath, ['tools/installers/src/build-cli.ts', '--debug', '--bundles', bundle]);
 	const name = readdirSync(from).find((file) => file.endsWith(end));
 	if (name === undefined) throw new Error(`no *${end} in ${from}`);
 	mkdirSync(into, { recursive: true });
