@@ -1,5 +1,5 @@
 ---
-requirements: [NFR-MNT-02, FR-APP-05, FR-APP-11, FR-APP-16, FR-ANA-01, FR-ANA-02, FR-ANA-09, FR-ACC-01, FR-ACC-02, FR-TAC-01, FR-TAC-02, FR-TAC-04, FR-TAC-10, FR-TAC-12, NFR-A11Y-02]
+requirements: [NFR-MNT-02, FR-APP-05, FR-APP-11, FR-APP-16, FR-ANA-01, FR-ANA-02, FR-ANA-09, FR-ACC-01, FR-ACC-02, FR-TAC-01, FR-TAC-02, FR-TAC-04, FR-TAC-10, FR-TAC-12, FR-REV-19, FR-DAT-08, NFR-A11Y-02, NFR-A11Y-04, NFR-SAFE-04, NFR-PRIV-01, NFR-REL-05]
 ---
 
 # Test strength
@@ -29,6 +29,12 @@ ADR 0022 records the choice of tools.
 | FR-TOD-02, FR-TOD-03, FR-TOD-07 | The first game becomes a task and the latest game on Today, with its accuracy, in the real app | `tools/e2e/test/today.e2e.ts` |
 | FR-ANA-02 | A piece dragged in the position editor moves no other piece, in the real app | `tools/e2e/test/board.e2e.ts` |
 | FR-ACC-02, NFR-A11Y-02 | A move is played with the keyboard alone, in the real app | `tools/e2e/test/board.e2e.ts` |
+| FR-REV-19 | A game is opened and played through with the keyboard alone, with a variation, in the real app | `tools/e2e/test/review.e2e.ts` |
+| FR-DAT-08, NFR-REL-05 | With Stay offline on, the app asks no site for anything, from any screen and after a restart, and everything on this computer works | `tools/e2e/test/network.e2e.ts` |
+| NFR-PRIV-01 | The app asks only the sites that the player had it ask | Every end-to-end test: see below |
+| NFR-A11Y-04 | The evaluation bar and the arrows stay apart with each kind of colour blindness, and every kind of move has its own sign | `apps/ui/src/lib/design/contrast.test.ts` |
+| NFR-SAFE-04 | No animation that repeats is faster than three times a second | `apps/ui/src/lib/design/flashes.test.ts` |
+| NFR-SAFE-04 | Nothing flashes in recordings of UF-01 to UF-05 | By hand, on 26 December 2026: recordings of the end-to-end tests of these flows, 30 pictures a second, measured for changes of 10% in luminance. Nothing changed more than three times in a second, except where the test itself went through four screens in that time |
 
 The component tests check the other criteria of the board.
 
@@ -57,8 +63,10 @@ the component tests cannot: a command without a grant, or a type that does not m
 
 - Each test starts the app with an empty home folder of its own. A test that needs puzzles gets a pack of four, which
   `pnpm e2e` writes with `crates/puzzles/examples/test_pack.rs`.
-- The app gets no way out to the internet and no message bus of a desktop, so a test depends on nothing outside. Without a
-  desktop, each start of the app would wait 30 seconds for a portal that never answers.
+- The app gets no way out to the internet: a small proxy in the test notes each site that it asks for and answers none.
+  A test fails when that is a site it didn't expect. Without puzzles the app asks GitHub for some, as the last question
+  for a new player says.
+- It gets no message bus of a desktop either, so a test depends on nothing outside. Without a desktop, each start of the app would wait 30 seconds for a portal that never answers.
 - Tests find things by role and by their text in `apps/ui/messages/en.json`, not by class.
 - Tests wait for what a player would see, for up to 10 seconds, and never for a fixed time.
 - When a test fails, a picture of the window goes to `tools/e2e/failures`. CI keeps it for 7 days as `e2e-failures`.
