@@ -64,6 +64,8 @@ interface Opening {
 	home: string;
 	/** The file for a picture of the screen. */
 	picture: string;
+	/** Looks closer at the open app before the picture. It gets the number of the app's process. */
+	look?: (pid: number) => void;
 }
 
 /** What the log says that the app got to its window. */
@@ -96,7 +98,7 @@ export async function openUpdated(
 
 async function open(
 	command: [string, ...string[]],
-	{ identifier, home, picture }: Opening,
+	{ identifier, home, picture, look }: Opening,
 	isOpen: (log: string) => boolean
 ): Promise<void> {
 	const [first, ...args] = command;
@@ -127,6 +129,10 @@ async function open(
 		}
 		const seconds = ((Date.now() - started) / 1000).toFixed(1);
 		await sleep(LOOK_MS);
+		if (look) {
+			look(app.pid!);
+			await sleep(LOOK_MS / 5);
+		}
 		takePicture(picture);
 		if (!isRunning(program, app.pid!)) throw new Error(`${program} doesn't stay open: ${failure}`);
 		if (/^\S+ +ERROR /m.test(text())) throw new Error(`${program} has an error in its log`);

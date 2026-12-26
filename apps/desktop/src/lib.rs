@@ -27,6 +27,8 @@ mod menu_bar;
 mod move_library;
 #[cfg(desktop)]
 mod notices;
+#[cfg(desktop)]
+mod old_system;
 mod puzzles;
 mod report;
 mod review;
@@ -191,6 +193,10 @@ pub mod entry {
     /// Panics if Tauri cannot create the main window, which leaves nothing to recover.
     #[cfg_attr(mobile, tauri::mobile_entry_point)]
     pub fn run() {
+        #[cfg(desktop)]
+        if !super::old_system::is_new_enough() {
+            return;
+        }
         let builder = super::specta_builder();
         let tauri_builder = tauri::Builder::default()
             .manage(super::report::Shown::default())

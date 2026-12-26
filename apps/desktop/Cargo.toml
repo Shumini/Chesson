@@ -72,6 +72,9 @@ workspace = true
 tauri-plugin-window-state = "2"
 # Installs updates, from Rust only and without its own requests (FR-LIC-05, ADR 0036). It can't be built without TLS.
 tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["rustls-tls"] }
+# Tells players of a system that is too old what is missing, before there is a window (NFR-FLEX-04). The dialog plugin
+# brings the same version.
+rfd = { version = "0.18.0", default-features = false, features = ["gtk3"] }
 # Shows the system's notifications (FR-APP-08, ADR 0017).
 notify-rust = "4.19"
 # Opens the library's folder in the system's file manager (FR-DAT-09, ADR 0024).

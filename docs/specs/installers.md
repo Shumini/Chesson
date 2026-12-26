@@ -50,4 +50,4 @@ that to the player's own copy.
 
 - Signatures and notarisation: [#6](https://github.com/Shumini/Chesson/issues/6).
 - Flatpak, after version 1 (NFR-FLEX-03).
-- What the app says on a system that is too old (NFR-FLEX-04), the next part of this slice.
+- What the app says on a system that is too old: [old-systems.md](old-systems.md).
