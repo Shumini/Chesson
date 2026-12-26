@@ -47,6 +47,10 @@ export const commands = {
 	dataFile: (options?: InvokeOptions) => __TAURI_INVOKE<DataFileDto>("data_file", undefined, options),
 	/** Opens the folder of that file in the system's file manager. The page can't say which folder. */
 	openDataFolder: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_data_folder", undefined, options),
+	/** Everything that the player chose so far. The page asks for it before it draws anything. */
+	choices: (options?: InvokeOptions) => __TAURI_INVOKE<ChoiceDto[]>("choices", undefined, options),
+	/** Keeps a choice for the next start. */
+	keepChoice: (name: ChoiceNameDto, value: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("keep_choice", { name, value }, options),
 	/** Sends what the engine finds out to the page from now on. */
 	watchAnalysis: (events: Channel<AnalysisDto_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<void>("watch_analysis", { events }, options),
 	/**
@@ -392,6 +396,27 @@ export type CastlingDto = {
 	blackShort: boolean,
 	blackLong: boolean,
 };
+
+export type ChoiceDto = {
+	name: ChoiceNameDto,
+	/**  JSON. */
+	value: string,
+};
+
+/**  What there is to choose. */
+export type ChoiceNameDto = 
+/**  Light, dark, high contrast or as the system. */
+"colourTheme" | "textSize" | "density" | 
+/**  How boards look and take moves. */
+"board" | "sounds" | "shortcuts" | 
+/**  How the engine is shown beside a board. */
+"engineView" | 
+/**  The width of the panel beside a board. */
+"panelWidth" | 
+/**  The screen that was open last. */
+"screen" | 
+/**  The section of Settings that was open last. */
+"settingsSection";
 
 /**  The puzzle of the day, which is the same for everybody with this pack (FR-TOD-08). It is no part of the plan. */
 export type DailyPuzzleDto = DailyPuzzleDto_Serialize | DailyPuzzleDto_Deserialize;

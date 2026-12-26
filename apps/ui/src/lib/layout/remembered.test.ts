@@ -3,18 +3,16 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 /** The module as a new start of the app loads it. */
 async function start() {
 	vi.resetModules();
+	await (await import('#lib/choices.svelte.ts')).loadChoices();
 	return (await import('./remembered.svelte.ts')).remembered;
 }
 
-// These tests run without a browser.
-const stored = new Map<string, string>();
+const stored = vi.hoisted(() => new Map<string, string>());
+vi.mock('#lib/bindings.ts', async () => ({
+	commands: (await import('../../stories/mock-choices.ts')).mockChoices(stored)
+}));
 beforeEach(() => {
 	stored.clear();
-	vi.stubGlobal('localStorage', {
-		getItem: (key: string) => stored.get(key) ?? null,
-		setItem: (key: string, value: string) => stored.set(key, value),
-		removeItem: (key: string) => stored.delete(key)
-	});
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -41,8 +39,8 @@ it('remembers the section of Settings', async () => {
 	expect((await start()).settingsSection).toBe('sounds');
 });
 
-it.each(['', 'wide', '-5', '0', 'Infinity'])('ignores a stored width of "%s"', async (width) => {
-	stored.set('chesson.panel-width', width);
+it.each(['', '"wide"', '-5', '0', 'null', '1e999'])('ignores a stored width of "%s"', async (width) => {
+	stored.set('panelWidth', width);
 	expect((await start()).panel).toBeNull();
 });
 
@@ -54,6 +52,6 @@ it('remembers how the engine is shown', async () => {
 });
 
 it.each(['', 'null', '[1]', '{"lines":9,"on":"no"}'])('ignores what is wrong in "%s"', async (engine) => {
-	stored.set('chesson.engine', engine);
+	stored.set('engineView', engine);
 	expect((await start()).engine).toEqual({ on: true, lines: 3, arrows: true });
 });

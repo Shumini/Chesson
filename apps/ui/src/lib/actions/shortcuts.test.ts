@@ -1,19 +1,19 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const stored = new Map<string, string>();
+const stored = vi.hoisted(() => new Map<string, string>());
+vi.mock('#lib/bindings.ts', async () => ({
+	commands: (await import('../../stories/mock-choices.ts')).mockChoices(stored)
+}));
 
 beforeEach(() => {
 	stored.clear();
-	vi.stubGlobal('localStorage', {
-		getItem: (key: string) => stored.get(key) ?? null,
-		setItem: (key: string, value: string) => stored.set(key, value)
-	});
 });
 afterEach(() => vi.unstubAllGlobals());
 
 /** The app as it starts. */
 async function start() {
 	vi.resetModules();
+	await (await import('#lib/choices.svelte.ts')).loadChoices();
 	const [{ shortcuts }, { ActionRegistry }] = await Promise.all([
 		import('./shortcuts.svelte.ts'),
 		import('./registry.svelte.ts')
@@ -71,7 +71,7 @@ it('puts the first shortcuts back, one by one or all of them', async () => {
 
 it('leaves a shortcut to the player when a later version gives it to another action', async () => {
 	// As if Mod+S had been free when the player chose it.
-	stored.set('chesson.shortcuts', '{"import-games":"Mod+S"}');
+	stored.set('shortcuts', '{"import-games":"Mod+S"}');
 	const { shortcuts } = await start();
 	expect(shortcuts.of('import-games')).toBe('Mod+S');
 	expect(shortcuts.of('save-analysis')).toBeUndefined();
@@ -80,13 +80,13 @@ it('leaves a shortcut to the player when a later version gives it to another act
 it.each(['{', 'null', '[1]', '{"gone":"Mod+J","flip-board":"Enter","import-games":5}'])(
 	'ignores what it does not know: %s',
 	async (saved) => {
-		stored.set('chesson.shortcuts', saved);
+		stored.set('shortcuts', saved);
 		expect((await start()).shortcuts.areChanged).toBe(false);
 	}
 );
 
 it('gives a shortcut that was saved twice to one action only', async () => {
-	stored.set('chesson.shortcuts', '{"import-games":"Mod+J","flip-board":"Mod+J"}');
+	stored.set('shortcuts', '{"import-games":"Mod+J","flip-board":"Mod+J"}');
 	const { shortcuts } = await start();
 	expect([shortcuts.of('import-games'), shortcuts.of('flip-board')]).toEqual(['Mod+J', 'F']);
 });

@@ -7,7 +7,6 @@ import { review } from './review.svelte.ts';
 const goto = vi.hoisted(() => {
 	// What these modules read when they are loaded.
 	vi.stubGlobal('window', globalThis);
-	vi.stubGlobal('localStorage', { getItem: () => null });
 	return vi.fn();
 });
 vi.mock('$app/navigation', () => ({ goto }));

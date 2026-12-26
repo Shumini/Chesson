@@ -3,11 +3,17 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const takeOverTextScale = vi.hoisted(() => vi.fn<() => Promise<number | null>>());
 const setWindowTheme = vi.hoisted(() => vi.fn<(theme: 'light' | 'dark' | null) => Promise<null>>());
 const setMode = vi.hoisted(() => vi.fn());
-vi.mock('#lib/bindings.ts', () => ({ commands: { takeOverTextScale, setWindowTheme } }));
+const stored = vi.hoisted(() => new Map<string, string>());
+vi.mock('#lib/bindings.ts', async () => ({
+	commands: {
+		takeOverTextScale,
+		setWindowTheme,
+		...(await import('../../stories/mock-choices.ts')).mockChoices(stored)
+	}
+}));
 vi.mock('mode-watcher', () => ({ setMode }));
 
 // These tests run without a browser.
-const stored = new Map<string, string>();
 let page = new EventTarget();
 const root = { style: { fontSize: '' }, dataset: {} as Record<string, string> };
 
@@ -18,17 +24,13 @@ beforeEach(() => {
 	setWindowTheme.mockResolvedValue(null);
 	vi.stubGlobal('document', { documentElement: root });
 	vi.stubGlobal('window', page);
-	vi.stubGlobal('localStorage', {
-		getItem: (key: string) => stored.get(key) ?? null,
-		setItem: (key: string, value: string) => stored.set(key, value),
-		removeItem: (key: string) => stored.delete(key)
-	});
 });
 afterEach(() => vi.unstubAllGlobals());
 
 /** The app as it starts. */
 async function start() {
 	vi.resetModules();
+	await (await import('#lib/choices.svelte.ts')).loadChoices();
 	const { appearance } = await import('./appearance.svelte.ts');
 	await appearance.start();
 	return appearance;

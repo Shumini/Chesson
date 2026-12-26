@@ -10,6 +10,7 @@
 	import type { ReviewDto_Serialize as Report } from '#lib/bindings.ts';
 	import type { Job } from '#lib/jobs/format.ts';
 	import { jobs } from '#lib/jobs/jobs.svelte.ts';
+	import { remembered } from '#lib/layout/remembered.svelte.ts';
 	import { Review } from '#lib/review/review.svelte.ts';
 	import ReviewScreen from '#lib/review/ReviewScreen.svelte';
 	import ReviewPage from '../routes/review/+page.svelte';
@@ -415,7 +416,7 @@
 		await expect(circles(canvasElement)).toBe(0);
 		// The words stay, and the app remembers the choice.
 		await expect(canvas.getByText(/^Better was/)).toBeVisible();
-		await expect(JSON.parse(localStorage.getItem('chesson.engine')!)).toMatchObject({ arrows: false });
+		await expect(remembered.engine).toMatchObject({ arrows: false });
 		await userEvent.keyboard('a');
 		await expect(button).toHaveAttribute('aria-pressed', 'true');
 		await waitFor(() => expect(arrows(canvasElement)).toEqual(['d5e3', 'c4b5']));

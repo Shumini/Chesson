@@ -1,23 +1,16 @@
 /**
- * The shortcuts as they are now: those of the catalogue, and the ones that the player changed (FR-APP-05). They belong
- * to this computer's keyboard, so the webview keeps them, like the text size (`design/appearance.svelte.ts`).
+ * The shortcuts as they are now: those of the catalogue, and the ones that the player changed (FR-APP-05).
  */
 
+import { Choice, fieldsOf } from '#lib/choices.svelte.ts';
 import { actionIds, catalogue, type ActionId } from './catalogue.ts';
 import { ariaShortcut, isShortcut, keyLabels } from './keys.ts';
 
 type Changed = Partial<Record<ActionId, string>>;
 
-const KEY = 'chesson.shortcuts';
-
 /** What was saved, as far as this version of the app has the actions. */
-function read(): Changed {
-	let saved: Record<string, unknown>;
-	try {
-		saved = Object(JSON.parse(localStorage.getItem(KEY) ?? '{}')) as typeof saved;
-	} catch {
-		return {};
-	}
+function read(value: unknown): Changed {
+	const saved = fieldsOf<Changed>(value);
 	const changed: Changed = {};
 	for (const id of actionIds) {
 		const shortcut = saved[id];
@@ -28,7 +21,11 @@ function read(): Changed {
 }
 
 export class Shortcuts {
-	#changed = $state.raw(read());
+	#choice = new Choice('shortcuts', read);
+
+	get #changed(): Changed {
+		return this.#choice.current;
+	}
 
 	/** The shortcut of an action, if it has one. */
 	of(id: ActionId): string | undefined {
@@ -64,7 +61,7 @@ export class Shortcuts {
 		const other = actionIds.find((other) => other !== id && this.of(other) === shortcut);
 		if (other) return other;
 		const { [id]: _, ...others } = this.#changed;
-		this.#save(shortcut === catalogue[id].shortcut ? others : { ...others, [id]: shortcut });
+		this.#choice.current = shortcut === catalogue[id].shortcut ? others : { ...others, [id]: shortcut };
 		return null;
 	}
 
@@ -73,17 +70,12 @@ export class Shortcuts {
 		const { shortcut } = catalogue[id];
 		if (shortcut !== undefined) return this.change(id, shortcut);
 		const { [id]: _, ...others } = this.#changed;
-		this.#save(others);
+		this.#choice.current = others;
 		return null;
 	}
 
 	resetAll(): void {
-		this.#save({});
-	}
-
-	#save(changed: Changed): void {
-		this.#changed = changed;
-		localStorage.setItem(KEY, JSON.stringify(changed));
+		this.#choice.current = {};
 	}
 }
 

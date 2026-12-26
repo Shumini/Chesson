@@ -5,20 +5,20 @@ import move from './move.wav?inline';
 import { readWav } from './player.ts';
 import { DEFAULT_SOUNDS, soundOf } from './sounds.svelte.ts';
 
-const stored = new Map<string, string>();
+const stored = vi.hoisted(() => new Map<string, string>());
+vi.mock('#lib/bindings.ts', async () => ({
+	commands: (await import('../../stories/mock-choices.ts')).mockChoices(stored)
+}));
 
 beforeEach(() => {
 	stored.clear();
-	vi.stubGlobal('localStorage', {
-		getItem: (key: string) => stored.get(key) ?? null,
-		setItem: (key: string, value: string) => stored.set(key, value)
-	});
 });
 afterEach(() => vi.unstubAllGlobals());
 
 /** The app as it starts. */
 async function start() {
 	vi.resetModules();
+	await (await import('#lib/choices.svelte.ts')).loadChoices();
 	return (await import('./sounds.svelte.ts')).sounds;
 }
 
@@ -34,7 +34,7 @@ it('keeps the volume and each switch for the next start', async () => {
 it.each(['{', 'null', '{"volume":"loud","on":1}', '{"volume":400}'])(
 	'ignores what it does not know: %s',
 	async (saved) => {
-		stored.set('chesson.sounds', saved);
+		stored.set('sounds', saved);
 		expect((await start()).current).toEqual(DEFAULT_SOUNDS);
 	}
 );
