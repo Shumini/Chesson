@@ -54,6 +54,7 @@ Import some games first. Do B1 to B3 on Windows and on a Mac. B4 to B6 are for a
 | D5 | Look at the app on your second screen, and move it from one to the other | Text and pieces are sharp on both | All |
 | D6 | Close the lid during a review, and open it after a few minutes | The review goes on | All |
 | D7 | After an evening with the app, look at what it uses while you do nothing in it | Hardly any processor time. Write down the memory ([#142](https://github.com/Shumini/Chesson/issues/142)) | All |
+| D8 | Right-click beside the board, on a button, in a text field, and on selected text | Only the text field and the selected text show a menu, and it has no Reload ([#83](https://github.com/Shumini/Chesson/issues/83)) | Mac |
 
 ## E. Playing without a mouse or a screen
 

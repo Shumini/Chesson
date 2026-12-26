@@ -1,5 +1,4 @@
 <script lang="ts">
-	// svelte-sonner animates at 400 ms, off the motion scale: https://github.com/Shumini/Chesson/issues/8
 	import { mode } from 'mode-watcher';
 	import { Toaster as Sonner, type ToasterProps as SonnerProps } from 'svelte-sonner';
 	import Loader2Icon from '@lucide/svelte/icons/loader-2';
@@ -55,6 +54,18 @@
 
 		@media (height < 480px) {
 			--width: var(--width-panel-min-short) !important;
+		}
+	}
+
+	/* Its own times are not on the motion scale. With reduced motion nothing moves (`app.css`), so that rule has to win. */
+	@media (prefers-reduced-motion: no-preference) {
+		:global([data-sonner-toaster]),
+		:global([data-sonner-toast]) {
+			transition-duration: var(--duration-slow) !important;
+		}
+
+		:global([data-sonner-toast] :is([data-title], [data-description], [data-icon], [data-content], button)) {
+			transition-duration: var(--duration-fast) !important;
 		}
 	}
 
