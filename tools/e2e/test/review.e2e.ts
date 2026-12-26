@@ -1,6 +1,7 @@
 // The review of a game in the real app: from the pasted text to what Stockfish and the scoring make of it.
 import assert from 'node:assert/strict';
 import { appTest, message, type App } from '../src/app.ts';
+import { importGames, nameMe } from '../src/games.ts';
 import { until } from '../src/webdriver.ts';
 
 const PGN =
@@ -14,19 +15,6 @@ async function accuracies(app: App): Promise<number[]> {
 		const percents = (await Promise.all(found.map((element) => element.text()))).map(parseFloat);
 		return percents.length === 2 && percents.every((percent) => percent > 0) && percents;
 	});
-}
-
-/** Imports pasted games, and goes to the list. */
-async function importGames(app: App, pgn: string, button: string): Promise<void> {
-	await (await app.get('button', message('action_import_games'))).click();
-	await (await app.get('textbox', message('import_or_paste'))).type(pgn);
-	await (await app.get('button', message('import_use_text'))).click();
-	await (await app.get('button', button)).click();
-	await (await app.get('button', message('import_see_games'))).click();
-	await until(
-		'the import to close',
-		async () => (await app.session.find('//*[@role="dialog"]')).length === 0
-	);
 }
 
 /** Presses the card of a game in the list, in the middle, where its score is. */
@@ -167,13 +155,7 @@ appTest(
 
 		await openMistakes(app);
 		await (await app.get('link', message('mistakes_open_profile'))).click();
-		await (await app.get('textbox', message('profile_name'))).type('Ann');
-		await (await app.get('button', message('profile_save'))).click();
-		await app.see(message('profile_name_saved'));
-		await until('the message to go', async () => {
-			const saved = `//*[normalize-space()=${JSON.stringify(message('profile_name_saved'))}]`;
-			return (await app.session.find(saved)).length === 0;
-		});
+		await nameMe(app, 'Ann');
 
 		await (await app.get('link', message('screen_train'))).click();
 		await app.see(message('mistakes_game', { opponent: 'Ben' }));

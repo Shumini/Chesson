@@ -22,6 +22,9 @@
 	import ManyReviewsCenter from '#lib/review/ManyReviewsCenter.svelte';
 	import { limitContextMenu } from '#lib/shell/context-menu.ts';
 	import { destinationOf } from '#lib/shell/navigation.ts';
+	import FocusStrip from '#lib/today/FocusStrip.svelte';
+	import { finish, taskAt } from '#lib/today/open.ts';
+	import { today } from '#lib/today/today.svelte.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -33,9 +36,13 @@
 	// In development the menu has Inspect Element.
 	onMount(() => (import.meta.env.DEV ? undefined : limitContextMenu()));
 
+	/** The task of the day that the player is at, if it is on the screen. */
+	const task = $derived(taskAt(page.url.pathname));
+
 	afterNavigate(({ to }) => {
 		const destination = to && destinationOf(to.url.pathname);
-		if (destination) remembered.screen = destination.href;
+		// The next start doesn't know about the task any more, but Today does.
+		if (destination) remembered.screen = task ? '/' : destination.href;
 	});
 
 	offerActions({
@@ -48,6 +55,12 @@
 
 <!-- The head script only helps server-rendered pages; this is a client-only SPA under a strict CSP. -->
 <ModeWatcher disableHeadScriptInjection />
+{#snippet strip()}
+	{#if task}
+		<FocusStrip {task} error={today.error} onfinish={() => void finish()} onexit={() => void goto('/')} />
+	{/if}
+{/snippet}
+
 <!-- Menus and scroll bars don't read the page's direction. -->
 <BitsConfig dir={getTextDirection()}>
 	<Messages />
@@ -63,6 +76,7 @@
 		percentDone={jobs.percentDone}
 		offline={network.settings?.offline}
 		onjobs={jobs.show}
+		strip={task ? strip : undefined}
 	>
 		{@render children()}
 	</AppShell>

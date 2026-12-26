@@ -11,18 +11,21 @@
 	import type { Game } from '#lib/library/games.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { gameText, lessonText } from './format.ts';
+	import type { InTask } from './mode.svelte.ts';
 	import type { Mistakes } from './mistakes.svelte.ts';
 	import SolverScreen from './SolverScreen.svelte';
 
 	interface Props {
 		mistakes: Mistakes;
+		/** They belong to a task of the day. */
+		inTask?: InTask | null;
 		/** Goes on with the position on the Analyze screen. */
 		onanalyse: () => void;
 		/** Shows the mistake, which is this half-move, in the review of its game. */
 		onreview: (game: Game, ply: number) => void;
 	}
 
-	let { mistakes, onanalyse, onreview }: Props = $props();
+	let { mistakes, inTask = null, onanalyse, onreview }: Props = $props();
 
 	const counts = $derived(mistakes.state);
 	const mistake = $derived(counts?.mistake ?? null);
@@ -32,6 +35,7 @@
 <SolverScreen
 	solver={mistakes}
 	now="mistakes"
+	{inTask}
 	task={m.mistakes_task()}
 	{onanalyse}
 	origin={mistake ? gameText(mistake.game) : undefined}

@@ -41,8 +41,8 @@ It is worked out for a board with an evaluation bar beside it, as on Analyze, wh
 Each destination has a colour for its icon, from the art direction. Text stays ink. In high contrast, lines mark the
 current screen and the edge of the navigation.
 
-Today is empty until its slice fills it. Until then, it leads to the player's games, or to the import
-if there are none. Analyze and Review keep their game while the player looks at another screen.
+Analyze and Review keep their game while the player looks at another screen. While they are at a task of the day, a strip
+above the screen stands in the place of the navigation ([today.md](today.md)).
 
 | Window | Navigation | Board |
 | --- | --- | --- |

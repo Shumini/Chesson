@@ -25,7 +25,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import Seal from '#lib/review/Seal.svelte';
 	import { aboutPuzzle, clockText } from './format.ts';
-	import { MODES } from './mode.svelte.ts';
+	import { MODES, type InTask } from './mode.svelte.ts';
 	import ModeHeading from './ModeHeading.svelte';
 	import PuzzleBoard from './PuzzleBoard.svelte';
 	import PuzzleMoves from './PuzzleMoves.svelte';
@@ -33,13 +33,15 @@
 
 	interface Props {
 		rush: Rush;
+		/** The task of the day that asks for a run of this kind. */
+		inTask?: (InTask & { kind: Kind }) | null;
 		/** Goes on with the puzzle that has this number on the Analyze screen. */
 		onanalyse: (number: number) => void;
 		/** The player has the app offline. */
 		offline?: boolean;
 	}
 
-	let { rush, onanalyse, offline = false }: Props = $props();
+	let { rush, inTask = null, onanalyse, offline = false }: Props = $props();
 
 	const MISTAKES = 3;
 	const KINDS: Record<Kind, string> = {
@@ -58,6 +60,8 @@
 	const { board, run, isOver } = $derived(rush);
 	const puzzle = $derived(board.puzzle);
 	const bests = $derived(rush.state?.bests ?? []);
+	/** The runs to choose from. */
+	const choices = $derived(inTask ? bests.filter(({ kind }) => kind === inTask.kind) : bests);
 	const isGoingOn = $derived(run !== null && !isOver);
 	const best = $derived(bests.find(({ kind }) => kind === run?.kind)?.best ?? 0);
 
@@ -189,7 +193,7 @@
 	<Card.Root size="sm" class="min-h-min flex-1" data-board-keys>
 		<Card.Header>
 			<div class="flex flex-wrap items-center justify-between gap-2">
-				<ModeHeading bind:this={heading} now="rush" />
+				<ModeHeading bind:this={heading} now="rush" isFixed={inTask !== null} />
 				{#if run}<p class="text-sm text-muted-foreground">{KINDS[run.kind]}</p>{/if}
 			</div>
 			<p role="status" class="sr-only">{announcer.text}</p>
@@ -206,7 +210,7 @@
 					<p class="text-sm">{m.rush_rules()}</p>
 				</div>
 				<div class="grid gap-2">
-					{#each bests as { kind } (kind)}{@render choice(kind)}{/each}
+					{#each choices as { kind } (kind)}{@render choice(kind)}{/each}
 				</div>
 			</div>
 		{:else if isGoingOn}
@@ -249,9 +253,13 @@
 					<p class="text-sm">{ending}</p>
 				</div>
 				<div class="grid gap-2 px-(--card-spacing)">
-					<Button size="lg" onclick={() => start(run.kind)}>{m.rush_again()}</Button>
+					{#if inTask?.isFinished}
+						<Button size="lg" onclick={inTask.onfinish}>{m.today_finish()}</Button>
+					{:else}
+						<Button size="lg" onclick={() => start(run.kind)}>{m.rush_again()}</Button>
+					{/if}
 					<div class="grid grid-cols-pair gap-2">
-						{#each bests as { kind } (kind)}
+						{#each choices as { kind } (kind)}
 							{#if kind !== run.kind}{@render choice(kind, false)}{/if}
 						{/each}
 					</div>

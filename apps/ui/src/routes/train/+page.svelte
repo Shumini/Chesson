@@ -21,6 +21,8 @@
 	import PuzzleScreen from '#lib/training/PuzzleScreen.svelte';
 	import { rush } from '#lib/training/rush.svelte.ts';
 	import RushScreen from '#lib/training/RushScreen.svelte';
+	import { finish, taskAt } from '#lib/today/open.ts';
+	import { today } from '#lib/today/today.svelte.ts';
 	import { training } from '#lib/training/training.svelte.ts';
 
 	let now = $state(Date.now());
@@ -67,8 +69,18 @@
 	/** Tries again, whatever didn't work. */
 	function look() {
 		jobs.error = null;
-		void packs.load();
+		void packs.retry();
 	}
+
+	/** The task of the day that the player is at. */
+	const task = $derived(taskAt('/train'));
+	const inTask = $derived(task && { isFinished: task.isFinished, onfinish: () => void finish() });
+	/** Changes with every puzzle and run that ends. */
+	const ended = $derived(mode.now === 'rush' ? rush.run?.end : chosen.board.puzzle?.result);
+	$effect(() => {
+		// It may count for the task.
+		if (ended && untrack(() => task)) void today.read();
+	});
 
 	const analyse = (puzzle: FinishedPuzzle) =>
 		void openAnalysis(analyze, { kind: 'openPuzzle', puzzle }, chosen.board.side, () => goto('/analyze'));
@@ -79,16 +91,23 @@
 </svelte:head>
 
 {#if hasPuzzles && mode.now === 'rated'}
-	<PuzzleScreen {training} onanalyse={() => analyse({ kind: 'rated' })} offline={network.settings?.offline} />
+	<PuzzleScreen
+		{training}
+		{inTask}
+		onanalyse={() => analyse({ kind: 'rated' })}
+		offline={network.settings?.offline}
+	/>
 {:else if hasPuzzles && mode.now === 'mistakes'}
 	<MistakeScreen
 		{mistakes}
+		{inTask}
 		onanalyse={() => analyse({ kind: 'mistake' })}
 		onreview={(game, ply) => void openAt(game, ply)}
 	/>
 {:else if hasPuzzles}
 	<RushScreen
 		{rush}
+		inTask={inTask && task?.kind.kind === 'rush' ? { ...inTask, kind: task.kind.run } : null}
 		onanalyse={(number) => analyse({ kind: 'rush', number })}
 		offline={network.settings?.offline}
 	/>

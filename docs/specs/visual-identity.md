@@ -53,7 +53,7 @@ squares, cburnett pieces) and closes [#25](https://github.com/Shumini/Chesson/is
   flat face on a darker edge, and sink 2 px when pressed. Everything smaller stays flat.
 - **Seals.** The kinds of moves are seals of wax ([`move-seals.md`](move-seals.md)), drawn like the pieces: flat shapes, no
   gradients or blur, the light from the left. They are the strongest colours on a screen.
-- **Empty screens.** Today and Train show three pieces on a strip of the board above their text.
+- **Empty screens.** Train shows three pieces on a strip of the board above its text.
 
 ## Edge cases
 

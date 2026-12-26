@@ -111,6 +111,10 @@
 	--grid-template-columns-settings: minmax(11rem, 14rem) minmax(22.5rem, 1fr);
 	--width-settings-both: 33.5rem;
 
+	/* Today (lib/today/TodayScreen.svelte): the tasks, and beside them the latest game where there is room for it. */
+	--grid-template-columns-today: minmax(0, 40rem) 22.5rem;
+	--max-width-tasks: 40rem;
+
 	/* Type: six sizes with line heights, four weights. */
 	--font-*: initial;
 	--font-sans: 'Google Sans Flex Variable', ui-sans-serif, system-ui, sans-serif;

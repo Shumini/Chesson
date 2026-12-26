@@ -57,6 +57,13 @@
 	}
 </script>
 
+{#snippet withStrip(args: Window)}
+	{#snippet strip()}<p class="bg-sidebar p-4">Strip</p>{/snippet}
+	<div style:width="{args.width}px" style:height="{args.height}px" class="bg-background">
+		<AppShell path="/train" {strip}><div class="size-full">Screen</div></AppShell>
+	</div>
+{/snippet}
+
 {#snippet app(args: Window)}
 	<div style:width="{args.width}px" style:height="{args.height}px" class="bg-background">
 		<AppShell
@@ -131,6 +138,22 @@
 	args={{ width: 852, height: 393 } as Window}
 	template={app}
 	play={({ canvasElement }) => expectShell(canvasElement, 'rail', 360)}
+/>
+
+<!-- While the player is at a task of the day. Verifies: UF-04 -->
+<Story
+	name="A strip in the place of the navigation"
+	args={{ width: 393, height: 852 } as Window}
+	template={withStrip}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await expect(canvas.queryByRole('navigation')).toBeNull();
+		const strip = canvas.getByText('Strip').getBoundingClientRect();
+		const screen = canvas.getByText('Screen').getBoundingClientRect();
+		await expect([strip.width, screen.width]).toEqual([393, 393]);
+		await expect(screen.top).toBe(strip.bottom);
+		await expect(screen.height).toBe(852 - strip.height);
+	}}
 />
 
 <!-- Verifies: NFR-A11Y-05 -->

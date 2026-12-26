@@ -25,6 +25,8 @@
 	import SoundsCard from '#lib/sounds/SoundsCard.svelte';
 	import { packs } from '#lib/puzzles/packs.svelte.ts';
 	import PuzzlePacksCard from '#lib/puzzles/PuzzlePacksCard.svelte';
+	import { planSettings } from '#lib/today/plan-settings.svelte.ts';
+	import PlanCard from '#lib/today/PlanCard.svelte';
 	import type { SectionId } from './sections.ts';
 
 	interface Props {
@@ -37,7 +39,10 @@
 	let showsLicences = $state(false);
 
 	onMount(() => {
-		if (section === 'profile') void profile.load();
+		if (section === 'profile') {
+			void profile.load();
+			void planSettings.load();
+		}
 		if (section === 'engine') void engineOptions.load();
 		if (section === 'data') {
 			void data.load();
@@ -69,6 +74,7 @@
 			ontokenremove={accounts.removeToken}
 		/>
 	</ProfileCard>
+	<PlanCard settings={planSettings.current} error={planSettings.error} onchange={planSettings.change} />
 {:else if section === 'display'}
 	<DisplayCard />
 {:else if section === 'board'}
@@ -107,7 +113,7 @@
 		offline={network.settings?.offline}
 		ondownload={packs.download}
 		ondelete={packs.delete}
-		onlook={packs.look}
+		onlook={packs.retry}
 		onjob={jobs.change}
 	/>
 {:else if section === 'about'}

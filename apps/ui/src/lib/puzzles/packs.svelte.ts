@@ -5,7 +5,7 @@ import { messageOf } from '#lib/errors.ts';
 import { network } from '#lib/network/network.svelte.ts';
 import type { InstalledPack, PackName, PackOffer } from './format.ts';
 
-class Packs {
+export class Packs {
 	/** `null` until they are read. */
 	installed = $state.raw<InstalledPack[] | null>(null);
 	/** `null` until GitHub has answered. */
@@ -24,11 +24,17 @@ class Packs {
 
 	loadInstalled = () => this.#run(async () => void (this.installed = await commands.installedPacks()));
 
-	/** Asks GitHub what there is to download. */
-	look = async () => {
+	/** The player tries again, whatever didn't work. The old error goes at once, so they see that something happens. */
+	retry = () => {
 		this.lookError = null;
+		return this.load();
+	};
+
+	/** Asks GitHub what there is to download. The old error stays until the answer, or the screen would jump. */
+	look = async () => {
 		try {
 			this.offers = await commands.offeredPacks();
+			this.lookError = null;
 		} catch (e) {
 			this.lookError = messageOf(e);
 		}

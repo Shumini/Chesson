@@ -89,6 +89,8 @@ export async function mockSettings(): Promise<() => void> {
 			case 'watch_accounts':
 				(args as { events: Channel<Accounts> }).events.onmessage(linked);
 				return null;
+			case 'plan_settings':
+				return { minutes: 30, tasks: 3 };
 			default:
 				return null;
 		}

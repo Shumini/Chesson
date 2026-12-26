@@ -15,6 +15,7 @@ import { packs } from '#lib/puzzles/packs.svelte.ts';
 import type { Progress, State } from '#lib/training/training.svelte.ts';
 import { MISTAKES, mockMistakes, type MistakesMock } from './mock-mistakes.ts';
 import { mockRush, type RushMock } from './mock-rush.ts';
+import { mockToday, type TodayMock } from './mock-today.ts';
 import { STARTER_OFFER } from './puzzle-packs.ts';
 import { acted, freshPuzzle, legalMoves, LINE, START, WRONG } from './puzzle.ts';
 
@@ -57,6 +58,8 @@ interface Mock {
 	rush?: RushMock;
 	/** The player's own mistakes. */
 	mistakes?: MistakesMock;
+	/** The plan of the day, which counts the puzzles. */
+	today?: TodayMock;
 }
 
 /** What the page asked for, one call each: the command and its arguments. */
@@ -71,15 +74,18 @@ export function mockTraining(mock: Mock = {}): () => void {
 	const { progress = PROGRESS, offers = [STARTER_OFFER], offline = false } = mock;
 	let themes: string[] = [];
 	let points = 1676;
+	let isRunning = false;
 	const known = { start: START, line: LINE, wrong: WRONG };
 	let puzzle = freshPuzzle(known, 1);
 	const rush = mockRush(mock.rush);
 	const mistakes = mockMistakes(mock.mistakes);
+	const today = mockToday(mock.today ?? {});
 
 	const count = (solved: boolean): Result => {
 		if (puzzle.result) return puzzle.result;
 		const change = solved ? 14 : -11;
 		points += change;
+		today.count(solved ? 1 : 0, change);
 		return {
 			solved,
 			change,
@@ -109,7 +115,15 @@ export function mockTraining(mock: Mock = {}): () => void {
 		if (command === 'leave_rush' || command === 'leave_mistakes') return null;
 		if (command === 'open_mistakes' || command === 'act_on_mistake')
 			return mistakes(args['action'] as Action | undefined);
-		if (command.endsWith('_rush')) return { ...rush(command, args), hasPuzzles: !isEmpty };
+		const ofToday = today.answer(command, args);
+		if (ofToday !== undefined) return ofToday;
+		if (command.endsWith('_rush')) {
+			const { run, bests } = rush(command, args);
+			const isOver = run?.end === 'timeUp' || run?.end === 'missed';
+			if (isOver && isRunning) today.count(run.solved, null);
+			isRunning = !!run && !run.end;
+			return { run, bests, hasPuzzles: !isEmpty };
+		}
 		switch (command) {
 			case 'open_training':
 				if (mock.notOpened !== undefined) throw { code: 'library', message: mock.notOpened };
@@ -149,6 +163,7 @@ export function mockTraining(mock: Mock = {}): () => void {
 	network.settings = { offline, notifications: true, automaticReviews: 20, hosts: [] };
 	install = () => {
 		isEmpty = false;
+		today.install();
 		jobs.all = [];
 		packs.installed = installed();
 	};

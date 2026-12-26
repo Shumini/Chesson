@@ -12,19 +12,22 @@
 	import RatingProgress from './RatingProgress.svelte';
 	import SolverScreen from './SolverScreen.svelte';
 	import { aboutPuzzle, changeText, spokenChange } from './format.ts';
+	import type { InTask } from './mode.svelte.ts';
 	import ThemePicker from './ThemePicker.svelte';
 	import { themeName } from './themes.ts';
 	import type { Training } from './training.svelte.ts';
 
 	interface Props {
 		training: Training;
+		/** They belong to a task of the day, which also chooses the themes. */
+		inTask?: InTask | null;
 		/** Goes on with the puzzle on the Analyze screen. */
 		onanalyse: () => void;
 		/** The player has the app offline. */
 		offline?: boolean;
 	}
 
-	let { training, onanalyse, offline = false }: Props = $props();
+	let { training, inTask = null, onanalyse, offline = false }: Props = $props();
 
 	const result = $derived(training.board.puzzle?.result ?? null);
 	const change = $derived(result?.change ?? null);
@@ -42,13 +45,16 @@
 <SolverScreen
 	solver={training}
 	now="rated"
+	{inTask}
 	task={m.training_find_best()}
 	{onanalyse}
 	bind:tab
-	tabs={[
-		{ value: 'themes', label: m.training_tab_themes() },
-		{ value: 'progress', label: m.training_tab_progress() }
-	]}
+	tabs={inTask
+		? []
+		: [
+				{ value: 'themes', label: m.training_tab_themes() },
+				{ value: 'progress', label: m.training_tab_progress() }
+			]}
 	counted={change !== null && rating ? spokenChange(change, rating.points) : ''}
 	choice={chosen.length === 0
 		? m.training_all_themes()
