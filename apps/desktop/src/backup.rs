@@ -75,6 +75,7 @@ impl Care {
         }
     }
 
+    #[cfg(desktop)]
     pub(crate) fn has_replaced(&self) -> bool {
         matches!(self.started, StartDto::Replaced)
     }
