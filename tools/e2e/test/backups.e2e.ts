@@ -34,8 +34,7 @@ const restoreButton = (app: App): Promise<Element> =>
 /** Agrees to restore the backup. The app then ends and starts again by itself, which WebDriver can't follow. */
 async function restore(app: App): Promise<void> {
 	await app.see(message('backup_preview_title'));
-	await (await app.get('button', message('backup_restore_now'))).click();
-	await app.followRestart();
+	await app.clickToRestart(await app.get('button', message('backup_restore_now')));
 }
 
 // Verifies: FR-DAT-03, FR-DAT-04, UF-16
@@ -93,8 +92,7 @@ appTest('everything is deleted, and the app starts as if it was new', async (app
 	await (await app.get('checkbox', message('erase_backups'))).click();
 	const word = message('erase_word');
 	await (await app.get('textbox', message('erase_type_word', { word }))).type(word);
-	await (await app.get('button', message('erase_now'))).click();
-	await app.followRestart();
+	await app.clickToRestart(await app.get('button', message('erase_now')));
 
 	await app.skipFirstStart();
 	const after = await readdir(folder);
@@ -119,8 +117,7 @@ appTest('the library moves to another folder and back', async (app) => {
 
 	await (await app.get('button', message('data_move_back'))).click();
 	await app.see(message('move_title'));
-	await (await app.get('button', message('move_now'))).click();
-	await app.followRestart();
+	await app.clickToRestart(await app.get('button', message('move_now')));
 	assert.equal(await library(app), file);
 	assert.deepEqual(await readdir(other), []);
 	await (await app.get('link', message('screen_history'))).click();

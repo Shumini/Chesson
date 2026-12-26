@@ -17,7 +17,7 @@ without doing anything, is never interrupted by them, and can say no.
 | FR-LIC-06 | With updates off, the app never downloads an update | `crates/updates/src/updates/tests.rs`, also in the middle of a download |
 | FR-DAT-08, NFR-SEC-02 | Offline nothing is asked for; only listed hosts are contacted | `crates/updates/src/updates/tests.rs`, `crates/net/src/tests.rs` |
 | NFR-SEC-04 | Updates are signed | The key in `tauri.conf.json` is read by a test in `updates.rs`. The key itself comes from the project owner |
-| UF-15 | Notice with "Restart now", backup of the library, "What's new" once | `updates.rs`, `crates/backup/src/tests.rs`, `updates.stories.svelte` |
+| UF-15 | Notice with "Restart now", backup of the library, "What's new" once | `backups.e2e.ts` in the real app, `updates.rs`, `crates/backup/src/tests.rs`, `updates.stories.svelte` |
 
 That an installed app really replaces itself is tested with the installers, in the next part of this slice.
 
