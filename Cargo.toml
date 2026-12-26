@@ -43,6 +43,7 @@ chesson-review = { may-use = ["chesson-core", "chesson-analysis", "chesson-engin
 chesson-jobs = { may-use = ["chesson-core", "chesson-net", "chesson-store", "chesson-import", "chesson-online", "chesson-puzzles", "chesson-review", "chesson-identity"] }
 chesson-puzzles = { may-use = ["chesson-net", "chesson-identity"] }
 chesson-updates = { may-use = ["chesson-net", "chesson-identity"] }
+chesson-release = { may-use = ["chesson-identity", "chesson-updates"] }
 chesson-puzzle-pack = { may-use = ["chesson-core", "chesson-puzzles"] }
 chesson-training = { may-use = ["chesson-core"], pure = true }
 chesson-desktop = { may-use = ["chesson-core", "chesson-analysis", "chesson-backup", "chesson-engine", "chesson-net", "chesson-store", "chesson-import", "chesson-online", "chesson-jobs", "chesson-logs", "chesson-puzzles", "chesson-review", "chesson-secrets", "chesson-training", "chesson-identity", "chesson-updates"] }

@@ -913,6 +913,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "chesson-release"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "chesson-identity",
+ "chesson-updates",
+ "minisign",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "chesson-review"
 version = "0.1.0"
 dependencies = [

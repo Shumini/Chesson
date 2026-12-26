@@ -12,6 +12,8 @@ use semver::Version;
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::{Key, UpdateError};
+
 /// More than any package has. Whoever changes the file could fill the disk otherwise.
 const MAX_SIZE: u64 = 1 << 30;
 
@@ -80,6 +82,22 @@ impl Offer {
             release: &self.release,
             name: &self.name,
         }
+    }
+}
+
+/// What a copy of the app makes of the file of a channel and the package that it offers. For the tool that makes
+/// releases, so that it asks the app itself.
+///
+/// # Errors
+/// Fails if the app would refuse the package, or gets none.
+pub fn check(file: &[u8], target: &str, package: &[u8], key: &Key) -> Result<(), UpdateError> {
+    let offer = Offer::read(file, target).map_err(|_| UpdateError::Unreadable)?;
+    let offer = offer.ok_or(UpdateError::Unreadable)?;
+    let is_whole = offer.size == package.len() as u64;
+    if is_whole && key.has_signed(package, &offer.signature, &offer.version) {
+        Ok(())
+    } else {
+        Err(UpdateError::NotOurs)
     }
 }
 
