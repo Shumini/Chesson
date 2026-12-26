@@ -1,11 +1,13 @@
 //! Several engines that search many positions side by side, for the review of whole games.
 //!
 //! Positions come in runs. Each engine has one thread, forgets everything before each run, and stops after a fixed number
-//! of nodes in each position. So a run gets the same answers on every computer, whichever engine takes it and whatever
-//! came before (NFR-FUNC-04), and within it the engine gains from what it has just seen (ADR 0028).
+//! of nodes or at a fixed depth in each position. So a run gets the same answers on every computer, whichever engine
+//! takes it and whatever came before (NFR-FUNC-04), and within it the engine gains from what it has just seen (ADR 0028).
+//! Only a search for a fixed time finds more on a faster computer.
 
 use std::{
     collections::VecDeque,
+    ops::AddAssign,
     sync::{
         Arc, Condvar, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, Ordering},
@@ -30,7 +32,7 @@ use crate::{
 const KEPT_IDLE: Duration = Duration::from_secs(20);
 /// How often somebody who waits for answers looks whether they still want them.
 const LOOK: Duration = Duration::from_millis(50);
-/// A position takes less than a second. An engine that says nothing for this long, twice, is stuck.
+/// An engine that says nothing for this long, and then doesn't answer whether it is still there either, is stuck.
 const SILENCE: Duration = Duration::from_secs(10);
 
 /// How each position is searched.
@@ -39,8 +41,8 @@ pub struct Recipe {
     /// How many nodes in a first round, which goes through the run from its end to its start and gives no answers. The
     /// engine then knows what comes after each position when it searches for the answer. 0: no such round.
     pub warm_up: u64,
-    /// How many nodes for the answer.
-    pub nodes: u64,
+    /// How far to search for the answer.
+    pub limit: Limit,
     /// How many of the best lines are wanted.
     pub lines: u32,
     /// The size of the hash table, in MB.
@@ -67,6 +69,24 @@ pub struct Answer {
     pub lines: Vec<Line>,
     /// The engine's name and version.
     pub engine: String,
+    /// What the search took.
+    pub spent: Spent,
+}
+
+/// How much an engine did.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Spent {
+    /// How many nodes it searched.
+    pub nodes: u64,
+    /// For how long.
+    pub time: Duration,
+}
+
+impl AddAssign for Spent {
+    fn add_assign(&mut self, other: Self) {
+        self.nodes += other.nodes;
+        self.time += other.time;
+    }
 }
 
 /// Why some positions have no answer.
@@ -102,8 +122,11 @@ pub trait Searcher: Send + Sync {
     ) -> Result<(), PoolError>;
 
     /// While this is on, only one engine works on what can wait, and not half of them, because the live analysis needs
-    /// the processor.
+    /// the processor. The others stop after the position that they are at, and go on from there later.
     fn hold_back(&self, is_held_back: bool);
+
+    /// How many engines work on this side by side, when nothing else is to do.
+    fn engines(&self, urgency: Urgency) -> usize;
 }
 
 /// Engines that share their work. They start when there is some, and end when there has been none for a while, or when
@@ -131,9 +154,26 @@ struct Queue {
     idle: usize,
     /// How many of them work on something that could wait.
     busy_later: usize,
+    /// How many of those are searching a position right now. The others wait until they may.
+    searching_later: usize,
     /// Leave the computer to somebody else as far as possible.
     is_held_back: bool,
     is_closed: bool,
+}
+
+/// Lets an engine search one position. When it is dropped, the next one may.
+struct Turn<'a> {
+    shared: &'a Shared,
+    urgency: Urgency,
+}
+
+impl Drop for Turn<'_> {
+    fn drop(&mut self) {
+        if self.urgency == Urgency::Later {
+            self.shared.queue().searching_later -= 1;
+            self.shared.changed.notify_all();
+        }
+    }
 }
 
 /// One run to search.
@@ -162,6 +202,10 @@ impl Searcher for Pool {
     fn hold_back(&self, is_held_back: bool) {
         self.0.queue().is_held_back = is_held_back;
         self.0.changed.notify_all();
+    }
+
+    fn engines(&self, urgency: Urgency) -> usize {
+        self.0.most(urgency)
     }
 
     fn search(
@@ -250,9 +294,15 @@ impl Shared {
             Urgency::Later => queue.later.append(&mut tasks),
         }
         let waiting = queue.now.len() + queue.later.len();
+        let most = match urgency {
+            // Where the background has the only engine, whoever is waited for gets another one. A run of the background can
+            // take minutes.
+            Urgency::Now => self.size.max(queue.busy_later + 1),
+            Urgency::Later => self.most(Urgency::Later),
+        };
         let missing = waiting
             .saturating_sub(queue.idle)
-            .min(self.most(urgency).saturating_sub(queue.workers));
+            .min(most.saturating_sub(queue.workers));
         for _ in 0..missing {
             let shared = Arc::clone(self);
             let started = thread::Builder::new()
@@ -266,11 +316,7 @@ impl Shared {
                 }
             }
         }
-        if queue.workers == 0 {
-            // Nobody will ever look at them. Whoever waits is told so.
-            queue.now.clear();
-            queue.later.clear();
-        }
+        queue.give_up_without_workers();
         drop(queue);
         self.changed.notify_all();
     }
@@ -285,12 +331,14 @@ impl Shared {
             Ok(runtime) => runtime,
             Err(error) => {
                 warn!("no runtime for another engine: {error}");
-                self.queue().workers -= 1;
+                let mut queue = self.queue();
+                queue.workers -= 1;
+                queue.give_up_without_workers();
                 return;
             }
         };
         while let Some((task, urgency)) = self.next() {
-            work_on(&runtime, &mut engine, &self.program, &task);
+            self.work_on(&runtime, &mut engine, &task, urgency);
             if urgency == Urgency::Later {
                 self.queue().busy_later -= 1;
                 self.changed.notify_all();
@@ -325,9 +373,133 @@ impl Shared {
                 .unwrap_or_else(PoisonError::into_inner);
         }
     }
+
+    /// Waits until an engine may search its next position. `None` once nobody wants that any more.
+    fn turn(&self, urgency: Urgency, is_unwanted: &AtomicBool) -> Option<Turn<'_>> {
+        let mut queue = self.queue();
+        loop {
+            if is_unwanted.load(Ordering::Relaxed) {
+                return None;
+            }
+            if urgency == Urgency::Now {
+                break;
+            }
+            if queue.searching_later < queue.allowed(self.most(urgency)) {
+                queue.searching_later += 1;
+                break;
+            }
+            (queue, _) = self
+                .changed
+                .wait_timeout(queue, LOOK)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+        drop(queue);
+        Some(Turn {
+            shared: self,
+            urgency,
+        })
+    }
+
+    /// Searches a run and sends each answer. Ends early if nobody wants them any more, or after an error, which it sends too.
+    fn work_on(
+        &self,
+        runtime: &Runtime,
+        engine: &mut Option<Running>,
+        task: &Task,
+        urgency: Urgency,
+    ) {
+        let Recipe { warm_up, limit, .. } = task.recipe;
+        let warm_ups = task.run.iter().rev().filter(|_| warm_up > 0);
+        let steps: Vec<_> = warm_ups
+            .map(|asked| (asked, Limit::Nodes(warm_up), false))
+            .chain(task.run.iter().map(|asked| (asked, limit, true)))
+            .collect();
+        let mut crashed_at = None;
+        let mut sent = 0;
+        loop {
+            let mut failed = None;
+            for (step, &((index, question), limit, is_answer)) in steps.iter().enumerate() {
+                let Some(_turn) = self.turn(urgency, &task.is_unwanted) else {
+                    return;
+                };
+                let recipe = Recipe {
+                    limit,
+                    ..task.recipe
+                };
+                let found = runtime.block_on(async {
+                tokio::select! {
+                    found = search(engine, &self.program, question, recipe, step == 0) => Some(found),
+                    () = unwanted(&task.is_unwanted) => None,
+                }
+            });
+                let Some(found) = found else {
+                    // Without this, the engine would go on until the next search, which may never come.
+                    if let Some(running) = engine
+                        && runtime.block_on(running.engine.stop()).is_err()
+                    {
+                        *engine = None;
+                    }
+                    return;
+                };
+                match found {
+                    // After a crash the run starts again, because the answers depend on what the engine remembers. Those that
+                    // were sent before are not sent again.
+                    Ok(answer) if is_answer && step >= sent => {
+                        sent = step + 1;
+                        // Whoever asked may have gone.
+                        let _ = task.reply.send((*index, Ok(answer)));
+                    }
+                    Ok(_) => {}
+                    Err(error) => {
+                        failed = Some((step, *index, error));
+                        break;
+                    }
+                }
+            }
+            let Some((step, index, error)) = failed else {
+                return;
+            };
+            let last_words = runtime.block_on(async {
+                let Some(mut running) = engine.take() else {
+                    return Vec::new();
+                };
+                let last_words = running.engine.last_words().await;
+                let _ = running.engine.shutdown().await;
+                last_words
+            });
+            warn!("a review engine failed: {error}; it wrote: {last_words:?}");
+            // Once is bad luck (NFR-REL-02), and a run that gets further than before may try again. Neither a missing program
+            // nor an illegal position gets better.
+            if crashed_at >= Some(step)
+                || matches!(
+                    error,
+                    EngineError::Spawn(_) | EngineError::IllegalPosition(_)
+                )
+            {
+                let failure = Failure::of(&error);
+                let _ = task.reply.send((
+                    index,
+                    Err(PoolError::Failed {
+                        failure,
+                        last_words,
+                    }),
+                ));
+                return;
+            }
+            crashed_at = Some(step);
+        }
+    }
 }
 
 impl Queue {
+    /// Without a thread nobody will ever look at the tasks. When they go, whoever waits is told so.
+    fn give_up_without_workers(&mut self) {
+        if self.workers == 0 {
+            self.now.clear();
+            self.later.clear();
+        }
+    }
+
     /// The next task. `most_later` engines may work on what can wait while none is held back.
     fn take(&mut self, most_later: usize) -> Option<(Task, Urgency)> {
         let is_wanted = |task: &Task| !task.is_unwanted.load(Ordering::Relaxed);
@@ -336,13 +508,17 @@ impl Queue {
         if let Some(task) = self.now.pop_front() {
             return Some((task, Urgency::Now));
         }
-        let most_later = if self.is_held_back { 1 } else { most_later };
-        if self.busy_later >= most_later {
+        if self.busy_later >= self.allowed(most_later) {
             return None;
         }
         let task = self.later.pop_front()?;
         self.busy_later += 1;
         Some((task, Urgency::Later))
+    }
+
+    /// How many engines may work on what can wait now, if it is `most_later` while none is held back.
+    fn allowed(&self, most_later: usize) -> usize {
+        if self.is_held_back { 1 } else { most_later }
     }
 }
 
@@ -353,72 +529,10 @@ struct Running {
     options: Option<(u32, u32)>,
 }
 
-/// Searches a run and sends each answer. Ends early if nobody wants them any more, or after an error, which it sends too.
-fn work_on(runtime: &Runtime, engine: &mut Option<Running>, program: &Program, task: &Task) {
-    let Recipe { warm_up, nodes, .. } = task.recipe;
-    let warm_ups = task.run.iter().rev().filter(|_| warm_up > 0);
-    let steps: Vec<_> = warm_ups
-        .map(|asked| (asked, warm_up, false))
-        .chain(task.run.iter().map(|asked| (asked, nodes, true)))
-        .collect();
-    let mut crashed_at = None;
-    let mut sent = 0;
-    loop {
-        let mut failed = None;
-        for (step, &((index, question), nodes, is_answer)) in steps.iter().enumerate() {
-            if task.is_unwanted.load(Ordering::Relaxed) {
-                return;
-            }
-            let recipe = Recipe {
-                nodes,
-                ..task.recipe
-            };
-            match runtime.block_on(search(engine, program, question, recipe, step == 0)) {
-                // After a crash the run starts again, because the answers depend on what the engine remembers. Those that
-                // were sent before are not sent again.
-                Ok(answer) if is_answer && step >= sent => {
-                    sent = step + 1;
-                    // Whoever asked may have gone.
-                    let _ = task.reply.send((*index, Ok(answer)));
-                }
-                Ok(_) => {}
-                Err(error) => {
-                    failed = Some((step, *index, error));
-                    break;
-                }
-            }
-        }
-        let Some((step, index, error)) = failed else {
-            return;
-        };
-        let last_words = runtime.block_on(async {
-            let Some(mut running) = engine.take() else {
-                return Vec::new();
-            };
-            let last_words = running.engine.last_words().await;
-            let _ = running.engine.shutdown().await;
-            last_words
-        });
-        warn!("a review engine failed: {error}; it wrote: {last_words:?}");
-        // Once is bad luck (NFR-REL-02), and a run that gets further than before may try again. Neither a missing program
-        // nor an illegal position gets better.
-        if crashed_at >= Some(step)
-            || matches!(
-                error,
-                EngineError::Spawn(_) | EngineError::IllegalPosition(_)
-            )
-        {
-            let failure = Failure::of(&error);
-            let _ = task.reply.send((
-                index,
-                Err(PoolError::Failed {
-                    failure,
-                    last_words,
-                }),
-            ));
-            return;
-        }
-        crashed_at = Some(step);
+/// Ends when nobody wants the answer any more. One position can take a minute, and a cancel must not wait for it.
+async fn unwanted(is_unwanted: &AtomicBool) {
+    while !is_unwanted.load(Ordering::Relaxed) {
+        tokio::time::sleep(LOOK).await;
     }
 }
 
@@ -445,6 +559,8 @@ async fn search(
     let Running { engine, options } = running;
     let Recipe { lines, hash_mb, .. } = recipe;
     if *options != Some((lines, hash_mb)) {
+        // Unknown until all of them are set, because a cancel can come in between.
+        *options = None;
         for (name, value) in [("Threads", 1), ("Hash", hash_mb), ("MultiPV", lines)] {
             if engine.info().options.iter().any(|option| option == name) {
                 engine.set_option(name, &value.to_string()).await?;
@@ -456,9 +572,13 @@ async fn search(
         engine.new_game().await?;
     }
     let mut block = Block::expecting(recipe.lines, question)?;
-    let limit = Limit::Nodes(recipe.nodes);
+    let mut spent = Spent::default();
     let result = engine
-        .search(question, limit, |info| block.add(info))
+        .search(question, recipe.limit, |info| {
+            block.add(info);
+            spent.nodes = info.nodes.unwrap_or(spent.nodes);
+            spent.time = info.time_ms.map_or(spent.time, Duration::from_millis);
+        })
         .await?;
     let lines = block.complete.unwrap_or(result.lines);
     let lines = lines.into_iter().filter_map(|info| {
@@ -471,6 +591,7 @@ async fn search(
     let answer = Answer {
         lines: lines.collect(),
         engine: engine.info().name.clone(),
+        spent,
     };
     // An engine that ends its search without a line is as good as none. The game is not over here: that was checked.
     if answer.lines.is_empty() {
@@ -560,7 +681,7 @@ mod tests {
             run: vec![(7, Question::about("8/8/8/8/8/k7/8/K7 w - - 0 1"))],
             recipe: Recipe {
                 warm_up: 0,
-                nodes: 1,
+                limit: Limit::Nodes(1),
                 lines: 1,
                 hash_mb: 1,
             },
@@ -594,6 +715,32 @@ mod tests {
         assert_eq!(takes(&mut queue), None);
         queue.is_held_back = false;
         assert_eq!(takes(&mut queue), Some(Urgency::Later));
+    }
+
+    // Verifies: NFR-SAFE-01
+    #[test]
+    fn engines_that_are_held_back_stop_after_their_position() {
+        let pool = Pool::new(Program::new("not-used"), 4);
+        let (wanted, unwanted) = (AtomicBool::new(false), AtomicBool::new(true));
+        let turn = || pool.0.turn(Urgency::Later, &wanted);
+        let searching = || pool.0.queue().searching_later;
+        let both = (turn(), turn());
+        assert_eq!(searching(), 2);
+        pool.hold_back(true);
+        drop(both);
+        let one = turn();
+        assert!(one.is_some());
+        assert!(pool.0.turn(Urgency::Later, &unwanted).is_none());
+        thread::scope(|scope| {
+            let other = scope.spawn(|| turn().is_some());
+            thread::sleep(Duration::from_millis(100));
+            assert!(!other.is_finished());
+            // What the player waits for doesn't wait.
+            assert!(pool.0.turn(Urgency::Now, &wanted).is_some());
+            pool.hold_back(false);
+            assert!(other.join().unwrap());
+        });
+        assert_eq!(searching(), 1);
     }
 
     #[test]

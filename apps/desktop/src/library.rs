@@ -44,7 +44,7 @@ use crate::{
     review::Reviews,
     store::SharedStore,
     training::Training,
-    watch::{Page, Waker, follow},
+    watch::{Page, Waker, follow, lock},
 };
 
 /// The library's file, in the app's data folder.
@@ -73,13 +73,60 @@ struct Imports {
     changed: Waker,
 }
 
+/// Who has to know what about the jobs.
+struct Listeners {
+    imports: Waker,
+    syncs: Waker,
+    jobs: Waker,
+    new_games: Waker,
+    reviews: Waker,
+    /// How the job that reviews games stood when the reviews were woken.
+    last_review: Mutex<Option<(JobState, u64)>>,
+}
+
+impl Listeners {
+    /// Wakes those whom a change concerns, and returns what the player should know.
+    fn hear(&self, change: Change<'_, Work>) -> Option<Notice> {
+        self.jobs.wake();
+        let Change::Updated(job) = change else {
+            self.imports.wake();
+            self.syncs.wake();
+            return None;
+        };
+        match &*job.task {
+            Work::Import { .. } => self.imports.wake(),
+            Work::Sync { .. } => self.syncs.wake(),
+            // Not each step of a review, because the page then gets the whole review again.
+            Work::Review => {
+                let done = match &job.report {
+                    WorkReport::Review(report) => report.done,
+                    _ => 0,
+                };
+                let now = Some((job.state.clone(), done));
+                let mut last = lock(&self.last_review);
+                if *last != now {
+                    *last = now;
+                    self.reviews.wake();
+                }
+            }
+            Work::Download { .. } => {}
+        }
+        if !job.state.is_active() && job.report.has_new_games() {
+            self.new_games.wake();
+        }
+        Notice::of(job)
+    }
+}
+
 impl Library {
-    /// `on_notice` gets what the player should know when long work ends.
+    /// `on_notice` gets what the player should know when long work ends. `reviews_changed` is woken when a review of the
+    /// background is done, or the work stops or goes on.
     pub(crate) fn new(
         folder: &Path,
         tools: Tools,
         keychain: Keychain,
         on_notice: impl Fn(Notice) + Send + Sync + 'static,
+        reviews_changed: Waker,
     ) -> Self {
         let path = folder.join(FILE_NAME);
         let client = tools.client.clone();
@@ -89,12 +136,14 @@ impl Library {
         let (jobs_changed, job_wakes) = Waker::new();
         let (games_changed, game_wakes) = Waker::new();
         let library = path.clone();
-        let (imports, syncs, any, new_games) = (
-            import_changed.clone(),
-            accounts_changed.clone(),
-            jobs_changed.clone(),
-            games_changed.clone(),
-        );
+        let listeners = Listeners {
+            imports: import_changed.clone(),
+            syncs: accounts_changed.clone(),
+            jobs: jobs_changed.clone(),
+            new_games: games_changed.clone(),
+            reviews: reviews_changed.clone(),
+            last_review: Mutex::default(),
+        };
         // Until the library says otherwise, nothing is sent (FR-DAT-08).
         client.set_offline(true);
         let network = client.clone();
@@ -111,25 +160,8 @@ impl Library {
             },
             tools,
             move |change| {
-                any.wake();
-                match change {
-                    Change::Updated(job) => {
-                        match &*job.task {
-                            Work::Import { .. } => imports.wake(),
-                            Work::Sync { .. } => syncs.wake(),
-                            Work::Review | Work::Download { .. } => {}
-                        }
-                        if !job.state.is_active() && job.report.has_new_games() {
-                            new_games.wake();
-                        }
-                        if let Some(notice) = Notice::of(job) {
-                            on_notice(notice);
-                        }
-                    }
-                    Change::Removed(_) => {
-                        imports.wake();
-                        syncs.wake();
-                    }
+                if let Some(notice) = listeners.hear(change) {
+                    on_notice(notice);
                 }
             },
         );
@@ -152,6 +184,7 @@ impl Library {
             page: Page::default(),
             changed: jobs_changed,
             games_changed,
+            reviews_changed,
         });
         follow(job_wakes, Arc::downgrade(&background), Background::tell);
         follow(game_wakes, Arc::downgrade(&background), Background::review);
@@ -196,7 +229,7 @@ impl Library {
             reviewer: Reviewer::new(chesson_review::testing::Scripted::default()),
             packs,
         };
-        Self::new(folder, tools, keychain, drop)
+        Self::new(folder, tools, keychain, drop, Waker::new().0)
     }
 }
 
@@ -312,10 +345,18 @@ pub(crate) fn set_up<R: Runtime>(app: &tauri::App<R>) -> Result<(), Box<dyn std:
         reviewer: reviewer.clone(),
         packs: packs(&folder),
     };
-    let library = Library::new(&folder, tools, Keychain::new(), move |notice| {
+    let (reviews_changed, review_wakes) = Waker::new();
+    let on_notice = move |notice| {
         // Phones have no one who listens yet (Phase 3).
         let _ = sender.send(notice);
-    });
+    };
+    let library = Library::new(
+        &folder,
+        tools,
+        Keychain::new(),
+        on_notice,
+        reviews_changed.clone(),
+    );
     #[cfg(desktop)]
     crate::notices::show_all(
         app.handle().clone(),
@@ -330,7 +371,12 @@ pub(crate) fn set_up<R: Runtime>(app: &tauri::App<R>) -> Result<(), Box<dyn std:
     // Games may have been left without a review, for example when the app was closed.
     library.background.games_changed.wake();
     let store = library.store.clone();
-    app.manage(Reviews::new(store.clone(), reviewer.clone()));
+    app.manage(Reviews::new(
+        &library,
+        reviewer.clone(),
+        reviews_changed,
+        review_wakes,
+    ));
     let training = library.training.clone();
     app.manage(Analyze::new(store, engine, reviewer, training));
     app.manage(library);
@@ -953,6 +999,8 @@ pub(crate) async fn delete_game(library: State<'_, Library>, id: GameId) -> Resu
 #[tauri::command]
 pub(crate) async fn restore_game(library: State<'_, Library>, id: GameId) -> Result<(), AppError> {
     let found = with_store(&library, move |store| store.restore_game(id.0)).await?;
+    // It may still wait for its review.
+    library.background.games_changed.wake();
     found.then_some(()).ok_or_else(no_such_game)
 }
 

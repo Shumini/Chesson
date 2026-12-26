@@ -7,7 +7,7 @@ use std::{collections::BTreeMap, iter};
 
 use chesson_analysis::{Eval, Label};
 use chesson_core::PgnGames;
-use chesson_engine::{Machine, Pool, Program, Question, Recipe, Score, Searcher, Urgency};
+use chesson_engine::{Limit, Machine, Pool, Program, Question, Recipe, Score, Searcher, Urgency};
 use chesson_review::{Reviewer, Sheet};
 
 const GAMES: &str = include_str!("games/reference.pgn");
@@ -19,7 +19,7 @@ const REJECTED: usize = 10;
 /// What a review doesn't have the time for: 15 times the nodes of its closest look.
 const DEEP: Recipe = Recipe {
     warm_up: 0,
-    nodes: 1_500_000,
+    limit: Limit::Nodes(1_500_000),
     lines: 2,
     hash_mb: 64,
 };

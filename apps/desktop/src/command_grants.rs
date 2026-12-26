@@ -49,8 +49,10 @@ fn app() -> App<MockRuntime> {
     );
     let reviewer = chesson_review::Reviewer::new(chesson_review::testing::Scripted::default());
     let store = library.store.clone();
+    let (changed, wakes) = crate::watch::Waker::new();
+    let reviews = crate::review::Reviews::new(&library, reviewer.clone(), changed, wakes);
     mock_builder()
-        .manage(crate::review::Reviews::new(store.clone(), reviewer.clone()))
+        .manage(reviews)
         .manage(crate::analyze::Analyze::new(
             store,
             chesson_engine::Program::new("not-used"),

@@ -262,6 +262,34 @@ What the closer looks find stands behind the best line of the first look, which 
 better than that. With every review, the app stores 48,000 nodes, the two rounds of the first look, and 3 lines, the
 most that a position has.
 
+### The deep review
+
+The player can have a game reviewed again to a depth of 18 to 26, or for 1 to 30 seconds for each position (FR-REV-10).
+Without a choice it is depth 22. The rules for labels, accuracy and everything else are the same, and so are the steps
+above, with these differences ([ADR 0031](../adr/0031-deep-reviews.md)):
+
+- The first look searches each position once, to the depth or for the time. There is no first round.
+- "Is it the only good move?" begins with the same 2,000 nodes, and its second search goes as deep as the first look. So
+  does the search for three lines before an Inaccuracy, a Mistake, a Miss or a Blunder.
+- There is no closest look for puzzles, because the look before the mistake already goes deeper than that.
+- The hash table has 64 MB.
+
+What it takes, measured with reference games of 83 to 104 half-moves:
+
+| | Nodes for a position in the first look | Closer looks, of all the work | Nodes for a game of 40 moves |
+| --- | --- | --- | --- |
+| Quick | 48,000 | 14 to 16% | 4.3 million |
+| Depth 18, three games | about 366,000 | 38 to 44% | 50 to 85 million |
+| Depth 22, one game | about 1,400,000 | 41% | 190 million |
+| 2 seconds, one game | about 1,200,000 | 16% | 115 million |
+
+So each half-move deeper takes about 1.4 times as long. On the cloud computer below, one engine searches 400,000 to
+700,000 nodes in a second, and three engines needed two and a half minutes for depth 22. The background has only half of
+the engines.
+
+The app says how long a deep review takes before it begins. It works that out from these numbers and from the speed of
+the engines on the player's computer, which every review measures again.
+
 ### How the numbers were found
 
 Until version 4 each position was searched on its own, with three lines and 200,000 nodes. The new way had to be as good

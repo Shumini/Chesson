@@ -53,9 +53,9 @@
 		},
 		{
 			id: 8,
-			work: { kind: 'review' },
+			work: { kind: 'review', done: 3, of: 20, now: null },
 			state: { kind: 'running' },
-			progress: { done: 3, of: 20 },
+			progress: { done: 212, of: 1300 },
 			secondsLeft: 95
 		},
 		{
@@ -76,9 +76,9 @@
 		},
 		{
 			id: 9,
-			work: { kind: 'review' },
+			work: { kind: 'review', done: 20, of: 20, now: null },
 			state: { kind: 'done' },
-			progress: { done: 20, of: 20 },
+			progress: { done: 1300, of: 1300 },
 			secondsLeft: null
 		},
 		{ id: 6, work: syncOf(1), state: { kind: 'done' }, progress: null, secondsLeft: null },

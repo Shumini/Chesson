@@ -12,7 +12,7 @@ use std::{
 use chesson_analysis::{GameReview, Insight, SCORING_VERSION};
 use chesson_core::{CoreError, Opening, ParsedGame, theory};
 use chesson_engine::Urgency;
-use chesson_store::{MadeWith, StoreError, StoredReview};
+use chesson_store::{Effort, MadeWith, Pass, Search, StoreError, StoredReview};
 use tracing::warn;
 
 use crate::{ReviewError, Reviewer, Sheet};
@@ -32,10 +32,29 @@ struct Shared {
 }
 
 struct Open {
+    /// With the quick review, whichever is shown.
     opened: Opened,
+    deep: Option<Deep>,
+    shown: Pass,
     pgn: String,
     sheet: Sheet,
     is_unwanted: Arc<AtomicBool>,
+}
+
+/// The deep review of the game that is open.
+struct Deep {
+    effort: Effort,
+    review: GameReview,
+    insights: Vec<Insight>,
+}
+
+/// The reviews that the library has of a game.
+#[derive(Debug, Clone, Default)]
+pub struct Stored {
+    /// The quick one.
+    pub quick: Option<StoredReview>,
+    /// The deep one.
+    pub deep: Option<StoredReview>,
 }
 
 /// The game that is open, and its review as far as it goes.
@@ -49,6 +68,10 @@ pub struct Opened {
     pub opening: Option<Opening>,
     /// How many of its half-moves are known theory.
     pub known_plies: usize,
+    /// Which of its reviews this is.
+    pub pass: Pass,
+    /// How far the deep review searched, if there is one.
+    pub deep: Option<Effort>,
     /// What is known without a gap from the start.
     pub review: GameReview,
     /// What there is to say about these moves, by their half-move.
@@ -111,22 +134,21 @@ impl Session {
         }))
     }
 
-    /// Opens a game, with its review if it has one. Otherwise the review starts, before those in the background. If the
-    /// game is open already, everything stays as it is, but a review that stopped goes on.
+    /// Opens a game, with its deep review if it has one, or else the quick one. Without a quick one, that starts, before
+    /// those in the background. If the game is open already, everything stays as it is, but a review that stopped goes
+    /// on, and a new deep one is shown.
     ///
     /// # Errors
     /// Fails if the PGN isn't one game of standard chess.
-    pub fn open(
-        &self,
-        id: i64,
-        pgn: &str,
-        stored: Option<StoredReview>,
-    ) -> Result<(), ReviewError> {
+    pub fn open(&self, id: i64, pgn: &str, stored: Stored) -> Result<(), ReviewError> {
         let mut open = self.0.open();
         let same = open.take_if(|open| open.opened.id == id && open.pgn == pgn);
-        let next = if let Some(same) = same {
+        let next = if let Some(mut same) = same {
+            same.take_deep(stored.deep)?;
             if !matches!(same.opened.status, Status::Stopped { .. }) {
                 *open = Some(same);
+                drop(open);
+                (self.0.on_change)();
                 return Ok(());
             }
             Open {
@@ -155,43 +177,107 @@ impl Session {
         Ok(())
     }
 
-    /// The game that is open.
+    /// The game that is open, with the review that is shown.
     pub fn opened(&self) -> Option<Opened> {
-        self.0.open().as_ref().map(|open| open.opened.clone())
+        self.0.open().as_ref().map(Open::shown)
+    }
+
+    /// Shows this review of the game that is open from now on. Without a deep one, it stays the quick one.
+    pub fn show(&self, pass: Pass) {
+        if let Some(open) = &mut *self.0.open() {
+            open.shown = pass;
+        }
+        (self.0.on_change)();
+    }
+
+    /// Shows a deep review that was made in the background, if its game is still open. Doesn't call `on_change`.
+    ///
+    /// # Errors
+    /// Fails if it isn't one of that game.
+    pub fn take_deep(&self, id: i64, deep: StoredReview) -> Result<(), ReviewError> {
+        if let Some(open) = &mut *self.0.open()
+            && open.opened.id == id
+        {
+            open.take_deep(Some(deep))?;
+        }
+        Ok(())
     }
 }
 
 impl Open {
     /// A game that was opened. A review by another version of the scoring doesn't count.
-    fn new(id: i64, pgn: &str, stored: Option<StoredReview>) -> Result<Self, ReviewError> {
+    fn new(id: i64, pgn: &str, stored: Stored) -> Result<Self, ReviewError> {
         let sheet = Sheet::new(pgn)?;
         let game = sheet.game();
         let theory = theory(game.keys());
         let of = sheet.positions();
-        let (review, done, status) = match stored {
-            Some(StoredReview { made_with, review })
-                if made_with.scoring_version == SCORING_VERSION && review.positions.len() == of =>
-            {
-                (review, of, Status::Done)
-            }
-            _ => (sheet.review()?, sheet.done(), Status::Reviewing),
+        let (review, done, status) = match stored.quick.filter(|quick| counts(quick, of)) {
+            Some(quick) => (quick.review, of, Status::Done),
+            None => (sheet.review()?, sheet.done(), Status::Reviewing),
         };
-        Ok(Self {
+        let mut open = Self {
             opened: Opened {
                 id,
                 known_plies: theory.known_plies,
                 opening: theory.opening,
                 game: Arc::new(game.clone()),
+                pass: Pass::Quick,
+                deep: None,
                 insights: sheet.insights(&review)?,
                 review,
                 done,
                 of,
                 status,
             },
+            deep: None,
+            shown: Pass::Quick,
             pgn: pgn.to_owned(),
             sheet,
             is_unwanted: Arc::default(),
-        })
+        };
+        open.take_deep(stored.deep)?;
+        Ok(open)
+    }
+
+    /// Shows this deep review, unless it is the one that is there already.
+    fn take_deep(&mut self, stored: Option<StoredReview>) -> Result<(), ReviewError> {
+        let Some(StoredReview { made_with, review }) =
+            stored.filter(|deep| counts(deep, self.opened.of))
+        else {
+            return Ok(());
+        };
+        let Search::Deep(effort) = made_with.search else {
+            return Ok(());
+        };
+        let known = self.deep.as_ref();
+        if known.is_none_or(|deep| (deep.effort, &deep.review) != (effort, &review)) {
+            let insights = self.sheet.insights(&review)?;
+            self.deep = Some(Deep {
+                effort,
+                review,
+                insights,
+            });
+            self.shown = Pass::Deep;
+        }
+        Ok(())
+    }
+
+    fn shown(&self) -> Opened {
+        let quick = Opened {
+            deep: self.deep.as_ref().map(|deep| deep.effort),
+            ..self.opened.clone()
+        };
+        match &self.deep {
+            Some(deep) if self.shown == Pass::Deep => Opened {
+                pass: Pass::Deep,
+                review: deep.review.clone(),
+                insights: deep.insights.clone(),
+                done: quick.of,
+                status: Status::Done,
+                ..quick
+            },
+            _ => quick,
+        }
     }
 }
 
@@ -260,6 +346,12 @@ impl Shared {
     }
 }
 
+/// Whether this review is one of a game with so many positions, by the present rules.
+fn counts(stored: &StoredReview, positions: usize) -> bool {
+    stored.made_with.scoring_version == SCORING_VERSION
+        && stored.review.positions.len() == positions
+}
+
 fn judged(sheet: &Sheet) -> Result<(GameReview, Vec<Insight>), CoreError> {
     let review = sheet.review()?;
     let insights = sheet.insights(&review)?;
@@ -292,9 +384,26 @@ mod tests {
         MadeWith {
             scoring_version: SCORING_VERSION,
             engine: String::new(),
-            nodes: method.nodes(),
+            search: method.search,
             lines: method.lines(),
             hash_mb: method.first.hash_mb,
+        }
+    }
+
+    fn deep(effort: Effort) -> MadeWith {
+        MadeWith {
+            search: Search::Deep(effort),
+            ..made_with()
+        }
+    }
+
+    fn quick(review: GameReview) -> Stored {
+        Stored {
+            quick: Some(StoredReview {
+                made_with: made_with(),
+                review,
+            }),
+            deep: None,
         }
     }
 
@@ -315,7 +424,7 @@ mod tests {
         let searcher = Scripted::behind(&gate);
         let asked = searcher.asked();
         let (session, kept) = start(searcher);
-        session.open(7, PGN, None).unwrap();
+        session.open(7, PGN, Stored::default()).unwrap();
         gate.open(2);
         let half = wait_for(&session, |opened| opened.done == 2);
         assert_eq!(half.leaves_theory_at(), Some(4));
@@ -324,7 +433,7 @@ mod tests {
         assert_eq!(half.opening.unwrap().eco, "C40");
 
         // Opening it again doesn't start again.
-        session.open(7, PGN, None).unwrap();
+        session.open(7, PGN, Stored::default()).unwrap();
         gate.open(99);
         let done = wait_for(&session, |opened| opened.status == Status::Done);
         assert_eq!(done.review.positions.len(), 6);
@@ -333,14 +442,11 @@ mod tests {
         assert_eq!(asked.lock().unwrap().len(), 6);
 
         // With a review from the library there is nothing to do, unless the game goes on by now.
-        let stored = StoredReview {
-            made_with: made_with(),
-            review,
-        };
-        session.open(8, PGN, Some(stored.clone())).unwrap();
+        let stored = quick(review);
+        session.open(8, PGN, stored.clone()).unwrap();
         assert_eq!(session.opened().unwrap().status, Status::Done);
         assert_eq!(asked.lock().unwrap().len(), 6);
-        session.open(8, "1. e4 e5 *", Some(stored)).unwrap();
+        session.open(8, "1. e4 e5 *", stored).unwrap();
         let shorter = wait_for(&session, |opened| opened.status == Status::Done);
         assert_eq!(shorter.of, 3);
     }
@@ -350,36 +456,102 @@ mod tests {
     fn another_game_takes_the_place_of_the_first() {
         let gate = Arc::new(Gate::default());
         let (session, kept) = start(Scripted::behind(&gate));
-        session.open(1, PGN, None).unwrap();
+        session.open(1, PGN, Stored::default()).unwrap();
         gate.open(1);
         wait_for(&session, |opened| opened.done == 1);
-        session.open(2, "1. d4 *", None).unwrap();
+        session.open(2, "1. d4 *", Stored::default()).unwrap();
         gate.open(99);
         let done = wait_for(&session, |opened| opened.status == Status::Done);
         assert_eq!((done.id, done.of), (2, 2));
         assert_eq!(kept.recv_timeout(Duration::from_secs(9)).unwrap().0, 2);
-        assert!(session.open(3, "1. e5 *", None).is_err());
+        assert!(session.open(3, "1. e5 *", Stored::default()).is_err());
     }
 
     // Verifies: FR-REV-03
     #[test]
     fn a_review_by_other_rules_is_made_again() {
         let (session, kept) = start(Scripted::default());
-        session.open(1, PGN, None).unwrap();
+        session.open(1, PGN, Stored::default()).unwrap();
         let (_, review) = kept.recv_timeout(Duration::from_secs(9)).unwrap();
-        let mut stored = StoredReview {
-            made_with: made_with(),
-            review: review.clone(),
-        };
-        stored.review.positions[1].played.as_mut().unwrap().label = Label::Brilliant;
+        let mut stored = quick(review.clone());
+        let by_same_rules = stored.quick.as_mut().unwrap();
+        by_same_rules.review.positions[1]
+            .played
+            .as_mut()
+            .unwrap()
+            .label = Label::Brilliant;
 
         // By the same rules, it stays as it is.
-        session.open(2, PGN, Some(stored.clone())).unwrap();
-        assert_eq!(session.opened().unwrap().review, stored.review);
-        stored.made_with.scoring_version -= 1;
-        session.open(3, PGN, Some(stored)).unwrap();
+        session.open(2, PGN, stored.clone()).unwrap();
+        let mut by_other_rules = stored.quick.unwrap();
+        assert_eq!(session.opened().unwrap().review, by_other_rules.review);
+        by_other_rules.made_with.scoring_version -= 1;
+        let deep = Some(StoredReview {
+            made_with: deep(Effort::Depth(22)),
+            ..by_other_rules.clone()
+        });
+        let stored = Stored {
+            quick: Some(by_other_rules),
+            deep,
+        };
+        session.open(3, PGN, stored).unwrap();
         let again = kept.recv_timeout(Duration::from_secs(9)).unwrap();
         assert_eq!(again, (3, review));
+    }
+
+    // Verifies: FR-REV-10
+    #[test]
+    fn the_deepest_review_is_shown_until_the_player_switches() {
+        let gate = Arc::new(Gate::default());
+        let (session, _kept) = start(Scripted::behind(&gate));
+        session.open(1, PGN, Stored::default()).unwrap();
+        gate.open(99);
+        let first = wait_for(&session, |opened| opened.status == Status::Done);
+        assert_eq!((first.pass, first.deep), (Pass::Quick, None));
+        // There is no other one yet.
+        session.show(Pass::Deep);
+        assert_eq!(session.opened().unwrap().pass, Pass::Quick);
+        session.show(Pass::Quick);
+
+        let mut better = first.review.clone();
+        better.positions[1].white_win += 1.0;
+        let deeper = |effort| StoredReview {
+            made_with: deep(effort),
+            review: better.clone(),
+        };
+        let effort = Effort::Depth(22);
+        session.take_deep(2, deeper(effort)).unwrap();
+        assert_eq!(session.opened().unwrap().deep, None, "of another game");
+        session.take_deep(1, deeper(effort)).unwrap();
+        let opened = session.opened().unwrap();
+        assert_eq!((opened.pass, opened.deep), (Pass::Deep, Some(effort)));
+        assert_eq!(opened.review, better);
+        assert_eq!(opened.insights.len(), 6);
+
+        session.show(Pass::Quick);
+        // The game is opened again, and the player's choice stays.
+        let stored = Stored {
+            deep: Some(deeper(effort)),
+            ..quick(first.review.clone())
+        };
+        session.open(1, PGN, stored.clone()).unwrap();
+        let opened = session.opened().unwrap();
+        assert_eq!((opened.pass, opened.deep), (Pass::Quick, Some(effort)));
+        assert_eq!(opened.review, first.review);
+
+        // From the library, it is the deep one again, also while the quick one is made.
+        gate.close();
+        session.open(2, PGN, stored.clone()).unwrap();
+        assert_eq!(session.opened().unwrap().pass, Pass::Deep);
+        let without_quick = Stored {
+            quick: None,
+            ..stored
+        };
+        session.open(3, PGN, without_quick).unwrap();
+        let opened = session.opened().unwrap();
+        assert_eq!((opened.pass, opened.status), (Pass::Deep, Status::Done));
+        session.show(Pass::Quick);
+        assert_eq!(session.opened().unwrap().status, Status::Reviewing);
     }
 
     // Verifies: FR-REV-07
@@ -387,7 +559,7 @@ mod tests {
     fn what_there_is_to_say_grows_with_the_review() {
         let gate = Arc::new(Gate::default());
         let (session, _kept) = start(Scripted::behind(&gate));
-        session.open(1, PGN, None).unwrap();
+        session.open(1, PGN, Stored::default()).unwrap();
         gate.open(3);
         let some = wait_for(&session, |opened| opened.done == 3);
         assert_eq!(some.insights.len(), some.review.positions.len());
@@ -395,12 +567,9 @@ mod tests {
         let done = wait_for(&session, |opened| opened.status == Status::Done);
         assert_eq!(done.insights.len(), 6);
         // The same comes out for a review from the library.
-        let stored = StoredReview {
-            made_with: made_with(),
-            review: done.review.clone(),
-        };
-        session.open(2, PGN, None).unwrap();
-        session.open(1, PGN, Some(stored)).unwrap();
+        let stored = quick(done.review.clone());
+        session.open(2, PGN, Stored::default()).unwrap();
+        session.open(1, PGN, stored).unwrap();
         assert_eq!(session.opened().unwrap().insights, done.insights);
     }
 
@@ -412,7 +581,7 @@ mod tests {
         let searcher = Scripted::stopping_after(18);
         let asked = searcher.asked();
         let (session, kept) = start(searcher);
-        session.open(1, pgn, None).unwrap();
+        session.open(1, pgn, Stored::default()).unwrap();
         let stopped = |opened: &Opened| matches!(opened.status, Status::Stopped { .. });
         let half = wait_for(&session, stopped);
         assert_eq!((half.done, half.review.positions.len()), (18, 18));
@@ -422,7 +591,7 @@ mod tests {
         assert_eq!(last_words, ["out of ideas"]);
         assert!(kept.try_recv().is_err());
 
-        session.open(1, pgn, None).unwrap();
+        session.open(1, pgn, Stored::default()).unwrap();
         let done = wait_for(&session, |opened| opened.status == Status::Done);
         assert_eq!(done.done, 20);
         // It goes on with the whole second run, and not with the first one.
@@ -440,7 +609,7 @@ mod tests {
         let (session, _kept) = start(Scripted::default());
         let pgn =
             "[White \"Ann\"]\n\n1. e4 { [%clk 0:05:00] Best by test } e5 (1... c5) 2. Nf3 a5 *";
-        session.open(1, pgn, None).unwrap();
+        session.open(1, pgn, Stored::default()).unwrap();
         let mut review = wait_for(&session, |opened| opened.status == Status::Done).review;
         let mut judge = |ply: usize, label| {
             let position = &mut review.positions[ply];

@@ -40,7 +40,7 @@ fn all() -> String {
              SELECT position, games.id AS game, ply, played_on, started_at, row_number() OVER (
                  PARTITION BY position ORDER BY played_on DESC NULLS LAST, started_at DESC NULLS LAST, games.id DESC
              ) AS nth
-             FROM mistakes JOIN reviews ON reviews.id = review_id JOIN counted_games AS games ON games.id = game_id
+             FROM mistakes JOIN shown_reviews ON shown_reviews.id = review_id JOIN counted_games AS games ON games.id = game_id
              WHERE plain_name(CASE side WHEN 'white' THEN white ELSE black END) IN ({MINE})
          ),
          tried AS (
@@ -108,7 +108,7 @@ impl Store {
         let mut stmt = self.conn.prepare_cached(&format!(
             "{}, reviewed AS (
                  SELECT plain_name(white) IN ({MINE}) OR plain_name(black) IN ({MINE}) AS mine
-                 FROM reviews JOIN counted_games AS games ON games.id = game_id
+                 FROM shown_reviews JOIN counted_games AS games ON games.id = game_id
              )
              SELECT (SELECT count(*) FROM reviewed), (SELECT count(*) FROM reviewed WHERE mine),
                     (SELECT count(*) FROM puzzles), (SELECT count(*) FROM puzzles WHERE solved)",
@@ -182,7 +182,7 @@ mod tests {
     use chesson_core::{GameTree, Phases};
 
     use super::*;
-    use crate::{Inserted, MadeWith, NewGame};
+    use crate::{Inserted, MadeWith, NewGame, Search};
 
     /// Puts a game of Ann against someone into the library, with puzzles at these half-moves.
     fn reviewed(store: &mut Store, white: &str, day: u32, puzzles: &[(usize, &str)]) -> i64 {
@@ -231,7 +231,7 @@ mod tests {
         let made_with = MadeWith {
             scoring_version: 1,
             engine: String::new(),
-            nodes: 1,
+            search: Search::Quick { nodes: 1 },
             lines: 1,
             hash_mb: 1,
         };

@@ -15,6 +15,7 @@ mod mistakes;
 mod names;
 mod open_analysis;
 mod puzzles;
+mod review_queue;
 mod reviews;
 mod settings;
 
@@ -43,7 +44,8 @@ pub use mistakes::{OwnMistake, OwnMistakes};
 pub use names::MyNames;
 pub use open_analysis::OpenAnalysis;
 pub use puzzles::{PuzzleAttempt, PuzzleHistory, RatedAttempt, RatedPuzzle, ThemeResults};
-pub use reviews::{MadeWith, StoredReview};
+pub use review_queue::{Draft, Look, OpenReview};
+pub use reviews::{Effort, MadeWith, Pass, Search, StoredReview};
 
 /// How long a connection waits for another one to finish writing.
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
@@ -182,6 +184,16 @@ impl Store {
         migrate::version(&self.conn)
     }
 
+    /// A number that is another one after something else than this has written to the library, such as another thread. Quick
+    /// to ask.
+    ///
+    /// # Errors
+    /// Fails on database errors.
+    pub fn writes_of_others(&self) -> Result<i64, StoreError> {
+        let mut version = self.conn.prepare_cached("PRAGMA data_version")?;
+        Ok(version.query_row([], |row| row.get(0))?)
+    }
+
     /// Insert games with their positions and clocks, all in one transaction, and say for each what happened. A game that
     /// is already stored, from this source or another, is not stored again. The rules for that are in
     /// `docs/specs/game-library.md`.
@@ -264,8 +276,10 @@ impl Store {
         let p = game.parsed;
         if let Some(id) = id {
             // What an engine made of the game before it got more moves is out of date.
-            tx.prepare_cached("DELETE FROM reviews WHERE game_id = ?1")?
-                .execute([id])?;
+            for table in ["reviews", "review_drafts"] {
+                tx.prepare_cached(&format!("DELETE FROM {table} WHERE game_id = ?1"))?
+                    .execute([id])?;
+            }
         }
         let elo = |name: &str| p.header(name).and_then(|v| v.parse::<i64>().ok());
         let opening = chesson_core::theory(p.keys()).opening;

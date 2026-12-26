@@ -8,16 +8,23 @@ use std::sync::{
 
 use chesson_core::{legal_moves, position_key};
 use chesson_engine::{
-    Answer, Failure, Line, PoolError, Question, Recipe, Run, Score, Searcher, Urgency,
+    Answer, Failure, Line, PoolError, Question, Recipe, Run, Score, Searcher, Spent, Urgency,
 };
 
 /// Answers with the first legal moves of each position, and an evaluation that depends on nothing but the position.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Scripted {
+    name: String,
     asked: Arc<Mutex<Vec<Question>>>,
     /// After how many answers it stops, each time it is asked.
     stops_after: Option<usize>,
     gate: Option<Arc<Gate>>,
+}
+
+impl Default for Scripted {
+    fn default() -> Self {
+        Self::named("Scripted 1")
+    }
 }
 
 /// Holds the answers of a [`Scripted`] engine back until a test lets them through.
@@ -30,6 +37,11 @@ impl Gate {
         self.0.fetch_add(answers, Ordering::Relaxed);
     }
 
+    /// Lets none through until it is opened again.
+    pub fn close(&self) {
+        self.0.store(0, Ordering::Relaxed);
+    }
+
     /// Whether there is one that may pass.
     fn pass(&self) -> bool {
         let one_less = |open: usize| open.checked_sub(1);
@@ -40,6 +52,16 @@ impl Gate {
 }
 
 impl Scripted {
+    /// One that says that this is its name and version.
+    pub fn named(name: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            asked: Arc::default(),
+            stops_after: None,
+            gate: None,
+        }
+    }
+
     /// Gives so many answers each time it is asked, and then fails as an engine does that has crashed twice.
     pub fn stopping_after(answers: usize) -> Self {
         Self {
@@ -100,7 +122,8 @@ impl Searcher for Scripted {
                 });
             let answer = Answer {
                 lines: lines.collect(),
-                engine: "Scripted 1".to_owned(),
+                engine: self.name.clone(),
+                spent: Spent::default(),
             };
             self.asked.lock().unwrap().push(question);
             on_answer(index, answer);
@@ -109,4 +132,8 @@ impl Searcher for Scripted {
     }
 
     fn hold_back(&self, _: bool) {}
+
+    fn engines(&self, _: Urgency) -> usize {
+        1
+    }
 }

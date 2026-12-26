@@ -89,6 +89,14 @@ export const commands = {
 	 * tried.
 	 */
 	reviewPgn: (options?: InvokeOptions) => __TAURI_INVOKE<string>("review_pgn", undefined, options),
+	/** The deep reviews that the game on the review screen can still have, those by depth first. */
+	deepReviewChoices: (options?: InvokeOptions) => __TAURI_INVOKE<DeepChoiceDto[]>("deep_review_choices", undefined, options),
+	/** Asks for a deep review of a game. It is made in the background, before everything else there. */
+	requestDeepReview: (id: GameId, effort: EffortDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("request_deep_review", { id, effort }, options),
+	/** Goes back on [`request_deep_review`]. */
+	cancelDeepReview: (id: GameId, options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_deep_review", { id }, options),
+	/** Shows this review of the game that is open. */
+	showReview: (pass: PassDto, options?: InvokeOptions) => __TAURI_INVOKE<void>("show_review", { pass }, options),
 	/**
 	 * Saves a picture of the board where the player wants it. Returns whether they chose a place. `name` is what the file
 	 * dialog suggests.
@@ -358,6 +366,15 @@ export type DataFileDto = {
 	bytes: number,
 };
 
+/**  A deep review that the player can ask for. */
+export type DeepChoiceDto = {
+	effort: EffortDto,
+	/**  How long it takes on this computer, about. */
+	seconds: number,
+	/**  What they get if they don't choose. */
+	isDefault: boolean,
+};
+
 export type DraftCheckDto = DraftCheckDto_Serialize | DraftCheckDto_Deserialize;
 
 export type DraftCheckDto_Deserialize = {
@@ -402,6 +419,13 @@ export type DraftDto_Serialize = {
 	/**  The square that a pawn has just moved past. */
 	enPassant: string | null,
 };
+
+/**  How far a deep review searches each position. */
+export type EffortDto = 
+/**  To this depth, in half-moves. */
+{ kind: "depth"; value: number } | 
+/**  For so many seconds. */
+{ kind: "seconds"; value: number };
 
 export type EndDto = { kind: "finished" } | { kind: "cancelled" } | { kind: "failed"; reason: string };
 
@@ -1053,6 +1077,13 @@ export type PackOfferDto = {
 	bytes: number,
 };
 
+/**  The two reviews of a game. */
+export type PassDto = 
+/**  The one that every game gets. */
+"quick" | 
+/**  The one that the player asked for. */
+"deep";
+
 export type PgnGameDto = {
 	white: string,
 	black: string,
@@ -1299,6 +1330,12 @@ export type ReviewDto = ReviewDto_Serialize | ReviewDto_Deserialize;
 /**  What is known about the game that is open. */
 export type ReviewDto_Deserialize = {
 	game: GameId,
+	/**  Which of the game's reviews this is. */
+	pass: PassDto,
+	/**  How far the deep review searched. `null` if there is none. */
+	deep?: EffortDto | null,
+	/**  The deep review that the player asked for, until it is made. */
+	queuedDeep?: EffortDto | null,
 	status: ReviewStatusDto,
 	/**  How many positions are known, and how many there are. */
 	done: number,
@@ -1319,6 +1356,12 @@ export type ReviewDto_Deserialize = {
 /**  What is known about the game that is open. */
 export type ReviewDto_Serialize = {
 	game: GameId,
+	/**  Which of the game's reviews this is. */
+	pass: PassDto,
+	/**  How far the deep review searched. `null` if there is none. */
+	deep: EffortDto | null,
+	/**  The deep review that the player asked for, until it is made. */
+	queuedDeep: EffortDto | null,
 	status: ReviewStatusDto,
 	/**  How many positions are known, and how many there are. */
 	done: number,
@@ -1342,6 +1385,14 @@ export type ReviewLineDto = {
 	first: string,
 	/**  The moves in SAN. */
 	sans: string[],
+};
+
+/**  How far the review of one game is. */
+export type ReviewNowDto = {
+	game: GameId,
+	pass: PassDto,
+	/**  From 0 to 100. */
+	percent: number,
 };
 
 export type ReviewStatusDto = { kind: "reviewing" } | { kind: "done" } | 
@@ -1767,16 +1818,24 @@ export type WindowThemeDto = "light" | "dark";
 export type WorkDto = WorkDto_Serialize | WorkDto_Deserialize;
 
 export type WorkDto_Deserialize = { kind: "import"; offer: OfferDto; totals: TotalsDto } | { kind: "sync"; account: AccountId; site: SiteDto; report: SyncSoFarDto_Deserialize } | 
-/**  Reviews the newest games. */
-{ kind: "review" } | 
+/**  Reviews the newest games, and those that the player asked for. */
+{ kind: "review"; 
+/**  How many games are reviewed, and of how many. */
+done: number; of: number; 
+/**  The game that is reviewed now. */
+now?: ReviewNowDto | null } | 
 /**  Downloads a puzzle pack. */
 { kind: "download"; pack: PackNameDto; 
 /**  When GitHub is asked again, in milliseconds of Unix time, while the download waits for that. */
 waitingUntil?: number | null };
 
 export type WorkDto_Serialize = { kind: "import"; offer: OfferDto; totals: TotalsDto } | { kind: "sync"; account: AccountId; site: SiteDto; report: SyncSoFarDto_Serialize } | 
-/**  Reviews the newest games. */
-{ kind: "review" } | 
+/**  Reviews the newest games, and those that the player asked for. */
+{ kind: "review"; 
+/**  How many games are reviewed, and of how many. */
+done: number; of: number; 
+/**  The game that is reviewed now. */
+now: ReviewNowDto | null } | 
 /**  Downloads a puzzle pack. */
 { kind: "download"; pack: PackNameDto; 
 /**  When GitHub is asked again, in milliseconds of Unix time, while the download waits for that. */

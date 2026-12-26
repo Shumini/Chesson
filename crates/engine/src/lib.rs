@@ -23,6 +23,6 @@ pub use budget::Machine;
 pub use engine::{Engine, EngineError, EngineInfo, Limit, Question, SearchResult};
 pub use guard::guard_if_asked;
 pub use live::{Failure, Line, Live, News, Order, Settings, State};
-pub use pool::{Answer, Pool, PoolError, Recipe, Run, Searcher, Urgency};
+pub use pool::{Answer, Pool, PoolError, Recipe, Run, Searcher, Spent, Urgency};
 pub use program::Program;
 pub use uci::{Bound, Info, Score};

@@ -364,6 +364,20 @@ impl<T: Task> Jobs<T> {
         }
     }
 
+    /// Has a running job run again once it is done, because it may not see any more that there is more to do. It isn't
+    /// stopped for that. Returns `false` and does nothing if the job isn't running, or is just being stopped.
+    pub fn run_once_more(&self, id: i64) -> bool {
+        let mut list = self.lock();
+        let entry = list.entries.iter_mut().find(|e| e.job.id == id);
+        let Some(entry) = entry.filter(|e| {
+            e.job.state == State::Running && matches!(e.then, Then::Queue | Then::Again)
+        }) else {
+            return false;
+        };
+        entry.then = Then::Again;
+        true
+    }
+
     /// Stops a job for good. What it did stays, and so does its place in the list.
     pub fn cancel(&self, id: i64) {
         self.stop(id, Then::Cancel);

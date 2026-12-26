@@ -1,10 +1,12 @@
 //! What the app does in the background.
 
+use std::time::Duration;
+
 use chesson_import::{Cancel, End, Source, import};
 use chesson_net::{Client, Site};
 use chesson_online::{OnlineError, Sync, SyncReport, SystemClock};
 use chesson_puzzles::{Download, PackError, PackName, Packs};
-use chesson_review::{NewestReport, ReviewError, Reviewer, review_newest};
+use chesson_review::{QueueReport, ReviewError, Reviewer, review_queue};
 use chesson_store::{Account, Store};
 use serde::{Deserialize, Serialize};
 use tracing::warn;
@@ -40,7 +42,7 @@ pub enum Work {
         /// Its site, by [`Site::id`].
         site: String,
     },
-    /// Reviews the newest games that have no review yet.
+    /// Reviews the newest games that have no review yet, and those that the player asked for.
     Review,
     /// Downloads the newest version of a puzzle pack and installs it.
     Download {
@@ -61,9 +63,13 @@ pub enum WorkReport {
     /// Of a sync.
     Sync(SyncReport),
     /// Of the reviews.
-    Review(NewestReport),
+    Review(QueueReport),
     /// Of a download.
     Download(Download),
+}
+
+fn milliseconds(time: Duration) -> u64 {
+    u64::try_from(time.as_millis()).unwrap_or(u64::MAX)
 }
 
 impl Work {
@@ -119,7 +125,11 @@ impl Task for Work {
             }
             (Self::Import { games, .. }, _) => (0, *games),
             (Self::Sync { .. }, WorkReport::Sync(report)) => (report.done, report.of?),
-            (Self::Review, WorkReport::Review(report)) => (report.done, report.of),
+            (Self::Review, WorkReport::Review(report)) => {
+                let now = report.now.map_or(Duration::ZERO, |now| now.spent);
+                let whole = report.spent + report.left;
+                (milliseconds(report.spent + now), milliseconds(whole))
+            }
             (Self::Download { .. }, WorkReport::Download(report)) => (report.done, report.of),
             (Self::Sync { .. } | Self::Review | Self::Download { .. }, _) => return None,
         };
@@ -187,18 +197,18 @@ impl Task for Work {
                 }
             }
             Self::Review => {
-                let mut newest = match report {
+                let mut queue = match report {
                     WorkReport::Review(report) => *report,
-                    _ => NewestReport::default(),
+                    _ => QueueReport::default(),
                 };
-                let end = review_newest(
+                let end = review_queue(
                     &tools.reviewer,
                     store,
-                    &mut newest,
+                    &mut queue,
                     &|| cancel.is_cancelled(),
                     &mut |so_far| on_progress(&WorkReport::Review(*so_far)),
                 );
-                *report = WorkReport::Review(newest);
+                *report = WorkReport::Review(queue);
                 match end {
                     Ok(()) => Finish::Done,
                     Err(ReviewError::Cancelled) => Finish::Stopped,

@@ -54,7 +54,7 @@ export function status(job: Job, now: number, offline = false): string {
 		case 'done':
 			switch (work.kind) {
 				case 'review':
-					return m.jobs_reviewed({ count: progress?.done ?? 0 });
+					return m.jobs_reviewed({ count: work.done });
 				case 'download':
 					return m.puzzles_ready();
 				case 'sync':
@@ -79,7 +79,7 @@ const waitsForSite = (work: Job['work']): boolean =>
 function soFarOf({ work, progress }: Job, now: number): string {
 	switch (work.kind) {
 		case 'review':
-			return m.jobs_reviewed_of({ done: progress?.done ?? 0, count: progress?.of ?? 0 });
+			return m.jobs_reviewed_of({ done: work.done, count: work.of });
 		case 'download':
 			return downloadProgress(work.waitingUntil, progress, now);
 		case 'sync':

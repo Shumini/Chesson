@@ -223,6 +223,9 @@ const countsOf = (positions: Report['positions'], isWhite: boolean) =>
 
 export const REVIEW: Report = {
 	game: GAME.id,
+	pass: 'quick',
+	deep: null,
+	queuedDeep: null,
 	status: { kind: 'done' },
 	done: positions.length,
 	of: positions.length,

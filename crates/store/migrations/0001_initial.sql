@@ -54,13 +54,17 @@ CREATE TABLE game_positions (
     PRIMARY KEY (game_id, ply)
 ) STRICT, WITHOUT ROWID;
 
--- What an engine made of a game (ADR 0026). A review goes when its game does, or gets more moves.
+-- What an engine made of a game (ADR 0026): the quick review, and beside it the deep one that the player asked for (ADR
+-- 0031). A review goes when its game does, or gets more moves.
 CREATE TABLE reviews (
     id              INTEGER PRIMARY KEY,
-    game_id         INTEGER NOT NULL UNIQUE REFERENCES games (id) ON DELETE CASCADE,
+    game_id         INTEGER NOT NULL REFERENCES games (id) ON DELETE CASCADE,
+    pass            TEXT    NOT NULL,         -- 'quick' or 'deep'
     scoring_version INTEGER NOT NULL,         -- of docs/spec/scoring.md
     engine          TEXT    NOT NULL,         -- name and version
-    nodes           INTEGER NOT NULL,         -- how each position was searched
+    nodes           INTEGER,                  -- how far each position was searched: so many nodes in a quick review,
+    depth           INTEGER,                  -- and in a deep one to this depth
+    seconds         INTEGER,                  -- or for so long
     lines           INTEGER NOT NULL,
     hash_mb         INTEGER NOT NULL,
     white_accuracy  REAL,                     -- 0 to 100; nothing for a player who made no move
@@ -69,8 +73,36 @@ CREATE TABLE reviews (
     black_rating    INTEGER,
     middlegame_ply  INTEGER,                  -- the first position of the phase, if the game got there
     endgame_ply     INTEGER,
-    reviewed_at     TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    reviewed_at     TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE (game_id, pass),
+    CHECK ((pass = 'quick') = (nodes IS NOT NULL)),
+    CHECK ((pass = 'deep') = ((depth IS NULL) <> (seconds IS NULL)))
 ) STRICT;
+
+-- The review of each game that counts: the deep one if there is one. The games list and the training read this.
+CREATE VIEW shown_reviews AS SELECT * FROM reviews WHERE pass = 'deep'
+    OR NOT EXISTS (SELECT 1 FROM reviews AS deep WHERE deep.game_id = reviews.game_id AND deep.pass = 'deep');
+
+-- The games that the player asked to have reviewed, until that is done. The newest games, which are reviewed by
+-- themselves, are not in it.
+CREATE TABLE review_queue (
+    game_id  INTEGER PRIMARY KEY REFERENCES games (id) ON DELETE CASCADE,
+    depth    INTEGER,                         -- of a deep review, as in `reviews`. Without both, a quick one is enough
+    seconds  INTEGER,
+    is_first INTEGER NOT NULL,                -- 1: before all others, because the player has the game open
+    is_left  INTEGER NOT NULL DEFAULT 0,      -- 1: the player cancelled it, and can still go back on that
+    CHECK (depth IS NULL OR seconds IS NULL)
+) STRICT;
+
+-- What an unfinished deep review has found so far. One can take many minutes, which a restart must not lose.
+CREATE TABLE review_drafts (
+    game_id INTEGER NOT NULL REFERENCES review_queue (game_id) ON DELETE CASCADE,
+    look    TEXT    NOT NULL,                 -- 'first', or one of the closer ones: 'only_move', 'lapse'
+    ply     INTEGER NOT NULL,
+    engine  TEXT    NOT NULL,                 -- name and version, the same in all rows of a game
+    lines   TEXT    NOT NULL,                 -- as in `review_positions`
+    PRIMARY KEY (game_id, look, ply)
+) STRICT, WITHOUT ROWID;
 
 -- One row per position of a reviewed game, with the move that led to it. Scores are from White's point of view.
 CREATE TABLE review_positions (

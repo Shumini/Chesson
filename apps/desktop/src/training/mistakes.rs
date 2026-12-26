@@ -58,7 +58,7 @@ impl Desk {
                 return Ok(None);
             };
             let game = store.summary(mistake.game)?.zip(store.game(mistake.game)?);
-            let review = store.review(mistake.game)?;
+            let review = store.shown_review(mistake.game)?;
             Ok(Some((mistake, game.zip(review))))
         })?;
         let Some((mistake, found)) = found else {
@@ -314,7 +314,7 @@ mod tests {
         let made_with = MadeWith {
             scoring_version: 1,
             engine: String::new(),
-            nodes: 1,
+            search: chesson_store::Search::Quick { nodes: 1 },
             lines: 3,
             hash_mb: 1,
         };

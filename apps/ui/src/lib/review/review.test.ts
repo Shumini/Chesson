@@ -342,3 +342,33 @@ describe('moves beside the game', () => {
 		expect([review.ply, review.isInGame]).toEqual([21, true]);
 	});
 });
+
+// Verifies: FR-REV-10
+it('knows that the deep review is there which the player asked for, and only then', async () => {
+	let tell: Channel<Report> | undefined;
+	mockIPC((command, args) => {
+		if (command === 'watch_review') tell = (args as { events: Channel<Report> }).events;
+		return command === 'open_review' ? { game: GAME, study: GAME_STUDY } : null;
+	});
+	const review = new Review();
+	await review.watch();
+	await review.open(GAME);
+	const deep = { kind: 'depth', value: 22 } as const;
+	const other = { kind: 'seconds', value: 3 } as const;
+	const reports: Partial<Report>[] = [
+		{ queuedDeep: deep },
+		// Cancelled.
+		{},
+		{ queuedDeep: deep },
+		{ deep, pass: 'deep' },
+		{ deep, pass: 'quick' },
+		// Another one, which is cancelled too.
+		{ deep, pass: 'deep', queuedDeep: other },
+		{ deep, pass: 'deep' }
+	];
+	const deepened = reports.map((report) => {
+		tell!.onmessage({ ...REVIEW, ...report });
+		return review.deepened;
+	});
+	expect(deepened).toEqual([0, 0, 0, 1, 1, 1, 1]);
+});

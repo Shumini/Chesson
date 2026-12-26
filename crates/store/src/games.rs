@@ -407,7 +407,7 @@ impl Store {
 const COLUMNS: &str =
     "games.id, source, white, black, white_elo, black_elo, result, time_control, speed, played_on,
      ply_count, excluded, eco, opening, white_accuracy, black_accuracy
-     FROM games LEFT JOIN reviews ON reviews.game_id = games.id";
+     FROM games LEFT JOIN shown_reviews ON game_id = games.id";
 
 impl GameSummary {
     fn of(row: &Row<'_>, mine: &MyNames) -> rusqlite::Result<Self> {

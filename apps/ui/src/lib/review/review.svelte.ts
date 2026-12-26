@@ -15,10 +15,13 @@ import { messageOf } from '#lib/errors.ts';
 import { gameList, type Game } from '#lib/library/games.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { consequenceOf } from './arrows.ts';
+import type { Effort } from './depth.ts';
 import { explain, inShort } from './explain.ts';
 import { isGrave, isLapse, LABELS, type Label } from './labels.ts';
 
 export type { Report, Reviewed };
+
+const isSameEffort = (a: Effort | null, b: Effort) => a?.kind === b.kind && a.value === b.value;
 
 export class Review {
 	/** The board with the game's moves and the side lines that the player tries. */
@@ -31,6 +34,8 @@ export class Review {
 	isRecapOpen = $state(false);
 	/** There is no game to go back to: none was reviewed yet, or the last one isn't in the library any more. */
 	isEmpty = $state(false);
+	/** How often a deep review came that the player had asked for. */
+	deepened = $state(0);
 	/** Why it can't be opened. */
 	error = $state<string | null>(null);
 
@@ -201,10 +206,14 @@ export class Review {
 	};
 
 	#hear(report: Report): void {
-		const isNews = report.status.kind === 'done' && this.report?.status.kind === 'reviewing';
+		const before = this.report;
+		const isDone = report.status.kind === 'done' && before?.status.kind === 'reviewing';
+		const awaited = before?.queuedDeep;
+		const isDeeper = !!awaited && !report.queuedDeep && isSameEffort(report.deep, awaited);
 		this.#report = report;
 		// The games list shows the accuracy.
-		if (isNews) gameList.reload();
+		if (isDone || isDeeper) gameList.reload();
+		if (isDeeper) this.deepened += 1;
 	}
 
 	/**

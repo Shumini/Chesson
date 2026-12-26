@@ -10,14 +10,15 @@ use std::{
 };
 
 use chesson_engine::{
-    Answer, Failure, Pool, PoolError, Program, Question, Recipe, Run, Score, Searcher, Urgency,
+    Answer, Failure, Limit, Pool, PoolError, Program, Question, Recipe, Run, Score, Searcher,
+    Urgency,
 };
 
 const FAKE: &str = env!("CARGO_BIN_EXE_fake-uci");
 const START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const RECIPE: Recipe = Recipe {
     warm_up: 0,
-    nodes: 1000,
+    limit: Limit::Nodes(1000),
     lines: 3,
     hash_mb: 16,
 };
@@ -202,11 +203,34 @@ fn what_is_waited_for_goes_first() {
     assert!(at_the_end_of_now.lock().unwrap().unwrap() < 2000);
 }
 
+// Verifies: NFR-PERF-02
+#[test]
+fn the_background_never_keeps_the_only_engine() {
+    let pool = Pool::new(Program::new(FAKE), 1);
+    let is_answered = AtomicBool::new(false);
+    thread::scope(|scope| {
+        let run: Run = (0..20_000).map(|i| (i, Question::about(START))).collect();
+        let is_over = || is_answered.load(Ordering::Relaxed);
+        let mut ask_now = Some(|| {
+            assert_eq!(ask(&pool, starts(1)).1, Ok(()));
+            is_answered.store(true, Ordering::Relaxed);
+        });
+        let result = pool.search(vec![run], RECIPE, Urgency::Later, &is_over, &mut |_, _| {
+            if let Some(ask_now) = ask_now.take() {
+                scope.spawn(ask_now);
+            }
+        });
+        assert_eq!(result, Err(PoolError::Cancelled), "one run was all it did");
+    });
+}
+
 // Verifies: FR-APP-07
 #[test]
-fn a_cancel_is_quick_and_leaves_the_pool_usable() {
+fn a_cancel_is_quick_and_stops_the_engines_in_the_middle_of_a_position() {
     // This engine never ends a search by itself.
-    let pool = Pool::new(Program::new(FAKE).arg("--think"), 2);
+    let folder = tempfile::tempdir().unwrap();
+    let diary = folder.path().join("diary");
+    let pool = Pool::new(Program::new(FAKE).arg("--think-aloud").arg(&diary), 2);
     let is_cancelled = AtomicBool::new(false);
     thread::scope(|scope| {
         let waiting = scope.spawn(|| {
@@ -225,6 +249,33 @@ fn a_cancel_is_quick_and_leaves_the_pool_usable() {
         assert_eq!(waiting.join().unwrap(), Err(PoolError::Cancelled));
         assert!(start.elapsed() < Duration::from_secs(1));
     });
+    let asked = || std::fs::read_to_string(&diary).unwrap();
+    let start = Instant::now();
+    while asked() != "go nodes 1000\nstop\n" {
+        assert!(start.elapsed() < Duration::from_secs(9), "{:?}", asked());
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+// Verifies: FR-REV-10
+#[test]
+fn a_position_is_searched_as_far_as_the_recipe_says() {
+    let folder = tempfile::tempdir().unwrap();
+    for (limit, go) in [
+        (Limit::Depth(22), "go depth 22"),
+        (Limit::MoveTimeMs(3000), "go movetime 3000"),
+    ] {
+        let diary = folder.path().join(go);
+        // It writes down what it is asked and never crashes.
+        let program = Program::new(FAKE).arg("--crash-at").arg("99").arg(&diary);
+        let recipe = Recipe { limit, ..RECIPE };
+        let (answers, result) = ask_for(&Pool::new(program, 1), starts(1), recipe);
+        assert_eq!(result, Ok(()));
+        let spent = answers[0].as_ref().unwrap().spent;
+        assert_eq!((spent.nodes, spent.time), (1000, Duration::from_millis(5)));
+        let asked = std::fs::read_to_string(diary).unwrap();
+        assert_eq!(asked.lines().last(), Some(go));
+    }
 }
 
 /// The real engine. CI sets `CHESSON_ENGINE` on every system; `pnpm engine:fetch` says where it is.
@@ -255,9 +306,11 @@ fn stockfish_gives_the_same_answers_whoever_searches_and_in_whatever_order() {
         }
         let (answers, result) = ask_for(&pool, runs, recipe);
         assert_eq!(result, Ok(()));
-        answers
+        let answers = answers.into_iter().flatten();
+        answers.map(|answer| answer.lines).collect::<Vec<_>>()
     };
     let alone = answers(1, false);
-    assert!(alone.iter().flatten().all(|answer| answer.lines.len() == 3));
+    assert_eq!(alone.len(), questions.len());
+    assert!(alone.iter().all(|lines| lines.len() == 3));
     assert_eq!(answers(3, true), alone);
 }

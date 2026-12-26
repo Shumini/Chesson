@@ -376,6 +376,24 @@ fn a_job_restarted_while_it_takes_its_last_step_still_runs_again() {
     assert_eq!(setup.jobs.list()[0].ended, Some(1));
 }
 
+#[test]
+fn a_job_that_runs_once_more_is_not_stopped_for_it() {
+    let setup = Setup::new();
+    let id = setup.add(0, 3);
+    setup.allow(1);
+    setup.wait_for(id, |_, steps| steps == 1);
+    assert!(setup.jobs.run_once_more(id));
+    setup.allow(1);
+    setup.wait_for(id, |state, steps| *state == State::Running && steps == 2);
+    setup.allow(1);
+    setup.wait(id, &State::Queued);
+    setup.wait(id, &State::Done);
+    assert_eq!(setup.jobs.list()[0].ended, Some(1));
+    // It is over, so whoever has more to do adds it again.
+    assert!(!setup.jobs.run_once_more(id));
+    assert_eq!(setup.jobs.list()[0].state, State::Done);
+}
+
 // Verifies: FR-APP-08
 #[test]
 fn the_time_a_job_takes_counts_over_its_pauses() {
