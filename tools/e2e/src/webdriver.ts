@@ -186,6 +186,11 @@ export class Session {
 		await this.#mouse([{ type: 'pointerUp', button: 0 }]);
 	}
 
+	/** Runs a script in the page and waits for what it returns. Only to measure: a player can't do that. */
+	async run<T>(script: string): Promise<T> {
+		return (await send('POST', `${this.#url}/execute/sync`, { script, args: [] })) as T;
+	}
+
 	/** The window as a PNG image. */
 	async screenshot(): Promise<Buffer> {
 		return Buffer.from((await send('GET', `${this.#url}/screenshot`)) as string, 'base64');

@@ -14,7 +14,7 @@ from VoiceOver. It closes [#80](https://github.com/Shumini/Chesson/issues/80).
 | FR-APP-17 | Settings… and Import games… with their keys, the five tabs in View, the keyboard shortcuts in Help | `menu-bar.test.ts`; on a Mac, `tools/installers/src/menu-bar.ts` in the job `Bundle (macos-latest)` |
 | FR-APP-17 | Every action of the command palette, with the same name and shortcut | `menu-bar.test.ts` |
 | FR-APP-17 | What can't be used now is greyed out | `action-center.stories.svelte`, "Menu bar" |
-| FR-APP-17 | A shortcut runs its action once | See "Shortcuts"; by hand on the beta test list |
+| FR-APP-17 | A shortcut runs its action once | See "Shortcuts"; by hand on the [beta test list](../beta-test.md) |
 
 ## Flow, screens and states
 

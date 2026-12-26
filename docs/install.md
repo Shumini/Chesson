@@ -53,3 +53,5 @@ switch for that, and the choice between beta and stable versions.
 
 Open **Help** and choose **Report a problem**. It shows what is in the report, and sends nothing. Save it and attach it to
 [a new issue](https://github.com/Shumini/Chesson/issues/new), with what you did and what you expected.
+
+If you want to help more, the [beta test list](beta-test.md) has what we can't try ourselves.

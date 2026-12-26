@@ -8,8 +8,9 @@
 	},
 	"scripts": {
 		"check": "tsc --noEmit",
-		"lint": "oxlint --deny-warnings src test",
-		"e2e": "node --test --test-concurrency=1 \"test/*.e2e.ts\""
+		"lint": "oxlint --deny-warnings src test measure",
+		"e2e": "node --test --test-concurrency=1 \"test/*.e2e.ts\"",
+		"measure": "node --test --test-concurrency=1 \"measure/*.measure.ts\""
 	},
 	"devDependencies": {
 		"@types/node": "^24.19.5",

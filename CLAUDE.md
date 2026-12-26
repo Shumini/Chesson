@@ -71,6 +71,7 @@ record decisions.
 | Mutation tests of what a branch changes there | `just mutants`; needs `cargo install cargo-mutants --version 27.1.0 --locked` |
 | Random input for a parser (`pgn`, `fen` or `uci`), for a minute | `cargo fuzz run --sanitizer none pgn /tmp/corpus fuzz/seeds/pgn -- -max_total_time=60`; needs `cargo install cargo-fuzz --version 0.13.2 --locked` |
 | End-to-end tests of the desktop app (Linux) | `pnpm e2e`, or `xvfb-run -a -s "-screen 0 1440x1000x24 -noreset" pnpm e2e` without a screen; needs what `docs/specs/test-strength.md` lists |
+| Start, frames and answer to a move, on the reference machine before a release (Linux) | `pnpm measure` (`docs/specs/speed.md`) |
 | Storybook (components, tokens) | `just storybook` (<http://localhost:6006>) |
 | Storybook tests (every story in all four themes and on a touch screen, with axe and target sizes, and every screen with longer texts) | `pnpm --filter @chesson/ui test:storybook`; set `CHROME_PATH` to use an installed Chrome |
 | Build Storybook | `pnpm --filter @chesson/ui build-storybook` |
