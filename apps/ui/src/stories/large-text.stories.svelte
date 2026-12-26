@@ -375,6 +375,8 @@
 		await next();
 		for (const field of await screen.findAllByRole('textbox')) await userEvent.type(field, 'annna');
 		await waitFor(() => expect(document.querySelector('[aria-invalid=true]')).toBeInTheDocument());
+		// Both answers are there, so nothing moves any more.
+		await screen.findByText(/A_name_as_long_as_it_gets/);
 		if (step === 1) return;
 		await next();
 		await screen.findAllByRole('radio');
