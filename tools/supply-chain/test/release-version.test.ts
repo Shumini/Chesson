@@ -108,8 +108,8 @@ describe('release problems', () => {
 	});
 
 	// Windows installers take only a number after the `-`, and Debian reads it as a package revision.
-	it('refuses pre-release and build versions until the beta channel picks a scheme', () => {
-		const why = 'which has a pre-release or build part; releases are major.minor.patch only for now';
+	it('refuses pre-release and build versions, for a beta too', () => {
+		const why = 'which has a pre-release or build part; releases are major.minor.patch, betas too';
 		for (const pre of ['0.2.0-beta.1', '0.2.0-1', '0.2.0+build.5']) {
 			expect(releaseProblems(fields(pre, pre, pre), `v${pre}`)).toEqual([
 				`tauri.conf.json has version "${pre}", ${why}`,
