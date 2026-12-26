@@ -535,6 +535,11 @@ mod tests {
             ]),
             ["attraction", "skewer", "hangingPiece"]
         );
+        // It is the share that counts, not how many were solved.
+        assert_eq!(
+            first(vec![count("fork", 10, 5), count("pin", 25, 10)])[..2],
+            ["pin", "fork"]
+        );
         assert_eq!(
             first(vec![count("skewer", 1000, 503), count("pin", 1000, 502)])[..2],
             ["pin", "skewer"]

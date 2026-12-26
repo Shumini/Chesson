@@ -84,6 +84,7 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "open_today",
     "start_task",
     "leave_task",
+    "look_at_task",
     "finish_review_task",
     "replace_task",
     "latest_game",

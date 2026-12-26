@@ -32,8 +32,8 @@ pub struct Plan {
     pub minutes: u32,
     /// The tasks, in their order.
     pub tasks: Vec<PlanTask>,
-    /// Whether there was a game of the player to plan with.
-    pub has_game: bool,
+    /// Whether there are games, but none that is known to be the player's.
+    pub is_player_unknown: bool,
     /// Whether the player can still take another task for one of them.
     pub can_replace: bool,
     /// On how many days all of the plan was done, this one included.
@@ -90,7 +90,10 @@ pub struct TaskResult {
 struct Row {
     minutes: u32,
     size: u32,
-    has_game: bool,
+    /// Whether it had no game of the player to plan with, or was the first that had one.
+    awaits_games: bool,
+    /// The game to review.
+    game: Option<i64>,
     is_replaced: bool,
     /// Whether the player has begun with a task.
     is_begun: bool,
@@ -122,8 +125,8 @@ impl Store {
 
     /// The plan of the day to which `now` belongs, in Unix time in milliseconds. It is made at the first call of the day
     /// and stays the same, with two exceptions. Until the player begins with a task, it is made again if they want
-    /// another one, or if the first game has come. And a task that can't be done any more, because its game is gone, makes
-    /// room for another.
+    /// another one, or if their first games come. These come in any order and take a while, so the plan of that day follows
+    /// the newest one. And a task that can't be done any more, because its game is gone, makes room for another.
     ///
     /// # Errors
     /// Fails on database errors.
@@ -135,7 +138,7 @@ impl Store {
             Some(row) if row.is_begun || row.is_replaced => false,
             Some(row) => {
                 (row.minutes, row.size) != (settings.minutes(), settings.tasks())
-                    || (!row.has_game && self.newest_unseen_game()?.is_some())
+                    || (row.awaits_games && self.newest_unseen_game()? != row.game)
             }
         };
         if is_outdated {
@@ -220,15 +223,16 @@ impl Store {
         Ok(())
     }
 
-    /// Notes that a review or a run is done. A task with puzzles is finished by its last attempt.
+    /// Notes that a review or a run is done, and adds what the player spent on a review since the last time. A task with
+    /// puzzles is finished by its last attempt.
     ///
     /// # Errors
     /// Fails on database errors.
-    pub fn finish_task(&mut self, id: i64, now: i64) -> Result<(), StoreError> {
+    pub fn finish_task(&mut self, id: i64, duration: Duration, now: i64) -> Result<(), StoreError> {
         self.conn.execute(
-            "UPDATE plan_tasks SET finished_at = ?2
+            "UPDATE plan_tasks SET finished_at = ?2, duration_ms = duration_ms + ?3
              WHERE id = ?1 AND finished_at IS NULL AND kind IN ('review', 'rush')",
-            [id, now],
+            params![id, now, milliseconds(duration)],
         )?;
         Ok(())
     }
@@ -254,6 +258,18 @@ impl Store {
             |row| row.get(0),
         )?;
         Ok(games.collect::<Result<_, _>>()?)
+    }
+
+    /// Whether there are games to review, but none that is known to be the player's.
+    fn is_player_unknown(&self) -> Result<bool, StoreError> {
+        let has_games: bool = self.conn.query_row(
+            "SELECT EXISTS (
+                 SELECT 1 FROM counted_games WHERE source <> ?1 AND ply_count > 0 AND result <> '*'
+             )",
+            [ANALYSIS],
+            |row| row.get(0),
+        )?;
+        Ok(has_games && self.newest_own_game()?.is_none())
     }
 
     /// The newest game of the player that no plan has led them to.
@@ -285,7 +301,10 @@ impl Store {
 
     fn plan_row(&self, day: &str) -> Result<Option<Row>, StoreError> {
         let mut stmt = self.conn.prepare_cached(
-            "SELECT minutes, size, has_game, is_replaced,
+            "SELECT minutes, size,
+                 NOT has_game OR NOT EXISTS (SELECT 1 FROM plans AS earlier WHERE earlier.day < plans.day AND earlier.has_game),
+                 (SELECT game_id FROM plan_tasks WHERE day = plans.day AND kind = 'review'),
+                 is_replaced,
                  EXISTS (SELECT 1 FROM plan_tasks WHERE day = plans.day AND started_at IS NOT NULL)
              FROM plans WHERE day = ?1",
         )?;
@@ -293,9 +312,10 @@ impl Store {
             Ok(Row {
                 minutes: row.get(0)?,
                 size: row.get(1)?,
-                has_game: row.get(2)?,
-                is_replaced: row.get(3)?,
-                is_begun: row.get(4)?,
+                awaits_games: row.get(2)?,
+                game: row.get(3)?,
+                is_replaced: row.get(4)?,
+                is_begun: row.get(5)?,
             })
         });
         Ok(row.optional()?)
@@ -324,7 +344,7 @@ impl Store {
             ends_at,
             minutes: row.minutes,
             tasks,
-            has_game: row.has_game,
+            is_player_unknown: self.is_player_unknown()?,
             can_replace: !row.is_replaced,
             days_done,
         })
@@ -510,7 +530,7 @@ fn task(kind: &str, detail: Option<String>, game: Option<i64>) -> Option<Task> {
 }
 
 /// Changes are made at once or not at all. Immediate, because another connection may be writing.
-fn immediate(conn: &mut Connection) -> rusqlite::Result<Transaction<'_>> {
+pub(crate) fn immediate(conn: &mut Connection) -> rusqlite::Result<Transaction<'_>> {
     conn.transaction_with_behavior(TransactionBehavior::Immediate)
 }
 

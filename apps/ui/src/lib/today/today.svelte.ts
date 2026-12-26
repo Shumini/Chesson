@@ -53,6 +53,9 @@ export class Today {
 		return false;
 	};
 
+	/** The player looks at their task, or at another screen. The time away doesn't count. */
+	look = (isLooking: boolean): Promise<void> => this.#ask(() => commands.lookAtTask(isLooking));
+
 	/** The player goes away from their task. It is kept how far they got. */
 	leave = async (): Promise<void> => {
 		if (this.#at === null) return;

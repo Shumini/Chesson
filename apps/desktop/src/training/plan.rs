@@ -24,7 +24,7 @@ use crate::{
 pub(super) struct Focus {
     id: i64,
     task: Task,
-    /// Runs while they look at a review. Puzzles have clocks of their own.
+    /// Runs while they look at the task. Only a review needs it, because puzzles have clocks of their own.
     clock: Clock,
 }
 
@@ -68,9 +68,11 @@ impl Desk {
             Task::Rush(_) => lock(&self.rush).put_away(),
             Task::Review(_) => {}
         }
-        let mut clock = Clock::default();
-        clock.run();
-        *lock(&self.focus) = Some(Focus { id, task, clock });
+        *lock(&self.focus) = Some(Focus {
+            id,
+            task,
+            clock: Clock::default(),
+        });
         self.today()
     }
 
@@ -90,13 +92,29 @@ impl Desk {
         Ok(())
     }
 
+    /// The player looks at their task, or at another screen.
+    fn look_at_task(&self, is_looking: bool) {
+        if let Some(focus) = lock(&self.focus).as_mut() {
+            if is_looking {
+                focus.clock.run();
+            } else {
+                focus.clock.stop();
+            }
+        }
+    }
+
     /// The player is done with the review that is their task.
     fn finish_review(&self) -> Result<TodayDto, AppError> {
-        let review = self.task_of(|task| matches!(task, Task::Review(_)));
-        let id = review
+        let review = lock(&self.focus)
+            .as_ref()
+            .filter(|focus| matches!(focus.task, Task::Review(_)))
+            .map(|focus| (focus.id, focus.clock.time()));
+        let (id, duration) = review
             .ok_or_else(|| AppError::InvalidInput("There is no review to finish.".to_owned()))?;
-        self.leave_task()?;
-        self.store.with(|store| store.finish_task(id, now()))?;
+        self.store
+            .with(|store| store.finish_task(id, duration, now()))?;
+        // Only now, so that the player can try again if that didn't work.
+        lock(&self.focus).take_if(|focus| focus.id == id);
         self.today()
     }
 
@@ -151,8 +169,8 @@ pub(crate) struct TodayDto {
     /// How many minutes the player has for it.
     minutes: u32,
     tasks: Vec<TaskDto>,
-    /// Whether it was made with a game of the player. Without one it only has puzzles.
-    has_game: bool,
+    /// Whether there are games, but none that is known to be the player's. Then their name is missing.
+    is_player_unknown: bool,
     /// Whether the player can still take another task for one of them today.
     can_replace: bool,
     /// On how many days all of the plan was done.
@@ -255,7 +273,7 @@ impl TodayDto {
                 .into_iter()
                 .map(|task| TaskDto::of(task, has_puzzles))
                 .collect(),
-            has_game: plan.has_game,
+            is_player_unknown: plan.is_player_unknown,
             can_replace: plan.can_replace,
             days_done: plan.days_done,
         }
@@ -367,6 +385,16 @@ pub(crate) async fn start_task(
 pub(crate) async fn leave_task(library: State<'_, Library>) -> Result<(), AppError> {
     let desk = Arc::clone(&library.training.0);
     run_blocking(move || desk.leave_task()).await?
+}
+
+/// The player looks at their task, or at another screen. The time away doesn't count.
+#[tauri::command]
+pub(crate) async fn look_at_task(
+    library: State<'_, Library>,
+    is_looking: bool,
+) -> Result<(), AppError> {
+    library.training.0.look_at_task(is_looking);
+    Ok(())
 }
 
 /// The player is done with the game that they review as a task.
@@ -555,17 +583,23 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let app = start_without_pack(folder.path());
         assert!(block_on(latest_game(app.state())).unwrap().is_none());
-        assert!(!today(&app).has_game);
         add_game(&app);
         let latest = block_on(latest_game(app.state())).unwrap().unwrap();
         assert!(latest.moment.is_none());
         let plan = today(&app);
-        assert!(plan.has_game);
         let needs: Vec<_> = plan.tasks.iter().map(|task| task.needs_puzzles).collect();
         assert_eq!(needs, [false, true, true]);
         assert_eq!(plan.tasks[0].reason, Some(ReasonDto::Length { moves: 2 }));
         assert!(block_on(finish_review_task(app.state())).is_err());
         begin(&app, plan.tasks[0].id);
+        let look = |is_looking| {
+            block_on(look_at_task(app.state(), is_looking)).unwrap();
+            let library = app.state::<Library>();
+            let focus = lock(&library.training.0.focus);
+            focus.as_ref().unwrap().clock.is_running()
+        };
+        assert!(look(true));
+        assert!(!look(false), "the time on another screen doesn't count");
         let after = block_on(finish_review_task(app.state())).unwrap();
         assert!(after.tasks[0].is_finished);
         assert!(block_on(finish_review_task(app.state())).is_err());

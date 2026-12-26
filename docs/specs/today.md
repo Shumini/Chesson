@@ -54,8 +54,8 @@ the second half.
 - **Games.** Only finished games of the player count, and only the 20 newest, which are reviewed by themselves. Each game is
   a task once.
 - **The day** begins at 04:00 local time (A-7). Its plan is made when Today first asks for it.
-- **The plan stays as it is all day**, with two exceptions. While nothing is begun or replaced, other settings or the first
-  game make a new one. And a task that can't be done any more, such as one whose game was deleted, makes room for another
+- **The plan stays as it is all day**, with two exceptions. While nothing is begun or replaced, other settings or the
+  player's first games make a new one. An import brings those in any order, so the plan of that day follows the newest. And a task that can't be done any more, such as one whose game was deleted, makes room for another
   one. That doesn't use up the player's own replacement.
 - **The number in a reason** is always the current one.
 
@@ -68,6 +68,8 @@ What the player does counts while they are at the task, from its Start or Contin
 | Puzzles, a theme, own mistakes | The last puzzle, solved or not |
 | Rush | A run of its kind that ends by itself, with the time or the third mistake. Ending it early doesn't count |
 | Review | "Finish task", because only the player knows when they have seen enough |
+
+The time of a review runs only while the player looks at it, not on another screen.
 
 A theme from a task isn't kept as the player's own choice in Train.
 
@@ -86,6 +88,7 @@ A theme from a task isn't kept as the player's own choice in Train.
 | Today | Default | Progress of the day, the tasks with minutes and reason, the latest game | Start the next task (the green button) or another one, Swap one, Open the review, Change time and tasks |
 | Today | A task was left midway | "6 of 10 done" on it | Continue |
 | Today | No games | A plan of puzzles, and "Add your games to get a plan built on your own mistakes" | Add your games |
+| Today | Games, but none known to be the player's | "Your games name no player that is you", and that their name is missing | Open your profile |
 | Today | No puzzle pack | "Needs a 22 MB download" on the first task that needs it, with the progress of the download later on. A task that can begin comes first for the green button | Download, or Swap |
 | Today | No puzzle pack, offline | That puzzles need the download, and that the app is offline | Swap |
 | Today | Day done | "Your plan for today is done", and the count of days | Everything else in the app |
@@ -120,6 +123,6 @@ The settings for time and tasks are the card "Daily plan" in Settings > Profile.
   comes from its attempts, so the two can't disagree.
 - `crates/review`: the key moment of a game: the player's worst mistake, or their opponent's if they made none.
 - `apps/desktop`: `training/plan.rs`, with the commands `open_today`, `start_task`, `leave_task`, `finish_review_task`,
-  `replace_task`, `latest_game`, `plan_settings` and `set_plan_settings`. It remembers the task that the player is at.
+  `look_at_task`, `replace_task`, `latest_game`, `plan_settings` and `set_plan_settings`. It remembers the task that the player is at.
 - `apps/ui/src/lib/today`: `TodayScreen`, `TaskCard`, `LatestGame`, `FocusStrip`, `TaskDone`, `PlanCard`, and the class
   `Today`.

@@ -38,6 +38,12 @@
 
 	/** The task of the day that the player is at, if it is on the screen. */
 	const task = $derived(taskAt(page.url.pathname));
+	const isAtTask = $derived(task !== null);
+	$effect(() => {
+		if (!isAtTask) return;
+		void today.look(true);
+		return () => void today.look(false);
+	});
 
 	afterNavigate(({ to }) => {
 		const destination = to && destinationOf(to.url.pathname);

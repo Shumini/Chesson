@@ -65,7 +65,7 @@ fn a_new_player_gets_puzzles_until_the_first_game_comes() {
         ]
     );
     assert_eq!(
-        (plan.minutes, plan.has_game, plan.days_done),
+        (plan.minutes, plan.is_player_unknown, plan.days_done),
         (30, false, 0)
     );
     // The same again, until there is a game.
@@ -76,8 +76,42 @@ fn a_new_player_gets_puzzles_until_the_first_game_comes() {
         tasks(&plan),
         [Task::Review(game), Task::Mistakes, Task::Puzzles]
     );
-    assert!(plan.has_game);
     assert_eq!(plan.tasks[0].game.as_ref().unwrap().id, game);
+}
+
+// Verifies: FR-TOD-03, FR-TOD-04
+#[test]
+fn the_first_plan_with_games_follows_the_newest_one() {
+    let (mut store, now) = start();
+    let old = game(&mut store, 1, &[]);
+    let first = |store: &mut Store, now| store.plan(now).unwrap().tasks[0].task.clone();
+    assert_eq!(first(&mut store, now), Some(Task::Review(old)));
+    let new = game(&mut store, 3, &[]);
+    assert_eq!(first(&mut store, now), Some(Task::Review(new)));
+    game(&mut store, 2, &[]);
+    assert_eq!(first(&mut store, now), Some(Task::Review(new)));
+
+    // From the next day on, a plan stays as it is when another game comes.
+    let next = store.plan(now).unwrap().ends_at;
+    assert_eq!(first(&mut store, next), Some(Task::Review(new)));
+    game(&mut store, 4, &[]);
+    assert_eq!(first(&mut store, next), Some(Task::Review(new)));
+}
+
+// Verifies: FR-TOD-03
+#[test]
+fn games_of_nobody_known_ask_for_the_name() {
+    let mut store = Store::open_in_memory().unwrap();
+    let now = at(&store, "2026-12-26 09:00");
+    assert!(!store.plan(now).unwrap().is_player_unknown);
+    game(&mut store, 1, &[]);
+    let plan = store.plan(now).unwrap();
+    assert!(plan.is_player_unknown);
+    assert_eq!(plan.tasks[0].task, Some(Task::Puzzles));
+    store.set_profile_name("Ann").unwrap();
+    let plan = store.plan(now).unwrap();
+    assert!(!plan.is_player_unknown);
+    assert!(matches!(plan.tasks[0].task, Some(Task::Review(_))));
 }
 
 // Verifies: FR-TOD-04
@@ -100,7 +134,7 @@ fn a_plan_that_was_begun_stays_all_day() {
     let next = store.plan(plan.ends_at).unwrap();
     assert_eq!((next.day.as_str(), next.minutes), ("2026-12-27", 15));
     assert_eq!(next.tasks.len(), 2);
-    assert!(next.has_game);
+    assert!(matches!(next.tasks[0].task, Some(Task::Review(_))));
 }
 
 // Verifies: FR-TOD-04
@@ -169,12 +203,12 @@ fn a_day_is_done_with_its_last_task() {
             .add_task_time(review.id, Duration::from_secs(90))
             .unwrap();
     }
-    store.finish_task(review.id, now).unwrap();
+    store.finish_task(review.id, Duration::ZERO, now).unwrap();
     store
         .add_task_time(review.id, Duration::from_secs(90))
         .unwrap();
     // The others end with their puzzles.
-    store.finish_task(puzzles.id, now).unwrap();
+    store.finish_task(puzzles.id, Duration::ZERO, now).unwrap();
     store
         .keep_mistake_attempt(
             &PuzzleAttempt {
@@ -237,7 +271,7 @@ fn a_rush_counts_with_its_last_run() {
     let task = store.plan(now).unwrap().tasks.remove(2);
     assert_eq!((task.done, task.is_finished), (0, false));
     assert_eq!(task.reason, Some(Reason::BestRush(3)));
-    store.finish_task(id, now).unwrap();
+    store.finish_task(id, Duration::ZERO, now).unwrap();
     let task = store.plan(now).unwrap().tasks.remove(2);
     assert_eq!((task.done, task.is_finished), (1, true));
     let result = TaskResult {
@@ -336,7 +370,7 @@ fn what_is_done_is_not_replaced() {
     game(&mut store, 1, &[]);
     let review = store.plan(now).unwrap().tasks[0].id;
     store.start_task(review, now).unwrap();
-    store.finish_task(review, now).unwrap();
+    store.finish_task(review, Duration::ZERO, now).unwrap();
     assert!(!store.replace_task(review, now).unwrap());
     assert!(store.plan(now).unwrap().can_replace);
 }
@@ -389,10 +423,14 @@ fn each_game_is_in_one_plan_and_the_newest_comes_first() {
     // Who doesn't look at it finds it again the next day.
     let next = store.plan(plan.ends_at).unwrap();
     assert_eq!(next.tasks[0].task, Some(Task::Review(new)));
-    store.finish_task(next.tasks[0].id, plan.ends_at).unwrap();
+    store
+        .finish_task(next.tasks[0].id, Duration::ZERO, plan.ends_at)
+        .unwrap();
     let next = store.plan(next.ends_at).unwrap();
     assert_eq!(next.tasks[0].task, Some(Task::Review(old)));
-    store.finish_task(next.tasks[0].id, next.ends_at).unwrap();
+    store
+        .finish_task(next.tasks[0].id, Duration::ZERO, next.ends_at)
+        .unwrap();
     let next = store.plan(next.ends_at).unwrap();
     assert_eq!(next.tasks[0].task, Some(Task::Puzzles));
     assert_eq!(store.newest_own_game().unwrap(), Some(new));
@@ -405,7 +443,8 @@ fn the_copy_that_is_kept_takes_the_place_of_the_game() {
     let kept = game(&mut store, 1, &[]);
     let copy = game(&mut store, 2, &[]);
     let review = store.plan(now).unwrap().tasks[0].id;
-    store.finish_task(review, now).unwrap();
+    store.start_task(review, now).unwrap();
+    store.finish_task(review, Duration::ZERO, now).unwrap();
     let tx = store.conn.transaction().unwrap();
     Store::remove_copy(&tx, copy, kept).unwrap();
     tx.commit().unwrap();

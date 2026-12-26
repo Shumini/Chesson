@@ -87,7 +87,7 @@ impl KeyMoment {
         is_white: Option<bool>,
     ) -> Result<Option<Self>, CoreError> {
         let (_, game) = GameTree::from_pgn(pgn)?.tree.to_game()?;
-        let mut moments = review.moments(&game);
+        let mut moments = review.swings(&game);
         let is_of_other = |ply: u32| {
             is_white.is_some_and(|white| white != (ply.is_multiple_of(2) != review.is_white_first))
         };

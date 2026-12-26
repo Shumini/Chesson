@@ -204,7 +204,8 @@ impl Desk {
             }
             // One that the player broke off is no finished run.
             if let (Some(End::TimeUp | End::Missed), Some(task)) = (going.run.end(), going.task) {
-                self.store.with(|store| store.finish_task(task, now()))?;
+                self.store
+                    .with(|store| store.finish_task(task, Duration::ZERO, now()))?;
                 going.task = None;
             }
         }

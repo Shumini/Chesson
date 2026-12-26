@@ -95,10 +95,17 @@
 		<LatestGameCard {latest} onopen={() => onopen(game)} />
 	{:else}
 		<section class="grid gap-3 rounded-lg bg-card p-4 text-sm text-card-foreground shadow-2">
-			<p>{m.today_add_games()}</p>
-			<Button variant="outline" class="justify-self-start" onclick={onaddgames}>
-				{m.today_add_games_button()}
-			</Button>
+			{#if plan.isPlayerUnknown}
+				<p>{m.today_whose()}</p>
+				<Button variant="outline" class="justify-self-start" href="/settings/profile">
+					{m.mistakes_open_profile()}
+				</Button>
+			{:else}
+				<p>{m.today_add_games()}</p>
+				<Button variant="outline" class="justify-self-start" onclick={onaddgames}>
+					{m.today_add_games_button()}
+				</Button>
+			{/if}
 		</section>
 	{/if}
 {/snippet}

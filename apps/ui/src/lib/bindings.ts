@@ -173,6 +173,8 @@ export const commands = {
 	startTask: (id: TaskId, options?: InvokeOptions) => __TAURI_INVOKE<TodayDto_Serialize>("start_task", { id }, options),
 	/** The player leaves their task. It is kept how far they got. */
 	leaveTask: (options?: InvokeOptions) => __TAURI_INVOKE<null>("leave_task", undefined, options),
+	/** The player looks at their task, or at another screen. The time away doesn't count. */
+	lookAtTask: (isLooking: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("look_at_task", { isLooking }, options),
 	/** The player is done with the game that they review as a task. */
 	finishReviewTask: (options?: InvokeOptions) => __TAURI_INVOKE<TodayDto_Serialize>("finish_review_task", undefined, options),
 	/** Takes another task for this one, once a day. */
@@ -2004,8 +2006,8 @@ export type TodayDto_Deserialize = {
 	/**  How many minutes the player has for it. */
 	minutes: number,
 	tasks: TaskDto_Deserialize[],
-	/**  Whether it was made with a game of the player. Without one it only has puzzles. */
-	hasGame: boolean,
+	/**  Whether there are games, but none that is known to be the player's. Then their name is missing. */
+	isPlayerUnknown: boolean,
 	/**  Whether the player can still take another task for one of them today. */
 	canReplace: boolean,
 	/**  On how many days all of the plan was done. */
@@ -2021,8 +2023,8 @@ export type TodayDto_Serialize = {
 	/**  How many minutes the player has for it. */
 	minutes: number,
 	tasks: TaskDto_Serialize[],
-	/**  Whether it was made with a game of the player. Without one it only has puzzles. */
-	hasGame: boolean,
+	/**  Whether there are games, but none that is known to be the player's. Then their name is missing. */
+	isPlayerUnknown: boolean,
 	/**  Whether the player can still take another task for one of them today. */
 	canReplace: boolean,
 	/**  On how many days all of the plan was done. */

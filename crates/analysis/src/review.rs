@@ -536,6 +536,13 @@ impl GameReview {
     /// The moves that decided the game, the largest swing first (FR-REV-06): Mistakes, Misses, Blunders, and the first
     /// mate in sight that each player missed. At most five. `game` is the one that was reviewed.
     pub fn moments(&self, game: &ParsedGame) -> Vec<Moment> {
+        let mut moments = self.swings(game);
+        moments.truncate(MOST_MOMENTS);
+        moments
+    }
+
+    /// The same without a limit.
+    pub fn swings(&self, game: &ParsedGame) -> Vec<Moment> {
         let mut has_missed_mate = BothSides::<bool>::default();
         let mut moments = Vec::new();
         let moves = game.moves.iter().zip(self.positions.windows(2));
@@ -583,7 +590,6 @@ impl GameReview {
         }
         // Stable, so of two that are equal the earlier one comes first.
         moments.sort_by(|a, b| b.loss.total_cmp(&a.loss));
-        moments.truncate(MOST_MOMENTS);
         moments
     }
 }

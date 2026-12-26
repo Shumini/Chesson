@@ -136,7 +136,7 @@ impl Store {
         attempt: &PuzzleAttempt<&str>,
         themes: &[String],
     ) -> Result<(), StoreError> {
-        let tx = self.conn.transaction()?;
+        let tx = plans::immediate(&mut self.conn)?;
         let number: i64 = tx.query_row(
             "INSERT INTO puzzle_attempts (puzzle, mode, solved, finished_at, duration_ms, task)
              VALUES (?1, 'mistake', ?2, ?3, ?4, ?5)

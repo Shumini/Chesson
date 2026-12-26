@@ -192,6 +192,22 @@
 	}}
 />
 
+<!-- Verifies: FR-APP-06 -->
+<Story
+	name="Games of nobody known"
+	globals={desktop}
+	template={demo}
+	beforeEach={given({ today: { plan: { ...FIRST, isPlayerUnknown: true }, latest: null } })}
+	play={async () => {
+		await expect(await screen.findByText(/^Your games name no player that is you\./)).toBeVisible();
+		await expect(screen.queryByRole('button', { name: 'Add your games' })).toBeNull();
+		await expect(screen.getByRole('link', { name: 'Open your profile' })).toHaveAttribute(
+			'href',
+			'/settings/profile'
+		);
+	}}
+/>
+
 <Story
 	name="Day done"
 	globals={desktop}

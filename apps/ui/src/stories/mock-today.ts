@@ -48,7 +48,7 @@ export const plan = (tasks: Task[], more: Partial<Plan> = {}): Plan => ({
 	endsAt: Date.now() + 8 * 60 * 60 * 1000,
 	minutes: 30,
 	tasks,
-	hasGame: true,
+	isPlayerUnknown: false,
 	canReplace: true,
 	daysDone: 12,
 	...more
@@ -82,7 +82,7 @@ export const FIRST = plan(
 		{ ...THEME_TASK, reason: { kind: 'themeTried', attempts: 0 } },
 		{ ...RUSH_TASK, reason: { kind: 'firstRush', rating: 600 } }
 	],
-	{ hasGame: false, daysDone: 0 }
+	{ daysDone: 0 }
 );
 export const WITH_RUSH = plan([RUSH_TASK, PUZZLES_TASK]);
 export const withoutPuzzles = (plan: Plan): Plan => ({
@@ -153,6 +153,8 @@ export function mockToday({ plan: given = PLAN, latest = LATEST, notRead, notSta
 					if (notStarted !== undefined) throw { code: 'invalidInput', message: notStarted };
 					at = args['id'] as number;
 					return plan;
+				case 'look_at_task':
+					return null;
 				case 'leave_task':
 					at = null;
 					return null;

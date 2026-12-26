@@ -111,6 +111,7 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         training::plan::open_today,
         training::plan::start_task,
         training::plan::leave_task,
+        training::plan::look_at_task,
         training::plan::finish_review_task,
         training::plan::replace_task,
         training::plan::latest_game,
