@@ -59,6 +59,8 @@ struct Desk {
 #[derive(Default)]
 struct Current {
     open: Option<Open>,
+    /// The puzzle that the player hadn't finished when they opened the one of the day. It comes next.
+    aside: Option<Open>,
 }
 
 struct Open {
@@ -68,6 +70,8 @@ struct Open {
     clock: Clock,
     /// The attempt as it is in the library, once it counts.
     rated: Option<(RatedAttempt, Duration)>,
+    /// Whether it is the puzzle of the day.
+    is_daily: bool,
 }
 
 /// How long the player thinks. It stands still while they are on another screen.
@@ -206,12 +210,32 @@ impl Desk {
         self.opened.fetch_add(1, Ordering::Relaxed) + 1
     }
 
+    /// Puts a puzzle on the board.
+    fn put(&self, puzzle: Puzzle, is_daily: bool) -> Result<Open, SolvingError> {
+        let solving = Solving::new(&puzzle.fen, &puzzle.moves)?;
+        Ok(Open {
+            number: self.next_number(),
+            puzzle,
+            solving,
+            clock: Clock::default(),
+            rated: None,
+            is_daily,
+        })
+    }
+
     /// Puts the next puzzle on the board. Nothing is on it if there is no pack. If it fails, the last one stays.
     fn next(&self, current: &mut Current) -> Result<(), AppError> {
         let Some(pack) = self.packs.open()? else {
-            current.open = None;
+            *current = Current::default();
             return Ok(());
         };
+        if let Some(mut open) = current.aside.take()
+            && !open.is_misplaced(&self.themes()?)
+        {
+            open.clock.run();
+            current.open = Some(open);
+            return Ok(());
+        }
         let known = pack.themes()?;
         let last = current.open.as_ref().map(|open| open.puzzle.id.as_str());
         let puzzle = self.store.with(|store| {
@@ -238,16 +262,9 @@ impl Desk {
             current.open = None;
             return Ok(());
         };
-        let solving = Solving::new(&puzzle.fen, &puzzle.moves)?;
-        let mut clock = Clock::default();
-        clock.run();
-        current.open = Some(Open {
-            number: self.next_number(),
-            puzzle,
-            solving,
-            clock,
-            rated: None,
-        });
+        let mut open = self.put(puzzle, false)?;
+        open.clock.run();
+        current.open = Some(open);
         Ok(())
     }
 
@@ -255,7 +272,7 @@ impl Desk {
     fn open(&self) -> Result<TrainingDto, AppError> {
         let mut current = lock(&self.current);
         if self.packs.installed().is_empty() {
-            current.open = None;
+            *current = Current::default();
             return self.answer(&current);
         }
         let themes = self.themes()?;
@@ -362,6 +379,7 @@ impl Desk {
         let rating = self.store.with(|store| store.puzzle_rating())?;
         Ok(TrainingDto {
             puzzle: current.open.as_ref().map(Into::into),
+            is_daily: current.open.as_ref().is_some_and(|open| open.is_daily),
             rating: PuzzleRatingDto::of(rating),
             themes: self.themes()?,
         })
@@ -377,10 +395,11 @@ impl Desk {
 }
 
 impl Open {
-    /// Whether it has none of these themes. One that counts already stays to be read.
+    /// Whether it has none of these themes. One that counts already stays to be read, and the one of the day was asked for
+    /// whatever its theme is.
     fn is_misplaced(&self, themes: &[String]) -> bool {
         let has = |theme| self.puzzle.themes.contains(theme);
-        self.rated.is_none() && !themes.is_empty() && !themes.iter().any(has)
+        self.rated.is_none() && !self.is_daily && !themes.is_empty() && !themes.iter().any(has)
     }
 }
 
@@ -443,6 +462,8 @@ fn game_address(game: &str) -> Option<String> {
 pub(crate) struct TrainingDto {
     /// `null` if there is no puzzle pack on this computer.
     puzzle: Option<PuzzleDto>,
+    /// Whether it is the puzzle of the day, which the themes didn't choose.
+    is_daily: bool,
     rating: PuzzleRatingDto,
     /// The themes that the player chose, or that of their task, as Lichess writes them. Empty for puzzles of every kind.
     themes: Vec<String>,

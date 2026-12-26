@@ -94,13 +94,16 @@ export function mockTraining(mock: Mock = {}): () => void {
 			themes: ['crushing', 'hangingPiece', 'long', 'middlegame']
 		};
 	};
+	let isDaily = false;
 	const state = (): State => ({
 		puzzle: isEmpty ? null : puzzle,
+		isDaily,
 		rating: { points, isProvisional: mock.isProvisional ?? false },
 		themes
 	});
 
 	function act(action: Action): void {
+		if (action.kind === 'next') isDaily = false;
 		puzzle =
 			action.kind === 'next' ? freshPuzzle(known, puzzle.number + 1) : acted(known, puzzle, action, count);
 	}
@@ -128,6 +131,9 @@ export function mockTraining(mock: Mock = {}): () => void {
 			case 'open_training':
 				if (mock.notOpened !== undefined) throw { code: 'library', message: mock.notOpened };
 				return state();
+			case 'open_daily_puzzle':
+				isDaily = true;
+				return null;
 			case 'act_on_puzzle':
 				act(args['action'] as Action);
 				return state();

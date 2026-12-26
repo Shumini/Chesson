@@ -175,6 +175,8 @@ export const commands = {
 	openPuzzleGame: (puzzle: FinishedPuzzleDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_puzzle_game", { puzzle }, options),
 	/** The plan of today. It is made when it is first asked for that day. */
 	openToday: (options?: InvokeOptions) => __TAURI_INVOKE<TodayDto_Serialize>("open_today", undefined, options),
+	/** Puts the puzzle of the day on the board in Train. */
+	openDailyPuzzle: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_daily_puzzle", undefined, options),
 	/** Begins with a task, or goes on with it. What the player does counts for it until they leave it. */
 	startTask: (id: TaskId, options?: InvokeOptions) => __TAURI_INVOKE<TodayDto_Serialize>("start_task", { id }, options),
 	/** The player leaves their task. It is kept how far they got. */
@@ -389,6 +391,27 @@ export type CastlingDto = {
 	whiteLong: boolean,
 	blackShort: boolean,
 	blackLong: boolean,
+};
+
+/**  The puzzle of the day, which is the same for everybody with this pack (FR-TOD-08). It is no part of the plan. */
+export type DailyPuzzleDto = DailyPuzzleDto_Serialize | DailyPuzzleDto_Deserialize;
+
+/**  The puzzle of the day, which is the same for everybody with this pack (FR-TOD-08). It is no part of the plan. */
+export type DailyPuzzleDto_Deserialize = {
+	/**  The position in which the player has to move, and the move that led to it. */
+	fen: string,
+	uci: string,
+	/**  `null` until the player has tried it. */
+	solved?: boolean | null,
+};
+
+/**  The puzzle of the day, which is the same for everybody with this pack (FR-TOD-08). It is no part of the plan. */
+export type DailyPuzzleDto_Serialize = {
+	/**  The position in which the player has to move, and the move that led to it. */
+	fen: string,
+	uci: string,
+	/**  `null` until the player has tried it. */
+	solved: boolean | null,
 };
 
 /**  Where the player's data is, and how much there is of it. */
@@ -2036,6 +2059,8 @@ export type TodayDto_Deserialize = {
 	canReplace: boolean,
 	/**  On how many days all of the plan was done. */
 	daysDone: number,
+	/**  `null` without a puzzle pack. */
+	daily?: DailyPuzzleDto_Deserialize | null,
 };
 
 /**  The plan of today. */
@@ -2053,6 +2078,8 @@ export type TodayDto_Serialize = {
 	canReplace: boolean,
 	/**  On how many days all of the plan was done. */
 	daysDone: number,
+	/**  `null` without a puzzle pack. */
+	daily: DailyPuzzleDto_Serialize | null,
 };
 
 /**  How it is going with the player's personal token for Lichess. The page never gets the token itself. */
@@ -2085,6 +2112,8 @@ export type TrainingDto = TrainingDto_Serialize | TrainingDto_Deserialize;
 export type TrainingDto_Deserialize = {
 	/**  `null` if there is no puzzle pack on this computer. */
 	puzzle?: PuzzleDto_Deserialize | null,
+	/**  Whether it is the puzzle of the day, which the themes didn't choose. */
+	isDaily: boolean,
 	rating: PuzzleRatingDto,
 	/**  The themes that the player chose, or that of their task, as Lichess writes them. Empty for puzzles of every kind. */
 	themes: string[],
@@ -2094,6 +2123,8 @@ export type TrainingDto_Deserialize = {
 export type TrainingDto_Serialize = {
 	/**  `null` if there is no puzzle pack on this computer. */
 	puzzle: PuzzleDto_Serialize | null,
+	/**  Whether it is the puzzle of the day, which the themes didn't choose. */
+	isDaily: boolean,
 	rating: PuzzleRatingDto,
 	/**  The themes that the player chose, or that of their task, as Lichess writes them. Empty for puzzles of every kind. */
 	themes: string[],

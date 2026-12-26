@@ -222,6 +222,17 @@ impl Store {
             .prepare_cached("SELECT 1 FROM puzzle_attempts WHERE puzzle = ?1")?;
         Ok(stmt.exists([puzzle])?)
     }
+
+    /// Whether the player solved this puzzle the last time. `None` if they haven't tried it.
+    ///
+    /// # Errors
+    /// Fails on database errors.
+    pub fn last_result(&self, puzzle: &str) -> Result<Option<bool>, StoreError> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT solved FROM puzzle_attempts WHERE puzzle = ?1 ORDER BY finished_at DESC LIMIT 1",
+        )?;
+        Ok(stmt.query_row([puzzle], |row| row.get(0)).optional()?)
+    }
 }
 
 /// What an attempt was part of.
@@ -395,6 +406,23 @@ mod tests {
             ratings: history,
         };
         assert_eq!(store.puzzle_history(4).unwrap(), expected);
+    }
+
+    // Verifies: FR-TOD-08
+    #[test]
+    fn the_newest_attempt_says_whether_a_puzzle_is_solved() {
+        let mut store = Store::open_in_memory().unwrap();
+        for (finished_at, solved, expected) in
+            [(5, false, false), (9, true, true), (7, false, true)]
+        {
+            let attempt = PuzzleAttempt {
+                finished_at,
+                ..attempt("a", &[], solved)
+            };
+            store.rate_puzzle(&attempt).unwrap();
+            assert_eq!(store.last_result("a").unwrap(), Some(expected));
+        }
+        assert_eq!(store.last_result("b").unwrap(), None);
     }
 
     // Verifies: FR-TAC-02

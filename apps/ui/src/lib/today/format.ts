@@ -1,6 +1,7 @@
 /** The words for the tasks of Today and the reasons behind them (FR-TOD-02). */
 
 import type {
+	DailyPuzzleDto_Serialize as DailyPuzzle,
 	KeyMomentDto_Serialize as KeyMoment,
 	LatestGameDto_Serialize as LatestGame,
 	ReasonDto as Reason,
@@ -16,7 +17,7 @@ import { m } from '#lib/paraglide/messages.js';
 import type { Mode } from '#lib/training/mode.svelte.ts';
 import { themeName } from '#lib/training/themes.ts';
 
-export type { KeyMoment, LatestGame, Plan, Reason, Task, TaskKind };
+export type { DailyPuzzle, KeyMoment, LatestGame, Plan, Reason, Task, TaskKind };
 
 /** Who the player played against. */
 export const opponentIn = ({ white, black, mySide }: Game): string =>

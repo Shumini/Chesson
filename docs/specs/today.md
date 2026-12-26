@@ -7,6 +7,7 @@ requirements:
   - FR-TOD-05
   - FR-TOD-06
   - FR-TOD-07
+  - FR-TOD-08
   - FR-APP-06
   - FR-ACC-01
   - FR-ACC-02
@@ -22,9 +23,9 @@ requirements:
 # Today
 
 The player opens Chesson and sees what to do: a few tasks that fit the time they have, each with the reason for it. They
-start one, and only that task is on the screen until it is done. Their latest game stands beside the tasks. This is the
-first half of slice 10 of Phase 1, [#92](https://github.com/Shumini/Chesson/issues/92). The second half is the
-[first start for new users](first-start.md).
+start one, and only that task is on the screen until it is done. Their latest game and the puzzle of the
+day stand beside the tasks. This is the first half of slice 10 of Phase 1,
+[#92](https://github.com/Shumini/Chesson/issues/92). The second half is the [first start for new users](first-start.md).
 
 ## Requirements covered
 
@@ -37,6 +38,7 @@ first half of slice 10 of Phase 1, [#92](https://github.com/Shumini/Chesson/issu
 | FR-TOD-05 | A task that is completed is marked as done, and the day's progress changes at once | `apps/desktop/src/training/plan.rs`, `today.stories.svelte`, `tools/e2e/test/today.e2e.ts` |
 | FR-TOD-06, NFR-SAFE-03 | One quiet line counts the days that are done. No text speaks of a streak, a loss or a day that was missed, and there are no notifications | Review of the texts in `apps/ui/messages/en.json` |
 | FR-TOD-07 | The latest game has its result, accuracy and one key moment, and they appear as soon as its review is done | `crates/review/src/lesson.rs`, `tools/e2e/test/today.e2e.ts` |
+| FR-TOD-08 | The same date and pack give the same puzzle | `crates/puzzles/src/choose.rs`, `apps/desktop/src/training/plan.rs`, `tools/e2e/test/today.e2e.ts` |
 | UF-04 | Start, leave midway, go on, replace, finish, and go on with the next one | `today.stories.svelte`, `tools/e2e/test/today.e2e.ts` |
 | NFR-USE-05, NFR-USE-06, NFR-A11Y-05 | One green button a screen, windows from 360 × 640, and text twice as large | `today.stories.svelte`, `large-text.stories.svelte` |
 
@@ -59,6 +61,16 @@ first half of slice 10 of Phase 1, [#92](https://github.com/Shumini/Chesson/issu
   one. That doesn't use up the player's own replacement.
 - **The number in a reason** is always the current one.
 
+## The puzzle of the day
+
+- **Which one.** The date chooses it among the puzzles rated 1350 to 1650 in the installed pack, so it needs no internet and
+  is the same on every device with this version of the pack. No puzzle comes again before all of them had their day. It
+  can't follow the player's rating, because then it would differ from one device to the other.
+- **It is no part of the plan** and counts for no task. It is played in Train and changes the puzzle rating like any other
+  puzzle. Train says "Puzzle of the day" in the place of the themes that the player chose, because these don't fit it.
+- **A puzzle that the player hadn't finished in Train** comes after it. Nobody gets rid of a hard one that way.
+- **Once it is tried**, the card says how that went. A puzzle that the player has met before counts as tried.
+
 ## What counts for a task
 
 What the player does counts while they are at the task, from its Start or Continue until they leave or finish it.
@@ -77,7 +89,7 @@ A theme from a task isn't kept as the player's own choice in Train.
 
 | Today | On a phone |
 | --- | --- |
-| ![Three tasks, with the latest game beside them](../screenshots/today-light.png) | ![The day's progress and the first tasks, in the dark](../screenshots/today-phone-dark.png) |
+| ![Three tasks, with the latest game and the puzzle of the day beside them](../screenshots/today-light.png) | ![The day's progress and the first tasks, in the dark](../screenshots/today-phone-dark.png) |
 
 | At a task | Task done |
 | --- | --- |
@@ -91,6 +103,7 @@ A theme from a task isn't kept as the player's own choice in Train.
 | Today | Games, but none known to be the player's | "Your games name no player that is you", and that their name is missing | Open your profile |
 | Today | No puzzle pack | "Needs a 22 MB download" on the first task that needs it, with the progress of the download later on. A task that can begin comes first for the green button | Download, or Swap |
 | Today | No puzzle pack, offline | That puzzles need the download, and that the app is offline | Swap |
+| Today | Puzzle of the day | A small board and who moves, or Solved or Not solved once it is tried. Without a pack it isn't there | Solve it |
 | Today | Day done | "Your plan for today is done", and the count of days | Everything else in the app |
 | Today | A game was played today and there is no room beside the tasks | The latest game above the tasks | |
 | Today | The library can't be read | Why | Try again |
@@ -112,7 +125,6 @@ The settings for time and tasks are the card "Daily plan" in Settings > Profile.
 
 ## Out of scope
 
-- The daily puzzle (FR-TOD-08): the next part of this slice.
 - Weaknesses from the report, and a plan that learns from skipped tasks (FR-TOD-01, FR-TOD-10): Phase 2.
 - Reminders (FR-TOD-09): Phase 2.
 
@@ -121,8 +133,9 @@ The settings for time and tasks are the card "Daily plan" in Settings > Profile.
 - `crates/training`: `plan.rs`, the rules above without any I/O.
 - `crates/store`: the tables `plans` and `plan_tasks`, the column `puzzle_attempts.task`, and `plans.rs`. How far a task is
   comes from its attempts, so the two can't disagree.
+- `crates/puzzles`: `Pack::daily`, the puzzle of a day.
 - `crates/review`: the key moment of a game: the player's worst mistake, or their opponent's if they made none.
 - `apps/desktop`: `training/plan.rs`, with the commands `open_today`, `start_task`, `leave_task`, `finish_review_task`,
-  `look_at_task`, `replace_task`, `latest_game`, `plan_settings` and `set_plan_settings`. It remembers the task that the player is at.
-- `apps/ui/src/lib/today`: `TodayScreen`, `TaskCard`, `LatestGame`, `FocusStrip`, `TaskDone`, `PlanCard`, and the class
+  `look_at_task`, `replace_task`, `open_daily_puzzle`, `latest_game`, `plan_settings` and `set_plan_settings`. It remembers the task that the player is at.
+- `apps/ui/src/lib/today`: `TodayScreen`, `TaskCard`, `LatestGame`, `DailyPuzzle`, `FocusStrip`, `TaskDone`, `PlanCard`, and the class
   `Today`.

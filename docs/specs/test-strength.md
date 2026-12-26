@@ -25,6 +25,7 @@ ADR 0022 records the choice of tools.
 | FR-TAC-05, FR-TAC-12 | A mistake in a pasted game becomes a puzzle once the player's name is known, and stays solved after a restart, in the real app | `tools/e2e/test/review.e2e.ts` |
 | FR-APP-02, FR-APP-03, UF-01 | Who skips every question is at Today after three screens and isn't asked again, and the answers set the first plan and the puzzle rating, in the real app | `tools/e2e/test/first-start.e2e.ts` |
 | FR-TOD-01, FR-TOD-03, FR-TOD-04, FR-TOD-05 | A task of the day is left midway and gone on with after a restart, another one is swapped, and a rush finishes the third, in the real app | `tools/e2e/test/today.e2e.ts` |
+| FR-TOD-08 | The puzzle of the day is solved, and is still solved after a restart, in the real app | `tools/e2e/test/today.e2e.ts` |
 | FR-TOD-02, FR-TOD-03, FR-TOD-07 | The first game becomes a task and the latest game on Today, with its accuracy, in the real app | `tools/e2e/test/today.e2e.ts` |
 | FR-ANA-02 | A piece dragged in the position editor moves no other piece, in the real app | `tools/e2e/test/board.e2e.ts` |
 | FR-ACC-02, NFR-A11Y-02 | A move is played with the keyboard alone, in the real app | `tools/e2e/test/board.e2e.ts` |

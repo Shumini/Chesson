@@ -13,6 +13,7 @@
 	import { today } from '#lib/today/today.svelte.ts';
 	import {
 		BEGUN,
+		DAILY,
 		DONE,
 		FIRST,
 		LATEST,
@@ -208,11 +209,43 @@
 	}}
 />
 
+<!-- Verifies: FR-TOD-08 -->
+<Story
+	name="Puzzle of the day"
+	globals={small}
+	template={demo}
+	beforeEach={given()}
+	play={async () => {
+		const daily = within(await screen.findByRole('region', { name: 'Puzzle of the day' }));
+		await expect(daily.getByText('White moves.')).toBeVisible();
+		await userEvent.click(daily.getByRole('button', { name: 'Solve it' }));
+		await waitFor(() => expect(commands()).toContain('open_training'));
+		await expect(commands().indexOf('open_daily_puzzle')).toBeLessThan(commands().indexOf('open_training'));
+		await expect(mode.now).toBe('rated');
+		// Train says what it is, and none of the themes that the player chose.
+		await expect(await screen.findByText('Puzzle of the day')).toBeVisible();
+	}}
+/>
+
+<Story
+	name="Puzzle of the day missed"
+	globals={desktop}
+	template={demo}
+	beforeEach={given({ today: { plan: { ...PLAN, daily: { ...DAILY, solved: false } } } })}
+	play={async () => {
+		const daily = within(await screen.findByRole('region', { name: 'Puzzle of the day' }));
+		await expect(daily.getByText('Not solved')).toBeVisible();
+		await expect(daily.queryByRole('button')).toBeNull();
+	}}
+/>
+
 <Story
 	name="Day done"
 	globals={desktop}
 	template={demo}
-	beforeEach={given({ today: { plan: DONE, latest: { ...LATEST, moment: null } } })}
+	beforeEach={given({
+		today: { plan: { ...DONE, daily: { ...DAILY, solved: true } }, latest: { ...LATEST, moment: null } }
+	})}
 	play={async () => {
 		await expect(await screen.findByText('Your plan for today is done.')).toBeVisible();
 		await expect(screen.getByText('Nobody made a serious mistake.')).toBeVisible();
