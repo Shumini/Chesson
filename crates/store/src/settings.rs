@@ -1,6 +1,6 @@
 //! Small settings that Rust needs, one value per name.
 
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{Store, StoreError};
 
@@ -10,10 +10,7 @@ impl Store {
     /// # Errors
     /// Fails on database errors.
     pub fn setting(&self, name: &str) -> Result<Option<String>, StoreError> {
-        let mut rows = self
-            .conn
-            .prepare_cached("SELECT value FROM kv WHERE key = ?1")?;
-        Ok(rows.query_row([name], |row| row.get(0)).optional()?)
+        setting(&self.conn, name)
     }
 
     /// Remembers a setting.
@@ -27,6 +24,11 @@ impl Store {
         )?;
         Ok(())
     }
+}
+
+pub(crate) fn setting(conn: &Connection, name: &str) -> Result<Option<String>, StoreError> {
+    let mut rows = conn.prepare_cached("SELECT value FROM kv WHERE key = ?1")?;
+    Ok(rows.query_row([name], |row| row.get(0)).optional()?)
 }
 
 #[cfg(test)]

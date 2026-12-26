@@ -101,6 +101,16 @@ export class App {
 		);
 	}
 
+	/** Skips the questions for a new player. */
+	async skipFirstStart(): Promise<void> {
+		await (await this.get('button', message('first_start_continue'))).click();
+		for (const question of ['first_start_accounts', 'first_start_goals']) {
+			await this.see(message(question));
+			await (await this.get('button', message('first_start_skip'))).click();
+		}
+		await this.see(message('screen_today'));
+	}
+
 	async openBoard(): Promise<void> {
 		await (await this.get('link', message('screen_analyze'))).click();
 		await this.get('grid', message('board_label_white'));
@@ -178,11 +188,22 @@ async function freePorts(): Promise<[number, number]> {
 	return ports as [number, number];
 }
 
+interface Options {
+	/** Whether a puzzle pack is installed. */
+	puzzles?: boolean;
+	/** Whether the test begins at the questions for a new player, and not after them. */
+	firstStart?: boolean;
+}
+
 /**
- * A test with an app of its own, which is thrown away afterwards. It starts with no settings and no library, and with
- * puzzles only if the test wants them.
+ * A test with an app of its own, which is thrown away afterwards. It starts with no settings and no library, and can't
+ * reach the internet.
  */
-export function appTest(name: string, body: (app: App) => Promise<void>, { puzzles = false } = {}): void {
+export function appTest(
+	name: string,
+	body: (app: App) => Promise<void>,
+	{ puzzles = false, firstStart = false }: Options = {}
+): void {
 	void test(name, { timeout: 120_000 }, async () => {
 		if (!existsSync(APP)) throw new Error(`${APP} is missing; \`pnpm e2e\` builds it`);
 		const home = await mkdtemp(join(tmpdir(), 'chesson-e2e-'));
@@ -200,7 +221,9 @@ export function appTest(name: string, body: (app: App) => Promise<void>, { puzzl
 				HOME: home,
 				XDG_DATA_HOME: data,
 				XDG_CONFIG_HOME: join(home, 'config'),
-				XDG_CACHE_HOME: join(home, 'cache')
+				XDG_CACHE_HOME: join(home, 'cache'),
+				// Nothing listens there, so that no test depends on a site or downloads anything.
+				HTTPS_PROXY: 'http://127.0.0.1:9'
 			}
 		});
 		const failed = new Promise<never>((_, reject) => driver.once('error', reject));
@@ -217,6 +240,7 @@ export function appTest(name: string, body: (app: App) => Promise<void>, { puzzl
 			]);
 			const app = await App.start(() => Session.start(url, APP));
 			try {
+				if (!firstStart) await app.skipFirstStart();
 				await body(app);
 			} catch (e) {
 				await mkdir(FAILURES, { recursive: true });

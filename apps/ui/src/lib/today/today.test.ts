@@ -86,7 +86,7 @@ it('reads the plan again if a task is not in it any more, and says so', async ()
 	answering({
 		open_today: () => without(puzzles.id),
 		start_task: () => {
-			throw { code: 'invalidInput', message: 'gone' };
+			throw { kind: 'invalidInput', message: 'gone' };
 		}
 	});
 	const today = new Today();

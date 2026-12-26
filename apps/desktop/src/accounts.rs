@@ -43,6 +43,8 @@ pub(crate) struct Accounts {
     pub(crate) changed: Waker,
     /// Stops the request for a name or a token that is under way.
     pub(crate) lookup: Mutex<Cancel>,
+    /// Stops the check of a name on the first start, one for each site.
+    pub(crate) checks: [Mutex<Cancel>; 2],
     pub(crate) token: LichessToken,
 }
 
@@ -85,14 +87,13 @@ impl Accounts {
         account.ok_or_else(|| AppError::InvalidInput("This account was removed.".to_owned()))
     }
 
-    /// Asks a site about what the player typed.
+    /// Asks a site about what the player typed in this place. Nobody waits any longer for what they typed there before.
     fn look_up<T, E: Into<AppError>>(
-        &self,
+        place: &Mutex<Cancel>,
         ask: impl FnOnce(&Cancel) -> Result<T, E>,
     ) -> Result<T, AppError> {
         let cancel = Cancel::default();
-        // There is one window to type in, so the request before is no longer waited for.
-        std::mem::replace(&mut *lock(&self.lookup), cancel.clone()).cancel();
+        std::mem::replace(&mut *lock(place), cancel.clone()).cancel();
         let found = ask(&cancel).map_err(Into::into)?;
         if cancel.is_cancelled() {
             return Err(OnlineError::Cancelled.into());
@@ -102,11 +103,25 @@ impl Accounts {
 
     /// The name as the site writes it.
     fn find(&self, site: Site, name: &str) -> Result<String, AppError> {
-        self.look_up(|cancel| chesson_online::find_player(&self.client, site, name, cancel))
+        Self::look_up(&self.lookup, |cancel| {
+            chesson_online::find_player(&self.client, site, name, cancel)
+        })
+    }
+
+    /// The same for a name that is still being typed. Each site has a field of its own there.
+    fn check(&self, site: Site, name: &str) -> Result<String, AppError> {
+        let [chesscom, lichess] = &self.checks;
+        let place = match site {
+            Site::ChessCom => chesscom,
+            Site::Lichess => lichess,
+        };
+        Self::look_up(place, |cancel| {
+            chesson_online::find_player(&self.client, site, name, cancel)
+        })
     }
 
     fn set_token(&self, text: &str) -> Result<(), AppError> {
-        self.look_up(|cancel| {
+        Self::look_up(&self.lookup, |cancel| {
             let token = self.token.check(text, cancel)?;
             let note = |is_there| self.store.with(|store| LichessToken::note(store, is_there));
             let had_one = self.store.with(|store| LichessToken::is_noted(store))?;
@@ -490,6 +505,17 @@ pub(crate) async fn add_account(
         accounts.add(site.into(), &name, &filters)
     })
     .await
+}
+
+/// Asks a site for the player with this name while the player types it, and returns the name as the site writes it.
+#[tauri::command]
+pub(crate) async fn check_player(
+    library: State<'_, Library>,
+    site: SiteDto,
+    name: String,
+) -> Result<String, AppError> {
+    let accounts = Arc::clone(&library.accounts);
+    run_blocking(move || accounts.check(site.into(), &name)).await?
 }
 
 /// Gives up on a name or a token that is being looked up, because the player closed the window.

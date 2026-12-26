@@ -23,8 +23,8 @@ requirements:
 
 The player opens Chesson and sees what to do: a few tasks that fit the time they have, each with the reason for it. They
 start one, and only that task is on the screen until it is done. Their latest game stands beside the tasks. This is the
-first half of slice 10 of Phase 1, [#92](https://github.com/Shumini/Chesson/issues/92). The first start for new users is
-the second half.
+first half of slice 10 of Phase 1, [#92](https://github.com/Shumini/Chesson/issues/92). The second half is the
+[first start for new users](first-start.md).
 
 ## Requirements covered
 
@@ -112,7 +112,7 @@ The settings for time and tasks are the card "Daily plan" in Settings > Profile.
 
 ## Out of scope
 
-- The daily puzzle (FR-TOD-08) and the first start (UF-01): the next parts of this slice.
+- The daily puzzle (FR-TOD-08): the next part of this slice.
 - Weaknesses from the report, and a plan that learns from skipped tasks (FR-TOD-01, FR-TOD-10): Phase 2.
 - Reminders (FR-TOD-09): Phase 2.
 

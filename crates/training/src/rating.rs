@@ -61,6 +61,47 @@ impl Default for Rating {
     }
 }
 
+/// How strong a new player says they are, by their rating at Chess.com, Lichess or a club (FR-APP-02).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Strength {
+    /// About 800 to 1200.
+    Below1200,
+    /// About 1200 to 1600.
+    Below1600,
+    /// About 1600 to 2000.
+    Below2000,
+    /// 2000 and more.
+    From2000,
+}
+
+impl Strength {
+    /// The puzzle rating to start with: the middle of the band. That is only a guess, so [`Rating::starting_at`] keeps
+    /// the deviation of a player that nothing is known about, and the first puzzles move it fast.
+    pub fn points(self) -> f64 {
+        match self {
+            Self::Below1200 => 1000.0,
+            Self::Below1600 => 1400.0,
+            Self::Below2000 => 1800.0,
+            Self::From2000 => 2200.0,
+        }
+    }
+}
+
+impl Rating {
+    /// A new player's rating with these points instead of the usual 1500.
+    ///
+    /// # Errors
+    /// Returns an error if no player can have so many.
+    pub fn starting_at(points: f64) -> Result<Self, RatingError> {
+        let Self {
+            deviation,
+            volatility,
+            ..
+        } = Self::default();
+        Self::new(points, deviation, volatility)
+    }
+}
+
 /// One finished attempt at a puzzle.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Attempt {
@@ -229,6 +270,25 @@ mod tests {
     use proptest::{collection::vec, prelude::*};
 
     use super::*;
+
+    // Verifies: FR-APP-02
+    #[test]
+    fn a_new_player_starts_in_the_middle_of_their_band() {
+        let bands = [
+            (Strength::Below1200, 1000.0),
+            (Strength::Below1600, 1400.0),
+            (Strength::Below2000, 1800.0),
+            (Strength::From2000, 2200.0),
+        ];
+        for (strength, points) in bands {
+            let rating = Rating::starting_at(strength.points()).unwrap();
+            assert!(close(rating.points(), points));
+            // As unsure as without the answer.
+            assert!(close(rating.deviation(), Rating::default().deviation()));
+        }
+        assert_eq!(Rating::starting_at(1500.0), Ok(Rating::default()));
+        assert!(Rating::starting_at(20_000.0).is_err());
+    }
 
     fn close(a: f64, b: f64) -> bool {
         (a - b).abs() < 1e-6

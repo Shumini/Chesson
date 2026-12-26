@@ -1,5 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 import { appearance } from '#lib/design/appearance.svelte.ts';
+import { firstStart } from '#lib/first-start/first-start.svelte.ts';
 import { remembered } from '#lib/layout/remembered.svelte.ts';
 import { getLocale, getTextDirection } from '#lib/paraglide/runtime.js';
 import { destinationOf } from '#lib/shell/navigation.ts';
@@ -18,7 +19,7 @@ export const load: LayoutLoad = async ({ url }) => {
 	// The page mirrors by its `dir` (NFR-I18N-04).
 	document.documentElement.lang = getLocale();
 	document.documentElement.dir = getTextDirection();
-	await appearance.start();
+	await Promise.all([appearance.start(), firstStart.load()]);
 	const last = remembered.screen ? destinationOf(remembered.screen) : undefined;
 	if (url.pathname === '/' && last && last.href !== '/') redirect(307, last.href);
 };

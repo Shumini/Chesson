@@ -14,6 +14,7 @@ mod commands;
 #[cfg(all(feature = "devtools", debug_assertions))]
 mod devtools;
 mod explanation;
+mod first_start;
 mod library;
 mod log;
 #[cfg(desktop)]
@@ -88,6 +89,9 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         accounts::change_account,
         accounts::remove_account,
         accounts::sync_account,
+        accounts::check_player,
+        first_start::needs_first_start,
+        first_start::finish_first_start,
         accounts::set_sync_interval,
         accounts::set_lichess_token,
         accounts::retry_lichess_token,

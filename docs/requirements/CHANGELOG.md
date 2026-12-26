@@ -40,6 +40,10 @@ The project owner reported on 25 December 2026, in the project thread, that the 
   512 MB instead of an eighth up to 2,048 MB. Players can still choose more
   ([ADR 0029](../adr/0029-engines-give-way.md)).
 
+DI-1 is closed, with the first start: a new puzzle rating begins in the middle of the rating band that the player chose,
+and at 1500 if they skipped the question. A-8 says so. Ratings from online games aren't used, because they are on
+another scale at each site and for each time control, and the puzzle rating finds its place within a few puzzles.
+
 Wording: UF-06 starts from Train > Your mistakes, which is always there. The flow said that it appears after the first
 reviewed mistake, and also what it shows before (E1).
 

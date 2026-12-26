@@ -160,7 +160,7 @@ Each assumption holds until the question it names is answered.
 - **A-5** Players know the rules and standard algebraic notation; no rules teaching is needed.
 - **A-6** One player profile per installation in phases 1 to 3, with several online accounts and OTB names linked to it (Q-13).
 - **A-7** The plan’s day starts at 04:00 local time, so late-evening sessions count for the same day (Q-14).
-- **A-8** A new puzzle rating starts at Glicko-2 1500, deviation 350, volatility 0.06, unless seeded from imported online ratings (decided at build time).
+- **A-8** A new puzzle rating starts at Glicko-2 deviation 350 and volatility 0.06. Its points are the middle of the rating band that the player chose at the first run (1000, 1400, 1800 or 2200), or 1500 if they skipped the question. Ratings from online games don't change it.
 - **A-9** The puzzle rating has stalled, and Woodpecker is offered, when it gained 25 points or fewer over the last 150 rated attempts.
 - **A-10** A “won position” for Win this position is win% 80 or more (about +4 pawns) for the player, who then did not win (Q-15).
 - **A-11** The performance-rating formula goes into `docs/spec/scoring.md` in phase 1; sub-rating formulas go into a new versioned `docs/spec/report.md` in phase 2.
@@ -1084,7 +1084,7 @@ These need no decision from Mush; each closes with a spec change or an issue by 
 
 | ID | Item | Closed by | Affects |
 | --- | --- | --- | --- |
-| DI-1 | Starting puzzle rating (1500, 350, 0.06) and whether to seed it from imported online ratings | Phase 1 gate | A-8, FR-TAC |
+| DI-1 | Closed in 1.7: the starting puzzle rating comes from the rating band of the first run, see A-8 | Phase 1 gate | A-8, FR-TAC |
 | DI-2 | Woodpecker stall rule (25 points over 150 attempts) | Phase 2 | A-9, FR-TAC |
 | DI-3 | Performance-rating formula in scoring.md; sub-rating formulas in a new report.md; Brilliant and Great thresholds | Phase 1 and 2 | A-11, FR-REV, FR-RPT, Q-4, Q-9 |
 | DI-4 | Tuning defaults in A-12, confirmed or changed after beta feedback | Each gate | A-12 |
