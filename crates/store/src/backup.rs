@@ -422,7 +422,11 @@ mod tests {
             .execute("UPDATE games SET deleted_at = 1 WHERE id = 1", [])
             .unwrap();
 
-        let backup = folder.path().join("Mein Backup 100%? #1.sqlite");
+        // Characters that mean something in the address of a file. Windows has no `?` in names.
+        let question = if cfg!(windows) { "" } else { "?" };
+        let backup = folder
+            .path()
+            .join(format!("Mein Backup 100%{question} #1.sqlite"));
         fs::write(&backup, "an older one").unwrap();
         back_up(&library, &backup, "1.2.3", NOW).unwrap();
         let expected = Contents {
