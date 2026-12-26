@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::State;
 
-use super::{Clock, Desk, no_puzzle, now, rush::RushKindDto, seconds, shown};
+use super::{Clock, Desk, Open, no_puzzle, now, rush::RushKindDto, seconds, shown};
 use crate::{
     commands::{AppError, run_blocking},
     explanation::ExplanationDto,
@@ -93,7 +93,15 @@ impl Desk {
             open.is_daily = true;
             return Ok(());
         }
-        let daily = self.put(puzzle, true)?;
+        // It may be the one that waits for the end of the last puzzle of the day.
+        let waiting = current.aside.take_if(|open| open.puzzle.id == puzzle.id);
+        let daily = match waiting {
+            Some(open) => Open {
+                is_daily: true,
+                ..open
+            },
+            None => self.put(puzzle, true)?,
+        };
         let before = current.open.replace(daily);
         if let Some(before) = before.filter(|open| open.rated.is_none() && !open.is_daily) {
             current.aside = Some(before);
@@ -523,12 +531,14 @@ pub(crate) async fn set_plan_settings(
 mod tests {
     use std::path::Path;
 
+    use chesson_puzzles::{Puzzle, testing::PUZZLES};
     use chesson_store::{Inserted, NewGame};
     use tauri::{App, Manager, async_runtime::block_on, test::MockRuntime};
 
     use super::{
         super::{
-            PuzzleActionDto, TrainingDto, act_on_puzzle, choose_puzzle_themes, open_training,
+            Current, PuzzleActionDto, TrainingDto, act_on_puzzle, choose_puzzle_themes,
+            open_training,
             tests::{start, start_without_pack},
         },
         *,
@@ -609,18 +619,52 @@ mod tests {
             block_on(open_daily_puzzle(app.state())).unwrap();
             assert_eq!(position(&open()), daily.fen);
         }
+        // Other themes are for the puzzles after it.
+        let themes = other.themes.clone();
+        let state = block_on(choose_puzzle_themes(app.state(), themes)).unwrap();
+        assert!(state.is_daily && !other.is_daily);
+        assert_eq!(position(&state), daily.fen);
         miss(&app);
         assert_eq!(today(&app).daily.unwrap().solved, Some(false));
         // It counts for no task, and the other puzzle is there again.
         assert!(today(&app).tasks.iter().all(|task| task.done == 0));
         assert_eq!(number(&act(&app, PuzzleActionDto::Next)), number(&other));
 
-        // Who opens it and begins with a task gets a puzzle for the task.
-        act(&app, PuzzleActionDto::ShowSolution);
+        // It is there only once, also if it was waiting for the end of another one.
+        let desk = Arc::clone(&app.state::<Library>().training.0);
+        let puzzle = |id: &str| {
+            let (id, fen, moves, ..) = PUZZLES.into_iter().find(|known| known.0 == id).unwrap();
+            desk.put(
+                Puzzle {
+                    id: id.to_owned(),
+                    fen: fen.to_owned(),
+                    moves: moves.split(' ').map(str::to_owned).collect(),
+                    rating: 1500,
+                    deviation: 80,
+                    themes: Vec::new(),
+                    game: String::new(),
+                },
+                false,
+            )
+            .unwrap()
+        };
+        let pack = desk.packs.open().unwrap().unwrap();
+        let id = pack.daily(&plan.day).unwrap().unwrap().id;
+        let another = PUZZLES.into_iter().find(|known| known.0 != id).unwrap().0;
+        let (waiting, last) = (puzzle(&id), puzzle(another));
+        let expected = waiting.number;
+        *lock(&desk.current) = Current {
+            open: Some(last),
+            aside: Some(waiting),
+        };
         block_on(open_daily_puzzle(app.state())).unwrap();
-        let again = number(&open());
+        assert_eq!(number(&open()), expected);
+        let aside = lock(&desk.current).aside.take();
+        assert_eq!(aside.unwrap().puzzle.id, another);
+
+        // Who opens it and begins with a task gets a puzzle for the task.
         begin(&app, plan.tasks[0].id);
-        assert_ne!(number(&open()), again);
+        assert_ne!(number(&open()), expected);
     }
 
     // Verifies: FR-TOD-08

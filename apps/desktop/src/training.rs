@@ -277,8 +277,8 @@ impl Desk {
         }
         let themes = self.themes()?;
         match &mut current.open {
-            // A task can leave one behind that the player hasn't asked for. The one of the day has any theme.
-            Some(open) if open.is_daily || !open.is_misplaced(&themes) => open.clock.run(),
+            // A task can leave one behind that the player hasn't asked for.
+            Some(open) if !open.is_misplaced(&themes) => open.clock.run(),
             _ => self.next(&mut current)?,
         }
         self.answer(&current)
@@ -379,6 +379,7 @@ impl Desk {
         let rating = self.store.with(|store| store.puzzle_rating())?;
         Ok(TrainingDto {
             puzzle: current.open.as_ref().map(Into::into),
+            is_daily: current.open.as_ref().is_some_and(|open| open.is_daily),
             rating: PuzzleRatingDto::of(rating),
             themes: self.themes()?,
         })
@@ -394,10 +395,11 @@ impl Desk {
 }
 
 impl Open {
-    /// Whether it has none of these themes. One that counts already stays to be read.
+    /// Whether it has none of these themes. One that counts already stays to be read, and the one of the day was asked for
+    /// whatever its theme is.
     fn is_misplaced(&self, themes: &[String]) -> bool {
         let has = |theme| self.puzzle.themes.contains(theme);
-        self.rated.is_none() && !themes.is_empty() && !themes.iter().any(has)
+        self.rated.is_none() && !self.is_daily && !themes.is_empty() && !themes.iter().any(has)
     }
 }
 
@@ -460,6 +462,8 @@ fn game_address(game: &str) -> Option<String> {
 pub(crate) struct TrainingDto {
     /// `null` if there is no puzzle pack on this computer.
     puzzle: Option<PuzzleDto>,
+    /// Whether it is the puzzle of the day, which the themes didn't choose.
+    is_daily: bool,
     rating: PuzzleRatingDto,
     /// The themes that the player chose, or that of their task, as Lichess writes them. Empty for puzzles of every kind.
     themes: Vec<String>,

@@ -109,7 +109,10 @@ appTest(
 		const { player } = await puzzle(app);
 		await solve(app, player);
 		await app.see(message('training_solved'));
+		await app.see(message('today_daily'));
 		await app.restart();
+		// It opens on the screen that the player left.
+		await (await app.get('link', message('screen_today'))).click();
 		await app.see(message('today_daily_next'));
 		await app.see(message('today_daily_solved'));
 		await tasks(app);

@@ -222,6 +222,8 @@
 		await waitFor(() => expect(commands()).toContain('open_training'));
 		await expect(commands().indexOf('open_daily_puzzle')).toBeLessThan(commands().indexOf('open_training'));
 		await expect(mode.now).toBe('rated');
+		// Train says what it is, and none of the themes that the player chose.
+		await expect(await screen.findByText('Puzzle of the day')).toBeVisible();
 	}}
 />
 

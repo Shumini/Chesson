@@ -33,6 +33,14 @@
 	const change = $derived(result?.change ?? null);
 	const rating = $derived(training.state?.rating ?? null);
 	const chosen = $derived(training.themes);
+	/** What the puzzles were chosen by. */
+	const choice = $derived.by(() => {
+		if (training.state?.isDaily) return m.today_daily();
+		if (chosen.length === 0) return m.training_all_themes();
+		return chosen.length <= 3
+			? listed(chosen.map(themeName))
+			: m.training_themes_chosen({ count: chosen.length });
+	});
 
 	let tab = $state('puzzle');
 	$effect(() => {
@@ -56,11 +64,7 @@
 				{ value: 'progress', label: m.training_tab_progress() }
 			]}
 	counted={change !== null && rating ? spokenChange(change, rating.points) : ''}
-	choice={chosen.length === 0
-		? m.training_all_themes()
-		: chosen.length <= 3
-			? listed(chosen.map(themeName))
-			: m.training_themes_chosen({ count: chosen.length })}
+	{choice}
 >
 	{#snippet aside()}
 		{#if rating}

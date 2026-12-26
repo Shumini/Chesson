@@ -67,7 +67,7 @@ day stand beside the tasks. This is the first half of slice 10 of Phase 1,
   is the same on every device with this version of the pack. No puzzle comes again before all of them had their day. It
   can't follow the player's rating, because then it would differ from one device to the other.
 - **It is no part of the plan** and counts for no task. It is played in Train and changes the puzzle rating like any other
-  puzzle.
+  puzzle. Train says "Puzzle of the day" in the place of the themes that the player chose, because these don't fit it.
 - **A puzzle that the player hadn't finished in Train** comes after it. Nobody gets rid of a hard one that way.
 - **Once it is tried**, the card says how that went. A puzzle that the player has met before counts as tried.
 

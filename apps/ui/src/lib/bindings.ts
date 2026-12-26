@@ -2112,6 +2112,8 @@ export type TrainingDto = TrainingDto_Serialize | TrainingDto_Deserialize;
 export type TrainingDto_Deserialize = {
 	/**  `null` if there is no puzzle pack on this computer. */
 	puzzle?: PuzzleDto_Deserialize | null,
+	/**  Whether it is the puzzle of the day, which the themes didn't choose. */
+	isDaily: boolean,
 	rating: PuzzleRatingDto,
 	/**  The themes that the player chose, or that of their task, as Lichess writes them. Empty for puzzles of every kind. */
 	themes: string[],
@@ -2121,6 +2123,8 @@ export type TrainingDto_Deserialize = {
 export type TrainingDto_Serialize = {
 	/**  `null` if there is no puzzle pack on this computer. */
 	puzzle: PuzzleDto_Serialize | null,
+	/**  Whether it is the puzzle of the day, which the themes didn't choose. */
+	isDaily: boolean,
 	rating: PuzzleRatingDto,
 	/**  The themes that the player chose, or that of their task, as Lichess writes them. Empty for puzzles of every kind. */
 	themes: string[],

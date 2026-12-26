@@ -161,7 +161,6 @@ export function mockToday({ plan: given = PLAN, latest = LATEST, notRead, notSta
 					if (notStarted !== undefined) throw { kind: 'invalidInput', message: notStarted };
 					at = args['id'] as number;
 					return plan;
-				case 'open_daily_puzzle':
 				case 'look_at_task':
 					return null;
 				case 'leave_task':
