@@ -109,6 +109,7 @@ change('apps/desktop/tauri.conf.json', /"pubkey": "[^"]*"/, `"pubkey": "${public
 const before = build(join(work, 'before'));
 change('apps/desktop/tauri.conf.json', /"version": "[^"]*"/, `"version": "${next}"`);
 change('Cargo.toml', /^version = "[^"]*"/m, `version = "${next}"`);
+run('cargo', ['update', '--workspace']);
 const after = build(join(work, 'release'));
 
 // The release, signed as a real one. The packages for other systems are only names.

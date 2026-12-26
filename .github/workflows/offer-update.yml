@@ -1,0 +1,80 @@
+# Offers a published release as an update, on the beta or on the stable channel: docs/specs/release-drafts.md.
+# From then on, installed copies of the app download it. Only the maintainer runs this, and approves it a second time
+# in the environment `release`. Offering an older version again takes a newer one back.
+name: Offer an update
+
+on:
+  # Actions tab, Run workflow.
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version, such as 0.2.0. Its release has to be published
+        type: string
+        required: true
+      channel:
+        description: Who gets it
+        type: choice
+        options: [beta, stable]
+        default: beta
+
+concurrency:
+  group: offer-update
+  # A run that uploads is not broken off.
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  offer:
+    name: Offer ${{ inputs.version }} on the ${{ inputs.channel }} channel
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+      CHANNEL: ${{ inputs.channel }}
+      # The app asks for files of this release: `RELEASE` in crates/updates/src/updates.rs.
+      TAG: updates
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: '1.100.0'
+      - run: cargo build -p chesson-release --bin check-updates --locked
+      # Only what anybody can download: without a token GitHub doesn't show a draft.
+      - name: Download the release as a player does
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$VERSION is no version"; exit 1; }
+          mkdir release && cd release
+          curl --fail --silent --show-error --location --retry 3 --remote-name \
+            "https://github.com/$GH_REPO/releases/download/v$VERSION/update.json"
+          jq -r '.platforms[].url' update.json | sort -u | while read -r url; do
+            curl --fail --silent --show-error --location --retry 3 --remote-name "$url"
+          done
+          ls -l
+      # Verifies: NFR-SEC-04, FR-LIC-05
+      - name: Every copy of the app takes it
+        run: target/debug/check-updates release "$VERSION" apps/desktop/tauri.conf.json
+      - name: Offer it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          releases="$(gh release list --limit 1000 --json tagName --jq '.[].tagName')"
+          if ! grep -Fxq -- "$TAG" <<< "$releases"; then
+            gh release create "$TAG" --target "$GITHUB_SHA" --prerelease --latest=false --title 'Updates' \
+              --notes 'What the app reads to find updates. Nothing here is for downloading by hand.'
+          fi
+          cp release/update.json "$CHANNEL.json"
+          gh release upload "$TAG" "$CHANNEL.json" --clobber
+          echo "Version $VERSION is on the $CHANNEL channel." >> "$GITHUB_STEP_SUMMARY"
