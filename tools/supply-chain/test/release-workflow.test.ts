@@ -44,13 +44,22 @@ function alternatives(pattern: string): string[] {
 	return braces?.[1] ? braces[1].split(',') : [pattern];
 }
 
-/** Whether an artifact name, with each `${{ … }}` standing for any text, can match a glob. */
-function matches(glob: string, name: string): boolean {
-	const source = glob
-		.split('*')
+/** Whether a text fits a pattern in which each match of `open` stands for any text. */
+function fits(pattern: string, open: RegExp, text: string): boolean {
+	const source = pattern
+		.split(open)
 		.map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
 		.join('.*');
-	return new RegExp(`^${source}$`).test(name.replace(/\$\{\{[^}]*\}\}/g, 'any'));
+	return new RegExp(`^${source}$`).test(text);
+}
+
+/** Whether an artifact name, in which each `${{ … }}` can become any text, can match a glob. */
+function matches(glob: string, name: string): boolean {
+	const placeholder = /\$\{\{[^}]*\}\}/g;
+	return (
+		fits(glob, /\*/g, name.replace(placeholder, 'any')) ||
+		fits(name, placeholder, glob.replaceAll('*', 'any'))
+	);
 }
 
 const uploaded = [
@@ -77,6 +86,7 @@ describe('the release workflow and the CI workflow it calls', () => {
 		expect(steps.map((step) => input(step, 'name'))).toEqual(['sbom', 'installers-${{ runner.os }}']);
 		expect(alternatives('{installers-*,sbom}')).toEqual(['installers-*', 'sbom']);
 		expect(matches('installers-*', 'installers-${{ runner.os }}')).toBe(true);
+		expect(matches('installers-macOS-*', 'installers-${{ runner.os }}-${{ runner.arch }}')).toBe(true);
 		expect(matches('sbom', 'sbom-ui')).toBe(false);
 	});
 
@@ -99,8 +109,9 @@ describe('the release workflow and the CI workflow it calls', () => {
 				glob
 			).not.toEqual([]);
 		}
-		expect(wanted).toContain('installers-*');
-		expect(wanted).toContain('sbom');
+		for (const kind of ['installers-Linux-*', 'installers-Windows-*', 'installers-macOS-*', 'sbom']) {
+			expect(wanted).toContain(kind);
+		}
 	});
 
 	// Verifies: NFR-SEC-05, NFR-FLEX-03

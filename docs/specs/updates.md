@@ -19,7 +19,9 @@ without doing anything, is never interrupted by them, and can say no.
 | NFR-SEC-04 | Updates are signed | The key in `tauri.conf.json` is read by a test in `updates.rs`. The key itself comes from the project owner |
 | UF-15 | Notice with "Restart now", backup of the library, "What's new" once | `backups.e2e.ts` in the real app, `updates.rs`, `crates/backup/src/tests.rs`, `updates.stories.svelte` |
 
-That an installed app really replaces itself is tested with the installers, in the next part of this slice.
+That an installed app really replaces itself is shown on Windows, macOS and Linux by `.github/workflows/updates.yml`. It
+builds two versions, signs the second like a release, installs the first and lets it update itself. deb, rpm and MSI need
+a password that nobody can type there, so the beta testers try those.
 
 ## Flow, screens and states
 
@@ -61,6 +63,8 @@ That an installed app really replaces itself is tested with the installers, in t
 - **The player goes back to an older version.** It makes no backup, so that the one from before the update stays.
 - **The app is opened again while an update is being installed.** The second start waits until that is done.
 - **A Mac app that this user may not replace** waits for the button, as deb, rpm and MSI do.
+- **A Mac app that was opened through a symbolic link** isn't replaced, because the link could lead elsewhere by then.
+  It counts as not installed.
 - **The settings can't be read.** Then updates are off, because the player may have turned them off.
 - **The clock was wrong.** An update isn't kept back for longer than a day.
 

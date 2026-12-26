@@ -29,5 +29,9 @@ chesson-net = { workspace = true, features = ["testing"] }
 minisign = "0.10"
 tempfile.workspace = true
 
+[[example]]
+name = "bring_update"
+required-features = ["testing"]
+
 [lints]
 workspace = true

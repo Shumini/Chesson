@@ -14,5 +14,6 @@ mod updates;
 
 pub use kept::Channel;
 pub use key::Key;
+pub use offer::check;
 pub use semver::Version;
 pub use updates::{Asked, Package, Stage, State, ThisCopy, UpdateError, Updates};

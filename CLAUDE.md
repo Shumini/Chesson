@@ -77,7 +77,8 @@ record decisions.
 | Format all | `just fmt` |
 | Build installers | `pnpm build` |
 | Build a puzzle pack, or publish one (ask the project owner) | Actions tab, Puzzle packs; by hand: `docs/specs/rated-puzzles.md` |
-| Release | Push tag `v<version>` on `main`; `.github/workflows/release.yml` reruns CI and drafts it (`docs/specs/release-drafts.md`) |
+| Release | Push tag `v<version>` on `main`; `.github/workflows/release.yml` reruns CI, signs and drafts it (`docs/specs/release-drafts.md`) |
+| Offer a published release as an update (ask the project owner) | Actions tab, Offer an update |
 
 While fixing failures, re-run only the failing crate or test file; run the full `just check` before pushing.
 
@@ -105,6 +106,8 @@ While fixing failures, re-run only the failing crate or test file; run the full 
   choosing a puzzle (ADR 0030)
 - `crates/puzzle-pack` builds and signs the puzzle packs from the Lichess database; a maintainer's tool, not part
   of the app
+- `crates/release` signs the packages of a release and writes what the update channels offer; a maintainer's tool, not
+  part of the app (ADR 0038)
 - `crates/updates` updates of the app: looking for one, download, checking its signature, and when it is installed
   (ADR 0036). What is new in a version goes into `apps/ui/src/lib/updates/news.ts`
 - `apps/desktop` Tauri shell, commands, capabilities, bindings exporter

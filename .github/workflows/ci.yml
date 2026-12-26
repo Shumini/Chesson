@@ -410,7 +410,7 @@ jobs:
           # setup-node's automatic cache stays off too, whichever package manager package.json names.
           package-manager-cache: ${{ !inputs.release }}
       - run: pnpm install --frozen-lockfile
-      # Signing and notarisation: https://github.com/Shumini/Chesson/issues/6
+      # A release signs them in jobs of its own: docs/specs/release-drafts.md.
       - name: Build unsigned installers
         env:
           TARGET: ${{ matrix.target }}
