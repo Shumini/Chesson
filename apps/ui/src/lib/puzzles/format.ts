@@ -10,6 +10,9 @@ import { m } from '#lib/paraglide/messages.js';
 
 export type { InstalledPack, PackName, PackOffer };
 
+/** About how big the download of the starter pack is, for where GitHub hasn't been asked. */
+export const STARTER_BYTES = 22_000_000;
+
 export const PACKS: Record<PackName, string> = {
 	starter: m.puzzles_starter(),
 	full: m.puzzles_full()

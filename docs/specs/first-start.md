@@ -26,6 +26,7 @@ half of slice 10 of Phase 1, [#92](https://github.com/Shumini/Chesson/issues/92)
 | FR-APP-02 | Who skips all questions reaches Today after 3 screens. Nothing explains the rules, the board or the pieces | `tools/e2e/test/first-start.e2e.ts` in the real app, `first-start.stories.svelte` |
 | FR-APP-03 | Today opens at once, and the import and the download show in the jobs panel | `apps/desktop/src/first_start.rs`, `apps/ui/src/lib/first-start/first-start.test.ts` |
 | UF-01, FR-IMP-01 | Each name is checked with one request while it is typed. A name that nobody has is named under its field, and Continue stays enabled | `apps/desktop/src/first_start.rs`, `first-start.test.ts`, `first-start.stories.svelte` |
+| FR-DAT-01 | The last question says how big the download of the puzzles is, before it begins | `first-start.stories.svelte` |
 | NFR-PRIV-01 | A site is asked only for a name that the player types. The downloads begin with the button on the last screen, which says so | `first-start.stories.svelte` |
 | NFR-USE-05, NFR-A11Y-05 | One green button a screen, and text twice as large on the smallest phone | `first-start.stories.svelte`, `large-text.stories.svelte` |
 | NFR-USE-01 | The newest games are imported and reviewed first, without another click. The two minutes are measured with testers at the gate of Phase 1 | |
@@ -46,7 +47,7 @@ half of slice 10 of Phase 1, [#92](https://github.com/Shumini/Chesson/issues/92)
 | Accounts | Empty | Two fields | Skip, Back |
 | Accounts | A name is typed | "Looking for anna…", then a green tick with the name as the site writes it, or "Chess.com has no player named “annna”." | Continue, Back |
 | Accounts | A site is out of reach | Why, and that Chesson tries again at the start | Continue, Back |
-| Goals | Default | 1200 to 1600 and 30 minutes are chosen, and what is downloaded next | Start, Skip, Back |
+| Goals | Default | 1200 to 1600 and 30 minutes are chosen, what is downloaded next, and about how big the puzzles are | Start, Skip, Back |
 | Goals | The answers can't be saved | Why | Start or Skip again |
 
 Nothing else of the app is there until the questions are done: no navigation, no shortcuts.

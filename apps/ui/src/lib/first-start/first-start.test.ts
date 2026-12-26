@@ -1,6 +1,6 @@
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { askFor, FirstStart } from './first-start.svelte.ts';
+import { askFor, FirstStart, type Answers } from './first-start.svelte.ts';
 import { NameCheck, type Answer } from './name-check.svelte.ts';
 
 const { problems } = vi.hoisted(() => {
@@ -83,18 +83,29 @@ it('tells a name that nobody has from a site that is out of reach', async () => 
 it('lets the player in at once and adds their accounts afterwards', async () => {
 	const asked: string[] = [];
 	let isFull = true;
-	mockIPC((command) => {
+	let adding = 0;
+	mockIPC(async (command) => {
 		asked.push(command);
 		if (command === 'needs_first_start') return true;
 		if (command === 'finish_first_start' && isFull) throw { kind: 'library', message: 'The disk is full.' };
-		if (command === 'add_account') throw { kind: 'online', message: 'Lichess is away.' };
+		if (command === 'add_account') {
+			adding += 1;
+			await Promise.resolve();
+			const isAlone = adding === 1;
+			adding -= 1;
+			throw { kind: 'online', message: isAlone ? 'The site is away.' : 'Cancelled.' };
+		}
 		return null;
 	});
 	const firstStart = new FirstStart();
 	await firstStart.load();
 	expect(firstStart.isOpen).toBe(true);
 
-	const answers = { names: [{ site: 'lichess', name: 'anna' } as const], goals: null };
+	const names: Answers['names'] = [
+		{ site: 'chesscom', name: 'anna' },
+		{ site: 'lichess', name: 'anna' }
+	];
+	const answers = { names, goals: null };
 	expect(await firstStart.finish(answers)).toBe('The disk is full.');
 	expect(firstStart.isOpen).toBe(true);
 	expect(asked).not.toContain('add_account');
@@ -102,5 +113,5 @@ it('lets the player in at once and adds their accounts afterwards', async () => 
 	isFull = false;
 	expect(await firstStart.finish(answers)).toBeNull();
 	expect(firstStart.isOpen).toBe(false);
-	await vi.waitFor(() => expect(problems).toEqual(['Lichess is away.']));
+	await vi.waitFor(() => expect(problems).toEqual(['The site is away.', 'The site is away.']));
 });

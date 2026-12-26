@@ -48,13 +48,16 @@ export class FirstStart {
 		}
 		this.isOpen = false;
 		// Nobody waits for these. Their games come while the player begins.
-		for (const { site, name } of names) void this.#add(site, name);
+		void this.#add(names);
 		return null;
 	};
 
-	async #add(site: Site, name: string): Promise<void> {
-		const problem = await accounts.add(site, name, NO_FILTERS);
-		if (problem !== null) toast.error(problem);
+	/** One after the other, because looking a name up ends the lookup before it. */
+	async #add(names: Answers['names']): Promise<void> {
+		for (const { site, name } of names) {
+			const problem = await accounts.add(site, name, NO_FILTERS);
+			if (problem !== null) toast.error(problem);
+		}
 	}
 }
 

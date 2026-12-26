@@ -94,6 +94,21 @@
 	}}
 />
 
+<!-- No games come for a name that nobody has. -->
+<Story
+	name="Only a wrong name"
+	{template}
+	play={async () => {
+		await toAccounts();
+		await userEvent.type(screen.getByRole('textbox', { name: 'Your name at Chess.com' }), 'annna');
+		await screen.findByText('Chess.com has no player named “annna”.');
+		await press('Continue');
+		await expect(
+			await screen.findByText(/^Next, Chesson downloads its puzzles .* about 22 MB/)
+		).toBeVisible();
+	}}
+/>
+
 <Story
 	name="A site out of reach"
 	{template}
@@ -122,7 +137,7 @@
 		const time = within(screen.getByRole('radiogroup', { name: 'Time a day' }));
 		await expect(rating.getByRole('radio', { name: '1200 to 1600' })).toBeChecked();
 		await expect(time.getByRole('radio', { name: '30 minutes' })).toBeChecked();
-		await expect(screen.getByText(/downloads its puzzles and your games/)).toBeVisible();
+		await expect(screen.getByText(/downloads your games and its puzzles .* about 22 MB/)).toBeVisible();
 		// Back keeps what was typed.
 		await press('Back');
 		await expect(await screen.findByRole('textbox', { name: 'Your name at Chess.com' })).toHaveValue(

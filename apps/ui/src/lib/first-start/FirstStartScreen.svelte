@@ -7,8 +7,9 @@
 	import { tick, untrack } from 'svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import Segments from '#lib/design/Segments.svelte';
-	import { formatTime } from '#lib/locale.ts';
+	import { formatBytes, formatTime } from '#lib/locale.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { STARTER_BYTES } from '#lib/puzzles/format.ts';
 	import Pieces from '#lib/shell/Pieces.svelte';
 	import type { Answers, Goals } from './first-start.svelte.ts';
 	import { NameCheck, type Ask } from './name-check.svelte.ts';
@@ -39,6 +40,9 @@
 	let isSaving = $state(false);
 	let error = $state<string | null>(null);
 
+	const size = formatBytes(STARTER_BYTES);
+	/** Whether there are games to fetch. A name that nobody has brings none. */
+	const hasGames = $derived(checks.some(({ wanted }) => wanted !== null));
 	const isBlank = $derived(checks.every(({ text }) => text.trim() === ''));
 
 	let heading = $state<HTMLElement>();
@@ -128,7 +132,7 @@
 			/>
 			<Segments label={m.first_start_minutes()} options={times} bind:value={minutes} />
 			<p class="text-sm text-muted-foreground">
-				{isBlank ? m.first_start_downloads() : m.first_start_downloads_games()}
+				{hasGames ? m.first_start_downloads_games({ size }) : m.first_start_downloads({ size })}
 			</p>
 			{#if error}<p class="text-destructive" role="alert">{error}</p>{/if}
 			<div class="flex flex-wrap items-center gap-2 pointer-coarse:gap-3">
