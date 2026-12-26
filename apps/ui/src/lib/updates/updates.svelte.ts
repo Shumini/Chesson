@@ -17,6 +17,12 @@ class Updates {
 	error = $state<string | null>(null);
 	isRestarting = $state(false);
 
+	/** Even if that can't be noted, the player gets on with the app. */
+	#isNewsClosed = $state(false);
+
+	/** The version before this one, until the player has seen what is new. */
+	readonly newsSince = $derived(this.#isNewsClosed ? null : (this.state?.newsSince ?? null));
+
 	/** The version that waits to be installed. */
 	readonly ready = $derived(this.state?.stage.kind === 'ready' ? this.state.stage.version : null);
 
@@ -34,13 +40,17 @@ class Updates {
 	/** Looks for one, and brings it in any case. */
 	download = () => this.#run(() => commands.lookForUpdate(true));
 	openDownloadPage = () => this.#run(() => commands.openWebPage('downloads'));
-	newsSeen = () => this.#run(() => commands.newsSeen());
+	newsSeen = () => {
+		this.#isNewsClosed = true;
+		return this.#run(() => commands.newsSeen());
+	};
 
 	/** Installs the update that is ready. If that works, the app ends, and does it when it starts again. */
 	restart = async (): Promise<void> => {
 		if (this.isRestarting) return;
 		this.isRestarting = true;
-		await this.#run(() => commands.restartToUpdate());
+		// The update may be gone by now.
+		await this.#run(async () => (this.isRestarting = await commands.restartToUpdate()));
 		if (this.error) this.isRestarting = false;
 	};
 

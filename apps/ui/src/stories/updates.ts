@@ -8,7 +8,7 @@ export const UPDATES: UpdateState = {
 	needsPermission: false,
 	automatic: true,
 	channel: 'beta',
-	stage: { kind: 'none' },
+	stage: { kind: 'newest' },
 	lookedAt: new Date(2026, 11, 26, 9, 30).getTime(),
 	problem: null,
 	failed: null,

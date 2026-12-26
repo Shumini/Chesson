@@ -126,7 +126,7 @@ impl Listeners {
 impl Library {
     /// Puts the library in place that was prepared for this start, if there is one, or has it moved to another folder. Until
     /// then everyone who needs the library waits. `erased` tells what became of deleting everything, if the player asked
-    /// for that. `updated` are the updates, if another version used the library before. `on_notice` gets what the player
+    /// for that. `updated` are the updates, if an older version used the library before. `on_notice` gets what the player
     /// should know when long work ends. `reviews_changed` is woken when a review of the background is done, or the work
     /// stops or goes on.
     pub(crate) fn new(

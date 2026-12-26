@@ -7,9 +7,19 @@ import { updates } from './updates.svelte.ts';
 
 const ID = 'update';
 
-export const withdrawOffer = () => void toast.dismiss(ID);
+/** The version that the player knows of. */
+let offered: string | null = null;
 
+export function withdrawOffer(): void {
+	if (offered === null) return;
+	offered = null;
+	toast.dismiss(ID);
+}
+
+/** Does nothing if this version was offered already, because the player may have chosen to do it later. */
 export function offerRestart(version: string): void {
+	if (version === offered) return;
+	offered = version;
 	const needsPassword = updates.state?.needsPermission;
 	toast(needsPassword ? m.updates_notice_with_password() : m.updates_notice(), {
 		id: ID,

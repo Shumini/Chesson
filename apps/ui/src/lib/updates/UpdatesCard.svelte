@@ -65,8 +65,7 @@
 			return text({ app: APP_NAME, version: stage.version });
 		}
 		if (version === undefined) return '';
-		const isNewest = state.lookedAt !== null && state.problem === null;
-		return (isNewest ? m.updates_none : m.updates_not_looked)({ app: APP_NAME, version });
+		return (stage.kind === 'newest' ? m.updates_none : m.updates_not_looked)({ app: APP_NAME, version });
 	});
 </script>
 

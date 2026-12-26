@@ -1,12 +1,11 @@
 <!-- Updates of the app: their settings, the notice, and what is new (FR-LIC-05, FR-LIC-06, UF-15). -->
 <script module lang="ts">
 	import { defineMeta } from '@storybook/sveltekit';
-	import { toast } from 'svelte-sonner';
 	import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
 	import NewsDialog from '#lib/updates/NewsDialog.svelte';
 	import { allNews } from '#lib/updates/news.ts';
-	import { offerRestart } from '#lib/updates/notice.ts';
+	import { offerRestart, withdrawOffer } from '#lib/updates/notice.ts';
 	import { updates, type UpdateState } from '#lib/updates/updates.svelte.ts';
 	import UpdatesCard from '#lib/updates/UpdatesCard.svelte';
 	import { animationsSettled } from './helpers.ts';
@@ -59,7 +58,7 @@
 
 <Story
 	name="Not looked yet"
-	args={as({ lookedAt: null })}
+	args={as({ stage: { kind: 'none' }, lookedAt: null })}
 	play={async ({ canvasElement }) => {
 		await expect(status(canvasElement)).toHaveTextContent('You have Chesson 0.1.0.');
 	}}
@@ -133,7 +132,10 @@
 
 <Story
 	name="Can't be reached"
-	args={as({ problem: "The updates can't be reached right now: the connection broke off" })}
+	args={as({
+		stage: { kind: 'none' },
+		problem: "The updates can't be reached right now: the connection broke off"
+	})}
 	play={async ({ canvasElement }) => {
 		await expect(status(canvasElement)).toHaveTextContent('You have Chesson 0.1.0.');
 		await expect(within(canvasElement).getByRole('alert')).toBeVisible();
@@ -154,7 +156,7 @@
 <Story
 	name="Notice"
 	asChild
-	beforeEach={() => () => void toast.dismiss()}
+	beforeEach={() => withdrawOffer}
 	play={async () => {
 		offerRestart('0.2.0');
 		const notice = await screen.findByText('Update ready, installs on restart');
@@ -163,6 +165,12 @@
 		await userEvent.click(screen.getByRole('button', { name: 'Later' }));
 		await waitFor(() => expect(notice).not.toBeInTheDocument());
 		await expect(updates.isRestarting).toBe(false);
+		// The player knows of this one, and hears of the next one.
+		offerRestart('0.2.0');
+		offerRestart('0.2.1');
+		await waitFor(() => expect(screen.getByText('Chesson 0.2.1')).toBeVisible());
+		await expect(screen.queryByText('Chesson 0.2.0')).toBeNull();
+		await animationsSettled(document.body);
 	}}
 >
 	<Toaster />
@@ -172,7 +180,7 @@
 <Story
 	name="Notice that stays"
 	asChild
-	beforeEach={() => () => void toast.dismiss()}
+	beforeEach={() => withdrawOffer}
 	play={async () => {
 		offerRestart('0.2.0');
 		await screen.findByText('Update ready, installs on restart');

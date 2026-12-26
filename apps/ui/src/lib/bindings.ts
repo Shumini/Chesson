@@ -92,8 +92,8 @@ export const commands = {
 	setUpdateChannel: (channel: UpdateChannelDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_update_channel", { channel }, options),
 	/** Looks for an update now. `download` brings it even if updates don't come by themselves. */
 	lookForUpdate: (download: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("look_for_update", { download }, options),
-	/** Starts the app again, which installs the update that is ready. */
-	restartToUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<null>("restart_to_update", undefined, options),
+	/** Starts the app again, which installs the update that is ready. Returns whether it does: the update may be gone. */
+	restartToUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("restart_to_update", undefined, options),
 	/** Notes that the player has seen what is new in this version. */
 	newsSeen: (options?: InvokeOptions) => __TAURI_INVOKE<null>("news_seen", undefined, options),
 	/** Everything that the player chose so far. The page asks for it before it draws anything. */
@@ -2429,8 +2429,10 @@ export type UpdateChannelDto =
 
 /**  How far the next update is. */
 export type UpdateStageDto = 
-/**  There is none, as far as is known. */
+/**  Nobody knows whether there is one. */
 { kind: "none" } | 
+/**  There is none. The channel was asked since the app started. */
+{ kind: "newest" } | 
 /**  Somebody looks. */
 { kind: "looking" } | 
 /**  There is one, but it only comes if the player wants it. */

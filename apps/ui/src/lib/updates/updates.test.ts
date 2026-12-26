@@ -21,10 +21,12 @@ const NONE: UpdateState = {
 let asked: [string, unknown][];
 let tell: (state: UpdateState) => void;
 let failure: Error | null;
+let isReady: boolean;
 
 beforeEach(() => {
 	asked = [];
 	failure = null;
+	isReady = true;
 	mockIPC((command, args) => {
 		if (command === 'watch_updates') {
 			const { events } = args as { events: Channel<UpdateState> };
@@ -33,7 +35,7 @@ beforeEach(() => {
 		}
 		asked.push([command, args]);
 		if (failure) throw failure;
-		return null;
+		return command === 'restart_to_update' ? isReady : null;
 	});
 });
 afterEach(clearMocks);
@@ -50,12 +52,27 @@ it('knows which version is ready, and restarts once', async () => {
 	await updates.restart();
 	expect(updates.error).toContain('can’t be saved');
 	failure = null;
+	// It was taken back a moment ago.
+	isReady = false;
+	await updates.restart();
+	expect(updates.isRestarting).toBe(false);
+	isReady = true;
 	const restarting = updates.restart();
 	await updates.restart();
 	await restarting;
 	// The app is about to end.
 	expect(updates.isRestarting).toBe(true);
-	expect(asked.map(([command]) => command)).toEqual(['restart_to_update', 'restart_to_update']);
+	expect(asked.map(([command]) => command)).toEqual(Array(3).fill('restart_to_update'));
+});
+
+// Verifies: UF-15
+it('lets the player go on after what is new, even if that can’t be noted', async () => {
+	await updates.watch();
+	tell({ ...NONE, newsSince: '0.1.0' });
+	expect(updates.newsSince).toBe('0.1.0');
+	failure = new Error('The settings can’t be saved');
+	await updates.newsSeen();
+	expect(updates.newsSince).toBeNull();
 });
 
 // Verifies: FR-LIC-06

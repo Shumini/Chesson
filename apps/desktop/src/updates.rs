@@ -68,10 +68,10 @@ impl Updating {
         Self(inner)
     }
 
-    /// The updates, if another version of the app used the library before this one.
+    /// The updates, if an older version of the app used the library before this one.
     pub(crate) fn if_updated(&self) -> Option<Updates> {
         let updates = &self.0.updates;
-        let before = updates.library_was_used_by()?;
+        let before = updates.updated_from()?;
         tracing::info!("version {before} used the library before");
         Some(updates.clone())
     }
@@ -179,13 +179,13 @@ fn target<R: Runtime>(app: &AppHandle<R>) -> std::io::Result<Option<(String, boo
     let (kind, is_installed, needs_permission) = match bundle_type() {
         Some(BundleType::Nsis) => ("nsis", true, false),
         Some(BundleType::Msi) => ("msi", true, true),
-        Some(BundleType::App) => (
-            "app",
-            program
+        Some(BundleType::App) => {
+            let bundle = program
                 .ancestors()
-                .any(|folder| folder.ends_with("Contents/MacOS")),
-            false,
-        ),
+                .find(|folder| folder.ends_with("Contents/MacOS"))
+                .and_then(|folder| folder.ancestors().nth(2));
+            ("app", bundle.is_some(), !bundle.is_some_and(may_replace))
+        }
         Some(BundleType::AppImage) => ("appimage", runs_as_image, false),
         Some(BundleType::Deb) => ("deb", is_the_systems, true),
         Some(BundleType::Rpm) => ("rpm", is_the_systems, true),
@@ -194,6 +194,24 @@ fn target<R: Runtime>(app: &AppHandle<R>) -> std::io::Result<Option<(String, boo
     Ok(tauri_plugin_updater::target()
         .filter(|_| is_installed)
         .map(|system| (format!("{system}-{kind}"), needs_permission)))
+}
+
+/// Whether this user may put another app in the place of this one. The system asks for an administrator's password if
+/// not, for example because an administrator put it into the folder for all users.
+#[cfg(target_os = "macos")]
+fn may_replace(bundle: &std::path::Path) -> bool {
+    use rustix::fs::{Access, access};
+
+    [Some(bundle), bundle.parent()]
+        .into_iter()
+        .flatten()
+        .all(|folder| access(folder, Access::WRITE_OK).is_ok())
+}
+
+/// Only a Mac has bundles.
+#[cfg(all(desktop, not(target_os = "macos")))]
+fn may_replace(_: &std::path::Path) -> bool {
+    true
 }
 
 /// The stores update the app on phones.
@@ -255,8 +273,10 @@ impl From<UpdateChannelDto> for Channel {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(crate) enum UpdateStageDto {
-    /// There is none, as far as is known.
+    /// Nobody knows whether there is one.
     None,
+    /// There is none. The channel was asked since the app started.
+    Newest,
     /// Somebody looks.
     Looking,
     /// There is one, but it only comes if the player wants it.
@@ -271,6 +291,7 @@ impl From<Stage> for UpdateStageDto {
     fn from(stage: Stage) -> Self {
         match stage {
             Stage::None => Self::None,
+            Stage::Newest => Self::Newest,
             Stage::Looking => Self::Looking,
             Stage::Available(version) => Self::Available {
                 version: version.to_string(),
@@ -370,9 +391,9 @@ pub(crate) async fn look_for_update(
     run_blocking(move || inner.look(asked)).await
 }
 
-/// Starts the app again, which installs the update that is ready.
+/// Starts the app again, which installs the update that is ready. Returns whether it does: the update may be gone.
 #[tauri::command]
-pub(crate) async fn restart_to_update<R: Runtime>(app: AppHandle<R>) -> Result<(), AppError> {
+pub(crate) async fn restart_to_update<R: Runtime>(app: AppHandle<R>) -> Result<bool, AppError> {
     let handle = app.clone();
     let is_ready = run_blocking(move || {
         // The app ends after this, so a file that is being saved has to be complete.
@@ -386,7 +407,7 @@ pub(crate) async fn restart_to_update<R: Runtime>(app: AppHandle<R>) -> Result<(
     if is_ready {
         app.request_restart();
     }
-    Ok(())
+    Ok(is_ready)
 }
 
 /// Notes that the player has seen what is new in this version.

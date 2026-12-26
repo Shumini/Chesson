@@ -36,7 +36,7 @@ That an installed app really replaces itself is tested with the installers, in t
 2. **Downloading.** In the background, going on where it broke off. 1 GB of the disk stays free. A package that isn't
    signed by the makers of the app as that version is deleted, which the log and Settings tell.
 3. **The notice.** "Update ready, installs on restart", with **Restart now** and **Later**. It takes no focus, and
-   comes once in each run of the app.
+   comes once for each version in a run of the app.
 4. **Installing.** When the app starts the next time, whether that was the button or not. If the app is open twice, the
    update waits.
 5. **After it.** The library is backed up before the new version opens it, as "From before the last update", and
@@ -58,6 +58,9 @@ That an installed app really replaces itself is tested with the installers, in t
 
 - **A version is taken back.** The channel offers an older one, and whoever has the bad one waiting doesn't get it.
 - **The player installs a version themselves.** The backup and "What's new" come all the same.
+- **The player goes back to an older version.** It makes no backup, so that the one from before the update stays.
+- **The app is opened again while an update is being installed.** The second start waits until that is done.
+- **A Mac app that this user may not replace** waits for the button, as deb, rpm and MSI do.
 - **The settings can't be read.** Then updates are off, because the player may have turned them off.
 - **The clock was wrong.** An update isn't kept back for longer than a day.
 

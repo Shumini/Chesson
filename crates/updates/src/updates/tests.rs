@@ -87,7 +87,7 @@ fn an_update_is_downloaded_and_installed_by_the_next_start() {
     let (app, package) = app.again(shop.copy("0.2.0"));
     assert_eq!(package, None);
     assert_eq!(app.packages(), 0);
-    assert_eq!(app.look(Asked::ByItself, &shop).stage, Stage::None);
+    assert_eq!(app.look(Asked::ByItself, &shop).stage, Stage::Newest);
 }
 
 // Verifies: FR-LIC-05, UF-15
@@ -221,13 +221,13 @@ fn the_beta_channel_brings_the_next_beta() {
     let updates = start(shop.copy("1.0.0"), folder.path());
     let app = App { updates, folder };
     let state = app.look(Asked::ByItself, &shop);
-    assert_eq!((state.channel, state.stage), (Channel::Stable, Stage::None));
+    assert_eq!((state.channel, state.stage), (Channel::Stable, Stage::Newest));
     app.updates.set_channel(Channel::Beta).unwrap();
     assert!(app.updates.is_due(NOW));
     assert_eq!(app.look(Asked::ByItself, &shop).stage, ready("1.1.0"));
     // Back again, the test version isn't installed.
     app.updates.set_channel(Channel::Stable).unwrap();
-    assert_eq!(app.look(Asked::ByItself, &shop).stage, Stage::None);
+    assert_eq!(app.look(Asked::ByItself, &shop).stage, Stage::Newest);
     let (app, package) = app.again(shop.copy("1.0.0"));
     assert_eq!(package, None);
 
@@ -253,7 +253,7 @@ fn a_version_that_is_taken_back_is_not_installed() {
     let app = install(&shop);
     assert_eq!(app.look(Asked::ByItself, &shop).stage, ready("0.2.0"));
     shop.offer(Channel::Beta, "0.1.0", b"the one before");
-    assert_eq!(app.look(Asked::ByItself, &shop).stage, Stage::None);
+    assert_eq!(app.look(Asked::ByItself, &shop).stage, Stage::Newest);
     assert_eq!(app.packages(), 0);
     let (app, package) = app.again(shop.copy("0.1.0"));
     assert_eq!(package, None);
@@ -299,6 +299,42 @@ fn an_update_that_cannot_be_installed_is_tried_once() {
 }
 
 #[test]
+fn a_version_that_the_player_installed_did_not_fail() {
+    let shop = Shop::new();
+    shop.offer(Channel::Beta, "0.2.0", b"the new app");
+    let app = install(&shop);
+    app.look(Asked::ByItself, &shop);
+    let (app, package) = app.again(shop.copy("0.1.0"));
+    app.updates.not_installed(&package.unwrap(), "no room");
+    let (app, _) = app.again(shop.copy("0.2.0"));
+    assert_eq!(app.updates.state().failed, None);
+}
+
+#[test]
+fn a_start_during_the_installation_waits_for_it() {
+    let shop = Shop::new();
+    shop.offer(Channel::Beta, "0.2.0", b"the new app");
+    let app = install(&shop);
+    app.look(Asked::ByItself, &shop);
+    let (app, package) = app.again(shop.copy("0.1.0"));
+    assert!(package.is_some());
+    // The player sees no window yet, and opens the app again.
+    let App { updates, folder } = app;
+    let second = Updates::new(folder.path().to_owned(), shop.copy("0.1.0"));
+    thread::scope(|scope| {
+        let started = scope.spawn(|| second.start_with(Duration::ZERO));
+        thread::sleep(Duration::from_millis(100));
+        assert!(!started.is_finished());
+        drop(updates);
+        assert_eq!(started.join().unwrap(), None);
+    });
+    drop(second);
+    let updates = start(shop.copy("0.2.0"), folder.path());
+    let state = updates.state();
+    assert_eq!((state.stage, state.failed), (Stage::None, None));
+}
+
+#[test]
 fn an_update_that_needs_a_password_waits_for_the_player() {
     let shop = Shop::new();
     shop.offer(Channel::Beta, "0.2.0", b"the new app");
@@ -325,8 +361,18 @@ fn an_update_that_needs_a_password_waits_for_the_player() {
     let (app, package) = app.again(copy("0.1.0"));
     assert_eq!(package, None);
     assert!(app.updates.install_at_next_start().unwrap());
-    let (_, package) = app.again(copy("0.1.0"));
+    let (app, package) = app.again(copy("0.1.0"));
     assert!(package.is_some());
+
+    // On Windows the app has ended before the question comes, so only the next start knows.
+    let (app, package) = app.again(copy("0.1.0"));
+    assert_eq!(package, None);
+    let state = app.updates.state();
+    assert_eq!((state.stage, state.failed), (ready("0.2.0"), None));
+    assert_eq!(
+        state.problem.as_deref(),
+        Some("The installation did not finish.")
+    );
 }
 
 #[test]
@@ -416,17 +462,25 @@ fn what_is_new_is_told_until_it_was_seen() {
     let shop = Shop::new();
     let app = install(&shop);
     assert_eq!(app.updates.state().news_since, None);
-    assert_eq!(app.updates.library_was_used_by(), None);
+    assert_eq!(app.updates.updated_from(), None);
 
     // The player may also have installed it themselves.
     let (app, _) = app.again(shop.copy("0.2.0"));
     assert_eq!(app.updates.state().news_since, Some(version("0.1.0")));
-    assert_eq!(app.updates.library_was_used_by(), Some(version("0.1.0")));
+    assert_eq!(app.updates.updated_from(), Some(version("0.1.0")));
     app.updates.use_library().unwrap();
     app.updates.news_seen().unwrap();
     let (app, _) = app.again(shop.copy("0.2.0"));
     assert_eq!(app.updates.state().news_since, None);
-    assert_eq!(app.updates.library_was_used_by(), None);
+    assert_eq!(app.updates.updated_from(), None);
+
+    // Who goes back needs the backup from before the update, so nothing takes its place.
+    let (app, _) = app.again(shop.copy("0.1.0"));
+    assert_eq!(app.updates.updated_from(), None);
+    assert_eq!(app.updates.state().news_since, None);
+    let (app, _) = app.again(shop.copy("0.2.1"));
+    assert_eq!(app.updates.updated_from(), Some(version("0.1.0")));
+    assert_eq!(app.updates.state().news_since, Some(version("0.2.0")));
 }
 
 #[test]

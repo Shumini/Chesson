@@ -2,7 +2,7 @@
 
 use std::{
     fmt,
-    fs::{self, File, OpenOptions},
+    fs::{self, File, OpenOptions, TryLockError},
     io::{self, Seek as _, SeekFrom, Write as _},
     path::{Path, PathBuf},
     sync::{
@@ -58,6 +58,9 @@ pub enum UpdateError {
     /// The disk has too little room. Holds the bytes that are missing.
     #[error("There is not enough room on the disk. Free {} MB and try again.", .0.div_ceil(1_000_000))]
     NoRoom(u64),
+    /// The app started again, but in the version from before.
+    #[error("The installation did not finish.")]
+    Unfinished,
     /// The folder can't be read or written.
     #[error("The update can't be stored: {0}")]
     Disk(#[from] io::Error),
@@ -101,8 +104,10 @@ pub enum Asked {
 /// How far an update is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stage {
-    /// There is none, as far as is known.
+    /// Nobody knows whether there is one.
     None,
+    /// There is none. The channel was asked since the app started.
+    Newest,
     /// The channel is being asked.
     Looking,
     /// There is one. It isn't downloaded unless the player wants that.
@@ -227,47 +232,43 @@ impl Updates {
     /// The update to install now, with everyone else kept from doing the same.
     fn take(&self, patience: Duration) -> io::Result<Option<Package>> {
         let this = &self.0.copy;
-        let mut kept = self.kept();
-        if kept.used.is_none() {
-            // A new player has no use for what is new.
-            kept = self.change(|kept| {
+        let kept = self.change(|kept| {
+            // Somebody may go back to an older version. The next update of that is one from there.
+            if kept.used.as_ref().is_none_or(|used| *used > this.version) {
                 kept.used = Some(this.version.clone());
-                kept.seen = Some(this.version.clone());
-            })?;
-        }
+            }
+            // A new player has no use for what is new.
+            kept.seen.get_or_insert_with(|| this.version.clone());
+        })?;
         let Some(ready) = kept.ready else {
+            return Ok(None);
+        };
+        // Only the start after the button may find the app before it still there.
+        let patience = if ready.is_asked {
+            patience
+        } else {
+            Duration::ZERO
+        };
+        let Some(lock) = self.lock_alone(patience)? else {
+            info!("the update waits, because {NAME} is open twice");
+            return Ok(None);
+        };
+        // Who had the lock may have installed it.
+        let Some(ready) = self.kept().ready else {
             return Ok(None);
         };
         if ready.version <= this.version {
             info!("the update to {} is installed", this.version);
-            self.change(|kept| {
-                kept.ready = None;
-                kept.failed = None;
-            })?;
+            self.change(|kept| kept.ready = None)?;
             self.remove_except(None)?;
             return Ok(None);
         }
         if ready.is_tried {
-            self.give_up(&ready.version, "the installer did not finish")?;
+            self.did_not_work(&ready.version, &UpdateError::Unfinished.to_string())?;
             return Ok(None);
         }
         if this.needs_permission && !ready.is_asked {
             return Ok(None);
-        }
-        let lock = self.lock()?;
-        // Only the start after the button may find the app before it still there.
-        let until = Instant::now()
-            + if ready.is_asked {
-                patience
-            } else {
-                Duration::ZERO
-            };
-        while lock.try_lock().is_err() {
-            if Instant::now() >= until {
-                info!("the update waits, because {NAME} is open twice");
-                return Ok(None);
-            }
-            thread::sleep(Duration::from_millis(50));
         }
         let Ok(bytes) = self.checked(&ready) else {
             self.give_up(&ready.version, &UpdateError::NotOurs.to_string())?;
@@ -290,24 +291,44 @@ impl Updates {
 
     /// Notes why the update couldn't be installed, and goes on with this version.
     pub fn not_installed(&self, package: &Package, reason: &str) {
-        let noted = if self.0.copy.needs_permission {
-            // The player may just have closed the window that asks for the password.
-            warn!("the update was not installed: {reason}");
-            lock_mutex(&self.0.live).problem = Some(reason.to_owned());
-            self.change(|kept| {
-                if let Some(ready) = &mut kept.ready {
-                    ready.is_tried = false;
-                    ready.is_asked = false;
-                }
-            })
-            .map(drop)
-        } else {
-            self.give_up(&package.version, reason)
-        };
-        if let Err(e) = noted {
+        if let Err(e) = self.did_not_work(&package.version, reason) {
             warn!("what became of the update can't be noted: {e}");
         }
         self.run();
+    }
+
+    /// Keeps an update that the player has to allow, because they may just have closed the window that asks for the
+    /// password. Any other is removed.
+    fn did_not_work(&self, version: &Version, reason: &str) -> io::Result<()> {
+        if !self.0.copy.needs_permission {
+            return self.give_up(version, reason);
+        }
+        warn!("the update to {version} was not installed: {reason}");
+        lock_mutex(&self.0.live).problem = Some(reason.to_owned());
+        self.change(|kept| {
+            if let Some(ready) = &mut kept.ready {
+                ready.is_tried = false;
+                ready.is_asked = false;
+            }
+        })
+        .map(drop)
+    }
+
+    /// Waits this long until no other start of the app runs or installs an update. `None` if one still does.
+    fn lock_alone(&self, patience: Duration) -> io::Result<Option<File>> {
+        let lock = self.lock()?;
+        let until = Instant::now() + patience;
+        loop {
+            match lock.try_lock() {
+                Err(TryLockError::WouldBlock) if Instant::now() >= until => return Ok(None),
+                Err(TryLockError::WouldBlock) => thread::sleep(Duration::from_millis(50)),
+                // Some network drives have no locks.
+                Err(TryLockError::Error(e)) if e.kind() != io::ErrorKind::Unsupported => {
+                    return Err(e);
+                }
+                _ => return Ok(Some(lock)),
+            }
+        }
     }
 
     /// Tells other starts of the app that this one runs. Waits for one that is installing an update.
@@ -342,10 +363,10 @@ impl Updates {
         self.remove_except(None)
     }
 
-    /// The version that used the library before, if this is another one. The library is backed up then, before this one
-    /// opens it (UF-15).
-    pub fn library_was_used_by(&self) -> Option<Version> {
-        self.kept().used.filter(|used| *used != self.0.copy.version)
+    /// The version that used the library before, if this one is newer. The library is backed up then, before this one
+    /// opens it (UF-15). Not if somebody went back to an older version, because that needs the backup that is there.
+    pub fn updated_from(&self) -> Option<Version> {
+        self.kept().used.filter(|used| *used < self.0.copy.version)
     }
 
     /// Notes that this version uses the library now.
@@ -387,7 +408,8 @@ impl Updates {
             stage,
             looked_at: kept.looked_at,
             problem: live.problem.clone(),
-            failed: kept.failed,
+            // The player may have installed it by hand.
+            failed: kept.failed.filter(|failed| *failed > copy.version),
             news_since: kept.seen.filter(|seen| *seen < copy.version),
         }
     }
@@ -474,11 +496,13 @@ impl Updates {
             // It is being looked for already.
             return;
         };
+        // Before anything that a change of the settings would make wrong.
+        let settings = self.0.settings.load(Ordering::SeqCst);
         if !self.is_possible() || (asked == Asked::ByItself && !self.kept().automatic) {
             return;
         }
         self.set_stage(Stage::Looking, on_change);
-        let found = self.find(asked, client, now, on_change);
+        let found = self.find(asked, client, now, settings, on_change);
         let mut live = lock_mutex(&self.0.live);
         live.next = now + if found.is_ok() { DAY } else { HOUR };
         (live.stage, live.problem) = match found {
@@ -510,9 +534,9 @@ impl Updates {
         asked: Asked,
         client: &Client,
         now: i64,
+        settings: u64,
         on_change: &dyn Fn(),
     ) -> Result<Stage, UpdateError> {
-        let settings = self.0.settings.load(Ordering::SeqCst);
         let stop = || self.0.settings.load(Ordering::SeqCst) != settings;
         let newest = self.newest(client, &stop)?;
         let kept = self.change(|kept| {
@@ -527,7 +551,7 @@ impl Updates {
         })?;
         let Some(offer) = newest else {
             self.remove_except(None)?;
-            return Ok(Stage::None);
+            return Ok(Stage::Newest);
         };
         if kept.ready.is_some() {
             return Ok(Stage::None);

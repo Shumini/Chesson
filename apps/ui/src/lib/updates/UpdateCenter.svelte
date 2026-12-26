@@ -4,7 +4,7 @@
 	layout.
 -->
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import NewsDialog from './NewsDialog.svelte';
 	import { newsSince } from './news.ts';
 	import { offerRestart, withdrawOffer } from './notice.ts';
@@ -12,16 +12,17 @@
 
 	onMount(() => void updates.watch());
 
-	/** Once for each version, whatever else changes. */
 	$effect(() => {
-		if (updates.ready === null) return;
-		offerRestart(updates.ready);
-		// The player may turn updates off, which deletes this one.
-		return withdrawOffer;
+		const { ready } = updates;
+		const isLooking = updates.state?.stage.kind === 'looking';
+		untrack(() => {
+			if (ready !== null) offerRestart(ready);
+			// The player may turn updates off, which deletes this one. While the app looks, it is still there.
+			else if (!isLooking) withdrawOffer();
+		});
 	});
 
-	const since = $derived(updates.state?.newsSince ?? null);
-	const news = $derived(since === null ? [] : newsSince(since));
+	const news = $derived(updates.newsSince === null ? [] : newsSince(updates.newsSince));
 </script>
 
 <NewsDialog news={news.length > 0 ? news : null} onclose={updates.newsSeen} />
