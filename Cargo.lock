@@ -756,6 +756,7 @@ dependencies = [
  "chesson-puzzles",
  "chesson-review",
  "chesson-store",
+ "rusqlite",
  "serde",
  "serde_json",
  "tempfile",

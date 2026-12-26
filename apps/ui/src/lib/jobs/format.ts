@@ -13,9 +13,9 @@ export type { Job };
 export function timeLeft(seconds: number): string {
 	if (seconds < 60) return m.jobs_less_than_a_minute();
 	const minutes = Math.round(seconds / 60);
-	return minutes < 60
-		? m.jobs_minutes_left({ minutes })
-		: m.jobs_hours_left({ hours: Math.round(minutes / 60) });
+	if (minutes < 60) return m.jobs_minutes_left({ minutes });
+	const hours = Math.round(minutes / 60);
+	return hours < 48 ? m.jobs_hours_left({ hours }) : m.jobs_days_left({ days: Math.round(hours / 24) });
 }
 
 /** What a job works on, such as `club.pgn and 2 more`. `account` is the name of the account of a sync. */

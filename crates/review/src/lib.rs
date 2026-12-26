@@ -29,12 +29,12 @@ use chesson_store::{Look, StoreError};
 use thiserror::Error;
 
 pub use annotate::annotate;
-pub use estimate::{Choice, deeper_choices};
+pub use estimate::{Choice, Offer, deeper_choices, offered_reviews};
 pub use lesson::Lesson;
 pub use method::{DEPTHS, Method, QUICK, SECONDS};
 pub use queue::{
     Now, QueueReport, automatic_reviews, leave_reviews, open_reviews, queue_deep_review,
-    review_queue, set_automatic_reviews, take_up_new_games, take_up_reviews,
+    queue_reviews, review_queue, set_automatic_reviews, take_up_new_games, take_up_reviews,
 };
 pub use session::{Opened, Session, Status, Stored};
 pub use sheet::Sheet;

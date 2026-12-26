@@ -50,6 +50,8 @@ pub(crate) const COMMAND_NAMES: &[&str] = &[
     "review_pgn",
     "deep_review_choices",
     "request_deep_review",
+    "offered_reviews",
+    "request_reviews",
     "cancel_deep_review",
     "show_review",
     "save_picture",

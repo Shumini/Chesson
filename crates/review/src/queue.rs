@@ -6,9 +6,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use chesson_analysis::SCORING_VERSION;
 use chesson_engine::Urgency;
-use chesson_store::{Effort, OpenReview, Pass, Search, Store, StoreError, StoredGame};
+use chesson_store::{Effort, OpenReview, Pass, Selection, Store, StoreError, StoredGame};
 use serde::{Deserialize, Serialize};
 use tracing::warn;
 
@@ -106,13 +105,30 @@ pub fn take_up_new_games(store: &mut Store) -> Result<(), StoreError> {
 pub fn queue_deep_review(store: &mut Store, game: i64, effort: Effort) -> Result<bool, StoreError> {
     // The queue must ask for a review that is made, or it would never be done with it.
     let effort = allowed(effort);
-    let made_with = store.review(game, Pass::Deep)?.map(|deep| deep.made_with);
-    let made_with = made_with.filter(|deep| deep.scoring_version == SCORING_VERSION);
-    let deep = made_with.and_then(|deep| match deep.search {
-        Search::Deep(effort) => Some(effort),
-        Search::Quick { .. } => None,
-    });
-    Ok(Speed::of(store)?.goes_deeper(effort, deep) && store.queue_deep_review(game, effort)?)
+    let speed = Speed::of(store)?;
+    // One that waits for another review gets this one instead.
+    let candidates = store.candidates(&Selection::Games(vec![game]))?;
+    let mut candidates = candidates.iter();
+    let is_wanted = candidates.any(|game| speed.goes_deeper(effort, game.deep));
+    Ok(is_wanted && store.queue_reviews(&[game], Some(effort), true)? > 0)
+}
+
+/// Has these games reviewed, with this effort or without one only quickly, except those that have or wait for a review
+/// that is as good. Returns how many those are that get one.
+///
+/// # Errors
+/// Fails on database errors.
+pub fn queue_reviews(
+    store: &mut Store,
+    selection: &Selection,
+    effort: Option<Effort>,
+) -> Result<usize, StoreError> {
+    let effort = effort.map(allowed);
+    let speed = Speed::of(store)?;
+    let mut games = store.candidates(selection)?;
+    games.retain(|game| speed.is_wanted(game, effort));
+    let games: Vec<_> = games.iter().map(|game| game.game).collect();
+    store.queue_reviews(&games, effort, false)
 }
 
 /// How far the reviews in the background are.
@@ -276,6 +292,10 @@ impl Work<'_> {
             }
         }
         let Some(effort) = self.next.deep else {
+            if !self.next.needs_quick {
+                // It got its review elsewhere in the moment in which the player asked for it here.
+                self.store.borrow_mut().unqueue_review(self.next.game)?;
+            }
             return Ok(End::Kept);
         };
         let without = OpenReview {
@@ -401,10 +421,13 @@ mod tests {
     };
 
     use chesson_core::PgnGames;
-    use chesson_store::{Inserted, NewGame};
+    use chesson_store::{GameFilter, Inserted, NewGame, Search};
 
     use super::*;
-    use crate::testing::{Gate, Scripted};
+    use crate::{
+        Offer, offered_reviews,
+        testing::{Gate, Scripted},
+    };
 
     fn insert(store: &mut Store, day: u32) -> i64 {
         let pgn = format!("[Date \"2026.12.{day:02}\"]\n\n1. e4 e5 2. Nf3 Nc6 *");
@@ -702,5 +725,73 @@ mod tests {
         worker.join().unwrap();
         assert!(store.review(new, Pass::Quick).unwrap().is_none());
         assert!(store.review(newest, Pass::Quick).unwrap().is_none());
+    }
+
+    // Verifies: FR-REV-11, UF-11
+    #[test]
+    fn many_games_get_only_the_reviews_that_they_lack() {
+        let (mut store, deep) = with_a_long_game();
+        run_for(&mut store, "Scripted 1", usize::MAX).1.unwrap();
+        set_automatic_reviews(&mut store, 0).unwrap();
+        let games: Vec<i64> = (1..=3).map(|day| insert(&mut store, day)).collect();
+        let all = Selection::Matching {
+            filter: GameFilter::default(),
+            except: Vec::new(),
+        };
+        let offers = |store: &Store, selection: &Selection| {
+            let offers = offered_reviews(store, selection, 1).unwrap();
+            assert!(offers.iter().filter(|offer| offer.is_default).count() <= 1);
+            offers
+        };
+        let of =
+            |offers: &[Offer], effort| offers.iter().find(|offer| offer.effort == effort).copied();
+        let offered = offers(&store, &all);
+        let quick = of(&offered, None).unwrap();
+        assert_eq!((quick.games, quick.is_default), (3, true));
+        assert_eq!(of(&offered, Some(DEEP)).unwrap().games, 3, "one has it");
+        let deeper = of(&offered, Some(Effort::Depth(24))).unwrap();
+        assert_eq!(deeper.games, 4);
+        // Twice as many games take twice as long.
+        let one = offers(&store, &Selection::Games(vec![games[0]]));
+        let two = offers(&store, &Selection::Games(games[..2].into()));
+        assert_eq!(
+            of(&two, Some(DEEP)).unwrap().time,
+            of(&one, Some(DEEP)).unwrap().time * 2
+        );
+
+        assert_eq!(queue_reviews(&mut store, &all, None).unwrap(), 3);
+        // Those that wait for one count as if they had it.
+        let offered = offers(&store, &all);
+        assert_eq!(of(&offered, None), None);
+        assert!(of(&offered, Some(DEEP)).unwrap().is_default);
+        assert_eq!(queue_reviews(&mut store, &all, Some(DEEP)).unwrap(), 3);
+        assert_eq!(
+            queue_reviews(&mut store, &all, Some(Effort::Depth(20))).unwrap(),
+            0
+        );
+        let open = open_reviews(&store).unwrap();
+        let order: Vec<_> = open.iter().map(|open| open.game).collect();
+        assert_eq!(order, [games[2], games[1], games[0]]);
+
+        run_for(&mut store, "Scripted 1", usize::MAX).1.unwrap();
+        for game in games.into_iter().chain([deep]) {
+            let made = store.review(game, Pass::Deep).unwrap().unwrap().made_with;
+            assert_eq!(made.search, Search::Deep(DEEP));
+            assert!(store.review(game, Pass::Quick).unwrap().is_some());
+        }
+        let deepest = Some(Effort::Seconds(30));
+        assert_eq!(queue_reviews(&mut store, &all, deepest).unwrap(), 4);
+        assert_eq!(offers(&store, &all), []);
+    }
+
+    #[test]
+    fn a_game_that_got_its_review_elsewhere_leaves_the_queue() {
+        let (mut store, game) = with_a_long_game();
+        // Asked for in the moment in which the review screen has kept it.
+        store.queue_reviews(&[game], None, false).unwrap();
+        let (asked, end, _) = run_for(&mut store, "Scripted 1", usize::MAX);
+        end.unwrap();
+        assert_eq!(asked, [0_usize; 0]);
+        assert!(!store.has_queued_reviews().unwrap());
     }
 }

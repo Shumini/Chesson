@@ -6,6 +6,7 @@
 -->
 <script lang="ts">
 	import ChartLineIcon from '@lucide/svelte/icons/chart-line';
+	import CheckIcon from '@lucide/svelte/icons/check';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import EyeOffIcon from '@lucide/svelte/icons/eye-off';
 	import { boardLook } from '#lib/board/look.svelte.ts';
@@ -31,12 +32,15 @@
 		game: Game;
 		/** Whether the menu of this game is open. */
 		menuOpen: boolean;
+		/** Whether the game is chosen, while the player chooses some. Otherwise `null`, and a press opens the game. */
+		selected?: boolean | null;
+		onselect?: () => void;
 		onopen: () => void;
 		/** Opens the menu at this button. */
 		onmenu: (button: HTMLElement) => void;
 	}
 
-	let { game, menuOpen, onopen, onmenu }: Props = $props();
+	let { game, menuOpen, selected = null, onselect, onopen, onmenu }: Props = $props();
 
 	const look = $derived(boardLook.current);
 	const outcome = $derived(game.outcome);
@@ -105,10 +109,19 @@
 	<button
 		type="button"
 		class="absolute inset-0 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring"
-		aria-label={isSavedAnalysis(game)
-			? m.games_open_analysis({ game: players })
-			: m.games_open({ game: players })}
-		onclick={onopen}
+		{...selected === null
+			? {
+					'aria-label': isSavedAnalysis(game)
+						? m.games_open_analysis({ game: players })
+						: m.games_open({ game: players }),
+					onclick: onopen
+				}
+			: {
+					role: 'checkbox',
+					'aria-checked': selected,
+					'aria-label': m.games_select_game({ game: players }),
+					onclick: onselect
+				}}
 	></button>
 
 	<div
@@ -178,24 +191,36 @@
 				<span class="sr-only">{m.games_excluded()}</span>
 			{/if}
 			<!-- Shows what a press on the card does. The button that covers the card takes the press. -->
-			<span
-				aria-hidden="true"
-				class={[buttonVariants({ variant: 'outline' }), 'pointer-events-none text-foreground']}
-			>
-				<ChartLineIcon data-icon="inline-start" />
-				{isSavedAnalysis(game) ? m.review_analyze() : m.games_open_short()}
-			</span>
-			<Button
-				variant="ghost"
-				size="icon"
-				class="relative"
-				aria-label={m.games_actions_for({ game: players })}
-				aria-haspopup="menu"
-				aria-expanded={menuOpen}
-				onclick={(event) => onmenu(event.currentTarget)}
-			>
-				<EllipsisIcon />
-			</Button>
+			{#if selected === null}
+				<span
+					aria-hidden="true"
+					class={[buttonVariants({ variant: 'outline' }), 'pointer-events-none text-foreground']}
+				>
+					<ChartLineIcon data-icon="inline-start" />
+					{isSavedAnalysis(game) ? m.review_analyze() : m.games_open_short()}
+				</span>
+				<Button
+					variant="ghost"
+					size="icon"
+					class="relative"
+					aria-label={m.games_actions_for({ game: players })}
+					aria-haspopup="menu"
+					aria-expanded={menuOpen}
+					onclick={(event) => onmenu(event.currentTarget)}
+				>
+					<EllipsisIcon />
+				</Button>
+			{:else}
+				<span
+					aria-hidden="true"
+					class={[
+						'pointer-events-none grid size-6 place-items-center rounded-sm border-2',
+						selected ? 'border-primary bg-primary text-primary-foreground' : 'border-foreground bg-card'
+					]}
+				>
+					{#if selected}<CheckIcon class="size-4" />{/if}
+				</span>
+			{/if}
 		</div>
 	</div>
 </div>

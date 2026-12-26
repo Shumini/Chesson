@@ -13,7 +13,7 @@ use std::{
 };
 
 use chesson_core::PgnGames;
-use chesson_store::{GameQuery, GameSort, NewGame, Outcome, Store};
+use chesson_store::{GameFilter, GameQuery, GameSort, NewGame, Outcome, Store};
 
 const ROWS: u32 = 100;
 /// How long one page may take when timed. An alarm for a query that has become much slower, not a target: a page takes
@@ -104,11 +104,17 @@ fn pages_of_a_big_library_are_right_and_fast() {
         ..middle.clone()
     };
     let one_player = GameQuery {
-        player: "PLAYER07".to_owned(),
+        filter: GameFilter {
+            player: "PLAYER07".to_owned(),
+            ..GameFilter::default()
+        },
         ..newest.clone()
     };
     let won = GameQuery {
-        outcome: Some(Outcome::Won),
+        filter: GameFilter {
+            outcome: Some(Outcome::Won),
+            ..GameFilter::default()
+        },
         ..newest.clone()
     };
     for (name, query) in [
@@ -120,7 +126,7 @@ fn pages_of_a_big_library_are_right_and_fast() {
     ] {
         let page = store.games(&query).unwrap();
         assert_eq!(page.counts.library, games);
-        let is_filtered = !query.player.is_empty() || query.outcome.is_some();
+        let is_filtered = query.filter != GameFilter::default();
         if is_filtered {
             assert_eq!(page.total, games / 100);
             assert_eq!(page.games.len(), page.total.min(ROWS) as usize);

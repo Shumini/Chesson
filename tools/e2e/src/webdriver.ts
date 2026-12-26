@@ -40,8 +40,12 @@ async function send(method: string, url: string, body?: unknown): Promise<unknow
  * Asks again and again until there is an answer, for up to 10 seconds. An element that the page has replaced in the
  * meantime counts as no answer yet.
  */
-export async function until<T>(what: string, ask: () => Promise<T | false | undefined>): Promise<T> {
-	const deadline = Date.now() + 10_000;
+export async function until<T>(
+	what: string,
+	ask: () => Promise<T | false | undefined>,
+	seconds = 10
+): Promise<T> {
+	const deadline = Date.now() + seconds * 1000;
 	for (;;) {
 		try {
 			const answer = await ask();
@@ -49,7 +53,7 @@ export async function until<T>(what: string, ask: () => Promise<T | false | unde
 		} catch (e) {
 			if (!(e instanceof WebDriverError) || e.code !== 'stale element reference') throw e;
 		}
-		if (Date.now() > deadline) throw new Error(`waited 10 seconds for ${what}`);
+		if (Date.now() > deadline) throw new Error(`waited ${seconds} seconds for ${what}`);
 		await pause(25);
 	}
 }

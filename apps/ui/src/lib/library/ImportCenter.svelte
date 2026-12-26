@@ -9,10 +9,11 @@
 	import { toast } from 'svelte-sonner';
 	import { accounts } from '#lib/accounts/accounts.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { manyReviews } from '#lib/review/many.svelte.ts';
 	import { gameList } from './games.svelte.ts';
 	import { imports } from './import.svelte.ts';
 	import ImportDialog from './ImportDialog.svelte';
-	import { gamesAdded, summary } from './report.ts';
+	import { gamesAdded, hasProblems, isLarge, summary } from './report.ts';
 
 	onMount(() => {
 		void imports.watch(({ report }) => {
@@ -21,7 +22,10 @@
 			show(m.common_sentence({ text: summary(report) }), {
 				// A failure stays until the player has seen it.
 				...(failed && { duration: Infinity }),
-				action: { label: m.common_details(), onClick: () => (imports.open = true) }
+				action:
+					isLarge(gamesAdded(report.totals)) && !hasProblems(report)
+						? { label: m.review_many_all(), onClick: () => void manyReviews.ask() }
+						: { label: m.common_details(), onClick: () => (imports.open = true) }
 			});
 		});
 	});
@@ -58,6 +62,10 @@
 	onstart={imports.start}
 	oncancel={imports.cancel}
 	onclose={imports.close}
+	onreviewall={() => {
+		imports.close();
+		void manyReviews.ask();
+	}}
 	ongames={() => {
 		imports.close();
 		gameList.showNewest();

@@ -16,21 +16,30 @@ async function accuracies(app: App): Promise<number[]> {
 	});
 }
 
-/** Imports the pasted game and presses its card in the list, in the middle, where its score is. */
-async function importAndOpen(app: App, pgn: string): Promise<void> {
+/** Imports pasted games, and goes to the list. */
+async function importGames(app: App, pgn: string, button: string): Promise<void> {
 	await (await app.get('button', message('action_import_games'))).click();
 	await (await app.get('textbox', message('import_or_paste'))).type(pgn);
 	await (await app.get('button', message('import_use_text'))).click();
-	await (await app.get('button', 'Import 1 game')).click();
+	await (await app.get('button', button)).click();
 	await (await app.get('button', message('import_see_games'))).click();
-	const card = await app.get('button', message('games_open', { game: GAME }));
 	await until(
 		'the import to close',
 		async () => (await app.session.find('//*[@role="dialog"]')).length === 0
 	);
+}
+
+/** Presses the card of a game in the list, in the middle, where its score is. */
+async function openGame(app: App, game: string): Promise<void> {
+	const card = await app.get('button', message('games_open', { game }));
 	await app.session.point(card);
 	await app.session.mouseDown();
 	await app.session.mouseUp();
+}
+
+async function importAndOpen(app: App, pgn: string): Promise<void> {
+	await importGames(app, pgn, 'Import 1 game');
+	await openGame(app, GAME);
 }
 
 /** Goes on from the recap in front of the review, once it is complete, to the summary. */
@@ -86,10 +95,10 @@ appTest('a pasted game is reviewed, and the review is there again after a restar
 	await until('the arrows to come back', async () => (await arrows(app)) > 0);
 });
 
-/** The button that says which review is shown. */
-async function reviewShown(app: App, name: string): Promise<void> {
+/** Waits for the button that says that this review is shown. */
+async function reviewShown(app: App, name: string, seconds?: number): Promise<void> {
 	const label = message('common_name_of_setting', { name: message('review_shown') });
-	await app.get('button', `${label} ${name}`);
+	await app.get('button', `${label} ${name}`, seconds);
 }
 
 /** With so few moves, a second for each one is soon over. */
@@ -112,6 +121,30 @@ appTest('a deeper review is kept beside the quick one, and shown first', async (
 	await (await app.get('button', `${label} 1 second per position`)).click();
 	await app.choose('menuitemradio', quick);
 	await reviewShown(app, quick);
+});
+
+// Verifies: FR-REV-11, UF-11, NFR-REL-06
+appTest('all games are reviewed deeper at once, and that goes on after a restart', async (app) => {
+	const whites = ['Ann', 'Cid', 'Eve'];
+	const pgn = whites.map((white) => SHORT.replace('Ann', white)).join('\n\n');
+	await importGames(app, pgn, 'Import 3 games');
+	await (await app.get('button', message('games_select'))).click();
+	await (await app.get('button', 'Select all 3')).click();
+	await app.see('3 games selected');
+	await (await app.get('button', message('review_many'))).click();
+	await (await app.get('radio', '1 second per position')).click();
+	await (await app.get('button', message('review_deeper_start'))).click();
+	await app.see('3 games are analyzed in the background.');
+	await app.get('button', message('games_select'));
+
+	await app.restart();
+	// The newest one is the first that is ready.
+	for (const white of whites.toReversed()) {
+		await (await app.get('link', message('screen_history'))).click();
+		await openGame(app, message('games_players', { white, black: 'Ben' }));
+		await goOn(app);
+		await reviewShown(app, '1 second per position', 30);
+	}
 });
 
 /** White doesn't take the knight back, which only the queen can do. */

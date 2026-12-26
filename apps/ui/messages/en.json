@@ -315,6 +315,31 @@
 			}
 		}
 	],
+	"review_takes_days": [
+		{
+			"declarations": ["input days", "local form = days: plural", "local n = days: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "about {n} day",
+				"form=*": "about {n} days"
+			}
+		}
+	],
+	"review_many": "Analyze…",
+	"review_many_title": "Analyze games",
+	"review_many_about": "The newest game comes first. Chesson works on them in the background, and goes on after a restart.",
+	"review_many_none": "There is nothing to analyze. These games have the deepest review already, or wait for it.",
+	"review_many_all": "Analyze all games…",
+	"review_many_started": [
+		{
+			"declarations": ["input count", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "{n} game is analyzed in the background.",
+				"form=*": "{n} games are analyzed in the background."
+			}
+		}
+	],
 	"review_summary": "Summary",
 	"review_accuracy": "Accuracy",
 	"review_accuracy_of": "{percent}%",
@@ -1232,6 +1257,16 @@
 			}
 		}
 	],
+	"jobs_days_left": [
+		{
+			"declarations": ["input days", "local form = days: plural", "local n = days: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "about {n} day left",
+				"form=*": "about {n} days left"
+			}
+		}
+	],
 	"accounts_title": "Chess.com and Lichess accounts",
 	"accounts_about": "Your name there is enough. Chesson fetches your games, and then only the new ones.",
 	"accounts_name_at": "{name} at {site}",
@@ -1436,6 +1471,30 @@
 	"games_lost": "Lost",
 	"games_drawn": "Drawn",
 	"games_excluded": "Left out of statistics",
+	"games_select": "Select",
+	"games_select_about": "Select games",
+	"games_select_game": "Select {game}",
+	"games_select_none": "Select none",
+	"games_select_all": [
+		{
+			"declarations": ["input count", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "Select {n} game",
+				"form=*": "Select all {n}"
+			}
+		}
+	],
+	"games_selected": [
+		{
+			"declarations": ["input count", "local form = count: plural", "local n = count: number"],
+			"selectors": ["form"],
+			"match": {
+				"form=one": "{n} game selected",
+				"form=*": "{n} games selected"
+			}
+		}
+	],
 	"games_open": "Review {game}",
 	"games_open_short": "Review",
 	"games_open_analysis": "Analyze {game}",

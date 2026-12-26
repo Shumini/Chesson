@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use chesson_engine::Spent;
-use chesson_store::{Effort, OpenReview, Search, Store, StoreError};
+use chesson_store::{Candidate, Effort, OpenReview, Search, Selection, Store, StoreError};
 
 use crate::{
     QUICK,
@@ -80,6 +80,16 @@ impl Speed {
         than.is_none_or(|than| time(effort) > time(than))
     }
 
+    /// Whether the game has no review as good as this one, and waits for none.
+    pub(crate) fn is_wanted(self, game: &Candidate, effort: Option<Effort>) -> bool {
+        match effort {
+            None => game.needs_quick,
+            Some(effort) => {
+                self.goes_deeper(effort, game.deep) && self.goes_deeper(effort, game.queued_deep)
+            }
+        }
+    }
+
     /// How long one engine takes for all that the game still needs.
     pub(crate) fn time_for(self, open: &OpenReview) -> Duration {
         let quick = open.needs_quick.then_some(QUICK.search);
@@ -113,14 +123,79 @@ pub fn deeper_choices(
     let speed = Speed::of(store)?;
     let mut efforts = CHOICES.to_vec();
     efforts.retain(|&effort| speed.goes_deeper(effort, deep));
-    let default = efforts.iter().find(|&&effort| effort == DEFAULT_EFFORT);
-    let default = default.or(efforts.first()).copied();
+    let default = default_of(&efforts);
     let choices = efforts.iter().map(|&effort| Choice {
         effort,
         time: speed.time_with(engines, plies, Search::Deep(effort)),
         is_default: Some(effort) == default,
     });
     Ok(choices.collect())
+}
+
+fn default_of(efforts: &[Effort]) -> Option<Effort> {
+    let default = efforts.iter().find(|&&effort| effort == DEFAULT_EFFORT);
+    default.or(efforts.first()).copied()
+}
+
+/// A review that the player can choose for many games at once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Offer {
+    /// How far a deep one searches. `None` for the quick one.
+    pub effort: Option<Effort>,
+    /// How many of the games get it. The others have or wait for one that is as good.
+    pub games: usize,
+    /// How long it takes for all of them, about.
+    pub time: Duration,
+    /// Whether they get it if the player doesn't choose.
+    pub is_default: bool,
+}
+
+/// The reviews that these games can have, the quick one first, and how long so many engines side by side take for all of
+/// them (UF-11). One that none of the games needs is left out.
+///
+/// # Errors
+/// Fails on database errors.
+pub fn offered_reviews(
+    store: &Store,
+    selection: &Selection,
+    engines: usize,
+) -> Result<Vec<Offer>, StoreError> {
+    let speed = Speed::of(store)?;
+    let candidates = store.candidates(selection)?;
+    let efforts = std::iter::once(None).chain(CHOICES.map(Some));
+    let mut offers: Vec<_> = efforts
+        .map(|effort| {
+            let wanting = candidates
+                .iter()
+                .filter(|game| speed.is_wanted(game, effort));
+            let times = wanting.map(|game| {
+                let quick = game.needs_quick.then_some(QUICK.search);
+                let searches = quick.into_iter().chain(effort.map(Search::Deep));
+                searches
+                    .map(|search| speed.time_with(engines, game.plies, search))
+                    .sum()
+            });
+            let times: Vec<Duration> = times.collect();
+            Offer {
+                effort,
+                games: times.len(),
+                time: times.into_iter().sum(),
+                is_default: false,
+            }
+        })
+        .collect();
+    offers.retain(|offer| offer.games > 0);
+    let efforts: Vec<_> = offers.iter().filter_map(|offer| offer.effort).collect();
+    let has_quick = offers.iter().any(|offer| offer.effort.is_none());
+    let default = if has_quick {
+        None
+    } else {
+        default_of(&efforts)
+    };
+    for offer in &mut offers {
+        offer.is_default = offer.effort == default;
+    }
+    Ok(offers)
 }
 
 #[allow(clippy::cast_precision_loss, reason = "a rough number is enough")]

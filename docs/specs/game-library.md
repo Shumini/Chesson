@@ -101,6 +101,8 @@ Three filters work together: the result, the time control, and a player's name.
   or with large text, they wrap.
 - With a filter, the line under the heading says how many of all games are left ("427 of 1,284 games"), with "Clear
   filters" beside it. That lifts the filters and keeps the order.
+- "Select" chooses games to have them reviewed, one by one or every game that matches the filters:
+  [`deep-analysis.md`](deep-analysis.md#many-games).
 - If none of the games is the player's, there is nothing to win or lose. Then the list says so in place of the results,
   with a link to the names in Settings (FR-APP-06), and the arrow says "White’s wins first" when they sort by result.
 

@@ -32,6 +32,13 @@ fn sample() -> Store {
 }
 
 /// The ids of the matching games. The games of `sample` are 1 to 4.
+fn only(filter: GameFilter) -> GameQuery {
+    GameQuery {
+        filter,
+        ..GameQuery::default()
+    }
+}
+
 fn ids(store: &Store, query: GameQuery) -> Vec<i64> {
     let page = store
         .games(&GameQuery {
@@ -47,9 +54,11 @@ fn ids(store: &Store, query: GameQuery) -> Vec<i64> {
 #[test]
 fn games_are_filtered() {
     let store = sample();
-    let by_player = |player: &str| GameQuery {
-        player: player.to_owned(),
-        ..GameQuery::default()
+    let by_player = |player: &str| {
+        only(GameFilter {
+            player: player.to_owned(),
+            ..GameFilter::default()
+        })
     };
     assert_eq!(ids(&store, GameQuery::default()), [2, 1, 4, 3]);
     assert_eq!(ids(&store, by_player(" anna ")), [2, 1]);
@@ -57,10 +66,10 @@ fn games_are_filtered() {
     // Not wildcards.
     assert_eq!(ids(&store, by_player("%")), [4]);
     assert_eq!(ids(&store, by_player("a_1")), [3]);
-    let blitz = GameQuery {
+    let blitz = only(GameFilter {
         speed: Some(Speed::Blitz),
-        ..GameQuery::default()
-    };
+        ..GameFilter::default()
+    });
     assert_eq!(ids(&store, blitz), [2]);
 }
 
@@ -83,10 +92,10 @@ fn games_of_anna() -> Store {
     store
 }
 
-fn with_outcome(outcome: Outcome) -> GameQuery {
-    GameQuery {
+fn with_outcome(outcome: Outcome) -> GameFilter {
+    GameFilter {
         outcome: Some(outcome),
-        ..GameQuery::default()
+        ..GameFilter::default()
     }
 }
 
@@ -95,15 +104,15 @@ fn with_outcome(outcome: Outcome) -> GameQuery {
 fn games_are_filtered_by_how_they_ended_for_the_player() {
     let store = games_of_anna();
     // With either colour, and none of other people.
-    assert_eq!(ids(&store, with_outcome(Outcome::Won)), [3, 1]);
-    assert_eq!(ids(&store, with_outcome(Outcome::Lost)), [4, 2]);
-    assert_eq!(ids(&store, with_outcome(Outcome::Drawn)), [5]);
-    let won_against_bob_in_blitz = GameQuery {
+    assert_eq!(ids(&store, only(with_outcome(Outcome::Won))), [3, 1]);
+    assert_eq!(ids(&store, only(with_outcome(Outcome::Lost))), [4, 2]);
+    assert_eq!(ids(&store, only(with_outcome(Outcome::Drawn))), [5]);
+    let won_against_bob_in_blitz = GameFilter {
         player: "bob".to_owned(),
         speed: Some(Speed::Blitz),
         ..with_outcome(Outcome::Won)
     };
-    assert_eq!(ids(&store, won_against_bob_in_blitz), [3]);
+    assert_eq!(ids(&store, only(won_against_bob_in_blitz)), [3]);
 
     // Every game says the same as the filter that finds it.
     let all = GameQuery {
@@ -112,7 +121,7 @@ fn games_are_filtered_by_how_they_ended_for_the_player() {
     };
     for game in store.games(&all).unwrap().games {
         for outcome in [Outcome::Won, Outcome::Drawn, Outcome::Lost] {
-            let found = ids(&store, with_outcome(outcome)).contains(&game.id);
+            let found = ids(&store, only(with_outcome(outcome))).contains(&game.id);
             assert_eq!(found, game.outcome == Some(outcome), "{game:?}");
         }
     }
@@ -147,20 +156,20 @@ fn every_choice_of_a_filter_has_its_number_of_games() {
     );
 
     // A number is what the list holds after choosing it, with the other filters as they are.
-    let lost_in_bullet = GameQuery {
+    let lost_in_bullet = GameFilter {
         player: "Bob".to_owned(),
         speed: Some(Speed::Bullet),
         ..with_outcome(Outcome::Lost)
     };
-    let filtered = counts(&store, &lost_in_bullet);
+    let filtered = counts(&store, &only(lost_in_bullet.clone()));
     assert_eq!(filtered.library, 8);
     let outcomes = &filtered.outcomes;
     let found = |outcome, speed| {
-        let query = GameQuery {
+        let query = only(GameFilter {
             speed,
             outcome,
             ..lost_in_bullet.clone()
-        };
+        });
         u32::try_from(ids(&store, query).len()).unwrap()
     };
     let (lost, bullet) = (lost_in_bullet.outcome, lost_in_bullet.speed);
@@ -196,9 +205,11 @@ fn games_are_filtered_by_their_exact_time() {
         .map(|(time, rival)| ("Anna", rival, "2026.01.01", time, "1-0"))
         .collect();
     let store = store(&games);
-    let at = |tag| GameQuery {
-        pace: Some(Pace::of(tag).unwrap()),
-        ..GameQuery::default()
+    let at = |tag| {
+        only(GameFilter {
+            pace: Some(Pace::of(tag).unwrap()),
+            ..GameFilter::default()
+        })
     };
     // With and without added time are not the same, but `180` and `180+0` are.
     assert_eq!(ids(&store, at("180")), [2, 1]);
@@ -241,10 +252,10 @@ fn only_the_most_played_times_have_a_filter() {
         .collect();
     let store = store(&games);
     let shown = |pace: Option<Pace>| -> Vec<String> {
-        let query = GameQuery {
+        let query = only(GameFilter {
             pace,
-            ..GameQuery::default()
-        };
+            ..GameFilter::default()
+        });
         let blitz = store.games(&query).unwrap().counts.times.speeds.remove(0);
         assert_eq!(blitz.speed, Speed::Blitz);
         blitz
@@ -350,7 +361,10 @@ fn players_are_found_and_sorted_in_any_script_and_case() {
     }
     let found = |player: &str| -> Vec<String> {
         let query = GameQuery {
-            player: player.into(),
+            filter: GameFilter {
+                player: player.into(),
+                ..GameFilter::default()
+            },
             sort: GameSort::White,
             ascending: true,
             limit: 10,

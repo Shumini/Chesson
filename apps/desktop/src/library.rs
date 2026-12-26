@@ -29,7 +29,8 @@ use chesson_puzzles::{Packs, PublicKey};
 use chesson_review::Reviewer;
 use chesson_secrets::Keychain;
 use chesson_store::{
-    GameCounts, GameQuery, GameSort, GameSummary, Outcome, Side, Store, StoreError,
+    GameCounts, GameFilter, GameQuery, GameSort, GameSummary, Outcome, Selection, Side, Store,
+    StoreError,
 };
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -805,15 +806,68 @@ pub(crate) enum GameSortDto {
     Accuracy,
 }
 
+/// Which games of the list are meant.
 #[derive(Debug, Clone, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct GameQueryDto {
+pub(crate) struct GameFilterDto {
     pub(crate) player: String,
     pub(crate) speed: Option<SpeedDto>,
     /// Only games with exactly this time, as a PGN `TimeControl` tag such as `180+2`.
     pub(crate) pace: Option<String>,
     /// Leaves out the games of other people.
     pub(crate) outcome: Option<OutcomeDto>,
+}
+
+impl TryFrom<GameFilterDto> for GameFilter {
+    type Error = AppError;
+
+    fn try_from(filter: GameFilterDto) -> Result<Self, AppError> {
+        let exact_time = filter.pace.map(|tag| {
+            Pace::of(&tag)
+                .ok_or_else(|| AppError::InvalidInput(format!("{tag:?} is not a time for a game.")))
+        });
+        Ok(Self {
+            player: filter.player,
+            speed: filter.speed.map(Into::into),
+            pace: exact_time.transpose()?,
+            outcome: filter.outcome.map(Into::into),
+        })
+    }
+}
+
+/// Games that the player chose in the list.
+#[derive(Debug, Clone, Deserialize, Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(crate) enum SelectionDto {
+    /// These.
+    Games { ids: Vec<GameId> },
+    /// All that match, except these.
+    Matching {
+        filter: GameFilterDto,
+        except: Vec<GameId>,
+    },
+}
+
+impl TryFrom<SelectionDto> for Selection {
+    type Error = AppError;
+
+    fn try_from(selection: SelectionDto) -> Result<Self, AppError> {
+        let ids = |games: Vec<GameId>| games.into_iter().map(|game| game.0).collect();
+        Ok(match selection {
+            SelectionDto::Games { ids: games } => Self::Games(ids(games)),
+            SelectionDto::Matching { filter, except } => Self::Matching {
+                filter: filter.try_into()?,
+                except: ids(except),
+            },
+        })
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct GameQueryDto {
+    #[serde(flatten)]
+    pub(crate) filter: GameFilterDto,
     pub(crate) sort: GameSortDto,
     pub(crate) ascending: bool,
     pub(crate) offset: u32,
@@ -1116,18 +1170,8 @@ pub(crate) async fn list_games(
     library: State<'_, Library>,
     query: GameQueryDto,
 ) -> Result<GamePageDto, AppError> {
-    let exact_time = query
-        .pace
-        .map(|tag| {
-            Pace::of(&tag)
-                .ok_or_else(|| AppError::InvalidInput(format!("{tag:?} is not a time for a game.")))
-        })
-        .transpose()?;
     let query = GameQuery {
-        player: query.player,
-        speed: query.speed.map(Into::into),
-        pace: exact_time,
-        outcome: query.outcome.map(Into::into),
+        filter: query.filter.try_into()?,
         sort: match query.sort {
             GameSortDto::Date => GameSort::Date,
             GameSortDto::White => GameSort::White,
@@ -1242,10 +1286,12 @@ mod tests {
         assert!(reason.starts_with("Illegal move e5"), "{reason}");
 
         let query = GameQueryDto {
-            player: "anna".into(),
-            speed: Some(SpeedDto::Blitz),
-            pace: Some("180+2".into()),
-            outcome: None,
+            filter: GameFilterDto {
+                player: "anna".into(),
+                speed: Some(SpeedDto::Blitz),
+                pace: Some("180+2".into()),
+                outcome: None,
+            },
             sort: GameSortDto::Date,
             ascending: false,
             offset: 0,
@@ -1255,7 +1301,10 @@ mod tests {
         assert_eq!((page.total, page.games[0].moves), (1, 2));
         assert_eq!(page.counts.times.speeds[0].paces[0].pace, "180+2");
         let nonsense = GameQueryDto {
-            pace: Some("soon".into()),
+            filter: GameFilterDto {
+                pace: Some("soon".into()),
+                ..everything().filter
+            },
             ..everything()
         };
         assert!(matches!(
@@ -1285,10 +1334,12 @@ mod tests {
 
     fn everything() -> GameQueryDto {
         GameQueryDto {
-            player: String::new(),
-            speed: None,
-            pace: None,
-            outcome: None,
+            filter: GameFilterDto {
+                player: String::new(),
+                speed: None,
+                pace: None,
+                outcome: None,
+            },
             sort: GameSortDto::Date,
             ascending: false,
             offset: 0,

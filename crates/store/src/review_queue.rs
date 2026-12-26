@@ -5,7 +5,8 @@ use chesson_analysis::{Line, SCORING_VERSION};
 use rusqlite::{Transaction, named_params, params};
 
 use crate::{
-    ANALYSIS, Effort, Search, Store, StoreError,
+    ANALYSIS, Effort, GameFilter, Search, Store, StoreError,
+    games::named,
     reviews::{read, unreadable, written},
 };
 
@@ -22,6 +23,35 @@ pub struct OpenReview {
     pub deep: Option<Effort>,
     /// Whether the player waits for it.
     pub is_first: bool,
+}
+
+/// Games that the player chose in the list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Selection {
+    /// These.
+    Games(Vec<i64>),
+    /// All that match, except these.
+    Matching {
+        /// What they have in common.
+        filter: GameFilter,
+        /// The ones that the player took out again.
+        except: Vec<i64>,
+    },
+}
+
+/// A game that the player may want to have reviewed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Candidate {
+    /// The game.
+    pub game: i64,
+    /// How many half-moves it has.
+    pub plies: u32,
+    /// Whether it has no quick review by the present rules, and doesn't wait for one.
+    pub needs_quick: bool,
+    /// The deep review that it has by the present rules.
+    pub deep: Option<Effort>,
+    /// The deep review that it waits for.
+    pub queued_deep: Option<Effort>,
 }
 
 /// Which look at a position it was (`docs/spec/scoring.md`).
@@ -73,6 +103,11 @@ fn unreviewed() -> String {
     )
 }
 
+/// These ids as SQL reads them with `json_each`.
+fn ids(games: &[i64]) -> String {
+    serde_json::json!(games).to_string()
+}
+
 impl Store {
     /// The games without a review among the newest `newest` in the library.
     ///
@@ -118,30 +153,85 @@ impl Store {
         Ok(open.collect::<Result<_, _>>()?)
     }
 
-    /// Puts a deep review of this game before all others. Returns whether there is something to do: not if the game can't
-    /// be reviewed.
+    /// The games of the selection that can be reviewed, with what they have.
     ///
     /// # Errors
     /// Fails on database errors.
-    pub fn queue_deep_review(&mut self, game: i64, effort: Effort) -> Result<bool, StoreError> {
-        let (depth, seconds) = effort.columns();
+    pub fn candidates(&self, selection: &Selection) -> Result<Vec<Candidate>, StoreError> {
+        let own = self.own_name()?;
+        let (filter, mut values) = match selection {
+            Selection::Games(games) => {
+                let is_one = "games.id IN (SELECT value FROM json_each(:ids))".to_owned();
+                (is_one, vec![(":ids", ids(games).into())])
+            }
+            Selection::Matching { filter, except } => {
+                let (filter, mut values) = filter.sql(own.as_deref());
+                values.push((":ids", ids(except).into()));
+                let is_one =
+                    format!("{filter} AND games.id NOT IN (SELECT value FROM json_each(:ids))");
+                (is_one, values)
+            }
+        };
+        values.extend([
+            (":analysis", ANALYSIS.to_owned().into()),
+            (":rules", SCORING_VERSION.into()),
+        ]);
+        let mut rows = self.conn.prepare_cached(&format!(
+            "SELECT games.id, ply_count,
+                 queue.game_id IS NULL AND NOT EXISTS (
+                     SELECT 1 FROM reviews WHERE game_id = games.id AND pass = 'quick' AND scoring_version = :rules
+                 ),
+                 made.depth, made.seconds, queue.depth, queue.seconds
+             FROM games
+             LEFT JOIN reviews AS made
+                 ON made.game_id = games.id AND made.pass = 'deep' AND made.scoring_version = :rules
+             LEFT JOIN review_queue AS queue ON queue.game_id = games.id AND NOT is_left
+             WHERE {HAS_MOVES} AND {filter}"
+        ))?;
+        let candidates = rows.query_map(named(&values).as_slice(), |row| {
+            Ok(Candidate {
+                game: row.get(0)?,
+                plies: row.get(1)?,
+                needs_quick: row.get(2)?,
+                deep: Effort::of(row.get(3)?, row.get(4)?),
+                queued_deep: Effort::of(row.get(5)?, row.get(6)?),
+            })
+        })?;
+        Ok(candidates.collect::<Result<_, _>>()?)
+    }
+
+    /// Has these games reviewed: with this effort, or without one only quickly. `is_first` puts them before all others,
+    /// because the player waits for them. Returns how many can be reviewed.
+    ///
+    /// # Errors
+    /// Fails on database errors. Then nothing has changed.
+    pub fn queue_reviews(
+        &mut self,
+        games: &[i64],
+        effort: Option<Effort>,
+        is_first: bool,
+    ) -> Result<usize, StoreError> {
+        let (depth, seconds) = effort.map_or((None, None), Effort::columns);
+        let ids = ids(games);
         let tx = self.conn.transaction()?;
-        // What was found with less effort is of no use.
+        // What was found with another effort is of no use.
         tx.execute(
-            "DELETE FROM review_queue WHERE game_id = ?1 AND (depth IS NOT ?2 OR seconds IS NOT ?3)",
-            params![game, depth, seconds],
+            "DELETE FROM review_queue WHERE game_id IN (SELECT value FROM json_each(?1))
+             AND (depth IS NOT ?2 OR seconds IS NOT ?3)",
+            params![ids, depth, seconds],
         )?;
         let queued = tx
             .prepare_cached(&format!(
                 "INSERT INTO review_queue (game_id, depth, seconds, is_first)
-                 SELECT id, :depth, :seconds, 1 FROM games WHERE id = :game AND {HAS_MOVES}
-                 ON CONFLICT (game_id) DO UPDATE SET is_first = 1, is_left = 0"
+                 SELECT id, :depth, :seconds, :first FROM games
+                 WHERE id IN (SELECT value FROM json_each(:ids)) AND {HAS_MOVES}
+                 ON CONFLICT (game_id) DO UPDATE SET is_first = max(is_first, excluded.is_first), is_left = 0"
             ))?
             .execute(named_params! {
-                ":game": game, ":depth": depth, ":seconds": seconds, ":analysis": ANALYSIS,
+                ":ids": ids, ":depth": depth, ":seconds": seconds, ":first": is_first, ":analysis": ANALYSIS,
             })?;
         tx.commit()?;
-        Ok(queued > 0)
+        Ok(queued)
     }
 
     /// The deep review of this game that is still to be made.
@@ -330,7 +420,7 @@ mod tests {
         let [old, new, newer] = [1, 2, 3].map(|day| insert(&mut store, &on(day)));
         save(&mut store, old, Search::Quick { nodes: 1 });
         assert!(!store.has_queued_reviews().unwrap());
-        assert!(store.queue_deep_review(old, DEEP).unwrap());
+        assert_eq!(store.queue_reviews(&[old], Some(DEEP), true).unwrap(), 1);
         assert!(store.has_queued_reviews().unwrap());
         assert_eq!(games(&store, 20), [old, newer, new]);
         let first = store.open_reviews(20).unwrap()[0];
@@ -361,15 +451,25 @@ mod tests {
         assert!(store.review(old, Pass::Quick).unwrap().is_some());
 
         // The last word counts, and a game without moves has nothing to search.
-        assert!(store.queue_deep_review(old, Effort::Depth(24)).unwrap());
-        assert!(store.queue_deep_review(old, Effort::Seconds(1)).unwrap());
+        assert_eq!(
+            store
+                .queue_reviews(&[old], Some(Effort::Depth(24)), true)
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            store
+                .queue_reviews(&[old], Some(Effort::Seconds(1)), true)
+                .unwrap(),
+            1
+        );
         assert_eq!(
             store.queued_deep_review(old).unwrap(),
             Some(Effort::Seconds(1))
         );
         let empty = insert(&mut store, "[White \"Ann\"]\n\n*");
-        assert!(!store.queue_deep_review(empty, DEEP).unwrap());
-        assert!(!store.queue_deep_review(99, DEEP).unwrap());
+        assert_eq!(store.queue_reviews(&[empty], Some(DEEP), true).unwrap(), 0);
+        assert_eq!(store.queue_reviews(&[99], Some(DEEP), true).unwrap(), 0);
     }
 
     // Verifies: FR-APP-07
@@ -378,7 +478,7 @@ mod tests {
         let mut store = Store::open_in_memory().unwrap();
         let [first, second] = [1, 2].map(|day| insert(&mut store, &on(day)));
         for game in [first, second] {
-            store.queue_deep_review(game, DEEP).unwrap();
+            store.queue_reviews(&[game], Some(DEEP), true).unwrap();
         }
         store.unqueue_review(second).unwrap();
         store.leave_reviews().unwrap();
@@ -418,14 +518,19 @@ mod tests {
         assert_eq!(store.drafts(game).unwrap(), []);
 
         let queue = |store: &mut Store, effort| {
-            store.queue_deep_review(game, effort).unwrap();
+            store.queue_reviews(&[game], Some(effort), true).unwrap();
             store.keep_drafts(game, &drafts).unwrap();
             assert_eq!(store.drafts(game).unwrap(), drafts);
         };
         queue(&mut store, DEEP);
-        assert!(store.queue_deep_review(game, DEEP).unwrap());
+        assert_eq!(store.queue_reviews(&[game], Some(DEEP), true).unwrap(), 1);
         assert_eq!(store.drafts(game).unwrap(), drafts);
-        assert!(store.queue_deep_review(game, Effort::Seconds(9)).unwrap());
+        assert_eq!(
+            store
+                .queue_reviews(&[game], Some(Effort::Seconds(9)), true)
+                .unwrap(),
+            1
+        );
         assert_eq!(store.drafts(game).unwrap(), [], "of another search");
 
         queue(&mut store, DEEP);
@@ -446,5 +551,74 @@ mod tests {
         insert(&mut store, &format!("{tags}1. f3 e5 *"));
         assert_eq!(store.drafts(game).unwrap(), [], "the game went on");
         assert_eq!(store.queued_deep_review(game).unwrap(), Some(DEEP));
+    }
+
+    // Verifies: FR-REV-11
+    #[test]
+    fn many_games_are_chosen_by_a_filter_or_one_by_one() {
+        let mut store = Store::open_in_memory().unwrap();
+        let of = |player: &str, day| format!("[White \"{player}\"]\n{}", on(day));
+        let players = [("Anna", 1), ("Bob", 2), ("Anna", 3), ("Anna", 4)];
+        let [quick, bob, none, deep] =
+            players.map(|(player, day)| insert(&mut store, &of(player, day)));
+        insert(&mut store, "[White \"Anna\"]\n\n*");
+        save(&mut store, quick, Search::Quick { nodes: 1 });
+        for search in [Search::Quick { nodes: 1 }, Search::Deep(DEEP)] {
+            save(&mut store, deep, search);
+        }
+
+        let candidates = |store: &Store, selection| {
+            let mut games = store.candidates(&selection).unwrap();
+            games.sort_by_key(|game| game.game);
+            let games = games.into_iter();
+            games
+                .map(|game| (game.game, game.needs_quick, game.deep, game.queued_deep))
+                .collect::<Vec<_>>()
+        };
+        let annas = |except: &[i64]| Selection::Matching {
+            filter: GameFilter {
+                player: "anna".to_owned(),
+                ..GameFilter::default()
+            },
+            except: except.into(),
+        };
+        // One without moves can't be reviewed.
+        assert_eq!(
+            candidates(&store, annas(&[])),
+            [
+                (quick, false, None, None),
+                (none, true, None, None),
+                (deep, false, Some(DEEP), None)
+            ]
+        );
+        assert_eq!(candidates(&store, annas(&[quick, deep])).len(), 1);
+        let one_by_one = Selection::Games(vec![bob, quick, 99]);
+        assert_eq!(candidates(&store, one_by_one.clone()).len(), 2);
+
+        // The newest one comes first, whichever way they were chosen.
+        assert_eq!(
+            store
+                .queue_reviews(&[quick, none, 99], Some(DEEP), false)
+                .unwrap(),
+            2
+        );
+        assert_eq!(store.queue_reviews(&[bob], None, false).unwrap(), 1);
+        assert_eq!(games(&store, 0), [none, bob, quick]);
+        assert_eq!(
+            candidates(&store, one_by_one.clone()),
+            [(quick, false, None, Some(DEEP)), (bob, false, None, None)]
+        );
+        // The one that the player waits for stays before them, also when it is asked for again with many others.
+        store.queue_reviews(&[quick], Some(DEEP), true).unwrap();
+        store
+            .queue_reviews(&[quick, none], Some(DEEP), false)
+            .unwrap();
+        assert_eq!(games(&store, 0), [quick, none, bob]);
+        // What was cancelled is free to be chosen again.
+        store.leave_reviews().unwrap();
+        assert_eq!(
+            candidates(&store, one_by_one),
+            [(quick, false, None, None), (bob, true, None, None)]
+        );
     }
 }

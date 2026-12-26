@@ -23,7 +23,8 @@
 		onstart: fn(),
 		oncancel: fn(),
 		onclose: fn(),
-		ongames: fn()
+		ongames: fn(),
+		onreviewall: fn()
 	};
 
 	const offer: Offer = {
@@ -196,6 +197,30 @@
 		await expect(view.queryByRole('button', { name: 'Copy report' })).toBeNull();
 		await userEvent.click(view.getByRole('button', { name: 'See your games' }));
 		await expect(actions.ongames).toHaveBeenCalledOnce();
+	}}
+/>
+
+<!-- Only the newest games are reviewed by themselves, so that the app asks about the others. -->
+<!-- Verifies: FR-REV-11, UF-11 -->
+<Story
+	name="Finished with many games"
+	args={{ state: done({ totals: { ...totals, variants: 0, broken: 0 }, broken: [] }) } as Args}
+	template={dialog}
+	play={async () => {
+		const view = await openDialog('Import finished');
+		await expect(view.getByRole('button', { name: 'See your games' })).toHaveFocus();
+		await userEvent.click(view.getByRole('button', { name: 'Analyze all games…' }));
+		await expect(actions.onreviewall).toHaveBeenCalledOnce();
+	}}
+/>
+
+<Story
+	name="Finished with few games"
+	args={{ state: done({ totals: { ...totals, stored: 20, variants: 0, broken: 0 }, broken: [] }) } as Args}
+	template={dialog}
+	play={async () => {
+		const view = await openDialog('Import finished');
+		await expect(view.queryByRole('button', { name: 'Analyze all games…' })).toBeNull();
 	}}
 />
 

@@ -19,7 +19,7 @@
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
 	import { joined } from '#lib/locale.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { games, place, reportText, summary } from './report.ts';
+	import { games, gamesAdded, isLarge, place, reportText, summary } from './report.ts';
 
 	interface Props {
 		state: ImportState;
@@ -41,6 +41,8 @@
 		onclose: () => void;
 		/** Shows the games, after an import that brought some. */
 		ongames?: () => void;
+		/** Has all games reviewed, after an import that brought many. */
+		onreviewall?: () => void;
 	}
 
 	let {
@@ -55,7 +57,8 @@
 		onstart,
 		oncancel,
 		onclose,
-		ongames
+		ongames,
+		onreviewall
 	}: Props = $props();
 
 	/** More broken games than this are only in the copied report. */
@@ -250,6 +253,9 @@
 			<Dialog.Footer>
 				{#if problems.length > 0}
 					<Button variant="outline" onclick={copyReport}>{m.common_copy_report()}</Button>
+				{/if}
+				{#if onreviewall && isLarge(gamesAdded(current.report.totals))}
+					<Button variant="outline" onclick={onreviewall}>{m.review_many_all()}</Button>
 				{/if}
 				{#if ongames && current.report.totals.stored > 0}
 					<Button {@attach focus} onclick={ongames}>{m.import_see_games()}</Button>
