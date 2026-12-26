@@ -50,7 +50,7 @@ fn ask_for(
 // Verifies: FR-REV-02
 #[test]
 fn every_position_gets_one_answer_with_its_lines() {
-    let pool = Pool::new(Program::new(FAKE), 3);
+    let pool = Pool::new(Program::new(FAKE), 3, None);
     let (answers, result) = ask(&pool, starts(50));
     assert_eq!(result, Ok(()));
     for answer in answers {
@@ -67,13 +67,13 @@ fn every_position_gets_one_answer_with_its_lines() {
 fn a_crash_is_tried_once_more_and_then_told() {
     let folder = tempfile::tempdir().unwrap();
     let marker = folder.path().join("crashed");
-    let once = Pool::new(Program::new(FAKE).arg("--crash-once").arg(&marker), 1);
+    let once = Pool::new(Program::new(FAKE).arg("--crash-once").arg(&marker), 1, None);
     let (answers, result) = ask(&once, starts(5));
     assert_eq!(result, Ok(()));
     assert!(answers.iter().all(Option::is_some));
     assert!(marker.exists());
 
-    let always = Pool::new(Program::new(FAKE).arg("--crash"), 2);
+    let always = Pool::new(Program::new(FAKE).arg("--crash"), 2, None);
     let (answers, result) = ask(&always, starts(5));
     let last_words = vec!["out of ideas".to_owned()];
     let failure = Failure::Crashed;
@@ -86,7 +86,7 @@ fn a_crash_is_tried_once_more_and_then_told() {
     );
     assert!(answers.iter().all(Option::is_none));
 
-    let missing = Pool::new(Program::new("/definitely/not/an/engine"), 2);
+    let missing = Pool::new(Program::new("/definitely/not/an/engine"), 2, None);
     assert!(matches!(
         ask(&missing, starts(1)).1,
         Err(PoolError::Failed {
@@ -130,7 +130,11 @@ fn a_run_goes_on_after_a_crash_as_long_as_it_gets_further() {
             .arg("--crash-at")
             .arg(crashes)
             .arg(&diary);
-        let (_, result) = ask_for(&Pool::new(program, 1), vec![two_positions()], TWO_ROUNDS);
+        let (_, result) = ask_for(
+            &Pool::new(program, 1, None),
+            vec![two_positions()],
+            TWO_ROUNDS,
+        );
         assert_eq!(result.is_ok(), is_fine, "{crashes}");
     }
 }
@@ -142,7 +146,7 @@ fn a_run_is_searched_from_its_end_and_then_from_its_start_and_again_after_a_cras
     let diary = folder.path().join("diary");
     // At the second answer.
     let program = Program::new(FAKE).arg("--crash-at").arg("4").arg(&diary);
-    let pool = Pool::new(program, 1);
+    let pool = Pool::new(program, 1, None);
     let (answers, result) = ask_for(&pool, vec![two_positions()], TWO_ROUNDS);
     assert_eq!(result, Ok(()));
     assert!(answers.iter().all(Option::is_some));
@@ -173,7 +177,7 @@ fn a_run_is_searched_from_its_end_and_then_from_its_start_and_again_after_a_cras
 
 #[test]
 fn what_is_waited_for_goes_first() {
-    let pool = Pool::new(Program::new(FAKE), 1);
+    let pool = Pool::new(Program::new(FAKE), 1, None);
     // Also when the background is held back.
     pool.hold_back(true);
     let later = AtomicUsize::new(0);
@@ -206,7 +210,7 @@ fn what_is_waited_for_goes_first() {
 // Verifies: NFR-PERF-02
 #[test]
 fn the_background_never_keeps_the_only_engine() {
-    let pool = Pool::new(Program::new(FAKE), 1);
+    let pool = Pool::new(Program::new(FAKE), 1, None);
     let is_answered = AtomicBool::new(false);
     thread::scope(|scope| {
         let run: Run = (0..20_000).map(|i| (i, Question::about(START))).collect();
@@ -230,7 +234,7 @@ fn a_cancel_is_quick_and_stops_the_engines_in_the_middle_of_a_position() {
     // This engine never ends a search by itself.
     let folder = tempfile::tempdir().unwrap();
     let diary = folder.path().join("diary");
-    let pool = Pool::new(Program::new(FAKE).arg("--think-aloud").arg(&diary), 2);
+    let pool = Pool::new(Program::new(FAKE).arg("--think-aloud").arg(&diary), 2, None);
     let is_cancelled = AtomicBool::new(false);
     thread::scope(|scope| {
         let waiting = scope.spawn(|| {
@@ -269,7 +273,7 @@ fn a_position_is_searched_as_far_as_the_recipe_says() {
         // It writes down what it is asked and never crashes.
         let program = Program::new(FAKE).arg("--crash-at").arg("99").arg(&diary);
         let recipe = Recipe { limit, ..RECIPE };
-        let (answers, result) = ask_for(&Pool::new(program, 1), starts(1), recipe);
+        let (answers, result) = ask_for(&Pool::new(program, 1, None), starts(1), recipe);
         assert_eq!(result, Ok(()));
         let spent = answers[0].as_ref().unwrap().spent;
         assert_eq!((spent.nodes, spent.time), (1000, Duration::from_millis(5)));
@@ -299,7 +303,7 @@ fn stockfish_gives_the_same_answers_whoever_searches_and_in_whatever_order() {
         ..RECIPE
     };
     let answers = |size, reverse: bool| {
-        let pool = Pool::new(Program::new(&engine).guarded_by(FAKE), size);
+        let pool = Pool::new(Program::new(&engine).guarded_by(FAKE), size, None);
         let mut runs: Vec<Run> = questions.chunks(4).map(<[_]>::to_vec).collect();
         if reverse {
             runs.reverse();

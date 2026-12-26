@@ -733,7 +733,7 @@ mod tests {
         app.manage(Reviews::new(&library, reviewer.clone(), changed, wakes));
         let training = library.training.clone();
         let program = Program::new("not-used");
-        app.manage(Analyze::new(store, program, reviewer, training));
+        app.manage(Analyze::new(store, program, None, reviewer, training));
         app.manage(library);
         app
     }

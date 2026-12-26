@@ -34,6 +34,7 @@ reviewed at once. This is slice 7 of Phase 1, [#92](https://github.com/Shumini/C
 | FR-REV-01, FR-REV-09 | The quick review comes first, and is the same as before | `crates/review/tests/reference_games.rs`, `crates/review/src/queue.rs` |
 | NFR-REL-06 | After a forced quit, a deep review goes on, and what was found isn't searched again | `crates/review/src/queue.rs`, `crates/jobs/src/reviews.rs` |
 | NFR-SAFE-01 | The engines stay within a quarter of the memory with the larger hash table too | `crates/engine/src/budget.rs` |
+| NFR-SAFE-01 | The engines do less while the system says that the computer is hot | `crates/engine/src/heat.rs`, `crates/engine/src/pool.rs`, `crates/engine/tests/live.rs` |
 | NFR-USE-06, UF-03 | A phone and larger text have room for it, and the player hears when it is ready | `review-screen.stories.svelte`, `large-text.stories.svelte` |
 
 ## Flow, screens and states
@@ -100,12 +101,13 @@ What the engine does and what it costs is in [`scoring.md`](../spec/scoring.md#t
 - **A game that the player waits for:** it goes before the many.
 - **A game got its review in another way in the meantime,** because it was opened: it leaves the queue.
 - **The disk is full:** the job stops and says so. "Try again" goes on with the same game.
+- **The computer gets hot:** one engine goes on until a minute after the system has last said so
+  ([ADR 0032](../adr/0032-less-work-when-hot.md)).
 - **There is nothing to do for the chosen games:** the window says so, and has nothing to start.
 - **The live engine is thinking:** the deep review keeps one engine, and takes longer than was said.
 
 ## Out of scope
 
-- Less work on a hot computer (NFR-SAFE-01): the last part of this slice.
 - New statistics after the last game (UF-11 step 4): Phase 2, with the statistics.
 - Only when idle, and keeping the computer awake (FR-REV-12): Phase 2.
 - Fewer threads on battery (NFR-PERF-11): Phase 3.
@@ -114,6 +116,7 @@ What the engine does and what it costs is in [`scoring.md`](../spec/scoring.md#t
 ## Plan
 
 - `crates/engine`: the pool searches to a depth and for a time, stops in the middle of a position, and says what it spent.
+  `Heat` knows whether the computer is hot.
 - `crates/store`: `reviews` has a pass, `review_queue` holds what the player asked for, and `review_drafts` what an
   unfinished deep review has found. `Selection` is what the player chose, a filter or a list of games.
 - `crates/review`: `Method::deep`, `queue.rs` for the queue, `estimate.rs` for the time.

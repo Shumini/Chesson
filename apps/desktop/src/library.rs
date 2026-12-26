@@ -18,7 +18,7 @@ use std::{
 };
 
 use chesson_core::{Pace, Speed};
-use chesson_engine::{Machine, Pool};
+use chesson_engine::{Heat, Machine, Pool};
 use chesson_import::{Offer, Report, Session, Source, State as OfferState, Totals};
 use chesson_jobs::{
     Change, Job, Jobs, Notice, State as JobState, Tools, Work, WorkReport, is_offline,
@@ -340,7 +340,13 @@ pub(crate) fn set_up<R: Runtime>(app: &tauri::App<R>) -> Result<(), Box<dyn std:
     std::fs::create_dir_all(&folder)?;
     let (sender, notices) = channel();
     let engine = bundled_engine()?;
-    let reviewer = Reviewer::new(Pool::new(engine.clone(), Machine::this().engines()));
+    let heat = Heat::of_this_computer()?;
+    let engines = Pool::new(
+        engine.clone(),
+        Machine::this().engines(),
+        Some(heat.clone()),
+    );
+    let reviewer = Reviewer::new(engines);
     let tools = Tools {
         client: Client::new(),
         reviewer: reviewer.clone(),
@@ -379,7 +385,7 @@ pub(crate) fn set_up<R: Runtime>(app: &tauri::App<R>) -> Result<(), Box<dyn std:
         review_wakes,
     ));
     let training = library.training.clone();
-    app.manage(Analyze::new(store, engine, reviewer, training));
+    app.manage(Analyze::new(store, engine, Some(heat), reviewer, training));
     app.manage(library);
     Ok(())
 }

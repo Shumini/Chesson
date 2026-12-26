@@ -19,6 +19,14 @@ tracing.workspace = true
 # Lowers the priority of the engines, which needs unsafe code otherwise. Tauri brings it along on Linux already.
 rustix = { version = "1.1.6", default-features = false, features = ["std", "process"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# Says how hot the computer is (NFR-SAFE-01, ADR 0032). Tauri brings it along already.
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSProcessInfo"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+# The same on Windows, which needs unsafe code otherwise.
+wmi = { version = "0.18.4", default-features = false }
+
 [dev-dependencies]
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }

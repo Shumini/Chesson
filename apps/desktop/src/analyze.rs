@@ -17,7 +17,7 @@ use chesson_core::{
     position_problems,
 };
 use chesson_engine::{
-    Engine, Failure, Live, Machine, News, Order, Program, Question, Score, Settings,
+    Engine, Failure, Heat, Live, Machine, News, Order, Program, Question, Score, Settings,
     State as EngineState,
 };
 use chesson_review::Reviewer;
@@ -60,6 +60,8 @@ pub(crate) struct Analyze(Arc<Desk>);
 struct Desk {
     store: SharedStore,
     program: Program,
+    /// Slows the engine down when the computer is hot.
+    heat: Option<Heat>,
     machine: Machine,
     page: Arc<Page<AnalysisDto>>,
     engine: Mutex<EngineDesk>,
@@ -116,6 +118,7 @@ impl Analyze {
     pub(crate) fn new(
         store: SharedStore,
         program: Program,
+        heat: Option<Heat>,
         reviewer: Reviewer,
         training: Training,
     ) -> Self {
@@ -123,6 +126,7 @@ impl Analyze {
         let desk = Arc::new(Desk {
             store,
             program,
+            heat,
             machine: Machine::this(),
             page: Arc::default(),
             engine: Mutex::default(),
@@ -285,7 +289,7 @@ impl Desk {
                     reviewer.hold_back(is_busy);
                     page.tell(news.into());
                 };
-                let live = Live::new(self.program.clone(), settings, tell);
+                let live = Live::new(self.program.clone(), settings, self.heat.clone(), tell);
                 engine.live = Some(live.map_err(|e| {
                     AppError::Internal(format!("The engine could not be started: {e}"))
                 })?);
@@ -1214,6 +1218,7 @@ mod tests {
         app.manage(Analyze::new(
             store,
             Program::new(engine),
+            None,
             reviewer,
             training,
         ));

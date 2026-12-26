@@ -41,7 +41,7 @@ fn every_puzzle_has_one_solution_and_the_ambiguous_ones_are_rejected() {
     let Some(engine) = std::env::var_os("CHESSON_ENGINE") else {
         return;
     };
-    let pool = || Pool::new(Program::new(&engine), Machine::this().engines());
+    let pool = || Pool::new(Program::new(&engine), Machine::this().engines(), None);
     let mistakes = mistakes(&Reviewer::new(pool()));
 
     let runs = mistakes.iter().enumerate();

@@ -9,7 +9,7 @@ use std::{
 };
 
 use chesson_core::GameStatus;
-use chesson_engine::{Failure, Live, News, Order, Program, Question, Score, Settings, State};
+use chesson_engine::{Failure, Heat, Live, News, Order, Program, Question, Score, Settings, State};
 
 const FAKE: &str = env!("CARGO_BIN_EXE_fake-uci");
 const START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -31,8 +31,12 @@ fn alone() -> RwLockWriteGuard<'static, ()> {
 }
 
 fn live(program: Program) -> (Live, Receiver<News>) {
+    live_with(program, None)
+}
+
+fn live_with(program: Program, heat: Option<Heat>) -> (Live, Receiver<News>) {
     let (tell, news) = channel();
-    let live = Live::new(program, SETTINGS, move |news| {
+    let live = Live::new(program, SETTINGS, heat, move |news| {
         let _ = tell.send(news);
     })
     .unwrap();
@@ -110,6 +114,28 @@ fn the_engine_rests_when_it_is_told_to_and_when_there_is_nothing_to_search() {
         assert!(Instant::now() < end, "{}", read());
         std::thread::sleep(Duration::from_millis(20));
     }
+}
+
+// Verifies: NFR-SAFE-01
+#[test]
+fn a_computer_that_gets_hot_gives_half_of_the_threads() {
+    let _computer = shared();
+    let folder = tempfile::tempdir().unwrap();
+    let diary = folder.path().join("diary");
+    let program = Program::new(FAKE).arg("--tell-threads").arg(&diary);
+    let heat = Heat::told_by(|| true).unwrap();
+    // The first search begins before the system has answered, and then begins again.
+    let (live, news) = live_with(program, Some(heat));
+    live.analyse(order(1, &[], 1));
+    let end = Instant::now() + Duration::from_secs(10);
+    while std::fs::read_to_string(&diary).unwrap_or_default() != "2\n1\n" {
+        assert!(Instant::now() < end);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    live.analyse(order(2, &["e2e4"], 1));
+    let next = until(&news, |news| news.id == 2 && !news.lines.is_empty());
+    assert_eq!(next.state, State::Thinking);
+    assert_eq!(std::fs::read_to_string(&diary).unwrap(), "2\n1\n");
 }
 
 // Verifies: FR-APP-09, FR-ANA-01

@@ -10,6 +10,7 @@
 //! - `--think`: every search writes one block of lines and then goes on until `stop`, which it answers at once, so that
 //!   a test can measure how long Chesson takes.
 //! - `--think-aloud <file>`: the same, and writes each `go` and `stop` to the file.
+//! - `--tell-threads <file>`: like `--think`, and writes each number of threads that it gets to the file.
 //! - `--crash`: `go` writes to the error output and ends the process.
 //! - `--crash-once <file>`: the same, but only if the file isn't there yet. It is there afterwards.
 //! - `--crash-at <numbers> <file>`: writes each `ucinewgame`, `position` and `go` to the file, over all of its processes,
@@ -131,6 +132,26 @@ fn note_or_crash(cmd: &str, numbers: &[usize], file: &str) -> io::Result<()> {
     Ok(())
 }
 
+/// Answers `uci`.
+fn introduce(out: &mut impl Write, args: &[&str]) -> io::Result<()> {
+    writeln!(out, "id name FakeFish 1")?;
+    if args == ["--odd-author"] {
+        out.write_all(b"id author J\xf6rg\n")?;
+    } else {
+        writeln!(out, "id author Chesson tests")?;
+    }
+    writeln!(out, "option name MultiPV type spin default 1 min 1 max 5")?;
+    writeln!(out, "option name Stall type check default false")?;
+    writeln!(out, "option name IgnoreStop type check default false")?;
+    if args.first() == Some(&"--tell-threads") {
+        writeln!(
+            out,
+            "option name Threads type spin default 1 min 1 max 1024"
+        )?;
+    }
+    writeln!(out, "uciok")
+}
+
 fn engine(args: &[&str]) -> io::Result<()> {
     let stdin = io::stdin();
     let mut out = io::stdout().lock();
@@ -138,9 +159,10 @@ fn engine(args: &[&str]) -> io::Result<()> {
     let mut stall = false;
     let (thinks, mut diary) = match args {
         ["--think"] => (true, None),
-        ["--think-aloud", file] => (true, Some(fs::File::create(file)?)),
+        ["--think-aloud" | "--tell-threads", file] => (true, Some(fs::File::create(file)?)),
         _ => (false, None),
     };
+    let tells_threads = args.first() == Some(&"--tell-threads");
     let crash_at = match args {
         ["--crash-at", numbers, file] => {
             let numbers = numbers.split(',').map(str::parse);
@@ -155,6 +177,7 @@ fn engine(args: &[&str]) -> io::Result<()> {
         let line = line?;
         let cmd = line.trim();
         if let Some(diary) = &mut diary
+            && !tells_threads
             && (cmd == "stop" || cmd.starts_with("go"))
         {
             writeln!(diary, "{cmd}")?;
@@ -163,20 +186,16 @@ fn engine(args: &[&str]) -> io::Result<()> {
             note_or_crash(cmd, numbers, file)?;
         }
         if cmd == "uci" {
-            writeln!(out, "id name FakeFish 1")?;
-            if args == ["--odd-author"] {
-                out.write_all(b"id author J\xf6rg\n")?;
-            } else {
-                writeln!(out, "id author Chesson tests")?;
-            }
-            writeln!(out, "option name MultiPV type spin default 1 min 1 max 5")?;
-            writeln!(out, "option name Stall type check default false")?;
-            writeln!(out, "option name IgnoreStop type check default false")?;
-            writeln!(out, "uciok")?;
+            introduce(&mut out, args)?;
         } else if cmd == "isready" {
             writeln!(out, "readyok")?;
         } else if let Some(v) = cmd.strip_prefix("setoption name MultiPV value ") {
             multipv = v.trim().parse().unwrap_or(1);
+        } else if let (Some(v), Some(diary)) = (
+            cmd.strip_prefix("setoption name Threads value "),
+            &mut diary,
+        ) {
+            writeln!(diary, "{v}")?;
         } else if let Some(v) = cmd.strip_prefix("setoption name Stall value ") {
             stall = v.trim() == "true";
         } else if let Some(v) = cmd.strip_prefix("setoption name IgnoreStop value ") {
