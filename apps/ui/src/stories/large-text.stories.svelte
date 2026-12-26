@@ -78,6 +78,7 @@
 	import { UPDATES } from './updates.ts';
 	import UpdatesCard from '#lib/updates/UpdatesCard.svelte';
 	import { SIDE_LINES } from './studies.ts';
+	import { mod } from '../../.storybook/keys.ts';
 
 	const phone = { viewport: { value: 'phone' } };
 	const tablet = { viewport: { value: 'tablet' } };
@@ -320,7 +321,7 @@
 	}
 
 	async function playPalette() {
-		await userEvent.keyboard('{Control>}k{/Control}');
+		await userEvent.keyboard(mod('k'));
 		const palette = await opened();
 		// The last command can be reached.
 		await userEvent.keyboard('{End}');

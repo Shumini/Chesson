@@ -8,6 +8,7 @@
 	import { animationsSettled } from './helpers.ts';
 	import { mockSettings } from './mock-settings.ts';
 	import SettingsDemo from './SettingsDemo.svelte';
+	import { mod } from '../../.storybook/keys.ts';
 
 	const onpath = fn();
 
@@ -206,7 +207,7 @@
 	play={async () => {
 		await opened('Profile');
 		for (const name of [...labels].reverse()) {
-			await userEvent.keyboard('{Control>}k{/Control}');
+			await userEvent.keyboard(mod('k'));
 			const palette = within(await screen.findByRole('dialog', { name: 'Commands' }));
 			await userEvent.type(palette.getByRole('combobox'), name);
 			const option = palette.getByRole('option', { name: `Settings: ${name}` });

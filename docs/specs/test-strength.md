@@ -15,6 +15,7 @@ ADR 0022 records the choice of tools.
 | --- | --- | --- |
 | NFR-MNT-02 | Line coverage 90% or more in `chess-core`, `analysis` and `training` | The `Line coverage of chess-core, analysis and training` CI job |
 | NFR-MNT-02 | No surviving mutants in changed code | The `No surviving mutants in changed code` CI job |
+| NFR-FLEX-01, NFR-A11Y-01 | Every story passes in all four themes in WebKit too, which draws the app on Macs and Linux | The `Every screen in WebKit` CI job |
 | FR-APP-16 | Drag and drop, click-click and keyboard moves, promotion and flipping, in the real app | `tools/e2e/test/board.e2e.ts` |
 | FR-ANA-09, FR-ACC-01 | A typed move is played, or refused with the reason, in the real app | `tools/e2e/test/board.e2e.ts` |
 | FR-ANA-01 | Stockfish analyses the position on the board, and the evaluation bar is as big as it says, in the real app | `tools/e2e/test/board.e2e.ts` |

@@ -12,6 +12,7 @@
 	import { animationsSettled } from './helpers.ts';
 	import { asked, LINES, mockAnalysis, type Mock } from './mock-analysis.ts';
 	import { EMPTY, SIDE_LINES, study } from './studies.ts';
+	import { mod } from '../../.storybook/keys.ts';
 
 	const desktop = { viewport: { value: 'desktop' } };
 	const small = { viewport: { value: 'small' } };
@@ -169,7 +170,7 @@
 		await choose('Add a comment');
 		const field = await canvas.findByRole('textbox', { name: 'Comment on 1... c5' });
 		await waitFor(() => expect(field).toHaveFocus());
-		await userEvent.type(field, 'Sharper{Control>}{Enter}{/Control}');
+		await userEvent.type(field, `Sharper${mod('{Enter}')}`);
 		await waitFor(() => expect(changes().at(-1)).toEqual({ kind: 'comment', id: 5, text: 'Sharper' }));
 		await waitFor(() => expect(field).not.toBeInTheDocument());
 

@@ -7,6 +7,8 @@ import { expect } from 'storybook/test';
 export async function expectNothingCutOff() {
 	// Until the app's font is there, the first story of a file has the system's, which can be wider.
 	await document.fonts.ready;
+	// Boards measure their box, and follow it a frame later.
+	for (let frame = 0; frame < 3; frame += 1) await new Promise(requestAnimationFrame);
 	const problems = new Set<string>();
 	for (const element of document.querySelectorAll<HTMLElement>('body *')) {
 		if (!(element instanceof HTMLElement) || !element.checkVisibility({ visibilityProperty: true })) continue;

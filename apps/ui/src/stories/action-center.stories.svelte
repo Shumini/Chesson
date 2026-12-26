@@ -12,6 +12,8 @@
 	import ShortcutsCard from '#lib/actions/ShortcutsCard.svelte';
 	import ActionCenterDemo from './ActionCenterDemo.svelte';
 	import { animationsSettled } from './helpers.ts';
+	import { isApple } from '#lib/actions/keys.ts';
+	import { mod, MOD_NAME } from '../../.storybook/keys.ts';
 
 	const run = fn();
 
@@ -26,10 +28,10 @@
 	});
 
 	async function openPalette() {
-		await userEvent.keyboard('{Control>}k{/Control}');
+		await userEvent.keyboard(mod('k'));
 		const dialog = await screen.findByRole('dialog', { name: 'Commands' });
 		await animationsSettled(document.body);
-		await expect(within(dialog).getByRole('combobox')).toHaveFocus();
+		await waitFor(() => expect(within(dialog).getByRole('combobox')).toHaveFocus());
 		return within(dialog);
 	}
 
@@ -86,7 +88,7 @@
 		await closed();
 		// The same keys close it.
 		await openPalette();
-		await userEvent.keyboard('{Control>}k{/Control}');
+		await userEvent.keyboard(mod('k'));
 		await closed();
 		await openPalette();
 	}}
@@ -182,9 +184,9 @@
 		await userEvent.keyboard('{Enter}');
 		await expect(field()).toHaveFocus();
 		// Keys that another action has, that belong to the system, or that work the controls.
-		await userEvent.keyboard('{Control>}k{/Control}');
+		await userEvent.keyboard(mod('k'));
 		await expect(card.getByRole('alert')).toHaveTextContent(/^“Commands” has this shortcut already/);
-		await userEvent.keyboard('{Control>}c{/Control}');
+		await userEvent.keyboard(mod('c'));
 		await expect(card.getByRole('alert')).toHaveTextContent(/^This is a shortcut of the system/);
 		await userEvent.keyboard('{Enter}');
 		await expect(card.getByRole('alert')).toHaveTextContent(/^This key works the buttons/);
@@ -195,7 +197,7 @@
 
 		await userEvent.click(change());
 		await expect(field()).toHaveFocus();
-		await userEvent.keyboard('{Control>}i{/Control}');
+		await userEvent.keyboard(mod('i'));
 		await expect(change()).toHaveFocus();
 		await expect(card.getByRole('status')).toHaveTextContent('The shortcut of “Import games” is changed.');
 		await expect(row('Import games').getByText('I')).toBeVisible();
@@ -205,19 +207,23 @@
 		await userEvent.tab();
 		await expect(card.queryByRole('textbox', { name: /^New shortcut/ })).toBeNull();
 
-		await userEvent.keyboard('{Control>}o{/Control}');
+		await userEvent.keyboard(mod('o'));
 		await expect(run).not.toHaveBeenCalled();
-		await userEvent.keyboard('{Control>}i{/Control}');
+		await userEvent.keyboard(mod('i'));
 		await expect(run).toHaveBeenLastCalledWith('import-games');
 
 		const palette = await openPalette();
-		await expect(palette.getByRole('option', { name: /^Import games/ })).toHaveTextContent(/CtrlI$/);
+		await expect(palette.getByRole('option', { name: /^Import games/ })).toHaveTextContent(
+			new RegExp(`${MOD_NAME}I$`)
+		);
 		await userEvent.keyboard('{Escape}');
 		await closed();
 		await userEvent.keyboard('?');
 		const sheet = within(await screen.findByRole('dialog', { name: 'Keyboard shortcuts' }));
 		await settled();
-		await expect(sheet.getByText('Import games').nextElementSibling).toHaveTextContent(/^CtrlI$/);
+		await expect(sheet.getByText('Import games').nextElementSibling).toHaveTextContent(
+			new RegExp(`^${MOD_NAME}I$`)
+		);
 		await userEvent.keyboard('{Escape}');
 		await closed();
 
@@ -308,7 +314,7 @@
 		shortcuts.change('go-today', 'Mod+I');
 		const card = within(canvasElement);
 		await userEvent.click(card.getByRole('button', { name: /^Change the shortcut of “Review”/ }));
-		await userEvent.keyboard('{Control>}k{/Control}');
+		await userEvent.keyboard(mod('k'));
 		const reason = card.getByRole('alert');
 		await expect(reason).toBeVisible();
 
@@ -325,7 +331,7 @@
 		await expect(card.queryByRole('textbox')).toBeNull();
 
 		await userEvent.click(card.getByRole('button', { name: /^Change the shortcut of “Review”/ }));
-		await userEvent.keyboard('{Control>}k{/Control}');
+		await userEvent.keyboard(mod('k'));
 	}}
 >
 	<ShortcutsCard />
@@ -341,24 +347,33 @@
 			await userEvent.keyboard(keys);
 			await expect(run.mock.calls.flat()).toEqual(ids);
 		};
-		await ran(
-			'{Control>}1{/Control}{Control>}2{/Control}{Control>}3{/Control}{Control>}4{/Control}{Control>}5{/Control}',
-			['go-today', 'go-history', 'go-review', 'go-train', 'go-analyze']
-		);
-		await ran('{Control>},o{/Control}', ['go-settings', 'import-games']);
+		await ran(['1', '2', '3', '4', '5'].map(mod).join(''), [
+			'go-today',
+			'go-history',
+			'go-review',
+			'go-train',
+			'go-analyze'
+		]);
+		await ran(mod(',o'), ['go-settings', 'import-games']);
 		// F flips only while the board has the focus (WCAG 2.1.4).
 		await ran('f', []);
 		await userEvent.click(canvas.getByRole('button', { name: 'Square' }));
-		await ran('f{Control>}z{/Control}', ['flip-board', 'undo-move']);
+		await ran(`f${mod('z')}`, ['flip-board', 'undo-move']);
 		// A text field keeps its own keys.
 		await userEvent.click(canvas.getByRole('textbox'));
-		await ran('f?{Control>}z{/Control}', []);
+		await ran('f?', []);
 		await expect(canvas.getByRole('textbox')).toHaveValue('f?');
-		await ran('{Control>}1{/Control}', ['go-today']);
+		await ran(mod('z'), []);
+		await ran(mod('1'), ['go-today']);
 		// Only taking back moves goes on while the keys are held down.
 		const hold = (key: string) =>
 			document.body.dispatchEvent(
-				new KeyboardEvent('keydown', { key, ctrlKey: true, repeat: true, bubbles: true })
+				new KeyboardEvent('keydown', {
+					key,
+					[isApple() ? 'metaKey' : 'ctrlKey']: true,
+					repeat: true,
+					bubbles: true
+				})
 			);
 		run.mockClear();
 		hold('z');
@@ -368,7 +383,7 @@
 		await expect(screen.queryByRole('dialog')).toBeNull();
 		// A window on top keeps them all.
 		await openPalette();
-		await ran('{Control>}1{/Control}', []);
+		await ran(mod('1'), []);
 	}}
 />
 

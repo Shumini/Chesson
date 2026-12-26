@@ -3,8 +3,9 @@
 - You need Node 24 or newer and pnpm 12 (pinned in `package.json`); see the requirements in `README.md`.
 - Open small pull requests; one feature slice each.
 - Run `just check` before pushing. CI runs the same steps on Windows, macOS and Linux.
-  The Storybook tests need Chromium: run `pnpm --filter @chesson/ui exec playwright install chromium`
-  once, or set `CHROME_PATH` to an installed Chrome or Chromium.
+  The Storybook tests need Chromium and WebKit: run
+  `pnpm --filter @chesson/ui exec playwright install --with-deps chromium webkit` once. Instead of Chromium,
+  `CHROME_PATH` can name an installed Chrome.
 - Maintainers can start the CI, Mobile and Requirements workflows by hand on any branch: Actions tab, pick the
   workflow, Run workflow. A pull request from a fork runs its checks once a maintainer approves them.
 - UI work uses the design tokens and components described in `docs/adr/0003-design-system.md`;
