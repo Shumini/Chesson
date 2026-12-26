@@ -1,0 +1,78 @@
+// Backups in the real app: it makes them by itself, and starts again to restore one.
+import assert from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
+import { appTest, message, type App } from '../src/app.ts';
+import { importGames } from '../src/games.ts';
+import { until, type Element } from '../src/webdriver.ts';
+
+const FIRST = '[White "Ann"]\n[Black "Ben"]\n[Date "2026.12.01"]\n\n1. e4 e5 2. Nf3 *';
+
+async function openData(app: App): Promise<void> {
+	await (await app.get('link', message('screen_settings'))).click();
+	await (await app.get('link', message('data_title'))).click();
+}
+
+/** Where the library is. */
+async function library(app: App): Promise<string> {
+	await openData(app);
+	return until('the path', async () => {
+		const [found] = await app.session.find(`//dt[.="${message('data_file')}"]/following-sibling::dd`);
+		return found && (await found.text());
+	});
+}
+
+/** Waits for the button that restores a backup on this computer. */
+const restoreButton = (app: App): Promise<Element> =>
+	until('a backup', async () => {
+		const [found] = await app.session.find(
+			`//ul[@aria-label=${JSON.stringify(message('backup_list'))}]//button`
+		);
+		return found;
+	});
+
+/** Agrees to restore the backup. The app then ends and starts again by itself, which WebDriver can't follow. */
+async function restore(app: App): Promise<void> {
+	await app.see(message('backup_preview_title'));
+	await (await app.get('button', message('backup_restore_now'))).click();
+	await app.followRestart();
+}
+
+// Verifies: FR-DAT-03, FR-DAT-04, UF-16
+appTest('a daily backup is made and restored', async (app) => {
+	await importGames(app, FIRST, 'Import 1 game');
+	// The next day begins with a backup, if there is something to back up.
+	await app.restart();
+	await openData(app);
+	await restoreButton(app);
+	// What the player does since then is replaced.
+	await (await app.get('link', message('settings_profile'))).click();
+	const name = () => app.get('textbox', message('profile_name'));
+	await (await name()).type('Anna');
+	await (await app.get('button', message('profile_save'))).click();
+	await app.see(message('profile_name_saved'));
+
+	await openData(app);
+	await (await restoreButton(app)).click();
+	await restore(app);
+	await openData(app);
+	await until('what was there before', async () => {
+		const rows = await app.session.find(`//ul[@aria-label=${JSON.stringify(message('backup_list'))}]/li`);
+		return rows.length === 2;
+	});
+	await (await app.get('link', message('settings_profile'))).click();
+	assert.equal(await (await name()).property('value'), '');
+});
+
+// Verifies: NFR-REL-08, UF-16
+appTest('a damaged library gives way to the latest backup', async (app) => {
+	await importGames(app, FIRST, 'Import 1 game');
+	await app.restart();
+	const file = await library(app);
+	await restoreButton(app);
+	await app.restart(() => writeFile(file, 'not a library any more'));
+	await app.see(message('recovery_damaged'));
+	await (await app.get('button', message('recovery_restore'))).click();
+	await restore(app);
+	await openData(app);
+	await restoreButton(app);
+});

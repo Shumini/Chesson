@@ -13,6 +13,7 @@ import type {
 	ProfileDto_Serialize as Profile
 } from '#lib/bindings.ts';
 import { network } from '#lib/network/network.svelte.ts';
+import { daily } from './backups.ts';
 import { LICENCES } from './licences.ts';
 import { FULL_OFFER, STARTER, STARTER_OFFER } from './puzzle-packs.ts';
 
@@ -76,6 +77,8 @@ export async function mockSettings(): Promise<() => void> {
 				return background;
 			case 'data_file':
 				return file;
+			case 'backups':
+				return { backups: [daily(0, 1156), daily(1, 1150)], trouble: null };
 			case 'installed_packs':
 				return [STARTER];
 			case 'offered_packs':

@@ -47,6 +47,27 @@ export const commands = {
 	dataFile: (options?: InvokeOptions) => __TAURI_INVOKE<DataFileDto>("data_file", undefined, options),
 	/** Opens the folder of that file in the system's file manager. The page can't say which folder. */
 	openDataFolder: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_data_folder", undefined, options),
+	/** Whether the library can be used, and what happened to it when the app started. */
+	libraryState: (options?: InvokeOptions) => __TAURI_INVOKE<LibraryStateDto_Serialize>("library_state", undefined, options),
+	/** The same, once the whole library was read. */
+	checkLibrary: (options?: InvokeOptions) => __TAURI_INVOKE<LibraryStateDto_Serialize>("check_library", undefined, options),
+	/** The backups that the app makes by itself. */
+	backups: (options?: InvokeOptions) => __TAURI_INVOKE<BackupsDto_Serialize>("backups", undefined, options),
+	/** Backs up everything to a file that the player chooses. Returns whether they chose one. */
+	backUpNow: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("back_up_now", undefined, options),
+	/** Lets the player choose a backup, and look at it. `None` if they chose none. */
+	chooseBackup: (options?: InvokeOptions) => __TAURI_INVOKE<OfferedBackupDto_Serialize | null>("choose_backup", undefined, options),
+	/** Lets the player look at a backup that the app made. */
+	lookAtBackup: (name: BackupName, options?: InvokeOptions) => __TAURI_INVOKE<OfferedBackupDto_Serialize>("look_at_backup", { name }, options),
+	/** Has the backup that the player looks at take the place of the library, and starts the app again. */
+	restoreBackup: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("restore_backup", { id }, options),
+	/** Has an empty library take the place of one that can't be used, and starts the app again. The old file is kept. */
+	startWithEmptyLibrary: (options?: InvokeOptions) => __TAURI_INVOKE<null>("start_with_empty_library", undefined, options),
+	/**
+	 * Saves the games that can still be read to a PGN file that the player chooses. Returns how many there were, or `None`
+	 * if they chose no file.
+	 */
+	rescueGames: (options?: InvokeOptions) => __TAURI_INVOKE<number | null>("rescue_games", undefined, options),
 	/** Everything that the player chose so far. The page asks for it before it draws anything. */
 	choices: (options?: InvokeOptions) => __TAURI_INVOKE<ChoiceDto[]>("choices", undefined, options),
 	/** Keeps a choice for the next start. */
@@ -365,6 +386,51 @@ export type BackgroundSettingsDto = {
 	hosts: HostDto[],
 };
 
+/**  A backup that the app made by itself. */
+export type BackupDto = BackupDto_Serialize | BackupDto_Deserialize;
+
+/**  A backup that the app made by itself. */
+export type BackupDto_Deserialize = {
+	name: BackupName,
+	kind: BackupKindDto,
+	contents: ContentsDto_Deserialize,
+};
+
+/**  A backup that the app made by itself. */
+export type BackupDto_Serialize = {
+	name: BackupName,
+	kind: BackupKindDto,
+	contents: ContentsDto_Serialize,
+};
+
+export type BackupKindDto = 
+/**  The one of the day. */
+"daily" | 
+/**  What a backup took the place of. */
+"beforeRestore";
+
+/**  Stands for a backup that the app made. */
+export type BackupName = string;
+
+/**  The backups that the app makes by itself. */
+export type BackupsDto = BackupsDto_Serialize | BackupsDto_Deserialize;
+
+/**  The backups that the app makes by itself. */
+export type BackupsDto_Deserialize = {
+	/**  Newest first. */
+	backups: BackupDto_Deserialize[],
+	/**  Why the last one could not be made. */
+	trouble?: string | null,
+};
+
+/**  The backups that the app makes by itself. */
+export type BackupsDto_Serialize = {
+	/**  Newest first. */
+	backups: BackupDto_Serialize[],
+	/**  Why the last one could not be made. */
+	trouble: string | null,
+};
+
 /**  Where the player tries moves. */
 export type BoardDto = 
 /**  The one of the Analyze screen. */
@@ -417,6 +483,27 @@ export type ChoiceNameDto =
 "screen" | 
 /**  The section of Settings that was open last. */
 "settingsSection";
+
+/**  What is in a backup. */
+export type ContentsDto = ContentsDto_Serialize | ContentsDto_Deserialize;
+
+/**  What is in a backup. */
+export type ContentsDto_Deserialize = {
+	/**  When it was made, in milliseconds of Unix time. */
+	madeAt?: number | null,
+	/**  By which version of the app. */
+	appVersion?: string | null,
+	games: number,
+};
+
+/**  What is in a backup. */
+export type ContentsDto_Serialize = {
+	/**  When it was made, in milliseconds of Unix time. */
+	madeAt: number | null,
+	/**  By which version of the app. */
+	appVersion: string | null,
+	games: number,
+};
 
 /**  The puzzle of the day, which is the same for everybody with this pack (FR-TOD-08). It is no part of the plan. */
 export type DailyPuzzleDto = DailyPuzzleDto_Serialize | DailyPuzzleDto_Deserialize;
@@ -979,6 +1066,49 @@ export type LessonDto_Serialize = {
 	explanation: ExplanationDto_Serialize | null,
 };
 
+export type LibraryProblemDto = LibraryProblemDto_Serialize | LibraryProblemDto_Deserialize;
+
+export type LibraryProblemDto_Deserialize = {
+	kind: LibraryProblemKindDto,
+	reason: string,
+	/**  The newest backup that can be restored. */
+	latest?: BackupDto_Deserialize | null,
+};
+
+export type LibraryProblemDto_Serialize = {
+	kind: LibraryProblemKindDto,
+	reason: string,
+	/**  The newest backup that can be restored. */
+	latest: BackupDto_Serialize | null,
+};
+
+export type LibraryProblemKindDto = 
+/**  Parts of the file can't be read. */
+"damaged" | 
+/**  The file is gone. */
+"missing" | 
+/**  A newer version of the app has used it. */
+"tooNew" | 
+/**  Anything else, such as a folder that can't be read. */
+"other";
+
+/**  Whether the library can be used. */
+export type LibraryStateDto = LibraryStateDto_Serialize | LibraryStateDto_Deserialize;
+
+/**  Whether the library can be used. */
+export type LibraryStateDto_Deserialize = {
+	start: StartDto,
+	/**  Why it can't be used. */
+	problem?: LibraryProblemDto_Deserialize | null,
+};
+
+/**  Whether the library can be used. */
+export type LibraryStateDto_Serialize = {
+	start: StartDto,
+	/**  Why it can't be used. */
+	problem: LibraryProblemDto_Serialize | null,
+};
+
 /**  Everything in the app with its licence. `tools/supply-chain/src/notices.ts` writes it when the app is built. */
 export type LicencesDto = LicencesDto_Serialize | LicencesDto_Deserialize;
 
@@ -1135,6 +1265,25 @@ export type OfferDto = {
 	/**  The players who may be the person using the app, the most frequent first. */
 	regulars: RegularDto[],
 	unreadable: UnreadableDto[],
+};
+
+/**  A backup that the player can restore now. */
+export type OfferedBackupDto = OfferedBackupDto_Serialize | OfferedBackupDto_Deserialize;
+
+/**  A backup that the player can restore now. */
+export type OfferedBackupDto_Deserialize = {
+	id: number,
+	contents: ContentsDto_Deserialize,
+	/**  How many games the library has now, if it can be read. */
+	gamesNow?: number | null,
+};
+
+/**  A backup that the player can restore now. */
+export type OfferedBackupDto_Serialize = {
+	id: number,
+	contents: ContentsDto_Serialize,
+	/**  How many games the library has now, if it can be read. */
+	gamesNow: number | null,
 };
 
 /**  A board as the player left it. The analysis is so also after the app was closed. */
@@ -1756,6 +1905,17 @@ export type SpeedCountDto = {
 export type SpeedDto = "bullet" | "blitz" | "rapid" | "classical" | "daily";
 
 export type StandingDto = "losing" | "worse" | "equal" | "better" | "winning";
+
+/**  What happened to the library when the app started. */
+export type StartDto = 
+/**  It is the same as before. */
+{ kind: "same" } | 
+/**  The one that the player chose has taken its place. */
+{ kind: "replaced" } | 
+/**  The one that the player chose waits, because Chesson is open twice. */
+{ kind: "inUse" } | 
+/**  The one that the player chose could not take its place. */
+{ kind: "failed"; reason: string };
 
 export type StatusDto = "ongoing" | "checkmate" | "stalemate" | "insufficientMaterial";
 

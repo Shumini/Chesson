@@ -9,6 +9,10 @@
 	import { accounts } from '#lib/accounts/accounts.svelte.ts';
 	import ActionCenter from '#lib/actions/ActionCenter.svelte';
 	import { offerActions } from '#lib/actions/registry.svelte.ts';
+	import { backups } from '#lib/backup/backups.svelte.ts';
+	import { recovery } from '#lib/backup/recovery.svelte.ts';
+	import RecoveryScreen from '#lib/backup/RecoveryScreen.svelte';
+	import RestoreDialog from '#lib/backup/RestoreDialog.svelte';
 	import { askFor, firstStart, type Answers } from '#lib/first-start/first-start.svelte.ts';
 	import FirstStartScreen from '#lib/first-start/FirstStartScreen.svelte';
 	import { followContrastPreference } from '#lib/design/contrast.svelte.ts';
@@ -35,6 +39,10 @@
 	followContrastPreference();
 
 	onMount(() => void network.load());
+	onMount(() => {
+		recovery.tell();
+		void recovery.check();
+	});
 	// In development the menu has Inspect Element.
 	onMount(() => (import.meta.env.DEV ? undefined : limitContextMenu()));
 
@@ -79,25 +87,48 @@
 <!-- Menus and scroll bars don't read the page's direction. -->
 <BitsConfig dir={getTextDirection()}>
 	<Messages />
-	<ImportCenter />
-	<AccountCenter />
-	<JobsCenter />
-	<ManyReviewsCenter />
 
-	{#if firstStart.isOpen}
-		<FirstStartScreen onask={askFor} onfinish={begin} />
+	{#if recovery.problem}
+		<RecoveryScreen
+			problem={recovery.problem}
+			error={recovery.error ?? backups.error}
+			isRescuing={recovery.isRescuing}
+			rescued={recovery.rescued}
+			isStarting={recovery.isStarting}
+			onlook={backups.look}
+			onchoose={backups.choose}
+			onretry={recovery.retry}
+			onrescue={recovery.rescue}
+			onempty={recovery.startEmpty}
+		/>
+		<RestoreDialog
+			backup={backups.offered}
+			error={backups.restoreError}
+			isRestoring={backups.isRestoring}
+			onrestore={backups.restore}
+			onclose={backups.close}
+		/>
 	{:else}
-		<ActionCenter navigate={(href) => void goto(href)} />
+		<ImportCenter />
+		<AccountCenter />
+		<JobsCenter />
+		<ManyReviewsCenter />
 
-		<AppShell
-			path={page.url.pathname}
-			activity={jobs.activity}
-			percentDone={jobs.percentDone}
-			offline={network.settings?.offline}
-			onjobs={jobs.show}
-			strip={task ? strip : undefined}
-		>
-			{@render children()}
-		</AppShell>
+		{#if firstStart.isOpen}
+			<FirstStartScreen onask={askFor} onfinish={begin} />
+		{:else}
+			<ActionCenter navigate={(href) => void goto(href)} />
+
+			<AppShell
+				path={page.url.pathname}
+				activity={jobs.activity}
+				percentDone={jobs.percentDone}
+				offline={network.settings?.offline}
+				onjobs={jobs.show}
+				strip={task ? strip : undefined}
+			>
+				{@render children()}
+			</AppShell>
+		{/if}
 	{/if}
 </BitsConfig>

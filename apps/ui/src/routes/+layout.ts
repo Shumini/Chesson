@@ -1,4 +1,5 @@
 import { redirect } from '@sveltejs/kit';
+import { recovery } from '#lib/backup/recovery.svelte.ts';
 import { loadChoices } from '#lib/choices.svelte.ts';
 import { appearance } from '#lib/design/appearance.svelte.ts';
 import { firstStart } from '#lib/first-start/first-start.svelte.ts';
@@ -20,6 +21,9 @@ export const load: LayoutLoad = async ({ url }) => {
 	// The page mirrors by its `dir` (NFR-I18N-04).
 	document.documentElement.lang = getLocale();
 	document.documentElement.dir = getTextDirection();
+	// If the library can't be used, the layout shows the way out, and nothing else can be read.
+	await recovery.load();
+	if (recovery.problem) return;
 	await loadChoices();
 	await Promise.all([appearance.start(), firstStart.load()]);
 	const last = remembered.screen ? destinationOf(remembered.screen) : undefined;

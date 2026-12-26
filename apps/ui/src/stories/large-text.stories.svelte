@@ -22,6 +22,9 @@
 	import JobsSheet from '#lib/jobs/JobsSheet.svelte';
 	import NetworkCard from '#lib/network/NetworkCard.svelte';
 	import { GameList } from '#lib/library/games.svelte.ts';
+	import BackupsCard from '#lib/backup/BackupsCard.svelte';
+	import RecoveryScreen from '#lib/backup/RecoveryScreen.svelte';
+	import RestoreDialog from '#lib/backup/RestoreDialog.svelte';
 	import DataCard from '#lib/library/DataCard.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import ReviewDialog from '#lib/review/ReviewDialog.svelte';
@@ -41,6 +44,7 @@
 	import { today } from '#lib/today/today.svelte.ts';
 	import TodayPage from '../routes/+page.svelte';
 	import AnalyzePage from '../routes/analyze/+page.svelte';
+	import { BEFORE_RESTORE, daily, OFFERED } from './backups.ts';
 	import ActionCenterDemo from './ActionCenterDemo.svelte';
 	import { PROMOTION } from './chessboard-positions.ts';
 	import { animationsSettled } from './helpers.ts';
@@ -405,6 +409,25 @@
 	</div>
 {/snippet}
 
+{#snippet recovery()}
+	<div class="h-screen">
+		<RecoveryScreen
+			problem={{ kind: 'damaged', reason: 'The library is damaged', latest: daily(0, 1156) }}
+			error="The disk is full. Free some space and try again."
+			rescued={1150}
+			onlook={fn()}
+			onchoose={fn()}
+			onretry={fn()}
+			onrescue={fn()}
+			onempty={fn()}
+		/>
+	</div>
+{/snippet}
+
+{#snippet restore()}
+	<RestoreDialog backup={OFFERED} onrestore={fn()} onclose={fn()} />
+{/snippet}
+
 {#snippet taskDone()}
 	<div class="h-screen bg-background">
 		<TaskDone task={DONE.tasks[2]!} plan={DONE} next={DONE.tasks[0]!} onnext={fn()} onback={fn()} />
@@ -506,6 +529,12 @@
 				bytes: 48_300_000
 			}}
 			onopen={() => {}}
+		/>
+		<BackupsCard
+			made={{ backups: [BEFORE_RESTORE, daily(0, 1156)], trouble: null }}
+			onsave={fn()}
+			onchoose={fn()}
+			onlook={fn()}
 		/>
 		<PuzzlePacksCard
 			installed={[STARTER]}
@@ -930,6 +959,9 @@
 	template={account}
 	play={async () => void (await opened())}
 />
+<Story name="Recovery, phone" globals={phone} template={recovery} />
+<Story name="Recovery, desktop" globals={desktop} template={recovery} />
+<Story name="Restore, phone" globals={phone} template={restore} play={async () => void (await opened())} />
 <Story name="Import, phone" globals={phone} template={choose} play={async () => void (await opened())} />
 <Story
 	name="Import counted, phone"

@@ -1,0 +1,21 @@
+[package]
+name = "chesson-backup"
+description = "The library's file: opening it, its backups, and putting one of them in its place."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+chesson-store.workspace = true
+fs4 = { version = "1.1.1", default-features = false, features = ["sync"] }
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+chesson-core.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

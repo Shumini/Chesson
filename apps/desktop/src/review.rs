@@ -695,6 +695,7 @@ fn file_name(name: &str) -> String {
 mod tests {
     use std::{sync::mpsc, thread, time::Duration};
 
+    use chesson_backup::LibraryFile;
     use chesson_engine::Program;
     use chesson_jobs::{State as JobState, Tools};
     use chesson_net::Client;
@@ -728,7 +729,8 @@ mod tests {
             packs: Packs::new(folder.join("packs"), PublicKey::CHESSON),
         };
         let (changed, wakes) = Waker::new();
-        let library = Library::new(folder, tools, Keychain::in_memory(), drop, changed.clone());
+        let file = LibraryFile::new(folder, "1.2.3");
+        let library = Library::new(file, tools, Keychain::in_memory(), drop, changed.clone());
         let store = library.store.clone();
         app.manage(Reviews::new(&library, reviewer.clone(), changed, wakes));
         let training = library.training.clone();
@@ -936,6 +938,44 @@ mod tests {
             thread::sleep(Duration::from_millis(5));
         }
         assert!(review(games[2], Pass::Deep).is_none());
+    }
+
+    // Verifies: FR-DAT-03
+    #[test]
+    fn a_backup_during_a_review_restores_a_library_that_goes_on_with_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let gate = Arc::new(Gate::default());
+        let app = start(folder.path(), Scripted::behind(&gate));
+        let id = insert(&app, PGN);
+        let next = follow(&app);
+        gate.open(999);
+        open(&app, id).unwrap();
+        next("done");
+        gate.close();
+        let effort = EffortDto::Depth { value: 22 };
+        block_on(request_deep_review(app.state(), id, effort)).unwrap();
+        let jobs = app.state::<Library>().background.jobs.clone();
+        while !jobs.list().iter().any(|job| job.state == JobState::Running) {
+            thread::sleep(Duration::from_millis(5));
+        }
+        let elsewhere = tempfile::tempdir().unwrap();
+        let backup = elsewhere.path().join("backup.sqlite");
+        let file = app.state::<Library>().store.file().clone();
+        file.back_up_to(&backup, 0).unwrap();
+        gate.open(999);
+
+        // On another computer.
+        let folder = tempfile::tempdir().unwrap();
+        let file = LibraryFile::new(folder.path(), "1.2.3");
+        file.prepare_restore(&backup, 0).unwrap();
+        let app = start(folder.path(), Scripted::default());
+        let store = app.state::<Library>().store.clone();
+        let review = |pass| store.with(|store| store.review(id.0, pass)).unwrap();
+        assert!(review(Pass::Quick).is_some());
+        while review(Pass::Deep).is_none() {
+            thread::sleep(Duration::from_millis(5));
+        }
+        file.check().unwrap();
     }
 
     // Verifies: FR-REV-10

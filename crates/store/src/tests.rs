@@ -1,5 +1,7 @@
 use std::sync::mpsc;
 
+use rusqlite::ffi;
+
 use super::*;
 use chesson_core::{PgnGames, position_key, time_spent};
 
@@ -665,6 +667,25 @@ fn many_games_with_the_same_content_are_stored_quickly() {
     // Comparing each game with all others took far longer than this.
     let seconds = started.elapsed().as_secs_f32();
     assert!(seconds < 8.0, "took {seconds} s");
+}
+
+// Verifies: NFR-REL-08
+#[test]
+fn a_drive_that_gives_nothing_back_counts_as_damage() {
+    let failed =
+        |code| StoreError::from(rusqlite::Error::SqliteFailure(ffi::Error::new(code), None));
+    assert!(matches!(
+        failed(ffi::SQLITE_IOERR_READ),
+        StoreError::Damaged
+    ));
+    assert!(matches!(
+        failed(ffi::SQLITE_IOERR_SHORT_READ),
+        StoreError::Damaged
+    ));
+    assert!(matches!(
+        failed(ffi::SQLITE_IOERR_WRITE),
+        StoreError::Sql(_)
+    ));
 }
 
 /// The newest games, up to `limit`.

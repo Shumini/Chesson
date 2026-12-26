@@ -71,7 +71,7 @@ impl ChoiceNameDto {
 pub(crate) struct ChoiceDto {
     name: ChoiceNameDto,
     /// JSON.
-    value: String,
+    pub(crate) value: String,
 }
 
 /// Everything that the player chose so far. The page asks for it before it draws anything.

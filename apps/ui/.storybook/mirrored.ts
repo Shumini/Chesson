@@ -81,6 +81,10 @@ async function settled() {
  * story around where the play function left it, and compares where every box is.
  */
 export async function expectMirrored() {
+	// A full stop goes to the other end of its line. The letters beside it would move closer or apart, which can be
+	// just enough to break a line elsewhere.
+	const root = document.documentElement;
+	root.style.fontKerning = 'none';
 	await settled();
 	const before = new Map(drawn().map((element) => [element, boxesOf(element)]));
 
@@ -88,13 +92,12 @@ export async function expectMirrored() {
 	direction.current = own === 'ltr' ? 'rtl' : 'ltr';
 	await tick();
 	await settled();
-	const width = document.documentElement.clientWidth;
+	const width = root.clientWidth;
 	const problems: string[] = [];
 	for (const [element, [box, text]] of before) {
 		if (!element.isConnected || isFixed(element)) continue;
 		const [mirrored, mirroredText] = boxesOf(element);
 		const moved = distance(box!, mirrored!, width);
-		// A full stop at the other end of a line changes how the letters beside it are spaced.
 		const textMoved = text && mirroredText ? distance(text, mirroredText, width) : 0;
 		if (moved > 1.5 || textMoved > 3) {
 			const name = element.getAttribute('data-slot') ?? element.tagName.toLowerCase();
@@ -104,6 +107,7 @@ export async function expectMirrored() {
 	}
 
 	direction.current = own;
+	root.style.fontKerning = '';
 	await tick();
 	await expect(problems.slice(0, 10), 'Not mirrored when the text runs the other way').toEqual([]);
 }

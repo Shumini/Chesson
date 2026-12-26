@@ -388,6 +388,18 @@ impl<T: Task> Jobs<T> {
         self.stop(id, Then::Remove);
     }
 
+    /// Stops everything and closes the library without saving anything in it, because it is damaged. The jobs are saved
+    /// as they were last, so they go on if the library is well again after a restart.
+    pub fn give_up(&self) {
+        let mut list = self.lock();
+        list.store = None;
+        let active = list.entries.iter().filter(|e| e.job.state.is_active());
+        let ids: Vec<i64> = active.map(|e| e.job.id).collect();
+        for id in ids {
+            self.stop_in(&mut list, id, Then::Pause);
+        }
+    }
+
     /// Takes the jobs with such a task off the list that have ended, however they did.
     pub fn remove_ended(&self, which: impl Fn(&T) -> bool) {
         let mut list = self.lock();
@@ -407,7 +419,10 @@ impl<T: Task> Jobs<T> {
     }
 
     fn stop(&self, id: i64, then: Then) {
-        let mut list = self.lock();
+        self.stop_in(&mut self.lock(), id, then);
+    }
+
+    fn stop_in(&self, list: &mut List<T>, id: i64, then: Then) {
         let Some(entry) = list.entries.iter_mut().find(|e| e.job.id == id) else {
             return;
         };
@@ -424,12 +439,12 @@ impl<T: Task> Jobs<T> {
         }
         let paused = entry.job.state == State::Paused;
         match then {
-            Then::Remove => self.forget(&mut list, id),
+            Then::Remove => self.forget(list, id),
             Then::Pause if entry.job.state == State::Queued => {
-                self.set(&mut list, id, State::Paused);
+                self.set(list, id, State::Paused);
             }
             Then::Cancel if paused || !entry.job.state.is_over() => {
-                self.set(&mut list, id, State::Cancelled);
+                self.set(list, id, State::Cancelled);
             }
             _ => {}
         }
