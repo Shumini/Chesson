@@ -63,6 +63,8 @@ a password that nobody can type there, so the beta testers try those.
 - **The player goes back to an older version.** It makes no backup, so that the one from before the update stays.
 - **The app is opened again while an update is being installed.** The second start waits until that is done.
 - **A Mac app that this user may not replace** waits for the button, as deb, rpm and MSI do.
+- **A Mac app that was opened through a symbolic link** isn't replaced, because the link could lead elsewhere by then.
+  It counts as not installed.
 - **The settings can't be read.** Then updates are off, because the player may have turned them off.
 - **The clock was wrong.** An update isn't kept back for longer than a day.
 

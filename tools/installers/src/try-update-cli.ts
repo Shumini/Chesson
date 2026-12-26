@@ -10,6 +10,7 @@ import {
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	realpathSync,
 	renameSync,
 	writeFileSync
 } from 'node:fs';
@@ -31,7 +32,8 @@ if (process.env.CI !== 'true') {
 	process.exit(1);
 }
 mkdirSync(pictures, { recursive: true });
-const work = mkdtempSync(join(tmpdir(), 'update-'));
+// The app doesn't update itself where it was opened through a link, and the temporary folder of a Mac is behind one.
+const work = realpathSync(mkdtempSync(join(tmpdir(), 'update-')));
 
 const run = (program: string, args: string[], env: NodeJS.ProcessEnv = {}) =>
 	execFileSync(program, args, { cwd: root, stdio: 'inherit', env: { ...process.env, ...env } });
