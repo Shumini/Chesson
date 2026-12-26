@@ -8,6 +8,7 @@ mod about;
 mod accounts;
 mod analyze;
 mod background;
+mod backup;
 mod choices;
 #[cfg(test)]
 mod command_grants;
@@ -36,6 +37,7 @@ use tauri_specta::{Builder, collect_commands};
 ///
 /// A command registered here must also be listed in `src/command_names.rs` and granted in
 /// `capabilities/default.json`, or Tauri refuses it.
+#[allow(clippy::too_many_lines, reason = "it is one list")]
 pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
     Builder::<R>::new().commands(collect_commands![
         about::app_info,
@@ -59,6 +61,15 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         library::mark_my_name,
         library::data_file,
         library::open_data_folder,
+        backup::library_state,
+        backup::check_library,
+        backup::backups,
+        backup::back_up_now::<R>,
+        backup::choose_backup::<R>,
+        backup::look_at_backup,
+        backup::restore_backup::<R>,
+        backup::start_with_empty_library::<R>,
+        backup::rescue_games::<R>,
         choices::choices,
         choices::keep_choice,
         analyze::watch_analysis,

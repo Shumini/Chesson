@@ -5,13 +5,13 @@
 
 use std::{
     ffi::OsStr,
-    fs, io,
+    fs,
     path::{Path, PathBuf},
 };
 
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 
-use crate::StoreError;
+use crate::{StoreError, backup};
 
 /// The schema, one file of statements per version, from [`FIRST_VERSION`] on.
 ///
@@ -25,6 +25,22 @@ pub(crate) const FIRST_VERSION: usize = 7;
 
 /// Marks a database as ours, in SQLite's `application_id`. Migration 1 sets it. The letters are `Chsn`.
 const APPLICATION_ID: i64 = 0x4368_736e;
+
+/// Notes that there is a token for Lichess in the keychain.
+pub(crate) const HAS_TOKEN: &str = "lichess_token";
+
+/// The settings that are about this computer and not about the player: whether the app stays offline (FR-DAT-08), and
+/// that there is a token in the keychain, which could otherwise not be removed any more.
+pub(crate) const OF_THIS_COMPUTER: [&str; 2] = ["offline", HAS_TOKEN];
+
+/// Those that were ever set.
+pub(crate) fn settings_of_this_computer(
+    conn: &Connection,
+) -> rusqlite::Result<Vec<(String, String)>> {
+    conn.prepare("SELECT key, value FROM kv WHERE key IN (?1, ?2)")?
+        .query_map(OF_THIS_COMPUTER, |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect()
+}
 
 /// The version of a library that has been through all these steps.
 fn latest(steps: &[&str]) -> usize {
@@ -50,6 +66,20 @@ pub(crate) fn version(conn: &Connection) -> Result<usize, StoreError> {
         Ok(version)
     } else {
         Err(StoreError::NotAProfile)
+    }
+}
+
+/// Whether this version of the app can bring a copy of a library up to date without losing what is in it.
+pub(crate) fn check_version(conn: &Connection, steps: &[&str]) -> Result<(), StoreError> {
+    let (found, supported) = (version(conn)?, latest(steps));
+    if found == 0 {
+        Err(StoreError::NotAProfile)
+    } else if found < FIRST_VERSION {
+        Err(StoreError::TooOld { found })
+    } else if found > supported {
+        Err(StoreError::TooNew { found, supported })
+    } else {
+        Ok(())
     }
 }
 
@@ -126,13 +156,9 @@ fn apply_missing(
 /// Removes everything from a library that a test version of the app made, for the current schema to take its place. The
 /// player's games are in the backup, and can be imported again.
 ///
-/// Returns the settings that go on: whether the app stays offline (FR-DAT-08), and that there is a token in the
-/// keychain, which could otherwise not be removed any more.
+/// Returns the settings that go on.
 fn clear(tx: &Transaction<'_>) -> rusqlite::Result<Vec<(String, String)>> {
-    let kept = tx
-        .prepare("SELECT key, value FROM kv WHERE key IN ('offline', 'lichess_token')")?
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<Result<_, _>>()?;
+    let kept = settings_of_this_computer(tx)?;
     // Indexes go with their tables. The tables of SQLite itself stay.
     let drop: Vec<String> = tx
         .prepare(
@@ -158,17 +184,11 @@ fn back_up(path: &Path, version: usize) -> Result<PathBuf, StoreError> {
         part(path.file_stem()),
         part(path.extension())
     );
-    let backup = folder.join(&name);
-    let unfinished = folder.join(format!("{name}.part"));
-    match fs::remove_file(&unfinished) {
-        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(StoreError::Backup(e)),
-        _ => {}
-    }
-    let target = unfinished.to_str().ok_or_else(|| {
-        StoreError::Backup(io::Error::other("the folder's name is not valid text"))
+    let backup = folder.join(name);
+    backup::copy(&Connection::open(path)?, &backup, |_| Ok(())).map_err(|e| match e {
+        StoreError::Damaged => e,
+        StoreError::File(e) => StoreError::Backup(e),
+        e => StoreError::Backup(std::io::Error::other(e)),
     })?;
-    let copied = Connection::open(path).and_then(|conn| conn.execute("VACUUM INTO ?1", [target]));
-    copied.map_err(|e| StoreError::Backup(io::Error::other(e)))?;
-    fs::rename(&unfinished, &backup).map_err(StoreError::Backup)?;
     Ok(backup)
 }

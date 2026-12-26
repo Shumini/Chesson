@@ -12,6 +12,9 @@
 	import ShortcutsCard from '#lib/actions/ShortcutsCard.svelte';
 	import { engineOptions } from '#lib/analyze/analyze.svelte.ts';
 	import EngineCard from '#lib/analyze/EngineCard.svelte';
+	import { backups } from '#lib/backup/backups.svelte.ts';
+	import BackupsCard from '#lib/backup/BackupsCard.svelte';
+	import RestoreDialog from '#lib/backup/RestoreDialog.svelte';
 	import BoardCard from '#lib/board/BoardCard.svelte';
 	import DisplayCard from '#lib/design/DisplayCard.svelte';
 	import BackgroundCard from '#lib/jobs/BackgroundCard.svelte';
@@ -46,6 +49,7 @@
 		if (section === 'engine') void engineOptions.load();
 		if (section === 'data') {
 			void data.load();
+			void backups.load();
 			void packs.load();
 		}
 		if (section === 'about') void about.load();
@@ -103,6 +107,21 @@
 	{/if}
 {:else if section === 'data'}
 	<DataCard file={data.file} error={data.error} onopen={data.openFolder} />
+	<BackupsCard
+		made={backups.made}
+		error={backups.error}
+		isSaving={backups.isSaving}
+		onsave={backups.save}
+		onchoose={backups.choose}
+		onlook={backups.look}
+	/>
+	<RestoreDialog
+		backup={backups.offered}
+		error={backups.restoreError}
+		isRestoring={backups.isRestoring}
+		onrestore={backups.restore}
+		onclose={backups.close}
+	/>
 	<PuzzlePacksCard
 		installed={packs.installed}
 		offers={packs.offers}

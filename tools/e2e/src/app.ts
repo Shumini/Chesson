@@ -69,9 +69,25 @@ export class App {
 		return this.#session;
 	}
 
-	/** Closes the app and starts it again, as a player does the next day. */
-	async restart(): Promise<void> {
+	/** Closes the app and starts it again, as a player does the next day. `meanwhile` happens in between. */
+	async restart(meanwhile?: () => Promise<void>): Promise<void> {
 		await this.#session.end();
+		await meanwhile?.();
+		this.#session = await this.#open();
+	}
+
+	/**
+	 * Waits until the app has ended by itself to start again. WebDriver can't reach the one that comes next, so this
+	 * starts one more with the same library.
+	 */
+	async followRestart(): Promise<void> {
+		const ended = () =>
+			this.session.find('//body').then(
+				() => false,
+				() => true
+			);
+		await until('the app to end', ended);
+		await this.#session.end().catch(() => {});
 		this.#session = await this.#open();
 	}
 

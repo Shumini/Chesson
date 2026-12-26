@@ -12,12 +12,13 @@ include!("command_names.rs");
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
+    sync::mpsc::RecvError,
 };
 
 use tauri::{
     App, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
-    ipc::{CallbackFn, InvokeBody},
-    test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder},
+    ipc::{CallbackFn, InvokeBody, InvokeError, InvokeResponse},
+    test::{INVOKE_KEY, MockRuntime, mock_builder},
     webview::InvokeRequest,
 };
 
@@ -77,8 +78,8 @@ fn window(app: &App<MockRuntime>, label: &str) -> WebviewWindow<MockRuntime> {
 /// Sends `command` without arguments from a page at `origin` in `window`, and returns the error
 /// text if it fails.
 fn invoke(window: &WebviewWindow<MockRuntime>, origin: &str, command: &str) -> Result<(), String> {
-    get_ipc_response(
-        window,
+    let (answer, answers) = std::sync::mpsc::sync_channel(1);
+    window.as_ref().clone().on_message(
         InvokeRequest {
             cmd: command.to_owned(),
             callback: CallbackFn(0),
@@ -88,9 +89,17 @@ fn invoke(window: &WebviewWindow<MockRuntime>, origin: &str, command: &str) -> R
             headers: tauri::http::HeaderMap::default(),
             invoke_key: INVOKE_KEY.to_owned(),
         },
-    )
-    .map(|_| ())
-    .map_err(|error| error.to_string())
+        Box::new(move |_, _, response, _, _| {
+            // Nobody waits for a second answer.
+            let _ = answer.try_send(response);
+        }),
+    );
+    match answers.recv() {
+        Ok(InvokeResponse::Ok(_)) => Ok(()),
+        Ok(InvokeResponse::Err(InvokeError(error))) => Err(error.to_string()),
+        // It was reached, and asked for a dialog of the system, which the app of this test doesn't have.
+        Err(RecvError) => Err("it ended without an answer".to_owned()),
+    }
 }
 
 /// Whether Tauri's ACL refused the call before any handler ran. The message reads

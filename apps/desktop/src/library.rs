@@ -17,6 +17,7 @@ use std::{
     thread,
 };
 
+use chesson_backup::LibraryFile;
 use chesson_core::{Pace, Speed};
 use chesson_engine::{Heat, Machine, Pool};
 use chesson_import::{Offer, Report, Session, Source, State as OfferState, Totals};
@@ -41,6 +42,7 @@ use crate::{
     accounts::{self, Accounts},
     analyze::{Analyze, bundled_engine},
     background::{Background, JobId},
+    backup::{self, Care},
     commands::{AppError, open_outside, run_blocking},
     review::Reviews,
     store::SharedStore,
@@ -48,8 +50,6 @@ use crate::{
     watch::{Page, Waker, follow, lock},
 };
 
-/// The library's file, in the app's data folder.
-const FILE_NAME: &str = "library.sqlite";
 /// How many file names the page gets of an offer. The count tells the rest.
 const MAX_NAMES: usize = 5;
 /// The most games one call returns.
@@ -58,6 +58,7 @@ const MAX_PAGE: u32 = 500;
 /// The open library and the work in the background that feeds it.
 pub(crate) struct Library {
     pub(crate) store: SharedStore,
+    pub(crate) care: Arc<Care>,
     imports: Arc<Imports>,
     pub(crate) accounts: Arc<Accounts>,
     pub(crate) background: Arc<Background>,
@@ -120,23 +121,24 @@ impl Listeners {
 }
 
 impl Library {
-    /// `on_notice` gets what the player should know when long work ends. `reviews_changed` is woken when a review of the
-    /// background is done, or the work stops or goes on.
+    /// Puts the library in place that was prepared for this start, if there is one. `on_notice` gets what the player
+    /// should know when long work ends. `reviews_changed` is woken when a review of the background is done, or the work
+    /// stops or goes on.
     pub(crate) fn new(
-        folder: &Path,
+        file: LibraryFile,
         tools: Tools,
         keychain: Keychain,
         on_notice: impl Fn(Notice) + Send + Sync + 'static,
         reviews_changed: Waker,
     ) -> Self {
-        let path = folder.join(FILE_NAME);
+        let started = Care::start(&file);
         let client = tools.client.clone();
         let packs = tools.packs.clone();
         let (import_changed, import_wakes) = Waker::new();
         let (accounts_changed, account_wakes) = Waker::new();
         let (jobs_changed, job_wakes) = Waker::new();
         let (games_changed, game_wakes) = Waker::new();
-        let library = path.clone();
+        let library = file.clone();
         let listeners = Listeners {
             imports: import_changed.clone(),
             syncs: accounts_changed.clone(),
@@ -151,7 +153,7 @@ impl Library {
         let is_known = AtomicBool::new(false);
         let jobs = Jobs::new(
             move || {
-                let store = Store::open(&library)?;
+                let store = library.open()?;
                 // The first one is opened before any job runs. Later the player may change the setting any time.
                 if !is_known.load(Ordering::Relaxed) {
                     network.set_offline(is_offline(&store)?);
@@ -166,7 +168,7 @@ impl Library {
                 }
             },
         );
-        let store = SharedStore::new(path, jobs.clone());
+        let store = SharedStore::new(file, jobs.clone());
         let shared = store.clone();
         let offers = import_changed.clone();
         let imports = Arc::new(Imports {
@@ -189,6 +191,7 @@ impl Library {
         });
         follow(job_wakes, Arc::downgrade(&background), Background::tell);
         follow(game_wakes, Arc::downgrade(&background), Background::review);
+        let care = Arc::new(Care::new(store.clone(), jobs.clone(), started));
         let accounts = Arc::new(Accounts {
             store: store.clone(),
             jobs,
@@ -202,6 +205,7 @@ impl Library {
         follow(account_wakes, Arc::downgrade(&accounts), Accounts::tell);
         Self {
             store,
+            care,
             imports,
             accounts,
             background,
@@ -231,7 +235,8 @@ impl Library {
             reviewer: Reviewer::new(chesson_review::testing::Scripted::default()),
             packs,
         };
-        Self::new(folder, tools, keychain, drop, Waker::new().0)
+        let file = LibraryFile::new(folder, "1.2.3");
+        Self::new(file, tools, keychain, drop, Waker::new().0)
     }
 }
 
@@ -359,7 +364,7 @@ pub(crate) fn set_up<R: Runtime>(app: &tauri::App<R>) -> Result<(), Box<dyn std:
         let _ = sender.send(notice);
     };
     let library = Library::new(
-        &folder,
+        LibraryFile::new(&folder, env!("CARGO_PKG_VERSION")),
         tools,
         Keychain::new(),
         on_notice,
@@ -373,6 +378,14 @@ pub(crate) fn set_up<R: Runtime>(app: &tauri::App<R>) -> Result<(), Box<dyn std:
     );
     #[cfg(mobile)]
     drop(notices);
+    #[cfg(desktop)]
+    if library.care.has_replaced()
+        && let Some(window) = app.get_webview_window("main")
+    {
+        // macOS starts an app again behind the others.
+        let _ = window.set_focus();
+    }
+    backup::take_care(Arc::clone(&library.care));
     // Opening the library goes on with the jobs that the last run left.
     accounts::keep_current(Arc::clone(&library.accounts));
     accounts::load_token(Arc::clone(&library.accounts));
@@ -1105,10 +1118,11 @@ pub(crate) async fn data_file(library: State<'_, Library>) -> Result<DataFileDto
     run_blocking(move || {
         // The first to need the library makes it.
         store.with(|_| Ok(()))?;
-        let bytes = chesson_store::size_on_disk(store.path())
+        let path = store.file().path();
+        let bytes = chesson_store::size_on_disk(&path)
             .map_err(|e| AppError::Library(format!("The library could not be read: {e}")))?;
         Ok(DataFileDto {
-            path: store.path().to_string_lossy().into_owned(),
+            path: path.to_string_lossy().into_owned(),
             bytes,
         })
     })
@@ -1120,7 +1134,8 @@ pub(crate) async fn data_file(library: State<'_, Library>) -> Result<DataFileDto
 pub(crate) async fn open_data_folder(library: State<'_, Library>) -> Result<(), AppError> {
     let store = library.store.clone();
     run_blocking(move || {
-        let folder = store.path().parent().unwrap_or(store.path());
+        let path = store.file().path();
+        let folder = path.parent().unwrap_or(&path);
         open_outside(folder.as_os_str())
             .map_err(|e| AppError::Internal(format!("The folder could not be opened: {e}")))
     })
@@ -1204,6 +1219,7 @@ pub(crate) async fn list_games(
 mod tests {
     use std::{sync::mpsc, time::Duration};
 
+    use chesson_backup::FILE_NAME;
     use serde_json::{Value, json};
     use tauri::{
         async_runtime::block_on,
@@ -1262,7 +1278,11 @@ mod tests {
         // SQLite keeps files of its own beside the library while it is open.
         for file in std::fs::read_dir(folder.path()).unwrap() {
             let name = file.unwrap().file_name().into_string().unwrap();
-            assert!(name.starts_with(FILE_NAME), "{name}");
+            // The second says to another Chesson that this one runs, and is empty.
+            assert!(
+                name.starts_with(FILE_NAME) || name == "library.lock",
+                "{name}"
+            );
         }
     }
 

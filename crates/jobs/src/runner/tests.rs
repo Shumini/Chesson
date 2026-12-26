@@ -175,6 +175,23 @@ fn jobs_in_a_lane_take_turns_and_lanes_run_side_by_side() {
     assert_eq!(setup.saved(), 0, "nothing is left to do");
 }
 
+// Verifies: NFR-REL-08
+#[test]
+fn nothing_is_saved_in_a_library_that_was_given_up() {
+    let setup = Setup::new();
+    let running = setup.add(0, 5);
+    let queued = setup.add(0, 6);
+    let before = Store::open(&setup.path).unwrap().saved_jobs().unwrap();
+    setup.allow(2);
+    setup.wait_for(running, |_, steps| steps == 2);
+    setup.jobs.give_up();
+    setup.wait(running, &State::Paused);
+    assert_eq!(setup.states(), [(State::Paused, 2), (State::Paused, 0)]);
+    let after = Store::open(&setup.path).unwrap().saved_jobs().unwrap();
+    assert_eq!(after, before);
+    assert_eq!(after[1].id, queued);
+}
+
 // Verifies: FR-APP-07
 #[test]
 fn a_job_is_paused_resumed_cancelled_and_retried_where_it_was() {

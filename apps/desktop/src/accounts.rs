@@ -829,7 +829,13 @@ mod tests {
             sent.iter()
                 .any(|request| request.header("authorization") == Some(&bearer))
         );
+        app.state::<Library>()
+            .store
+            .file()
+            .back_up_daily(1_798_277_400_000)
+            .unwrap();
         let files = files_in(folder.path());
+        assert!(files.iter().any(|(path, _)| path.contains("backups")));
         let has = |text: &str| {
             let holds = |bytes: &[u8]| {
                 bytes

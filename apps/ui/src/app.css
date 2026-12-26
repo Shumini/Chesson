@@ -68,6 +68,8 @@
 
 	/* Layout templates used by components (card header: content and an optional action). */
 	--grid-template-columns-content-action: minmax(0, 1fr) auto;
+	/* Names of facts, and the facts. */
+	--grid-template-columns-names: auto minmax(0, 1fr);
 	--grid-template-rows-title-description: auto auto;
 	/* Move list: move number, then white's and black's move. */
 	/* Two columns, or one where large text needs the room. */

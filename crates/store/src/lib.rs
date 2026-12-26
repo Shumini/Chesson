@@ -5,6 +5,7 @@
 
 mod accounts;
 mod analyses;
+mod backup;
 mod edit;
 mod first_start;
 mod games;
@@ -35,6 +36,10 @@ use thiserror::Error;
 
 pub use accounts::Account;
 pub use analyses::{ANALYSIS, AnalysisKey, StoredGame};
+pub use backup::{
+    Contents, back_up, check, contents, empty, holds_nothing, local_time, rescue_games, seal,
+    unpack,
+};
 pub use games::{
     GameCounts, GameFilter, GamePage, GameQuery, GameSort, GameSummary, Outcome, OutcomeCounts,
     PACES, Side, SpeedCount, TimeCounts,
@@ -85,9 +90,29 @@ pub enum StoreError {
         /// The newest schema version this build knows.
         supported: usize,
     },
+    /// A test version of the app wrote this copy, whose format no version reads any more (ADR 0013).
+    #[error(
+        "this was made by an older test version of Chesson (format {found}), which this version can't read any more"
+    )]
+    TooOld {
+        /// The database's schema version.
+        found: usize,
+    },
     /// The file is a database, but not one of ours.
     #[error("the file is not a Chesson library")]
     NotAProfile,
+    /// Parts of the file can't be read, or make no sense.
+    #[error("the library is damaged")]
+    Damaged,
+    /// Another program has the library open, so that its file can't be replaced.
+    #[error("the library is in use by another program")]
+    InUse,
+    /// There is no library where one should be.
+    #[error("the library is missing")]
+    Missing,
+    /// A copy of the library, or the file with the games of a damaged one, can't be read or written.
+    #[error("the file can't be read or written: {0}")]
+    File(std::io::Error),
     /// An analysis can't be stored as a game.
     #[error("the analysis can't be saved: {0}")]
     Analysis(#[from] chesson_core::CoreError),
@@ -96,10 +121,25 @@ pub enum StoreError {
     Rating(#[from] RatingError),
 }
 
+/// Whether the drive gave back less of the file than there is, or an error (NFR-REL-08).
+fn is_unreadable(e: &rusqlite::Error) -> bool {
+    use rusqlite::ffi;
+    const UNREADABLE: [i32; 4] = [
+        ffi::SQLITE_IOERR_READ,
+        ffi::SQLITE_IOERR_SHORT_READ,
+        ffi::SQLITE_IOERR_CORRUPTFS,
+        ffi::SQLITE_IOERR_DATA,
+    ];
+    e.sqlite_error()
+        .is_some_and(|e| UNREADABLE.contains(&e.extended_code.get()))
+}
+
 impl From<rusqlite::Error> for StoreError {
     fn from(e: rusqlite::Error) -> Self {
         match e.sqlite_error_code() {
-            Some(rusqlite::ErrorCode::DiskFull) => Self::DiskFull,
+            Some(ErrorCode::DiskFull) => Self::DiskFull,
+            Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase) => Self::Damaged,
+            _ if is_unreadable(&e) => Self::Damaged,
             _ => Self::Sql(e),
         }
     }

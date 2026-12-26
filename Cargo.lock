@@ -672,6 +672,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "chesson-backup"
+version = "0.1.0"
+dependencies = [
+ "chesson-core",
+ "chesson-store",
+ "fs4",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
 name = "chesson-core"
 version = "0.1.0"
 dependencies = [
@@ -686,6 +698,7 @@ name = "chesson-desktop"
 version = "0.1.0"
 dependencies = [
  "chesson-analysis",
+ "chesson-backup",
  "chesson-core",
  "chesson-engine",
  "chesson-import",
