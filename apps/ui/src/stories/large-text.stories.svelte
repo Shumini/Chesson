@@ -23,12 +23,14 @@
 	import NetworkCard from '#lib/network/NetworkCard.svelte';
 	import { GameList } from '#lib/library/games.svelte.ts';
 	import BackupsCard from '#lib/backup/BackupsCard.svelte';
+	import PreparingScreen from '#lib/backup/PreparingScreen.svelte';
 	import RecoveryScreen from '#lib/backup/RecoveryScreen.svelte';
 	import RestoreDialog from '#lib/backup/RestoreDialog.svelte';
 	import EraseCard from '#lib/your-data/EraseCard.svelte';
 	import EraseDialog from '#lib/your-data/EraseDialog.svelte';
 	import ExportCard from '#lib/your-data/ExportCard.svelte';
 	import DataCard from '#lib/library/DataCard.svelte';
+	import MoveDialog from '#lib/library/MoveDialog.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import ReviewDialog from '#lib/review/ReviewDialog.svelte';
 	import { Review } from '#lib/review/review.svelte.ts';
@@ -415,7 +417,7 @@
 {#snippet recovery()}
 	<div class="h-screen">
 		<RecoveryScreen
-			problem={{ kind: 'damaged', reason: 'The library is damaged', latest: daily(0, 1156) }}
+			problem={{ kind: 'damaged', reason: 'The library is damaged', movedTo: null, latest: daily(0, 1156) }}
 			error="The disk is full. Free some space and try again."
 			rescued={1150}
 			onlook={fn()}
@@ -438,6 +440,19 @@
 		onerase={fn()}
 		onclose={fn()}
 	/>
+{/snippet}
+
+{#snippet move()}
+	<MoveDialog
+		folder={{ id: 1, path: 'C:\\Users\\Anna\\OneDrive\\Chess', isSynced: true }}
+		from="C:\Users\Anna\AppData\Local\app.chesson.desktop\library.sqlite"
+		onmove={fn()}
+		onclose={fn()}
+	/>
+{/snippet}
+
+{#snippet preparing()}
+	<div class="h-screen"><PreparingScreen /></div>
 {/snippet}
 
 {#snippet taskDone()}
@@ -538,9 +553,13 @@
 		<DataCard
 			file={{
 				path: 'C:\\Users\\Anna\\AppData\\Local\\app.chesson.desktop\\library.sqlite',
-				bytes: 48_300_000
+				bytes: 48_300_000,
+				isMoved: true,
+				canMove: true
 			}}
-			onopen={() => {}}
+			onopen={fn()}
+			onmove={fn()}
+			onmoveback={fn()}
 		/>
 		<BackupsCard
 			made={{ backups: [BEFORE_RESTORE, daily(0, 1156)], trouble: null }}
@@ -982,6 +1001,8 @@
 	template={erase}
 	play={async () => void (await opened())}
 />
+<Story name="Move, phone" globals={phone} template={move} play={async () => void (await opened())} />
+<Story name="Getting ready, phone" globals={phone} template={preparing} />
 <Story name="Import, phone" globals={phone} template={choose} play={async () => void (await opened())} />
 <Story
 	name="Import counted, phone"

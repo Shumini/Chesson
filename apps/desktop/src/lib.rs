@@ -23,6 +23,7 @@ mod library;
 mod log;
 #[cfg(desktop)]
 mod main_window;
+mod move_library;
 #[cfg(desktop)]
 mod notices;
 mod puzzles;
@@ -74,6 +75,9 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         backup::rescue_games::<R>,
         export::export_data::<R>,
         erase::erase_everything::<R>,
+        move_library::choose_library_folder::<R>,
+        move_library::first_library_folder,
+        move_library::move_library::<R>,
         choices::choices,
         choices::keep_choice,
         analyze::watch_analysis,

@@ -601,3 +601,361 @@ fn an_interrupted_deletion_goes_on() {
     assert_eq!(erased.left, [] as [PathBuf; 0]);
     assert_eq!(files_in(folder.path()), ["library.lock"]);
 }
+
+/// The next start of the app after the player asked for a move.
+fn moved_at_start(folder: &TempDir) -> (LibraryFile, Option<Result<Moved, BackupError>>) {
+    let library = LibraryFile::new(folder.path(), "1.2.3");
+    let moved = library.move_with(Duration::from_millis(100));
+    library
+        .start_with(NOW + DAY, Duration::from_millis(100))
+        .unwrap();
+    (library, moved)
+}
+
+/// A library with two games that is in the second folder.
+fn moved_library() -> (TempDir, TempDir, LibraryFile) {
+    let (home, library) = library(2);
+    let other = tempdir().unwrap();
+    library.prepare_move(other.path()).unwrap();
+    drop(library);
+    let (library, moved) = moved_at_start(&home);
+    assert_eq!(moved.unwrap().unwrap(), Moved { left: None });
+    (home, other, library)
+}
+
+// Verifies: FR-DAT-09
+#[test]
+fn the_library_moves_to_another_folder_and_back() {
+    let (home, other, library) = moved_library();
+    assert_eq!(library.path(), other.path().join(FILE_NAME));
+    assert!(library.is_moved());
+    assert_eq!(library.games().unwrap(), 2);
+    // Only the library moves. Its backups and the lock stay.
+    assert_eq!(files_in(home.path()), ["library-folder", "library.lock"]);
+    assert_eq!(files_in(other.path()), [FILE_NAME]);
+    add_games(&library, [3]);
+    assert!(library.back_up_daily(NOW).unwrap());
+    assert!(home.path().join("backups").exists());
+
+    library.prepare_move(library.first_folder()).unwrap();
+    drop(library);
+    let (library, moved) = moved_at_start(&home);
+    assert_eq!(moved.unwrap().unwrap(), Moved { left: None });
+    assert!(!library.is_moved());
+    assert_eq!(library.games().unwrap(), 3);
+    assert_eq!(files_in(other.path()), [""; 0]);
+    assert!(!home.path().join("library-folder").exists());
+    assert!(moved_at_start(&home).1.is_none());
+}
+
+// Verifies: FR-DAT-09
+#[test]
+fn folders_where_the_library_cannot_be_are_refused() {
+    let (home, library) = library(1);
+    let refused = |folder: &Path| library.look_at_folder(folder).unwrap_err();
+    assert!(matches!(refused(home.path()), BackupError::SameFolder));
+    let inside = home.path().join("backups");
+    fs::create_dir(&inside).unwrap();
+    assert!(matches!(refused(&inside), BackupError::InsideOwnFolder));
+    let other = tempdir().unwrap();
+    let gone = other.path().join("gone");
+    assert!(matches!(refused(&gone), BackupError::File(_)));
+    fs::write(other.path().join(FILE_NAME), "someone's").unwrap();
+    assert!(matches!(refused(other.path()), BackupError::HasLibrary));
+    assert!(library.prepare_move(other.path()).is_err());
+    assert!(!library.is_move_asked());
+
+    let synced = other.path().join("Dropbox");
+    fs::create_dir(&synced).unwrap();
+    assert!(library.look_at_folder(&synced).unwrap().is_synced);
+    // Looking leaves nothing behind.
+    assert_eq!(files_in(&synced), [""; 0]);
+    let plain = tempdir().unwrap();
+    assert!(!library.look_at_folder(plain.path()).unwrap().is_synced);
+}
+
+// Verifies: FR-DAT-09
+#[test]
+fn a_library_that_cannot_be_moved_stays_where_it_is() {
+    let (home, library) = library(2);
+    let other = tempdir().unwrap();
+    library.prepare_move(other.path()).unwrap();
+    // Someone else's library came there in the meantime.
+    let theirs = other.path().join(FILE_NAME);
+    fs::write(&theirs, "someone's").unwrap();
+    let (library, moved) = moved_at_start(&home);
+    assert!(matches!(moved, Some(Err(BackupError::HasLibrary))));
+    assert_eq!(library.games().unwrap(), 2);
+    assert_eq!(fs::read_to_string(&theirs).unwrap(), "someone's");
+    assert!(moved_at_start(&home).1.is_none());
+
+    // A damaged one isn't copied.
+    fs::remove_file(theirs).unwrap();
+    library.prepare_move(other.path()).unwrap();
+    destroy(&library);
+    drop(library);
+    let (library, moved) = moved_at_start(&home);
+    assert!(matches!(moved, Some(Err(BackupError::Store(_)))));
+    assert!(!library.is_moved());
+    assert_eq!(files_in(other.path()), [""; 0]);
+}
+
+// Verifies: FR-DAT-09
+#[test]
+fn the_library_is_not_moved_while_another_chesson_is_open() {
+    let (home, first) = library(1);
+    first.start_with(NOW, Duration::ZERO).unwrap();
+    let other = tempdir().unwrap();
+    first.prepare_move(other.path()).unwrap();
+    let (second, moved) = moved_at_start(&home);
+    assert!(matches!(moved, Some(Err(BackupError::OpenTwice))));
+    assert_eq!(second.games().unwrap(), 1);
+    assert_eq!(files_in(other.path()), [""; 0]);
+}
+
+// Verifies: FR-DAT-09
+#[test]
+fn an_interrupted_move_goes_on() {
+    let copy = "library-moving.sqlite";
+    // How far it got: what each folder has, and what is noted.
+    for (step, is_switched, is_named, is_old_gone) in [
+        ("copied", false, false, false),
+        ("switched", true, false, false),
+        ("named", true, true, false),
+        ("removed", true, true, true),
+    ] {
+        let (home, library) = library(2);
+        let other = tempdir().unwrap();
+        library.prepare_move(other.path()).unwrap();
+        let there = other.path().join(if is_named { FILE_NAME } else { copy });
+        if is_switched {
+            chesson_store::copy_library(&library.path(), &there).unwrap();
+            fs::copy(
+                home.path().join("move-to"),
+                home.path().join("library-folder"),
+            )
+            .unwrap();
+        } else {
+            fs::write(&there, "half of").unwrap();
+        }
+        fs::write(home.path().join("move-from"), home.path().to_str().unwrap()).unwrap();
+        fs::copy(home.path().join("move-to"), home.path().join("move-copy")).unwrap();
+        if is_old_gone {
+            fs::remove_file(library.path()).unwrap();
+        }
+        drop(library);
+
+        let (library, moved) = moved_at_start(&home);
+        assert_eq!(moved.unwrap().unwrap(), Moved { left: None }, "{step}");
+        assert_eq!(library.games().unwrap(), 2, "{step}");
+        assert_eq!(files_in(other.path()), [FILE_NAME], "{step}");
+        assert_eq!(
+            files_in(home.path()),
+            ["library-folder", "library.lock"],
+            "{step}"
+        );
+    }
+}
+
+// Verifies: FR-DAT-09
+#[test]
+fn a_move_whose_drive_is_gone_never_loses_the_library() {
+    for is_old_gone in [false, true] {
+        let (home, library) = library(2);
+        let other = tempdir().unwrap();
+        let drive = other.path().join("drive");
+        fs::create_dir(&drive).unwrap();
+        chesson_store::copy_library(&library.path(), &drive.join(FILE_NAME)).unwrap();
+        fs::write(home.path().join("library-folder"), drive.to_str().unwrap()).unwrap();
+        fs::write(home.path().join("move-from"), home.path().to_str().unwrap()).unwrap();
+        if is_old_gone {
+            fs::remove_file(home.path().join(FILE_NAME)).unwrap();
+        }
+        drop(library);
+        let away = other.path().join("away");
+        fs::rename(&drive, &away).unwrap();
+
+        let (library, moved) = moved_at_start(&home);
+        assert!(moved.unwrap().is_err());
+        if is_old_gone {
+            assert!(matches!(library.open(), Err(StoreError::Missing)));
+            drop(library);
+            fs::rename(&away, &drive).unwrap();
+            let (library, moved) = moved_at_start(&home);
+            assert_eq!(moved.unwrap().unwrap(), Moved { left: None });
+            assert_eq!(library.games().unwrap(), 2);
+        } else {
+            assert!(!library.is_moved());
+            assert_eq!(library.games().unwrap(), 2);
+        }
+    }
+}
+
+// Verifies: FR-DAT-09
+#[test]
+fn a_moved_library_that_is_not_there_is_never_taken_for_an_empty_one() {
+    let (home, other, library) = moved_library();
+    drop(library);
+    let away = tempdir().unwrap();
+    let file = away.path().join(FILE_NAME);
+    fs::rename(other.path().join(FILE_NAME), &file).unwrap();
+    let (library, _) = restarted(&home);
+    assert!(matches!(library.open(), Err(StoreError::Missing)));
+    fs::rename(&file, other.path().join(FILE_NAME)).unwrap();
+    // The player tries again.
+    assert_eq!(library.games().unwrap(), 2);
+    drop(library);
+
+    // Neither is one whose folder can't be told.
+    fs::write(home.path().join("library-folder"), "").unwrap();
+    let (library, _) = restarted(&home);
+    assert!(matches!(library.open(), Err(StoreError::Missing)));
+}
+
+// Verifies: FR-DAT-09, FR-DAT-04
+#[test]
+fn a_backup_takes_the_place_of_a_moved_library() {
+    let (home, other, library) = moved_library();
+    assert!(library.back_up_daily(NOW).unwrap());
+    let backup = library.backup(&library.backups()[0].name).unwrap();
+    add_games(&library, [3]);
+    library.prepare_restore(&backup, NOW).unwrap();
+    drop(library);
+    let (library, started) = restarted(&home);
+    assert_eq!(started.unwrap(), Start::Replaced);
+    assert_eq!(library.path(), other.path().join(FILE_NAME));
+    assert_eq!(library.games().unwrap(), 2);
+    assert_eq!(files_in(other.path()), [FILE_NAME]);
+    // The one that it replaced is with the other backups.
+    assert_eq!(library.backups()[0].contents.games, 3);
+
+    // If its drive is not there, the backup is restored to the app's folder.
+    let folder = other.path().to_owned();
+    drop(library);
+    other.close().unwrap();
+    let (library, _) = restarted(&home);
+    library.prepare_restore(&backup, NOW).unwrap();
+    drop(library);
+    let (library, started) = restarted(&home);
+    assert_eq!(started.unwrap(), Start::Replaced);
+    assert!(!library.is_moved());
+    assert_eq!(library.games().unwrap(), 2);
+    assert!(!folder.exists());
+}
+
+// Verifies: FR-DAT-09, FR-DAT-04, NFR-REL-08
+#[test]
+fn a_moved_library_that_is_damaged_stays_on_its_drive() {
+    let (home, other, library) = moved_library();
+    assert!(library.back_up_daily(NOW).unwrap());
+    let backup = library.backup(&library.backups()[0].name).unwrap();
+    destroy(&library);
+    library.prepare_restore(&backup, NOW).unwrap();
+    // Nothing is written to a drive that may be failing.
+    assert_eq!(files_in(other.path()), [FILE_NAME]);
+    drop(library);
+    let (library, started) = restarted(&home);
+    assert_eq!(started.unwrap(), Start::Replaced);
+    assert!(!library.is_moved());
+    assert_eq!(library.games().unwrap(), 2);
+    assert_eq!(files_in(other.path()), [FILE_NAME]);
+}
+
+// Verifies: FR-DAT-09, NFR-PRIV-02
+#[test]
+fn a_part_of_the_library_on_a_drive_that_was_pulled_out_is_not_forgotten() {
+    let copy = "library-moving.sqlite.part";
+    for is_erased in [false, true] {
+        let (home, library) = library(1);
+        let other = tempdir().unwrap();
+        let (drive, away) = (other.path().join("drive"), other.path().join("away"));
+        fs::create_dir(&away).unwrap();
+        fs::write(away.join(copy), "half of").unwrap();
+        fs::write(home.path().join("move-copy"), drive.to_str().unwrap()).unwrap();
+        if is_erased {
+            library.prepare_erase(false).unwrap().confirm().unwrap();
+            drop(library);
+            let erased = erased_at_start(&home, &[]).unwrap().unwrap();
+            assert_eq!(erased.left, [drive.join(copy)]);
+            continue;
+        }
+        drop(library);
+        restarted(&home).1.unwrap();
+        fs::rename(&away, &drive).unwrap();
+        restarted(&home).1.unwrap();
+        assert_eq!(files_in(&drive), [""; 0]);
+        assert!(!home.path().join("move-copy").exists());
+    }
+}
+
+// Verifies: FR-DAT-09, FR-DAT-06
+#[test]
+fn a_moved_library_is_deleted_too() {
+    let (home, other, library) = moved_library();
+    // Files of the player stay.
+    fs::write(other.path().join("notes.txt"), "mine").unwrap();
+    library.prepare_erase(false).unwrap().confirm().unwrap();
+    drop(library);
+    let erased = erased_at_start(&home, &[]).unwrap().unwrap();
+    assert_eq!(erased, Erased { left: Vec::new() });
+    assert_eq!(files_in(other.path()), ["notes.txt"]);
+    assert_eq!(files_in(home.path()), ["library.lock"]);
+
+    // One that isn't there can't be deleted, and the player hears that.
+    let (home, _other, library) = moved_library();
+    library.prepare_erase(true).unwrap().confirm().unwrap();
+    let path = library.path();
+    drop(library);
+    // Its folder can still be there, as an empty one where the drive is shown.
+    fs::remove_file(&path).unwrap();
+    let erased = erased_at_start(&home, &[]).unwrap().unwrap();
+    assert_eq!(erased.left, [path]);
+    let library = LibraryFile::new(home.path(), "1.2.3");
+    assert!(!library.is_moved());
+    assert_eq!(library.games().unwrap(), 0);
+}
+
+#[test]
+fn a_file_of_the_player_never_replaces_the_moved_library() {
+    let (_home, other, library) = moved_library();
+    for name in [FILE_NAME, "library.sqlite-wal"] {
+        let file = other.path().join(name);
+        if !file.exists() {
+            fs::write(&file, "").unwrap();
+        }
+        let saved = library.back_up_to(&file, NOW);
+        assert!(matches!(saved, Err(BackupError::OwnFolder)), "{name}");
+    }
+    fs::remove_file(other.path().join("library.sqlite-wal")).unwrap();
+    // Beside it there is room for others.
+    let backup = other.path().join("mine.sqlite");
+    library.back_up_to(&backup, NOW).unwrap();
+    assert_eq!(library.games().unwrap(), 2);
+}
+
+#[test]
+fn nobody_opens_the_library_while_it_is_moved() {
+    let (_folder, library) = library(1);
+    let held = library.hold_back();
+    let opened = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            library.open().unwrap();
+            opened.store(true, Ordering::Relaxed);
+        });
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(!opened.load(Ordering::Relaxed));
+        drop(held);
+    });
+    assert!(opened.load(Ordering::Relaxed));
+}
+
+#[test]
+fn a_file_that_is_copied_to_another_drive_is_whole_or_not_there() {
+    let folder = tempdir().unwrap();
+    let (file, to) = (folder.path().join("a"), folder.path().join("b"));
+    fs::write(&file, "games").unwrap();
+    files::copy_away(&file, &to).unwrap();
+    assert_eq!(files_in(folder.path()), ["b"]);
+    assert_eq!(fs::read_to_string(to).unwrap(), "games");
+}

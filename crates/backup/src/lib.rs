@@ -6,16 +6,23 @@
 //! library.lock                                held by every Chesson that runs
 //! backup.lock                                 held by the one that makes the backup of the day
 //! erase                                       has the next start delete everything
+//! library-folder                              where the library is, if the player has moved it
+//! move-to, move-from, move-copy               a move that the next start does, finishes or cleans up
 //! next-2026-12-26-093015.sqlite               takes the library's place at the next start
 //! backups/library-2026-12-26.sqlite           made by itself, one a day
 //! backups/before-restore-2026-12-26-093015.sqlite   the library that a backup took the place of
 //! backups/set-aside-2026-12-26-093015.sqlite        the same, when it could not be read
 //! ```
+//!
+//! A library that the player has moved is in another folder, with nothing but `next-….sqlite` beside it. Everything else
+//! stays here (FR-DAT-09).
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod erase;
 mod files;
+mod folder;
+mod moving;
 mod start;
 #[cfg(test)]
 mod tests;
@@ -25,7 +32,7 @@ use std::{
     io::{self, Write},
     path::{Path, PathBuf},
     sync::{
-        Arc, Mutex,
+        Arc, Condvar, Mutex, PoisonError, RwLock,
         atomic::{AtomicBool, Ordering},
     },
     time::SystemTime,
@@ -37,6 +44,7 @@ use thiserror::Error;
 use tracing::{info, warn};
 
 pub use erase::{Erased, PreparedErase};
+pub use moving::{Moved, NewFolder};
 pub use start::Start;
 
 /// The name of the file with the library.
@@ -72,6 +80,23 @@ pub enum BackupError {
     /// The player chose the folder of the library itself for a file.
     #[error("this folder belongs to Chesson. Choose another one for your file.")]
     OwnFolder,
+    /// The library is there already.
+    #[error("your library is in this folder already")]
+    SameFolder,
+    /// It is a folder in that of the app.
+    #[error("this folder belongs to Chesson. Choose another one.")]
+    InsideOwnFolder,
+    /// SQLite can't protect a library there from two that write at the same time.
+    #[error(
+        "this folder seems to be on another computer, where your library could be damaged. Choose one on this computer."
+    )]
+    OtherComputer,
+    /// A library is never replaced by one that moves.
+    #[error("there is a Chesson library in this folder already. Choose another one.")]
+    HasLibrary,
+    /// The path is not valid text.
+    #[error("Chesson can't read the name of this folder. Choose another one.")]
+    OddName,
     /// Another Chesson uses the library.
     #[error("Chesson is open twice. Close the other one and try again.")]
     OpenTwice,
@@ -148,13 +173,29 @@ pub struct Backup {
     pub contents: Contents,
 }
 
+/// Keeps everyone from the library as long as it is there.
+#[derive(Debug)]
+#[must_use = "the library is free again once this is dropped"]
+pub struct HeldBack(LibraryFile);
+
+impl Drop for HeldBack {
+    fn drop(&mut self) {
+        self.0.set_held(false);
+    }
+}
+
 /// The library's file, and its backups. Cheap to clone.
 #[derive(Debug, Clone)]
 pub struct LibraryFile(Arc<Inner>);
 
 #[derive(Debug)]
 struct Inner {
+    /// The app's folder.
     folder: PathBuf,
+    /// The one with the library.
+    place: RwLock<PathBuf>,
+    /// Whether those who open the library wait until it is where it belongs.
+    is_held: (Mutex<bool>, Condvar),
     app_version: String,
     /// Held as long as the app runs, so that no other one replaces the library meanwhile.
     lock: Mutex<Option<File>>,
@@ -162,10 +203,12 @@ struct Inner {
 }
 
 impl LibraryFile {
-    /// The library in this folder. It needn't exist yet, but the folder does.
+    /// The library of the app with this folder. It needn't exist yet, but the folder does.
     pub fn new(folder: &Path, app_version: &str) -> Self {
         Self(Arc::new(Inner {
             folder: folder.to_owned(),
+            place: RwLock::new(moving::place(folder)),
+            is_held: (Mutex::new(false), Condvar::new()),
             app_version: app_version.to_owned(),
             lock: Mutex::default(),
             is_damaged: AtomicBool::new(false),
@@ -174,7 +217,7 @@ impl LibraryFile {
 
     /// The file that holds the library.
     pub fn path(&self) -> PathBuf {
-        self.0.folder.join(FILE_NAME)
+        self.folder().join(FILE_NAME)
     }
 
     /// The folder with the backups that are made by themselves. It exists once there is one.
@@ -186,17 +229,19 @@ impl LibraryFile {
     ///
     /// # Errors
     /// Fails if it can't be read. [`StoreError::Missing`] if there is none, but backups of one: something else than the
-    /// app has removed it then, and an empty library would look as if all was lost.
+    /// app has removed it then, and an empty library would look as if all was lost. The same if the player had moved it to a
+    /// folder that isn't there now.
     pub fn open(&self) -> Result<Store, StoreError> {
+        self.wait();
         if self.is_damaged() {
             return Err(StoreError::Damaged);
         }
         let path = self.path();
         let is_there = fs::metadata(&path).is_ok_and(|file| file.len() > 0);
-        if !is_there && (self.is_prepared() || self.had_one()) {
+        if !is_there && (self.is_moved() || self.is_prepared() || self.had_one()) {
             return Err(StoreError::Missing);
         }
-        Store::open(path)
+        Store::open_with_backups(&path, &self.backups_folder())
     }
 
     /// Whether [`check`](Self::check) has found damage.
@@ -211,7 +256,27 @@ impl LibraryFile {
 
     /// Whether another library waits to take the place of this one.
     fn is_prepared(&self) -> bool {
-        !files::NEXT.list(&self.0.folder).is_empty()
+        [&self.folder(), &self.0.folder]
+            .iter()
+            .any(|folder| !files::NEXT.list(folder).is_empty())
+    }
+
+    /// Has everyone who opens the library wait, until what this returns is dropped.
+    pub fn hold_back(&self) -> HeldBack {
+        self.set_held(true);
+        HeldBack(self.clone())
+    }
+
+    fn set_held(&self, held: bool) {
+        let (is_held, changed) = &self.0.is_held;
+        *is_held.lock().unwrap_or_else(PoisonError::into_inner) = held;
+        changed.notify_all();
+    }
+
+    fn wait(&self) {
+        let (is_held, changed) = &self.0.is_held;
+        let held = is_held.lock().unwrap_or_else(PoisonError::into_inner);
+        drop(changed.wait_while(held, |held| *held));
     }
 
     /// Reads the whole library and looks for damage. Once there is some, the library can't be opened any more, so that
@@ -394,7 +459,14 @@ impl LibraryFile {
     /// A file that the player saves must not take the place of the library or of a backup.
     fn refuse_own_folder(&self, file: &Path) -> Result<(), BackupError> {
         let folder = fs::canonicalize(file.parent().unwrap_or(file))?;
-        if folder.starts_with(fs::canonicalize(&self.0.folder)?) {
+        // Capital letters make no difference on some systems, so the files are compared and not their names.
+        let is_library = fs::canonicalize(file).is_ok_and(|file| {
+            let library = self.path();
+            let beside = files::BESIDE.map(|ending| files::with_ending(&library, ending));
+            let mut own = beside.iter().chain([&library]);
+            own.any(|own| fs::canonicalize(own).is_ok_and(|own| own == file))
+        });
+        if is_library || folder.starts_with(fs::canonicalize(&self.0.folder)?) {
             return Err(BackupError::OwnFolder);
         }
         Ok(())

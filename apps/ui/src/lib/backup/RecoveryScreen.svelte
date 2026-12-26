@@ -48,12 +48,18 @@
 		tooNew: m.recovery_too_new(),
 		other: m.recovery_other()
 	};
+	const movedTo = $derived(problem.movedTo);
+	const title = $derived(
+		problem.kind === 'missing' && movedTo !== null ? m.recovery_missing_moved() : TITLES[problem.kind]
+	);
 	const about = $derived.by(() => {
 		switch (problem.kind) {
 			case 'damaged':
 				return m.recovery_damaged_about();
 			case 'missing':
-				return m.recovery_missing_about();
+				return movedTo === null
+					? m.recovery_missing_about()
+					: m.recovery_missing_moved_about({ folder: movedTo });
 			case 'tooNew':
 				return m.recovery_too_new_about();
 			case 'other':
@@ -81,7 +87,7 @@
 		<header class="grid gap-2">
 			<!-- A screen reader reads on from here, because this can take the place of an open screen. -->
 			<h1 tabindex="-1" class="text-2xl font-bold text-balance outline-none" {@attach focus}>
-				{TITLES[problem.kind]}
+				{title}
 			</h1>
 			<p class="wrap-anywhere text-muted-foreground">{about}</p>
 		</header>
@@ -149,7 +155,9 @@
 	<Dialog.Content>
 		<Dialog.Header>
 			<Dialog.Title>{m.recovery_empty_title()}</Dialog.Title>
-			<Dialog.Description>{m.recovery_empty_about()}</Dialog.Description>
+			<Dialog.Description>
+				{movedTo === null ? m.recovery_empty_about() : m.recovery_empty_moved_about({ folder: movedTo })}
+			</Dialog.Description>
 		</Dialog.Header>
 		{#if error}<p class="wrap-anywhere text-destructive" role="alert">{error}</p>{/if}
 		<Dialog.Footer>

@@ -91,7 +91,7 @@ never deleted: the last three are kept in `backups`.
 ## Out of scope
 
 - Export and deleting all data: [export-and-delete.md](export-and-delete.md).
-- Moving the library to another folder: [#103](https://github.com/Shumini/Chesson/issues/103).
+- Moving the library to another folder: [move-library.md](move-library.md).
 
 ## Plan
 

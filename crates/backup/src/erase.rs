@@ -13,8 +13,8 @@ use chesson_store::Store;
 use tracing::warn;
 
 use crate::{
-    BackupError, LibraryFile, files,
-    start::{LOCK, LOOK_EVERY, PATIENCE, sync_folder},
+    BackupError, FILE_NAME, LibraryFile, files,
+    start::{LOCK, LOOK_EVERY, PATIENCE, patiently, sync_folder},
 };
 
 /// Its presence has the next start delete everything.
@@ -129,9 +129,32 @@ impl LibraryFile {
             files::remove_with_all_beside(&new)?;
             drop(Store::open(&new)?);
         }
-        let old = folder.join("erased.sqlite");
-        patiently(until, || rename_with_all_beside(&self.path(), &old))?;
+        if self.is_moved() {
+            // An old one that could not be removed when the player moved the library.
+            let old = folder.join(FILE_NAME);
+            patiently(until, || files::remove_library_first(&old))?;
+        }
+        let mut left_elsewhere = Vec::new();
+        if let Err(copy) = self.remove_copy() {
+            left_elsewhere.push(copy);
+        }
+        let library = self.path();
+        let old = library.with_file_name("erased.sqlite");
+        // The folder can be there without its drive.
+        let is_there = library.exists() || old.exists();
+        patiently(until, || rename_with_all_beside(&library, &old))?;
         // From here on the library counts as deleted.
+        if self.is_moved() {
+            if is_there {
+                files::NEXT.remove_all(&self.folder());
+                if patiently(until, || files::remove_with_all_beside(&old)).is_err() {
+                    left_elsewhere.push(old);
+                }
+            } else {
+                left_elsewhere.push(library);
+            }
+            self.come_home()?;
+        }
         if keep_backups {
             self.keep_latest_backup(&time);
             if let Err(e) = patiently(until, || fs::rename(&new, self.path())) {
@@ -143,13 +166,14 @@ impl LibraryFile {
             .chain(others.iter().map(PathBuf::as_path))
             .collect();
         // Programs that the app had started may still be ending, and Windows doesn't delete what they use.
-        let left = loop {
+        let mut left = loop {
             let left: Vec<PathBuf> = folders.iter().flat_map(|f| clear(f, &kept)).collect();
             if left.is_empty() || Instant::now() >= until {
                 break left;
             }
             thread::sleep(LOOK_EVERY);
         };
+        left.extend(left_elsewhere);
         sync_folder(folder)?;
         Ok(Some(Erased { left }))
     }
@@ -162,19 +186,6 @@ impl LibraryFile {
             if let Err(e) = fs::rename(folder.join(latest), folder.join(kept)) {
                 warn!("the latest backup stays one of the daily ones: {e}");
             }
-        }
-    }
-}
-
-/// Tries again until then, because a virus scanner may look at a file just now.
-fn patiently(until: Instant, mut work: impl FnMut() -> io::Result<()>) -> io::Result<()> {
-    loop {
-        match work() {
-            Err(e) if Instant::now() < until => {
-                warn!("tried again: {e}");
-                thread::sleep(LOOK_EVERY);
-            }
-            done => return done,
         }
     }
 }

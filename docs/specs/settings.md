@@ -198,8 +198,7 @@ holds until the app is closed, and the log says why.
 - The budgets of game reviews. How many new games are reviewed by themselves (FR-REV-01) came with the reviews
   ([game-review.md](game-review.md)). The depth or time of a deep pass (FR-REV-10) is chosen where the player asks for
   one ([deep-analysis.md](deep-analysis.md)).
-- Moving the data folder: [#103](https://github.com/Shumini/Chesson/issues/103). It comes with slice 12, after backup
-  and restore.
+- Moving the data folder: [move-library.md](move-library.md).
 - Commissioned sounds instead of these, before 1.0: [#38](https://github.com/Shumini/Chesson/issues/38).
 - Language (NFR-I18N-02): Phase 2.
 

@@ -38,8 +38,8 @@ use thiserror::Error;
 pub use accounts::Account;
 pub use analyses::{ANALYSIS, AnalysisKey, StoredGame};
 pub use backup::{
-    Contents, back_up, check, contents, empty, holds_nothing, local_time, rescue_games, seal,
-    unpack,
+    Contents, back_up, check, contents, copy_library, empty, holds_nothing, local_time,
+    rescue_games, seal, unpack,
 };
 pub use games::{
     GameCounts, GameFilter, GamePage, GameQuery, GameSort, GameSummary, Outcome, OutcomeCounts,
@@ -198,7 +198,19 @@ impl Store {
     /// Fails if the file cannot be opened or a migration fails.
     pub fn open(path: impl AsRef<Path>) -> Result<Self, StoreError> {
         let path = path.as_ref();
-        Self::init(Connection::open(path)?, Some(path), migrate::STEPS)
+        Self::open_with_backups(path, &path.with_file_name("backups"))
+    }
+
+    /// The same, with another folder for that copy.
+    ///
+    /// # Errors
+    /// Fails like [`open`](Self::open).
+    pub fn open_with_backups(path: &Path, backups: &Path) -> Result<Self, StoreError> {
+        Self::init(
+            Connection::open(path)?,
+            Some((path, backups)),
+            migrate::STEPS,
+        )
     }
 
     /// An in-memory database, for tests and previews.
@@ -209,12 +221,16 @@ impl Store {
         Self::init(Connection::open_in_memory()?, None, migrate::STEPS)
     }
 
-    /// Every connection is set up here.
-    fn init(mut conn: Connection, path: Option<&Path>, steps: &[&str]) -> Result<Self, StoreError> {
+    /// Every connection is set up here. `file` is the database's, and the folder for the copy before a migration.
+    fn init(
+        mut conn: Connection,
+        file: Option<(&Path, &Path)>,
+        steps: &[&str],
+    ) -> Result<Self, StoreError> {
         conn.busy_timeout(BUSY_TIMEOUT)?;
         games::add_functions(&conn)?;
         // First, so that a file that isn't ours is refused before anything in it changes.
-        migrate::migrate(&mut conn, path, steps)?;
+        migrate::migrate(&mut conn, file, steps)?;
         use_wal(&conn)?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         Ok(Self { conn })

@@ -11,6 +11,7 @@
 	import { offerActions } from '#lib/actions/registry.svelte.ts';
 	import { backups } from '#lib/backup/backups.svelte.ts';
 	import { recovery } from '#lib/backup/recovery.svelte.ts';
+	import PreparingScreen from '#lib/backup/PreparingScreen.svelte';
 	import RecoveryScreen from '#lib/backup/RecoveryScreen.svelte';
 	import RestoreDialog from '#lib/backup/RestoreDialog.svelte';
 	import { askFor, firstStart, type Answers } from '#lib/first-start/first-start.svelte.ts';
@@ -40,6 +41,7 @@
 
 	onMount(() => void network.load());
 	onMount(() => {
+		if (recovery.isPreparing) return void recovery.waitUntilReady();
 		recovery.tell();
 		void recovery.check();
 	});
@@ -57,8 +59,8 @@
 
 	afterNavigate(({ to }) => {
 		const destination = to && destinationOf(to.url.pathname);
-		// The next start doesn't know about the task any more, but Today does.
-		if (destination) remembered.screen = task ? '/' : destination.href;
+		// The next start doesn't know about the task any more, but Today does. Before the library is there, nothing is known.
+		if (destination && !recovery.isPreparing) remembered.screen = task ? '/' : destination.href;
 	});
 
 	/** The first plan comes next, whatever screen this computer remembers. */
@@ -88,7 +90,9 @@
 <BitsConfig dir={getTextDirection()}>
 	<Messages />
 
-	{#if recovery.problem}
+	{#if recovery.isPreparing}
+		<PreparingScreen />
+	{:else if recovery.problem}
 		<RecoveryScreen
 			problem={recovery.problem}
 			error={recovery.error ?? backups.error}
@@ -104,6 +108,7 @@
 		<RestoreDialog
 			backup={backups.offered}
 			error={backups.restoreError}
+			movedTo={recovery.problem.movedTo}
 			isRestoring={backups.isRestoring}
 			onrestore={backups.restore}
 			onclose={backups.close}

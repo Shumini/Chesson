@@ -45,6 +45,14 @@ pub fn back_up(library: &Path, to: &Path, app_version: &str, now: i64) -> Result
     copy(&open(library)?, to, |copy| sign(copy, app_version, now))
 }
 
+/// Copies the library to the file `to`, for it to go on there. Nothing else may use it meanwhile.
+///
+/// # Errors
+/// Fails if the library can't be read or is damaged, or if the copy can't be written. Then there is no file `to`.
+pub fn copy_library(library: &Path, to: &Path) -> Result<(), StoreError> {
+    copy(&open(library)?, to, |_| Ok(()))
+}
+
 /// What is in a backup, or in any other library that isn't open.
 ///
 /// # Errors
@@ -504,7 +512,7 @@ mod tests {
         let restored = folder.path().join("restored.sqlite");
         unpack(&backup, &restored, &library).unwrap();
         let conn = Connection::open(&restored).unwrap();
-        let store = Store::init(conn, Some(&restored), &steps).unwrap();
+        let store = Store::init(conn, Some((&restored, folder.path())), &steps).unwrap();
         assert_eq!(store.schema_version().unwrap(), FIRST_VERSION + 1);
         let games: u32 = store
             .conn

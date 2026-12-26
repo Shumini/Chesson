@@ -78,6 +78,12 @@ export const commands = {
 	 * `leave_token` goes on if the token can't be deleted.
 	 */
 	eraseEverything: (keepBackups: boolean, leaveToken: boolean, options?: InvokeOptions) => __TAURI_INVOKE<EraseDto>("erase_everything", { keepBackups, leaveToken }, options),
+	/** Lets the player choose a folder for the library, and look at it. `None` if they chose none. */
+	chooseLibraryFolder: (options?: InvokeOptions) => __TAURI_INVOKE<OfferedFolderDto | null>("choose_library_folder", undefined, options),
+	/** Offers the folder that the library was in at first. */
+	firstLibraryFolder: (options?: InvokeOptions) => __TAURI_INVOKE<OfferedFolderDto>("first_library_folder", undefined, options),
+	/** Has the next start move the library to the folder that the player looks at, and starts the app again. */
+	moveLibrary: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("move_library", { id }, options),
 	/** Everything that the player chose so far. The page asks for it before it draws anything. */
 	choices: (options?: InvokeOptions) => __TAURI_INVOKE<ChoiceDto[]>("choices", undefined, options),
 	/** Keeps a choice for the next start. */
@@ -542,6 +548,10 @@ export type DailyPuzzleDto_Serialize = {
 export type DataFileDto = {
 	path: string,
 	bytes: number,
+	/**  Whether the player has moved it out of the folder that it was in at first. */
+	isMoved: boolean,
+	/**  Whether it can be moved, as on every computer. */
+	canMove: boolean,
 };
 
 /**  A deep review that the player can ask for. */
@@ -1101,6 +1111,8 @@ export type LibraryProblemDto = LibraryProblemDto_Serialize | LibraryProblemDto_
 export type LibraryProblemDto_Deserialize = {
 	kind: LibraryProblemKindDto,
 	reason: string,
+	/**  The folder that the library is in or should be, if the player has moved it out of that of the app. */
+	movedTo?: string | null,
 	/**  The newest backup that can be restored. */
 	latest?: BackupDto_Deserialize | null,
 };
@@ -1108,6 +1120,8 @@ export type LibraryProblemDto_Deserialize = {
 export type LibraryProblemDto_Serialize = {
 	kind: LibraryProblemKindDto,
 	reason: string,
+	/**  The folder that the library is in or should be, if the player has moved it out of that of the app. */
+	movedTo: string | null,
 	/**  The newest backup that can be restored. */
 	latest: BackupDto_Serialize | null,
 };
@@ -1127,14 +1141,14 @@ export type LibraryStateDto = LibraryStateDto_Serialize | LibraryStateDto_Deseri
 
 /**  Whether the library can be used. */
 export type LibraryStateDto_Deserialize = {
-	start: StartDto,
+	start: StartDto_Deserialize,
 	/**  Why it can't be used. */
 	problem?: LibraryProblemDto_Deserialize | null,
 };
 
 /**  Whether the library can be used. */
 export type LibraryStateDto_Serialize = {
-	start: StartDto,
+	start: StartDto_Serialize,
 	/**  Why it can't be used. */
 	problem: LibraryProblemDto_Serialize | null,
 };
@@ -1314,6 +1328,14 @@ export type OfferedBackupDto_Serialize = {
 	contents: ContentsDto_Serialize,
 	/**  How many games the library has now, if it can be read. */
 	gamesNow: number | null,
+};
+
+/**  A folder that the library can be moved to now. */
+export type OfferedFolderDto = {
+	id: number,
+	path: string,
+	/**  It looks like one that a cloud service copies to other computers. */
+	isSynced: boolean,
 };
 
 /**  A board as the player left it. The analysis is so also after the app was closed. */
@@ -1937,7 +1959,10 @@ export type SpeedDto = "bullet" | "blitz" | "rapid" | "classical" | "daily";
 export type StandingDto = "losing" | "worse" | "equal" | "better" | "winning";
 
 /**  What happened to the library when the app started. */
-export type StartDto = 
+export type StartDto = StartDto_Serialize | StartDto_Deserialize;
+
+/**  What happened to the library when the app started. */
+export type StartDto_Deserialize = 
 /**  It is the same as before. */
 { kind: "same" } | 
 /**  The one that the player chose has taken its place. */
@@ -1949,7 +1974,34 @@ export type StartDto =
 /**  Everything was deleted, except for these files and folders. */
 { kind: "erased"; left: string[] } | 
 /**  The library could not be deleted. It is the same as before. */
-{ kind: "notErased"; reason: string };
+{ kind: "notErased"; reason: string } | 
+/**  The library is being copied to where it belongs. Until that is done, nothing can be read. */
+{ kind: "preparing" } | 
+/**  The library was moved. The old file is left if it could not be removed. */
+{ kind: "moved"; left?: string | null } | 
+/**  The library could not be moved. It is where it was. */
+{ kind: "notMoved"; reason: string };
+
+/**  What happened to the library when the app started. */
+export type StartDto_Serialize = 
+/**  It is the same as before. */
+{ kind: "same" } | 
+/**  The one that the player chose has taken its place. */
+{ kind: "replaced" } | 
+/**  The one that the player chose waits, because Chesson is open twice. */
+{ kind: "inUse" } | 
+/**  The one that the player chose could not take its place. */
+{ kind: "failed"; reason: string } | 
+/**  Everything was deleted, except for these files and folders. */
+{ kind: "erased"; left: string[] } | 
+/**  The library could not be deleted. It is the same as before. */
+{ kind: "notErased"; reason: string } | 
+/**  The library is being copied to where it belongs. Until that is done, nothing can be read. */
+{ kind: "preparing" } | 
+/**  The library was moved. The old file is left if it could not be removed. */
+{ kind: "moved"; left: string | null } | 
+/**  The library could not be moved. It is where it was. */
+{ kind: "notMoved"; reason: string };
 
 export type StatusDto = "ongoing" | "checkmate" | "stalemate" | "insufficientMaterial";
 

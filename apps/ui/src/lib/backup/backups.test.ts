@@ -105,6 +105,33 @@ it('tells once the app has started again whether everything was deleted', async 
 	expect(toast.success).toHaveBeenCalledOnce();
 });
 
+// Verifies: FR-DAT-09
+it('waits while the library moves, and then tells what became of it', async () => {
+	const reload = vi.fn();
+	vi.stubGlobal('location', { reload });
+	const moved = { ...same, start: { kind: 'moved', left: null } };
+	answers = { library_state: { ...same, start: { kind: 'preparing' } }, check_library: moved };
+	await recovery.load();
+	expect(recovery.isPreparing).toBe(true);
+	await recovery.waitUntilReady();
+	expect(recovery.isPreparing).toBe(false);
+	expect(reload).toHaveBeenCalledOnce();
+	recovery.tell();
+	expect(toast.success).toHaveBeenCalledWith('Your library was moved.');
+
+	answers = { library_state: { ...same, start: { kind: 'moved', left: '/old/library.sqlite' } } };
+	await recovery.load();
+	recovery.tell();
+	expect(toast.warning).toHaveBeenCalledWith(
+		expect.stringContaining('/old/library.sqlite'),
+		expect.anything()
+	);
+	answers = { library_state: { ...same, start: { kind: 'notMoved', reason: 'The disk is full' } } };
+	await recovery.load();
+	recovery.tell();
+	expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('The disk is full'), expect.anything());
+});
+
 // Verifies: NFR-REL-08
 it('shows a problem that is found while the app runs, and goes on once the library is back', async () => {
 	const reload = vi.fn();
@@ -112,7 +139,7 @@ it('shows a problem that is found while the app runs, and goes on once the libra
 	answers = { library_state: same };
 	await recovery.load();
 	expect(recovery.problem).toBeNull();
-	const problem = { kind: 'damaged', reason: 'The library is damaged', latest: null };
+	const problem = { kind: 'damaged', reason: 'The library is damaged', movedTo: null, latest: null };
 	answers = { check_library: { ...same, problem }, library_state: { ...same, problem }, rescue_games: 12 };
 	await recovery.check();
 	expect(recovery.problem).toEqual(problem);

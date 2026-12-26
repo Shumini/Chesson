@@ -122,3 +122,16 @@
 		/>
 	{/snippet}
 </Story>
+
+<!-- Verifies: FR-DAT-04, FR-DAT-09 -->
+<Story
+	name="Instead of a moved library"
+	play={async () => {
+		const dialog = await openDialog();
+		await expect(dialog.getByText(/the file in \/Volumes\/Chess stays there/)).toBeVisible();
+	}}
+>
+	{#snippet template()}
+		<RestoreDialog backup={{ ...OFFERED, gamesNow: null }} movedTo="/Volumes/Chess" {onrestore} {onclose} />
+	{/snippet}
+</Story>

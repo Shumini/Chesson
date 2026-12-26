@@ -63,7 +63,9 @@ const background: BackgroundSettingsDto = {
 };
 const file: DataFileDto = {
 	path: '/Users/anna/Library/Application Support/app.chesson.desktop/library.sqlite',
-	bytes: 48_300_000
+	bytes: 48_300_000,
+	isMoved: false,
+	canMove: true
 };
 
 export async function mockSettings(): Promise<() => void> {

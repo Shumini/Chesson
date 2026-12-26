@@ -10,7 +10,7 @@
 
 use std::{
     path::PathBuf,
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{Arc, Mutex, MutexGuard, OnceLock},
     thread,
     time::Duration,
 };
@@ -34,16 +34,42 @@ use crate::{
 /// How often the app looks whether it is time for the backup of the day.
 const LOOK_EVERY: Duration = Duration::from_hours(1);
 
+/// What the player looks at before they agree to it, with a number of its own.
+pub(crate) struct Offer<T>(Mutex<(u32, Option<T>)>);
+
+impl<T> Default for Offer<T> {
+    fn default() -> Self {
+        Self(Mutex::new((0, None)))
+    }
+}
+
+impl<T: Clone> Offer<T> {
+    /// Replaces the last one.
+    pub(crate) fn offer(&self, offered: T) -> u32 {
+        let mut last = lock(&self.0);
+        *last = (last.0 + 1, Some(offered));
+        last.0
+    }
+
+    /// The last one, if that is its number.
+    pub(crate) fn get(&self, id: u32) -> Option<T> {
+        let last = lock(&self.0);
+        last.1.clone().filter(|_| last.0 == id)
+    }
+}
+
 /// Looks after the library's file.
 pub(crate) struct Care {
     store: SharedStore,
     jobs: Jobs<Work>,
-    /// What happened to the library when the app started.
-    started: StartDto,
+    /// What happened to the library when the app started. Not known until it is where it belongs.
+    started: OnceLock<StartDto>,
     /// Whether the whole library was read.
     is_checked: Mutex<bool>,
-    /// The backup that the player looks at, with a number of its own.
-    offered: Mutex<(u32, Option<PathBuf>)>,
+    /// The backup that the player looks at.
+    backups: Offer<PathBuf>,
+    /// The folder for the library that they look at.
+    pub(crate) folders: Offer<PathBuf>,
     /// Held while a file is written that the player chose, and while the end of the app is prepared.
     saving: Mutex<()>,
     /// Why the last backup of a day could not be made.
@@ -51,8 +77,16 @@ pub(crate) struct Care {
 }
 
 impl Care {
-    /// Puts the library in place that was prepared for this start. Nothing may have opened one before.
-    pub(crate) fn start(file: &LibraryFile) -> StartDto {
+    /// Moves the library, or puts the one in place that was prepared, if the player asked for that before this start.
+    /// Nothing may have opened one before. `erased` tells what became of deleting everything.
+    pub(crate) fn start(&self, erased: Option<StartDto>) {
+        let moved = self.file().move_if_asked().map(StartDto::from);
+        let started = Self::replace(self.file());
+        // Only one of them was asked for, because the last choice of the player counts.
+        let _ = self.started.set(erased.or(moved).unwrap_or(started));
+    }
+
+    fn replace(file: &LibraryFile) -> StartDto {
         match file.start(now()) {
             Ok(Start::Same) => StartDto::Same,
             Ok(Start::Replaced) => StartDto::Replaced,
@@ -66,21 +100,23 @@ impl Care {
         }
     }
 
-    pub(crate) fn new(store: SharedStore, jobs: Jobs<Work>, started: StartDto) -> Self {
+    pub(crate) fn new(store: SharedStore, jobs: Jobs<Work>) -> Self {
         Self {
             store,
             jobs,
-            started,
+            started: OnceLock::new(),
             is_checked: Mutex::default(),
-            offered: Mutex::default(),
+            backups: Offer::default(),
+            folders: Offer::default(),
             saving: Mutex::default(),
             trouble: Mutex::default(),
         }
     }
 
+    /// Whether the app has started again by itself.
     #[cfg(desktop)]
-    pub(crate) fn has_replaced(&self) -> bool {
-        matches!(self.started, StartDto::Replaced)
+    pub(crate) fn has_restarted(&self) -> bool {
+        self.started.get() != Some(&StartDto::Same)
     }
 
     pub(crate) fn file(&self) -> &LibraryFile {
@@ -93,6 +129,12 @@ impl Care {
     }
 
     fn state(&self) -> LibraryStateDto {
+        let Some(start) = self.started.get() else {
+            return LibraryStateDto {
+                start: StartDto::Preparing,
+                problem: None,
+            };
+        };
         let problem = self
             .store
             .with(|_| Ok(()))
@@ -105,10 +147,14 @@ impl Care {
                     _ => LibraryProblemKindDto::Other,
                 },
                 reason: capitalized(&e.to_string()),
+                moved_to: self
+                    .file()
+                    .is_moved()
+                    .then(|| self.file().folder().display().to_string()),
                 latest: self.file().backups().into_iter().next().map(Into::into),
             });
         LibraryStateDto {
-            start: self.started.clone(),
+            start: start.clone(),
             problem,
         }
     }
@@ -150,11 +196,8 @@ impl Care {
     /// Lets the player look at a backup before they restore it.
     fn offer(&self, backup: PathBuf) -> Result<OfferedBackupDto, AppError> {
         let contents = look_into(&backup)?;
-        let mut offered = lock(&self.offered);
-        offered.0 += 1;
-        offered.1 = Some(backup);
         Ok(OfferedBackupDto {
-            id: offered.0,
+            id: self.backups.offer(backup),
             contents: contents.into(),
             // Not known if the library can't be read.
             games_now: self.file().games().ok(),
@@ -163,10 +206,7 @@ impl Care {
 
     /// Prepares the restart. Only for the backup that the player has looked at last.
     fn restore(&self, id: u32) -> Result<(), AppError> {
-        let backup = match &*lock(&self.offered) {
-            (offered, Some(backup)) if *offered == id => backup.clone(),
-            _ => return Err(BackupError::Gone.into()),
-        };
+        let backup = self.backups.get(id).ok_or(BackupError::Gone)?;
         let _saving = self.saving();
         Ok(self.file().prepare_restore(&backup, now())?)
     }
@@ -216,22 +256,30 @@ pub(crate) enum StartDto {
     Erased { left: Vec<String> },
     /// The library could not be deleted. It is the same as before.
     NotErased { reason: String },
+    /// The library is being copied to where it belongs. Until that is done, nothing can be read.
+    Preparing,
+    /// The library was moved. The old file is left if it could not be removed.
+    Moved { left: Option<String> },
+    /// The library could not be moved. It is where it was.
+    NotMoved { reason: String },
 }
 
 /// Whether the library can be used.
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct LibraryStateDto {
-    start: StartDto,
+    pub(crate) start: StartDto,
     /// Why it can't be used.
-    problem: Option<LibraryProblemDto>,
+    pub(crate) problem: Option<LibraryProblemDto>,
 }
 
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct LibraryProblemDto {
-    kind: LibraryProblemKindDto,
+    pub(crate) kind: LibraryProblemKindDto,
     reason: String,
+    /// The folder that the library is in or should be, if the player has moved it out of that of the app.
+    pub(crate) moved_to: Option<String>,
     /// The newest backup that can be restored.
     latest: Option<BackupDto>,
 }
@@ -467,7 +515,7 @@ pub(crate) fn path(file: FilePath) -> Result<PathBuf, AppError> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::path::Path;
 
     use chesson_backup::FILE_NAME;
@@ -479,7 +527,7 @@ mod tests {
     use super::*;
     use crate::choices::{ChoiceNameDto, choices, keep_choice};
 
-    fn start(folder: &Path) -> App<MockRuntime> {
+    pub(crate) fn start(folder: &Path) -> App<MockRuntime> {
         let app = mock_app();
         app.manage(Library::for_test(
             folder,
@@ -490,7 +538,7 @@ mod tests {
     }
 
     /// The same files as if the app had ended. In a test its threads go on, and the library stays in use.
-    fn end(app: App<MockRuntime>, folder: &TempDir) -> TempDir {
+    pub(crate) fn end(app: App<MockRuntime>, folder: &TempDir) -> TempDir {
         let after = tempfile::tempdir().unwrap();
         std::fs::create_dir(after.path().join("backups")).unwrap();
         for place in ["", "backups"] {
@@ -506,11 +554,11 @@ mod tests {
         after
     }
 
-    fn care(app: &App<MockRuntime>) -> Arc<Care> {
+    pub(crate) fn care(app: &App<MockRuntime>) -> Arc<Care> {
         Arc::clone(&app.state::<Library>().care)
     }
 
-    fn insert(app: &App<MockRuntime>, pgn: &str) {
+    pub(crate) fn insert(app: &App<MockRuntime>, pgn: &str) {
         let parsed = chesson_core::PgnGames::new(pgn.as_bytes())
             .next()
             .unwrap()
@@ -591,6 +639,7 @@ mod tests {
         let app = start(folder.path());
         let problem = state(&app).problem.unwrap();
         assert_eq!(problem.kind, LibraryProblemKindDto::Missing);
+        assert_eq!(problem.moved_to, None);
         let latest = problem.latest.unwrap();
         assert_eq!(latest.contents.games, 1);
         assert!(block_on(choices(app.state())).is_err());

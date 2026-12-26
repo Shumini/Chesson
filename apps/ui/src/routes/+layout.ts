@@ -21,9 +21,9 @@ export const load: LayoutLoad = async ({ url }) => {
 	// The page mirrors by its `dir` (NFR-I18N-04).
 	document.documentElement.lang = getLocale();
 	document.documentElement.dir = getTextDirection();
-	// If the library can't be used, the layout shows the way out, and nothing else can be read.
+	// If the library can't be used, or not yet, the layout shows why, and nothing else can be read.
 	await recovery.load();
-	if (recovery.problem) return;
+	if (recovery.problem || recovery.isPreparing) return;
 	await loadChoices();
 	await Promise.all([appearance.start(), firstStart.load()]);
 	const last = remembered.screen ? destinationOf(remembered.screen) : undefined;

@@ -64,9 +64,24 @@ impl LibraryFile {
         make: impl FnOnce(&Path) -> Result<(), BackupError>,
     ) -> Result<(), BackupError> {
         // The last choice counts.
-        files::NEXT.remove_all(&self.0.folder);
+        self.forget_prepared();
+        self.forget_move()?;
         let time = chesson_store::local_time(now)?;
-        make(&self.0.folder.join(files::NEXT.name(&time)))
+        let folder = if self.path().exists() && self.open().is_ok() {
+            self.folder()
+        } else {
+            // If the player had moved a library that can't be used now, the new one is in the app's folder again. The old
+            // one stays where it is, because its drive may be failing.
+            self.0.folder.clone()
+        };
+        make(&folder.join(files::NEXT.name(&time)))
+    }
+
+    /// Removes what waits to take the place of the library.
+    pub(crate) fn forget_prepared(&self) {
+        for folder in [&self.folder(), &self.0.folder] {
+            files::NEXT.remove_all(folder);
+        }
     }
 
     /// Begins to use the library. Call it once, before anything opens it. Puts the library that was prepared in its
@@ -87,7 +102,7 @@ impl LibraryFile {
         };
         if started.is_err() && self.path().exists() {
             // The player hears of it, and can try again. Later, it could replace what they did meanwhile.
-            files::NEXT.remove_all(&self.0.folder);
+            self.forget_prepared();
         }
         match self.hold() {
             Ok(lock) => {
@@ -96,6 +111,8 @@ impl LibraryFile {
             // SQLite still refuses to seal a library that is in use.
             Err(e) => warn!("other Chessons can't see that this one uses the library: {e}"),
         }
+        self.find_place();
+        self.clean_up();
         started
     }
 
@@ -139,7 +156,12 @@ impl LibraryFile {
 
     /// Changes the names. Nothing else uses the library.
     fn replace(&self, now: i64) -> Result<Start, BackupError> {
-        let folder = &self.0.folder;
+        self.find_place();
+        if self.is_moved() && !files::NEXT.list(&self.0.folder).is_empty() {
+            // The library that the player had moved could not be used when they chose this one.
+            self.come_home()?;
+        }
+        let folder = &self.folder();
         let prepared = files::NEXT.list(folder);
         let Some((next, time)) = prepared
             .first()
@@ -169,13 +191,13 @@ impl LibraryFile {
             match chesson_store::seal(library, &self.0.app_version, now) {
                 Ok(()) => {
                     let backup = files::BEFORE_RESTORE.name(time);
-                    fs::rename(library, backups.join(backup))?;
+                    files::relocate(library, &backups.join(backup))?;
                 }
                 // Nothing is wrong with it. It can stay where it is.
                 Err(e @ (StoreError::InUse | StoreError::DiskFull)) => return Err(e.into()),
                 Err(e) => {
                     warn!("the library is set aside as it is: {e}");
-                    fs::rename(library, backups.join(files::SET_ASIDE.name(time)))?;
+                    files::relocate(library, &backups.join(files::SET_ASIDE.name(time)))?;
                 }
             }
         }
@@ -186,7 +208,7 @@ impl LibraryFile {
             if ending == "-shm" {
                 files::remove(&file)?;
             } else if file.exists() {
-                fs::rename(file, files::with_ending(&aside, ending))?;
+                files::relocate(&file, &files::with_ending(&aside, ending))?;
             }
         }
         sync_folder(&backups)?;
@@ -194,10 +216,36 @@ impl LibraryFile {
     }
 }
 
-/// Has the new names reach the disk. Windows does that by itself.
-pub(crate) fn sync_folder(folder: &Path) -> io::Result<()> {
-    if cfg!(unix) {
-        File::open(folder)?.sync_all()?;
+/// Tries again until then, because a virus scanner may look at a file just now.
+pub(crate) fn patiently(
+    until: Instant,
+    mut work: impl FnMut() -> io::Result<()>,
+) -> io::Result<()> {
+    loop {
+        match work() {
+            Err(e) if Instant::now() < until => {
+                warn!("tried again: {e}");
+                thread::sleep(LOOK_EVERY);
+            }
+            done => return done,
+        }
     }
-    Ok(())
+}
+
+/// Has the new names reach the disk. Windows does that by itself, and some drives can't be asked to.
+pub(crate) fn sync_folder(folder: &Path) -> io::Result<()> {
+    if !cfg!(unix) {
+        return Ok(());
+    }
+    match File::open(folder)?.sync_all() {
+        Err(e)
+            if matches!(
+                e.kind(),
+                io::ErrorKind::InvalidInput | io::ErrorKind::Unsupported
+            ) =>
+        {
+            Ok(())
+        }
+        synced => synced,
+    }
 }

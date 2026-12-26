@@ -4,7 +4,7 @@
 use std::{
     ffi::OsString,
     fs::{self, File, TryLockError},
-    io,
+    io::{self, Write as _},
     path::{Path, PathBuf},
 };
 
@@ -130,12 +130,48 @@ pub(crate) fn lock_file(path: &Path) -> io::Result<File> {
         .open(path)
 }
 
+/// Writes a small file that is there as a whole or not at all.
+pub(crate) fn write_whole(file: &Path, bytes: &[u8]) -> io::Result<()> {
+    let unfinished = with_ending(file, ".part");
+    let mut out = File::create(&unfinished)?;
+    out.write_all(bytes)?;
+    out.sync_all()?;
+    fs::rename(unfinished, file)
+}
+
+/// Gives a file another name, also on another drive. There it is copied first. If that is cut off, it can be done again.
+pub(crate) fn relocate(file: &Path, to: &Path) -> io::Result<()> {
+    match fs::rename(file, to) {
+        Err(e) if e.kind() == io::ErrorKind::CrossesDevices => copy_away(file, to),
+        renamed => renamed,
+    }
+}
+
+pub(crate) fn copy_away(file: &Path, to: &Path) -> io::Result<()> {
+    let unfinished = with_ending(to, ".part");
+    let copied = fs::copy(file, &unfinished)
+        .and_then(|_| File::options().write(true).open(&unfinished)?.sync_all())
+        .and_then(|()| fs::rename(&unfinished, to));
+    if copied.is_err() {
+        // What is left is removed with the next old backup.
+        let _ = remove(&unfinished);
+    }
+    copied?;
+    fs::remove_file(file)
+}
+
 /// Removes a library and what SQLite keeps beside it.
 pub(crate) fn remove_with_all_beside(library: &Path) -> io::Result<()> {
     for ending in BESIDE {
         remove(&with_ending(library, ending))?;
     }
     remove(library)
+}
+
+/// The same, but the library goes first. If that is cut off, no library is left that lacks its last changes.
+pub(crate) fn remove_library_first(library: &Path) -> io::Result<()> {
+    remove(library)?;
+    remove_with_all_beside(library)
 }
 
 /// Removes a file, if it is there.

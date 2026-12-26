@@ -34,6 +34,7 @@ they chose the wrong backup.
   the lock alone and deletes everything in the app's folders, before Tauri opens the window, because the web view and
   the window's size have files there too. That file goes last, or as soon as the library can't be deleted: a later start
   must never delete what the player has done since.
+- **Moving the library (FR-DAT-09) works the same way** too, see [ADR 0035](0035-move-the-library.md).
 - **`crates/backup` knows the files, `crates/store` what is in them.** Everything that opens the library asks the first
   for it.
 

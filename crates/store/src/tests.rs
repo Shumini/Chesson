@@ -472,7 +472,12 @@ mod migrations {
 
     fn open(path: &Path, more: &[&'static str]) -> Result<Store, StoreError> {
         let steps = [STEPS, more].concat();
-        Store::init(Connection::open(path).unwrap(), Some(path), &steps)
+        let backups = path.with_file_name("backups");
+        Store::init(
+            Connection::open(path).unwrap(),
+            Some((path, &backups)),
+            &steps,
+        )
     }
 
     fn library(dir: &TempDir) -> PathBuf {

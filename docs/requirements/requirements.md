@@ -18,7 +18,7 @@ Chesson is specified here as 179 functional and 82 non-functional requirements, 
 
 **Standards followed.** Requirement wording and quality rules follow ISO/IEC/IEEE 29148:2018. Non-functional requirements are grouped by the ISO/IEC 25010:2023 product quality model (nine characteristics, including Safety, added in 2023). Accessibility targets WCAG 2.2 AA.
 
-**Version.** 1.7, 25 December 2026 (1.0 approved 18 December 2026). Changes go through the change process in section 3.6 and are listed in [CHANGELOG.md](CHANGELOG.md).
+**Version.** 1.8, 26 December 2026 (1.0 approved 18 December 2026). Changes go through the change process in section 3.6 and are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ### 1.1 Scope
 
@@ -501,7 +501,7 @@ The functional requirements are grouped into 18 areas that follow the five tabs,
 | FR-DAT-06 | The user may delete all local data, which removes the database, backups (on request), packs and keychain entries. | M | 1 | T | After reset, the app starts as on first run and no user files remain in the app-data folder. | P-20 |
 | FR-DAT-07 | Before any schema migration, the app shall back up the database automatically and roll back if the migration fails. | M | 1 | T | A forced migration failure leaves the original database untouched and the app usable on its previous version data. | P-20 |
 | FR-DAT-08 | A Network page in Settings shall list every host the app can contact and why, and an Offline switch shall block all network use. | S | 1 | T | With Offline on, a test proxy records zero connections across a full E2E run. | P-20 |
-| FR-DAT-09 | All of a profile’s data shall live in one SQLite file in the OS app-data folder, whose path and size Settings shows, with a button to open its folder. | M | 1 | T | User data is stored nowhere else except keychain secrets, the settings mirror, data packs, logs and backups (inspection of the store crate). | P-20 |
+| FR-DAT-09 | All of a profile’s data shall live in one SQLite file, in the OS app-data folder unless the player moves it to another folder on a computer. Settings shows its path and size, with buttons to open its folder, to move it and to move it back. | M | 1 | T | User data is stored nowhere else except keychain secrets, the settings mirror, data packs, logs and backups (inspection of the store crate). A move that fails or is interrupted at any step leaves one complete library in use. A library that is already in the chosen folder is never overwritten. A network drive is refused, and a folder that looks synchronised by a cloud service gets a warning first. If the folder is missing at the start, the app says so, offers to try again or to choose a backup, and never opens an empty library by itself. Automatic backups stay in the app-data folder. | P-20 |
 
 ### 4.14 SYN: device-to-device sync
 

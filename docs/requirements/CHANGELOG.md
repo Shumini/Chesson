@@ -10,6 +10,13 @@ Section 3.6 of the requirements sets the rules:
 - **IDs.** An ID is never reused or renumbered. A dropped requirement keeps its row, its statement starts with
   "Withdrawn:" and says why, and the entry here names it.
 
+## 1.8 (2026-12-26)
+
+- Must change: FR-DAT-09 lets the player move the library to another folder on a computer, and back. Until now it stayed in
+  the app-data folder. The new criteria say what a move must never do. The project owner decided on 23 December 2026 that
+  players can move it ([#103](https://github.com/Shumini/Chesson/issues/103)). FR-APP-09, which already excepted the data
+  folder from settings that apply without a restart, stays as it is.
+
 ## 1.7 (2026-12-25)
 
 The project owner asked on 23 December 2026 for reviews that are far more efficient at the same quality, and for an
